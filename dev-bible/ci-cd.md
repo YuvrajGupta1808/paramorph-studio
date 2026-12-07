@@ -20,7 +20,8 @@ The `policy` job fails a pull request when:
 - the branch name does not follow [git-workflow.md](git-workflow.md) (`GIT-2`),
 - the title is not a Conventional Commit (`GIT-3`),
 - the target is `main` and the source is neither `develop` nor `hotfix/*` (`GIT-6`),
-- the branch is `feature/*` and nothing under `.plans/` changed (`PLAN-1`).
+- the branch is `feature/*` and nothing under `.plans/` changed (`PLAN-1`),
+- the description or any commit on the branch credits an AI tool (`GIT-10`).
 
 ## Stack detection
 

@@ -73,17 +73,20 @@ jobs:
           persist-credentials: false
           ref: ${{ inputs.standards-ref }}
           repository: ${{ env.STANDARDS_REPOSITORY }}
-      - name: Check branch name, title and plan
+      - name: Check branch name, title, plan and attribution
         env:
           BASE_REF: ${{ github.base_ref }}
           GH_TOKEN: ${{ github.token }}
           HEAD_REF: ${{ github.head_ref }}
+          PR_BODY: ${{ github.event.pull_request.body }}
           PR_NUMBER: ${{ github.event.pull_request.number }}
           PR_TITLE: ${{ github.event.pull_request.title }}
         run: |
           changed_files="${RUNNER_TEMP}/changed-files.txt"
           gh api --paginate "repos/${GITHUB_REPOSITORY}/pulls/${PR_NUMBER}/files" --jq '.[].filename' > "${changed_files}"
-          bash scripts/check-pr-policy.sh "${changed_files}"
+          commit_messages="${RUNNER_TEMP}/commit-messages.txt"
+          gh api --paginate "repos/${GITHUB_REPOSITORY}/pulls/${PR_NUMBER}/commits" --jq '.[].commit.message' > "${commit_messages}"
+          bash scripts/check-pr-policy.sh "${changed_files}" "${commit_messages}"
 
   dependency-review:
     name: dependency review
