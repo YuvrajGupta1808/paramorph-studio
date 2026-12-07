@@ -41,7 +41,7 @@ Files from `standards/common/` go to every repo. Files from `standards/owned/` g
 | --- | --- |
 | Default branch | `develop` |
 | Merge methods | Squash and merge commit allowed, rebase off |
-| Squash commit message | The pull request title and description |
+| Commit message on merge | The pull request title, with no body |
 | Branch deleted after merge | Yes |
 | Ruleset `main` | Pull request required, merge commit only, `ci / passed` required, no force push, no deletion |
 | Ruleset `develop` | Pull request required, squash or merge commit, `ci / passed` required, no force push, no deletion |
@@ -76,6 +76,6 @@ bash scripts/tests/run.sh
 
 1. Create the repo on GitHub with a `main` branch and add it as a submodule of `paramorph-studio`.
 2. Create `develop` from `main` and push it.
-3. Run `bash scripts/sync-standards.sh`, then land the result through a pull request into `develop`.
-4. Run `bash scripts/configure-github.sh`.
+3. Run `bash scripts/configure-github.sh <path>`. This has to come before the first pull request, because the dependency review check needs the dependency graph it turns on.
+4. Run `bash scripts/sync-standards.sh`, then land the result through a pull request into `develop`.
 5. Add the repo to the table in the `paramorph-studio` README.
