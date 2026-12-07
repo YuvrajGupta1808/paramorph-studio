@@ -1,0 +1,49 @@
+# Publishes a tagged release when the commits since the last tag call for one.
+# See dev-bible/versioning.md.
+name: Reusable release
+
+on:
+  workflow_call:
+    inputs:
+      standards-ref:
+        default: main
+        description: Ref of the standards repository to take the version script from.
+        type: string
+
+permissions:
+  contents: write
+
+env:
+  STANDARDS_DIRECTORY: .standards
+  STANDARDS_REPOSITORY: YuvrajGupta1808/paramorph-studio
+  TAG_PREFIX: v
+
+jobs:
+  release:
+    name: release
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          path: ${{ env.STANDARDS_DIRECTORY }}
+          persist-credentials: false
+          ref: ${{ inputs.standards-ref }}
+          repository: ${{ env.STANDARDS_REPOSITORY }}
+      - name: Work out the next version
+        id: next
+        run: echo "version=$(bash "${STANDARDS_DIRECTORY}/scripts/next-version.sh")" >> "${GITHUB_OUTPUT}"
+      - name: Publish the release
+        if: steps.next.outputs.version != ''
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ steps.next.outputs.version }}
+        run: |
+          tag="${TAG_PREFIX}${VERSION}"
+          gh release create "${tag}" --generate-notes --target "${GITHUB_SHA}" --title "${tag}"
+      - name: Say why nothing was released
+        if: steps.next.outputs.version == ''
+        run: echo "No feat, fix or breaking change since the last tag, so there is no release."

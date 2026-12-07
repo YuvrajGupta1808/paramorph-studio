@@ -1,0 +1,161 @@
+#!/usr/bin/env bash
+# Tests for the scripts in scripts/. Run from anywhere: bash scripts/tests/run.sh
+set -euo pipefail
+
+SCRIPTS_DIRECTORY="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+readonly SCRIPTS_DIRECTORY
+readonly EXIT_FAIL=1
+readonly EXIT_PASS=0
+readonly NEXT_VERSION="${SCRIPTS_DIRECTORY}/next-version.sh"
+readonly POLICY="${SCRIPTS_DIRECTORY}/check-pr-policy.sh"
+
+WORK_DIRECTORY="$(mktemp -d)"
+readonly WORK_DIRECTORY
+trap 'rm -rf "${WORK_DIRECTORY}"' EXIT
+
+failed_count=0
+passed_count=0
+
+assert_equals() {
+    local name="$1"
+    local expected="$2"
+    local actual="$3"
+    if [ "${expected}" = "${actual}" ]; then
+        passed_count=$((passed_count + 1))
+        return
+    fi
+    echo "FAIL ${name}: expected '${expected}', got '${actual}'"
+    failed_count=$((failed_count + 1))
+}
+
+# --- next-version.sh ---------------------------------------------------------
+
+new_repository() {
+    local directory
+    directory="$(mktemp -d "${WORK_DIRECTORY}/repo.XXXXXX")"
+    git -C "${directory}" init --quiet --initial-branch main
+    git -C "${directory}" config user.email "tests@example.invalid"
+    git -C "${directory}" config user.name "Tests"
+    git -C "${directory}" config commit.gpgsign false
+    echo "${directory}"
+}
+
+commit() {
+    local directory="$1"
+    shift
+    local arguments=()
+    local message
+    for message in "$@"; do
+        arguments+=(-m "${message}")
+    done
+    git -C "${directory}" commit --quiet --allow-empty "${arguments[@]}"
+}
+
+next_version_in() {
+    (cd "$1" && bash "${NEXT_VERSION}")
+}
+
+test_next_version() {
+    local repository
+
+    repository="$(new_repository)"
+    commit "${repository}" "chore: add project standards"
+    assert_equals "no release for chores only" "" "$(next_version_in "${repository}")"
+
+    commit "${repository}" "fix: handle empty file"
+    assert_equals "first release is 0.1.0 even for a fix" "0.1.0" "$(next_version_in "${repository}")"
+
+    git -C "${repository}" tag v0.1.0
+    assert_equals "no release when nothing follows the tag" "" "$(next_version_in "${repository}")"
+
+    commit "${repository}" "fix(proof): round the match score"
+    assert_equals "a fix raises patch" "0.1.1" "$(next_version_in "${repository}")"
+
+    commit "${repository}" "perf: cache the mesh"
+    assert_equals "perf counts as a fix" "0.1.1" "$(next_version_in "${repository}")"
+
+    commit "${repository}" "feat: add rebuild"
+    assert_equals "a feature raises minor and resets patch" "0.2.0" "$(next_version_in "${repository}")"
+
+    commit "${repository}" "feat!: rename the proof endpoint"
+    assert_equals "breaking before 1.0.0 raises minor" "0.2.0" "$(next_version_in "${repository}")"
+
+    git -C "${repository}" tag v1.4.2
+    commit "${repository}" "docs: explain the proof" "Mentions feat: and fix: in the body only."
+    assert_equals "types in the body do not count" "" "$(next_version_in "${repository}")"
+
+    commit "${repository}" "fix: reject files without a solid" "BREAKING CHANGE: such uploads now fail"
+    assert_equals "a breaking footer raises major from 1.0.0" "2.0.0" "$(next_version_in "${repository}")"
+
+    repository="$(new_repository)"
+    commit "${repository}" "feat: start"
+    git -C "${repository}" tag v1.0.0
+    commit "${repository}" "refactor!: drop the old client"
+    assert_equals "a breaking subject raises major from 1.0.0" "2.0.0" "$(next_version_in "${repository}")"
+}
+
+# --- check-pr-policy.sh ------------------------------------------------------
+
+policy_exit_code() {
+    local head="$1"
+    local base="$2"
+    local title="$3"
+    local changed_path="$4"
+    local changed_files="${WORK_DIRECTORY}/changed-files.txt"
+    echo "${changed_path}" > "${changed_files}"
+    if HEAD_REF="${head}" BASE_REF="${base}" PR_TITLE="${title}" bash "${POLICY}" "${changed_files}" > /dev/null 2>&1; then
+        echo "${EXIT_PASS}"
+    else
+        echo "${EXIT_FAIL}"
+    fi
+}
+
+test_policy() {
+    local long_title
+    long_title="feat: $(printf 'a%.0s' {1..100})"
+
+    assert_equals "a feature with a plan passes" "${EXIT_PASS}" \
+        "$(policy_exit_code "feature/proof-score" "develop" "feat(proof): add match score" ".plans/0012-proof-score.md")"
+    assert_equals "a feature without a plan fails" "${EXIT_FAIL}" \
+        "$(policy_exit_code "feature/proof-score" "develop" "feat: add match score" "src/proof.ts")"
+    assert_equals "archiving a plan counts as touching it" "${EXIT_PASS}" \
+        "$(policy_exit_code "feature/proof-score" "develop" "feat: finish match score" ".plans/archive/0012-proof-score.md")"
+    assert_equals "a fix needs no plan" "${EXIT_PASS}" \
+        "$(policy_exit_code "fix/empty-file" "develop" "fix: handle empty file" "src/upload.ts")"
+    assert_equals "a breaking title passes" "${EXIT_PASS}" \
+        "$(policy_exit_code "fix/empty-file" "develop" "fix!: reject empty files" "src/upload.ts")"
+    assert_equals "a branch without a type fails" "${EXIT_FAIL}" \
+        "$(policy_exit_code "my-branch" "develop" "fix: handle empty file" "src/upload.ts")"
+    assert_equals "an upper-case branch fails" "${EXIT_FAIL}" \
+        "$(policy_exit_code "fix/Empty-File" "develop" "fix: handle empty file" "src/upload.ts")"
+    assert_equals "a title without a type fails" "${EXIT_FAIL}" \
+        "$(policy_exit_code "fix/empty-file" "develop" "Handle empty file" "src/upload.ts")"
+    assert_equals "a capitalised type fails" "${EXIT_FAIL}" \
+        "$(policy_exit_code "fix/empty-file" "develop" "Fix: handle empty file" "src/upload.ts")"
+    assert_equals "a title over the limit fails" "${EXIT_FAIL}" \
+        "$(policy_exit_code "fix/empty-file" "develop" "${long_title}" "src/upload.ts")"
+    assert_equals "develop into main passes" "${EXIT_PASS}" \
+        "$(policy_exit_code "develop" "main" "chore(release): weekly sync" "src/upload.ts")"
+    assert_equals "a hotfix into main passes" "${EXIT_PASS}" \
+        "$(policy_exit_code "hotfix/crash-on-upload" "main" "fix: stop crash on upload" "src/upload.ts")"
+    assert_equals "a feature into main fails" "${EXIT_FAIL}" \
+        "$(policy_exit_code "feature/proof-score" "main" "feat: add match score" ".plans/0012-proof-score.md")"
+    assert_equals "a hotfix into develop fails" "${EXIT_FAIL}" \
+        "$(policy_exit_code "hotfix/crash-on-upload" "develop" "fix: stop crash on upload" "src/upload.ts")"
+    assert_equals "main back into develop passes" "${EXIT_PASS}" \
+        "$(policy_exit_code "main" "develop" "chore: merge main back into develop" "src/upload.ts")"
+    assert_equals "a dependabot branch passes" "${EXIT_PASS}" \
+        "$(policy_exit_code "dependabot/github_actions/actions-1a2b" "develop" "chore(deps): bump the actions group with 2 updates" ".github/workflows/ci.yml")"
+}
+
+main() {
+    test_next_version
+    test_policy
+
+    echo "${passed_count} passed, ${failed_count} failed"
+    if [ "${failed_count}" -gt 0 ]; then
+        exit "${EXIT_FAIL}"
+    fi
+}
+
+main "$@"
