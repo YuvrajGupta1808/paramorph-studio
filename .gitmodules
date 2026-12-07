@@ -1,0 +1,18 @@
+[submodule "app"]
+	path = app
+	url = https://github.com/YuvrajGupta1808/paramorph-app.git
+[submodule "core"]
+	path = core
+	url = https://github.com/YuvrajGupta1808/paramorph-core.git
+[submodule "server"]
+	path = server
+	url = https://github.com/YuvrajGupta1808/paramorph-server.git
+[submodule "agent-create"]
+	path = agent-create
+	url = https://github.com/YuvrajGupta1808/paramorph-agent-create.git
+[submodule "agent-rebuild"]
+	path = agent-rebuild
+	url = https://github.com/YuvrajGupta1808/paramorph-agent-rebuild.git
+[submodule "identity"]
+	path = identity
+	url = https://github.com/YuvrajGupta1808/paramorph-identity.git
