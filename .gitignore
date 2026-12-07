@@ -1,0 +1,39 @@
+# Synced from paramorph-studio/standards. Do not edit here.
+
+# Claude Code personal settings
+.claude/settings.local.json
+.claude/worktrees/
+
+# Editors
+*.swp
+.idea/
+.vs/
+.vscode/*
+!.vscode/extensions.json
+!.vscode/settings.json
+
+# Logs
+*.log
+
+# .NET
+*.user
+[Bb]in/
+[Oo]bj/
+TestResults/
+
+# Node
+*.tsbuildinfo
+coverage/
+dist/
+node_modules/
+
+# Operating system
+.DS_Store
+Thumbs.db
+
+# Secrets and local configuration
+*.pem
+*.pfx
+.env
+.env.*
+!.env.example

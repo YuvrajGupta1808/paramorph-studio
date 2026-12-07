@@ -1,0 +1,181 @@
+# The one pipeline every Paramorph repo calls. See dev-bible/ci-cd.md.
+name: Reusable CI
+
+on:
+  workflow_call:
+    inputs:
+      audit:
+        default: false
+        description: Also fail on dependencies with known vulnerabilities.
+        type: boolean
+      dotnet-version:
+        default: ""
+        description: .NET SDK version. Empty uses the default.
+        type: string
+      node-checks:
+        default: ""
+        description: Comma-separated list from lint, test, build. Empty runs all three.
+        type: string
+      node-version:
+        default: ""
+        description: Node.js version. Empty uses the default.
+        type: string
+      ref:
+        default: ""
+        description: Branch to check out. Empty uses the commit that triggered the run.
+        type: string
+      standards-ref:
+        default: main
+        description: Ref of the standards repository to take the policy scripts from.
+        type: string
+
+permissions:
+  contents: read
+  pull-requests: read
+
+env:
+  DEFAULT_DOTNET_VERSION: 10.0.x
+  DEFAULT_NODE_VERSION: lts/*
+  STANDARDS_REPOSITORY: YuvrajGupta1808/paramorph-studio
+
+jobs:
+  detect:
+    name: detect
+    runs-on: ubuntu-latest
+    outputs:
+      dotnet: ${{ steps.stacks.outputs.dotnet }}
+      node: ${{ steps.stacks.outputs.node }}
+      scripts: ${{ steps.stacks.outputs.scripts }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          ref: ${{ inputs.ref }}
+      - name: Find the stacks in this repo
+        id: stacks
+        run: |
+          has() {
+            if [ -n "$(git ls-files -- "$@" | head -n 1)" ]; then echo true; else echo false; fi
+          }
+          {
+            echo "dotnet=$(has '*.sln' '*.slnx' '*.csproj')"
+            echo "node=$(has 'package.json')"
+            echo "scripts=$(has 'scripts/tests/run.sh')"
+          } >> "${GITHUB_OUTPUT}"
+
+  policy:
+    name: policy
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          ref: ${{ inputs.standards-ref }}
+          repository: ${{ env.STANDARDS_REPOSITORY }}
+      - name: Check branch name, title and plan
+        env:
+          BASE_REF: ${{ github.base_ref }}
+          GH_TOKEN: ${{ github.token }}
+          HEAD_REF: ${{ github.head_ref }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          PR_TITLE: ${{ github.event.pull_request.title }}
+        run: |
+          changed_files="${RUNNER_TEMP}/changed-files.txt"
+          gh api --paginate "repos/${GITHUB_REPOSITORY}/pulls/${PR_NUMBER}/files" --jq '.[].filename' > "${changed_files}"
+          bash scripts/check-pr-policy.sh "${changed_files}"
+
+  dependency-review:
+    name: dependency review
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/dependency-review-action@bbc44d14a204704ccc493733616cd1e93a0321ec # v5.0.1
+        with:
+          fail-on-severity: high
+
+  dotnet:
+    name: dotnet
+    needs: detect
+    if: needs.detect.outputs.dotnet == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          ref: ${{ inputs.ref }}
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          dotnet-version: ${{ inputs.dotnet-version || env.DEFAULT_DOTNET_VERSION }}
+      - name: Restore
+        run: dotnet restore
+      - name: Build with warnings as errors
+        env:
+          AUDIT_MODE: ${{ inputs.audit && 'all' || 'direct' }}
+        run: dotnet build --no-restore -warnaserror "-p:NuGetAuditMode=${AUDIT_MODE}"
+      - name: Check formatting
+        run: dotnet format --no-restore --verify-no-changes
+      - name: Test
+        run: dotnet test --no-build
+
+  node:
+    name: node
+    needs: detect
+    if: needs.detect.outputs.node == 'true'
+    runs-on: ubuntu-latest
+    env:
+      NODE_CHECKS: ${{ inputs.node-checks || 'lint,test,build' }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          ref: ${{ inputs.ref }}
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          cache: npm
+          node-version: ${{ inputs.node-version || env.DEFAULT_NODE_VERSION }}
+      - name: Install
+        run: npm ci
+      - name: Lint
+        if: contains(env.NODE_CHECKS, 'lint')
+        run: npm run lint --if-present
+      - name: Test
+        if: contains(env.NODE_CHECKS, 'test')
+        run: npm test --if-present
+      - name: Build
+        if: contains(env.NODE_CHECKS, 'build')
+        run: npm run build --if-present
+      - name: Audit dependencies
+        if: inputs.audit
+        run: npm audit --audit-level=high
+
+  scripts:
+    name: scripts
+    needs: detect
+    if: needs.detect.outputs.scripts == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          ref: ${{ inputs.ref }}
+      - name: Run script tests
+        run: bash scripts/tests/run.sh
+
+  passed:
+    name: passed
+    needs: [dependency-review, detect, dotnet, node, policy, scripts]
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - name: Fail if any job failed
+        env:
+          RESULTS: ${{ join(needs.*.result, ' ') }}
+        run: |
+          echo "Job results: ${RESULTS}"
+          case " ${RESULTS} " in
+            *" failure "* | *" cancelled "*) exit 1 ;;
+          esac

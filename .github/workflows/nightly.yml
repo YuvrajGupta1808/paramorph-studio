@@ -1,0 +1,35 @@
+name: Nightly
+
+on:
+  schedule:
+    - cron: "47 1 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pull-requests: read
+
+jobs:
+  nightly:
+    strategy:
+      fail-fast: false
+      matrix:
+        branch: [develop, main]
+    uses: ./.github/workflows/reusable-ci.yml
+    with:
+      audit: true
+      ref: ${{ matrix.branch }}
+      standards-ref: ${{ matrix.branch }}
+
+  drift:
+    name: standards drift
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          submodules: true
+      - name: Move every submodule to its develop branch
+        run: git submodule foreach 'git fetch --depth 1 origin develop && git checkout --detach FETCH_HEAD'
+      - name: Compare every repo with the standard
+        run: bash scripts/sync-standards.sh --check
