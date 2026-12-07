@@ -52,6 +52,8 @@ Every repo is public. Assume anyone can read every line and every commit, foreve
 
 **SEC-16. Never put untrusted text straight into a workflow script.** A pull request title or branch name goes through an environment variable, not directly into `run:`. *Enforced by: Review.*
 
+**SEC-18. A workflow checks out only what triggered it, or a fixed branch.** Never take the ref to check out from a workflow input, because a run on the default branch that executes code from a caller-chosen ref can poison the shared build cache. *Enforced by: CI, through CodeQL.*
+
 ## Reporting
 
 **SEC-17. Vulnerabilities are reported privately.** Each repo has a `SECURITY.md` that points to GitHub's private vulnerability reporting. Never discuss an unfixed vulnerability in a public issue. *Enforced by: Review.*

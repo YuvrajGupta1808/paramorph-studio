@@ -4,11 +4,6 @@ name: Reusable release
 
 on:
   workflow_call:
-    inputs:
-      standards-ref:
-        default: main
-        description: Ref of the standards repository to take the version script from.
-        type: string
 
 permissions:
   contents: write
@@ -31,7 +26,8 @@ jobs:
         with:
           path: ${{ env.STANDARDS_DIRECTORY }}
           persist-credentials: false
-          ref: ${{ inputs.standards-ref }}
+          # A fixed branch on purpose: a ref taken from an input could point at untrusted code.
+          ref: main
           repository: ${{ env.STANDARDS_REPOSITORY }}
       - name: Work out the next version
         id: next

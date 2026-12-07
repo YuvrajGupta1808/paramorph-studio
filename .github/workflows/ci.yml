@@ -1,5 +1,6 @@
 # The parent repo calls the pipeline from its own checkout, so a pull request
-# that changes the pipeline is tested with the changed version.
+# that changes the pipeline is tested with the changed version. The policy
+# script itself always comes from main; scripts/tests/run.sh covers changes to it.
 name: CI
 
 on:
@@ -20,5 +21,3 @@ permissions:
 jobs:
   ci:
     uses: ./.github/workflows/reusable-ci.yml
-    with:
-      standards-ref: ${{ github.sha }}
