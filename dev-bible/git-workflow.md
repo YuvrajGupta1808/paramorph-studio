@@ -42,6 +42,14 @@ Bad:   Feat: Add Proof.
 
 **GIT-9. Every pull request links its issue.** Write `Closes #12` in the description. Work with no issue gets an issue first. *Enforced by: Review.*
 
+**GIT-10. No AI attribution.** A commit has one author, the person who is responsible for it. Never add an AI tool as author or co-author, and never add a "generated with" line to a commit message, pull request, issue or comment. This holds for every commit on a branch, not only the last one, because GitHub copies co-author trailers from the branch into the squash commit. *Enforced by: CI.*
+
+```text
+Bad:   Co-Authored-By: <an AI tool> <its address>
+Bad:   Generated with <an AI tool>
+Good:  no trailer and no footer at all
+```
+
 ## The weekly sync
 
 Once a week, by hand, in each repo that has new work on `develop`:

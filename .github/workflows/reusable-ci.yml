@@ -20,14 +20,6 @@ on:
         default: ""
         description: Node.js version. Empty uses the default.
         type: string
-      ref:
-        default: ""
-        description: Branch to check out. Empty uses the commit that triggered the run.
-        type: string
-      standards-ref:
-        default: main
-        description: Ref of the standards repository to take the policy scripts from.
-        type: string
 
 permissions:
   contents: read
@@ -50,7 +42,6 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-          ref: ${{ inputs.ref }}
       - name: Find the stacks in this repo
         id: stacks
         run: |
@@ -71,19 +62,23 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-          ref: ${{ inputs.standards-ref }}
+          # A fixed branch on purpose: a ref taken from an input could point at untrusted code.
+          ref: main
           repository: ${{ env.STANDARDS_REPOSITORY }}
-      - name: Check branch name, title and plan
+      - name: Check branch name, title, plan and attribution
         env:
           BASE_REF: ${{ github.base_ref }}
           GH_TOKEN: ${{ github.token }}
           HEAD_REF: ${{ github.head_ref }}
+          PR_BODY: ${{ github.event.pull_request.body }}
           PR_NUMBER: ${{ github.event.pull_request.number }}
           PR_TITLE: ${{ github.event.pull_request.title }}
         run: |
           changed_files="${RUNNER_TEMP}/changed-files.txt"
           gh api --paginate "repos/${GITHUB_REPOSITORY}/pulls/${PR_NUMBER}/files" --jq '.[].filename' > "${changed_files}"
-          bash scripts/check-pr-policy.sh "${changed_files}"
+          commit_messages="${RUNNER_TEMP}/commit-messages.txt"
+          gh api --paginate "repos/${GITHUB_REPOSITORY}/pulls/${PR_NUMBER}/commits" --jq '.[].commit.message' > "${commit_messages}"
+          bash scripts/check-pr-policy.sh "${changed_files}" "${commit_messages}"
 
   dependency-review:
     name: dependency review
@@ -106,7 +101,6 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-          ref: ${{ inputs.ref }}
       - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
         with:
           dotnet-version: ${{ inputs.dotnet-version || env.DEFAULT_DOTNET_VERSION }}
@@ -132,7 +126,6 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-          ref: ${{ inputs.ref }}
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           cache: npm
@@ -161,7 +154,6 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-          ref: ${{ inputs.ref }}
       - name: Run script tests
         run: bash scripts/tests/run.sh
 

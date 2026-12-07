@@ -8,7 +8,7 @@ The pipeline is written once, in `paramorph-studio`, and every repo calls it. A 
 | --- | --- | --- |
 | Every pull request into `develop` or `main` | `ci.yml` | Policy checks, dependency review, then build, lint and test for each stack found in the repo |
 | Every push to `develop` or `main` | `ci.yml` | Build, lint and test again on the merged result |
-| Every night | `nightly.yml` | The same build and tests on both `main` and `develop`, plus a dependency vulnerability audit |
+| Every night | `nightly.yml` | The same build and tests plus a dependency vulnerability audit, on `develop` and then, as a second run it starts, on `main` |
 | Every push to `main` | `release.yml` | Works out the next version from the commits and publishes a tagged release |
 | Continuously | GitHub settings | Secret scanning with push protection, Dependabot alerts, CodeQL code scanning |
 | Weekly | Dependabot | Pull requests that update pinned actions and dependencies |
@@ -20,7 +20,8 @@ The `policy` job fails a pull request when:
 - the branch name does not follow [git-workflow.md](git-workflow.md) (`GIT-2`),
 - the title is not a Conventional Commit (`GIT-3`),
 - the target is `main` and the source is neither `develop` nor `hotfix/*` (`GIT-6`),
-- the branch is `feature/*` and nothing under `.plans/` changed (`PLAN-1`).
+- the branch is `feature/*` and nothing under `.plans/` changed (`PLAN-1`),
+- the description or any commit on the branch credits an AI tool (`GIT-10`).
 
 ## Stack detection
 

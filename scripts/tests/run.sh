@@ -101,9 +101,14 @@ policy_exit_code() {
     local base="$2"
     local title="$3"
     local changed_path="$4"
+    local description="${5:-}"
+    local commit_message="${6:-}"
     local changed_files="${WORK_DIRECTORY}/changed-files.txt"
+    local commit_messages="${WORK_DIRECTORY}/commit-messages.txt"
     echo "${changed_path}" > "${changed_files}"
-    if HEAD_REF="${head}" BASE_REF="${base}" PR_TITLE="${title}" bash "${POLICY}" "${changed_files}" > /dev/null 2>&1; then
+    echo "${commit_message}" > "${commit_messages}"
+    if HEAD_REF="${head}" BASE_REF="${base}" PR_TITLE="${title}" PR_BODY="${description}" \
+        bash "${POLICY}" "${changed_files}" "${commit_messages}" > /dev/null 2>&1; then
         echo "${EXIT_PASS}"
     else
         echo "${EXIT_FAIL}"
@@ -148,9 +153,27 @@ test_policy() {
         "$(policy_exit_code "dependabot/github_actions/actions-1a2b" "develop" "chore(deps): bump the actions group with 2 updates" ".github/workflows/ci.yml")"
 }
 
+test_attribution_policy() {
+    local ai_footer="Generated with [Claude Code](https://claude.com/claude-code)"
+    local ai_trailer="Co-Authored-By: Claude <noreply@anthropic.com>"
+    local human_trailer="Co-Authored-By: Ada Lovelace <ada@example.invalid>"
+
+    assert_equals "a plain description and commit pass" "${EXIT_PASS}" \
+        "$(policy_exit_code "fix/empty-file" "develop" "fix: handle empty file" "src/upload.ts" "Fixes the upload." "fix: handle empty file")"
+    assert_equals "an AI footer in the description fails" "${EXIT_FAIL}" \
+        "$(policy_exit_code "fix/empty-file" "develop" "fix: handle empty file" "src/upload.ts" "${ai_footer}" "fix: handle empty file")"
+    assert_equals "an AI co-author on a commit fails" "${EXIT_FAIL}" \
+        "$(policy_exit_code "fix/empty-file" "develop" "fix: handle empty file" "src/upload.ts" "Fixes the upload." "${ai_trailer}")"
+    assert_equals "a lower-case AI co-author on a commit fails" "${EXIT_FAIL}" \
+        "$(policy_exit_code "fix/empty-file" "develop" "fix: handle empty file" "src/upload.ts" "Fixes the upload." "co-authored-by: claude <x@example.invalid>")"
+    assert_equals "a human co-author passes" "${EXIT_PASS}" \
+        "$(policy_exit_code "fix/empty-file" "develop" "fix: handle empty file" "src/upload.ts" "Fixes the upload." "${human_trailer}")"
+}
+
 main() {
     test_next_version
     test_policy
+    test_attribution_policy
 
     echo "${passed_count} passed, ${failed_count} failed"
     if [ "${failed_count}" -gt 0 ]; then

@@ -1,10 +1,13 @@
 #!/usr/bin/env bash
-# Checks one pull request against the Dev Bible rules GIT-2, GIT-3, GIT-6 and PLAN-1.
+# Checks one pull request against the Dev Bible rules GIT-2, GIT-3, GIT-6, GIT-10 and PLAN-1.
 #
-# Usage: HEAD_REF=<branch> BASE_REF=<branch> PR_TITLE=<title> check-pr-policy.sh <changed-files-list>
-# The list is a text file with one changed path per line.
+# Usage: HEAD_REF=<branch> BASE_REF=<branch> PR_TITLE=<title> [PR_BODY=<description>] \
+#            check-pr-policy.sh <changed-files-list> [commit-messages-file]
+# The list is a text file with one changed path per line. The optional second file
+# holds the full message of every commit in the pull request.
 set -euo pipefail
 
+readonly AI_ATTRIBUTION_PATTERN='co-authored-by:.*(anthropic|chatgpt|claude|codex|copilot|cursor|devin|gemini|openai)|generated (with|by) .*(chatgpt|claude|codex|copilot|cursor|devin|gemini|openai)|noreply@anthropic\.com'
 readonly BOT_BRANCH_PATTERN='^dependabot/'
 readonly HOTFIX_PREFIX='hotfix/'
 readonly INTEGRATION_BRANCH="${INTEGRATION_BRANCH:-develop}"
@@ -68,14 +71,27 @@ check_plan() {
     fi
 }
 
+check_attribution() {
+    local description="$1"
+    local commit_messages="$2"
+    if grep -Eiq "${AI_ATTRIBUTION_PATTERN}" <<< "${description}"; then
+        report "GIT-10" "the pull request description credits an AI tool; remove that line"
+    fi
+    if [ -f "${commit_messages}" ] && grep -Eiq "${AI_ATTRIBUTION_PATTERN}" "${commit_messages}"; then
+        report "GIT-10" "a commit on this branch credits an AI tool; rewrite that commit message"
+    fi
+}
+
 main() {
-    local changed_files="${1:?usage: check-pr-policy.sh <changed-files-list>}"
+    local changed_files="${1:?usage: check-pr-policy.sh <changed-files-list> [commit-messages-file]}"
+    local commit_messages="${2:-}"
     : "${HEAD_REF:?HEAD_REF is required}" "${BASE_REF:?BASE_REF is required}" "${PR_TITLE:?PR_TITLE is required}"
 
     check_branch_name "${HEAD_REF}"
     check_target "${HEAD_REF}" "${BASE_REF}"
     check_title "${PR_TITLE}"
     check_plan "${HEAD_REF}" "${changed_files}"
+    check_attribution "${PR_BODY:-}" "${commit_messages}"
 
     if [ "${failure_count}" -gt 0 ]; then
         echo "${failure_count} policy check(s) failed. See dev-bible/git-workflow.md." >&2

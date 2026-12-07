@@ -16,5 +16,3 @@ jobs:
     permissions:
       contents: write
     uses: ./.github/workflows/reusable-release.yml
-    with:
-      standards-ref: ${{ github.sha }}
