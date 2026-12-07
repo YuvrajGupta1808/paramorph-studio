@@ -1,0 +1,19 @@
+# Synced from paramorph-studio/standards. Do not edit here.
+name: Release
+
+on:
+  push:
+    branches: [main]
+
+concurrency:
+  cancel-in-progress: false
+  group: release
+
+permissions:
+  contents: read
+
+jobs:
+  release:
+    permissions:
+      contents: write
+    uses: YuvrajGupta1808/paramorph-studio/.github/workflows/reusable-release.yml@main
