@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Copies the shared standard files into the parent repo and every submodule.
-# See dev-bible/repo-standard.md.
+# See dev-bible/maintaining.md.
 #
 # Usage: sync-standards.sh [--check]
 #   --check   change nothing; list every file that differs and exit 1 if any does
