@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Checks one pull request against the Dev Bible rules GIT-2, GIT-3, GIT-6, GIT-10 and PLAN-1.
+# Checks one pull request against the branch, title, plan and attribution rules in dev-bible/workflow.md.
 #
 # Usage: HEAD_REF=<branch> BASE_REF=<branch> PR_TITLE=<title> [PR_BODY=<description>] \
 #            check-pr-policy.sh <changed-files-list> [commit-messages-file]
@@ -35,7 +35,7 @@ check_branch_name() {
         return
     fi
     if [[ ! "${head}" =~ ${WORK_BRANCH_PATTERN} ]]; then
-        report "GIT-2" "branch '${head}' must look like feature/<name>, fix/<name>, chore/<name>, docs/<name>, refactor/<name>, test/<name> or hotfix/<name>, in lower case"
+        report "branch" "branch '${head}' must look like feature/<name>, fix/<name>, chore/<name>, docs/<name>, refactor/<name>, test/<name> or hotfix/<name>, in lower case"
     fi
 }
 
@@ -43,20 +43,20 @@ check_target() {
     local head="$1"
     local base="$2"
     if [ "${base}" = "${RELEASE_BRANCH}" ] && [ "${head}" != "${INTEGRATION_BRANCH}" ] && [[ "${head}" != "${HOTFIX_PREFIX}"* ]]; then
-        report "GIT-6" "'${RELEASE_BRANCH}' accepts only '${INTEGRATION_BRANCH}' and ${HOTFIX_PREFIX}* branches, not '${head}'"
+        report "target" "'${RELEASE_BRANCH}' accepts only '${INTEGRATION_BRANCH}' and ${HOTFIX_PREFIX}* branches, not '${head}'"
     fi
     if [ "${base}" = "${INTEGRATION_BRANCH}" ] && [[ "${head}" == "${HOTFIX_PREFIX}"* ]]; then
-        report "GIT-6" "a hotfix targets '${RELEASE_BRANCH}', then '${RELEASE_BRANCH}' is merged back into '${INTEGRATION_BRANCH}'"
+        report "target" "a hotfix targets '${RELEASE_BRANCH}', then '${RELEASE_BRANCH}' is merged back into '${INTEGRATION_BRANCH}'"
     fi
 }
 
 check_title() {
     local title="$1"
     if [[ ! "${title}" =~ ${TITLE_PATTERN} ]]; then
-        report "GIT-3" "title '${title}' is not a Conventional Commit such as 'feat: add proof check'"
+        report "title" "title '${title}' is not a Conventional Commit such as 'feat: add proof check'"
     fi
     if [ "${#title}" -gt "${TITLE_MAX_LENGTH}" ]; then
-        report "GIT-3" "title is ${#title} characters, the limit is ${TITLE_MAX_LENGTH}"
+        report "title" "title is ${#title} characters, the limit is ${TITLE_MAX_LENGTH}"
     fi
 }
 
@@ -67,7 +67,7 @@ check_plan() {
         return
     fi
     if ! grep -Eq "${PLAN_PATH_PATTERN}" "${changed_files}"; then
-        report "PLAN-1" "a ${PLAN_REQUIRED_PREFIX}* pull request must add or update a plan under .plans/"
+        report "plan" "a ${PLAN_REQUIRED_PREFIX}* pull request must add or update a plan under .plans/"
     fi
 }
 
@@ -75,10 +75,10 @@ check_attribution() {
     local description="$1"
     local commit_messages="$2"
     if grep -Eiq "${AI_ATTRIBUTION_PATTERN}" <<< "${description}"; then
-        report "GIT-10" "the pull request description credits an AI tool; remove that line"
+        report "attribution" "the pull request description credits an AI tool; remove that line"
     fi
     if [ -f "${commit_messages}" ] && grep -Eiq "${AI_ATTRIBUTION_PATTERN}" "${commit_messages}"; then
-        report "GIT-10" "a commit on this branch credits an AI tool; rewrite that commit message"
+        report "attribution" "a commit on this branch credits an AI tool; rewrite that commit message"
     fi
 }
 
@@ -94,7 +94,7 @@ main() {
     check_attribution "${PR_BODY:-}" "${commit_messages}"
 
     if [ "${failure_count}" -gt 0 ]; then
-        echo "${failure_count} policy check(s) failed. See dev-bible/git-workflow.md." >&2
+        echo "${failure_count} policy check(s) failed. See dev-bible/workflow.md." >&2
         exit 1
     fi
     echo "All policy checks passed."

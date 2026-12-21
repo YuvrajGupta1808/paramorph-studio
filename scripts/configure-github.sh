@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Applies the standard GitHub settings, security features, variables and rulesets.
-# See dev-bible/repo-standard.md. Safe to run again at any time.
+# See dev-bible/maintaining.md. Safe to run again at any time.
 #
 # Usage: configure-github.sh [target ...]
 #   target   "." for the parent repo or a submodule path such as "core".

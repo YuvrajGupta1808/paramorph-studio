@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Prints the next semantic version for HEAD, or nothing when no release is due.
-# Implements Dev Bible rules VER-1 and VER-2. Run it inside the repo to release.
+# Implements the release table in dev-bible/workflow.md. Run it inside the repo to release.
 set -euo pipefail
 
 readonly BREAKING_BODY_PATTERN='^BREAKING[ -]CHANGE:'
