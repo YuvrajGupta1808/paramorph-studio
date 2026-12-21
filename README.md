@@ -81,7 +81,7 @@ bash scripts/tests/run.sh
 
 ### What the sync copies
 
-- `standards/common/` goes to every repo: `dependabot.yml`, the pull request template, `ci.yml`, `nightly.yml`, `.plans/` and `SECURITY.md`.
+- `standards/common/` goes to every repo: `.coderabbit.yaml`, `dependabot.yml`, the pull request template, `ci.yml`, `nightly.yml`, `.plans/` and `SECURITY.md`.
 - `standards/owned/` goes only to repos we fully own: `.editorconfig`, `.gitignore` and `release.yml`. The `app` fork keeps Chili3D's own and is released by hand.
 - `CLAUDE.md` in every repo keeps the repo's own notes above the `paramorph-standards` markers. Between the markers, the sync writes `dev-bible.md`.
 
