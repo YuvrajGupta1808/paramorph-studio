@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Applies the standard GitHub settings, security features, variables and rulesets.
-# See dev-bible/repo-standard.md. Safe to run again at any time.
+# See "Maintaining the repos" in README.md. Safe to run again at any time.
 #
 # Usage: configure-github.sh [target ...]
 #   target   "." for the parent repo or a submodule path such as "core".
@@ -10,9 +10,9 @@ set -euo pipefail
 # shellcheck source=lib/repos.sh
 source "$(dirname "${BASH_SOURCE[0]}")/lib/repos.sh"
 
-readonly GITHUB_DIRECTORY="${REPO_ROOT}/standards/github"
+readonly GITHUB_DIRECTORY="${REPO_ROOT}/standards/github-settings"
 readonly PARENT_VARIABLES_NAME="studio"
-readonly VARIABLES_DIRECTORY="${REPO_ROOT}/standards/variables"
+readonly VARIABLES_DIRECTORY="${REPO_ROOT}/standards/ci-variables"
 
 require_tools() {
     command -v gh > /dev/null || fail "the GitHub CLI (gh) is required"

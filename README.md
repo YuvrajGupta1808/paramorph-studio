@@ -11,9 +11,7 @@ Planning stage. The repos and their shared engineering standards are set up, and
 
 ## How we work
 
-The [Dev Bible](dev-bible/README.md) holds the rules every repo follows: branches, versioning, code style, naming, testing, security, CI and plans. Its one-page summary is [core-rules.md](dev-bible/core-rules.md).
-
-The shared files every repo carries live in `standards/`, and the scripts in `scripts/` copy them out and apply the GitHub settings. See [repo-standard.md](dev-bible/repo-standard.md).
+The [Dev Bible](standards/dev-bible.md) holds the rules every repo follows. The sync copies it into every repo's `CLAUDE.md`, so people and agents read the same text.
 
 ## Planned features
 
@@ -56,3 +54,73 @@ git clone --recurse-submodules https://github.com/YuvrajGupta1808/paramorph-stud
 
 - [Chili3D](https://github.com/xiangechen/chili3d), an open-source browser CAD app under AGPL-3.0. The `app` repo is a fork of it.
 - [Open CASCADE](https://dev.opencascade.org/), the geometry engine, under LGPL-2.1.
+
+## Maintaining the repos
+
+Every repo carries the same shared files. They are written once here and copied out by scripts run from the root of this repo.
+
+### Commands
+
+```bash
+# Copy the shared files and the Dev Bible into this repo and every submodule.
+bash scripts/sync-standards.sh
+
+# List every file that differs from the standard. Changes nothing.
+bash scripts/sync-standards.sh --check
+
+# Apply the GitHub settings and rulesets to every repo.
+bash scripts/configure-github.sh
+
+# Delete the finished plans in every repo's .plans/archive/.
+bash scripts/clear-archived-plans.sh
+
+# Run the tests for the scripts.
+bash scripts/tests/run.sh
+```
+
+- Every script is safe to run again at any time.
+- Never edit a synced file inside a repo. Change the source here, sync, and open one pull request per repo.
+- The nightly run here checks for drift and fails on any.
+
+### What the sync copies
+
+- `standards/sync-to-all-repos/` goes to every repo: `.coderabbit.yaml`, `dependabot.yml`, the pull request template, `SECURITY.md`, `ci.yml`, `nightly.yml` and `.plans/`.
+- `standards/sync-to-non-forks/` goes only to repos we fully own: `.editorconfig`, `.gitignore` and `release.yml`. The `app` fork keeps Chili3D's own and is released by hand.
+- `CLAUDE.md` in every repo keeps the repo's own notes above the `paramorph-standards` markers. Between the markers, the sync writes `standards/dev-bible.md`.
+
+### The pipeline
+
+- Every repo's workflows call `.github/workflows/reusable-ci.yml` and `reusable-release.yml` here.
+- On a pull request: `policy` runs `scripts/check-pr-policy.sh`, and `dependency-review` blocks new high-severity vulnerabilities.
+- Per stack, when its files exist: `dotnet` (build with warnings as errors, format check, test), `node` (`npm ci`, then `lint`, `test`, `build`), and `scripts` (`scripts/tests/run.sh`).
+- `ci / passed` reports the combined result. It is the one check the rulesets require.
+- A repo tunes the pipeline through GitHub Actions variables kept in `standards/ci-variables/<repo>.env`: `CI_DOTNET_VERSION` (default `10.0.x`), `CI_NODE_CHECKS` (default `lint,test,build`), `CI_NODE_VERSION` (default `lts/*`).
+
+### GitHub settings
+
+`scripts/configure-github.sh` sets, in every repo:
+
+- default branch `main`, branches deleted after merge, rebase merges off,
+- ruleset `develop`: pull request, squash or merge commit, `ci / passed`, no force push or deletion,
+- ruleset `main`: pull request, merge commit only, `ci / passed`, no force push or deletion,
+- ruleset `release-tags`: `v*` tags cannot move or be deleted,
+- secret scanning with push protection, Dependabot alerts, private vulnerability reporting, CodeQL, and a read-only workflow token.
+
+The settings and rulesets live in `standards/github-settings/`. The rulesets have no bypass list, so they bind the owner too.
+
+### Weekly sync
+
+1. With every repo on an up-to-date `develop`, run `bash scripts/clear-archived-plans.sh`.
+2. In each repo it changed, land the deletions on `develop` through a pull request from `chore/clear-archived-plans` titled `chore(plans): clear archived plans`.
+3. In each repo with new work, open a pull request from `develop` into `main` titled `chore(release): weekly sync`.
+4. After CI passes, merge it with a merge commit. The release workflow tags the new version.
+5. Here, move each submodule pin to its new `main` commit.
+
+### Adding a repo
+
+1. Create it on GitHub with a `main` branch, and add it here as a submodule.
+2. Create `develop` from `main` and push it.
+3. Run `bash scripts/configure-github.sh <path>` before the first pull request, because dependency review needs the dependency graph it turns on.
+4. Run `bash scripts/sync-standards.sh` and land the result through a pull request.
+5. Add the repo to the table above.
+6. The first project of a new stack brings its tooling in the same pull request: for .NET a solution file, `Directory.Build.props` with warnings as errors and a `nuget` Dependabot entry; for Node a lock file, `lint`, `test` and `build` scripts and an `npm` entry.

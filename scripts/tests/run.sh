@@ -4,10 +4,13 @@ set -euo pipefail
 
 SCRIPTS_DIRECTORY="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 readonly SCRIPTS_DIRECTORY
+readonly CLEAR_ARCHIVED_PLANS="${SCRIPTS_DIRECTORY}/clear-archived-plans.sh"
 readonly EXIT_FAIL=1
+readonly CODERABBIT_CONFIG="${SCRIPTS_DIRECTORY}/../standards/sync-to-all-repos/.coderabbit.yaml"
 readonly EXIT_PASS=0
 readonly NEXT_VERSION="${SCRIPTS_DIRECTORY}/next-version.sh"
 readonly POLICY="${SCRIPTS_DIRECTORY}/check-pr-policy.sh"
+readonly STUDIO_DIRECTORY="${SCRIPTS_DIRECTORY}/.."
 
 WORK_DIRECTORY="$(mktemp -d)"
 readonly WORK_DIRECTORY
@@ -170,10 +173,114 @@ test_attribution_policy() {
         "$(policy_exit_code "fix/empty-file" "develop" "fix: handle empty file" "src/upload.ts" "Fixes the upload." "${human_trailer}")"
 }
 
+# --- sync-standards.sh -------------------------------------------------------
+
+# Builds a copy of the parent repo with one submodule, "child", that has the old
+# AGENTS.md layout, notes above the managed block and CLAUDE.md as a link to it,
+# and SECURITY.md still at its root.
+new_studio_with_legacy_child() {
+    local studio
+    studio="$(new_repository)"
+    cp -R "${STUDIO_DIRECTORY}/scripts" "${STUDIO_DIRECTORY}/standards" "${studio}/"
+    mkdir -p "${studio}/child"
+    git config --file "${studio}/.gitmodules" submodule.child.path child
+    git config --file "${studio}/.gitmodules" submodule.child.url https://github.com/example/child.git
+    git -C "${studio}/child" init --quiet
+    printf '# child\n\nChild-only note.\n\n<!-- paramorph-standards:start -->\nold rules\n<!-- paramorph-standards:end -->\n' \
+        > "${studio}/child/AGENTS.md"
+    ln -s AGENTS.md "${studio}/child/CLAUDE.md"
+    echo "# Security" > "${studio}/child/SECURITY.md"
+    echo "${studio}"
+}
+
+sync_exit_code() {
+    if bash "$1/scripts/sync-standards.sh" "${@:2}" > /dev/null 2>&1; then
+        echo "${EXIT_PASS}"
+    else
+        echo "${EXIT_FAIL}"
+    fi
+}
+
+test_sync_agent_file() {
+    local studio
+    studio="$(new_studio_with_legacy_child)"
+
+    assert_equals "the check fails while a repo still has AGENTS.md" "${EXIT_FAIL}" "$(sync_exit_code "${studio}" --check)"
+    assert_equals "the sync succeeds" "${EXIT_PASS}" "$(sync_exit_code "${studio}")"
+    assert_equals "the sync removes AGENTS.md" "absent" "$([ -e "${studio}/child/AGENTS.md" ] && echo present || echo absent)"
+    assert_equals "the sync turns the CLAUDE.md link into a file" "file" "$([ -f "${studio}/child/CLAUDE.md" ] && [ ! -L "${studio}/child/CLAUDE.md" ] && echo file || echo link)"
+    assert_equals "the sync keeps the repo's own notes" "1" "$(grep -c 'Child-only note.' "${studio}/child/CLAUDE.md")"
+    assert_equals "the sync writes the Dev Bible" "1" "$(grep -c '^# Paramorph Dev Bible$' "${studio}/child/CLAUDE.md")"
+    assert_equals "the sync removes SECURITY.md from the root" "absent" "$(path_state "${studio}/child/SECURITY.md")"
+    assert_equals "the sync writes SECURITY.md into .github" "present" "$(path_state "${studio}/child/.github/SECURITY.md")"
+    assert_equals "the check passes after the sync" "${EXIT_PASS}" "$(sync_exit_code "${studio}" --check)"
+}
+
+# --- clear-archived-plans.sh -------------------------------------------------
+
+# Builds a copy of the parent repo with one submodule, "child", that has an
+# active plan and an archived one beside the archive's .gitkeep.
+new_studio_with_archived_plan() {
+    local studio
+    studio="$(new_repository)"
+    cp -R "${STUDIO_DIRECTORY}/scripts" "${STUDIO_DIRECTORY}/standards" "${studio}/"
+    mkdir -p "${studio}/.plans/archive" "${studio}/child/.plans/archive"
+    git config --file "${studio}/.gitmodules" submodule.child.path child
+    git config --file "${studio}/.gitmodules" submodule.child.url https://github.com/example/child.git
+    touch "${studio}/.plans/archive/.gitkeep" "${studio}/child/.plans/archive/.gitkeep"
+    echo "# Proof score" > "${studio}/child/.plans/0013-proof-score.md"
+    echo "# Upload" > "${studio}/child/.plans/archive/0012-upload.md"
+    echo "${studio}"
+}
+
+path_state() {
+    if [ -e "$1" ]; then
+        echo present
+    else
+        echo absent
+    fi
+}
+
+test_clear_archived_plans() {
+    local studio exit_code
+    studio="$(new_studio_with_archived_plan)"
+
+    bash "${studio}/scripts/clear-archived-plans.sh" > /dev/null
+    assert_equals "the clear removes an archived plan" "absent" "$(path_state "${studio}/child/.plans/archive/0012-upload.md")"
+    assert_equals "the clear keeps the archive folder" "present" "$(path_state "${studio}/child/.plans/archive/.gitkeep")"
+    assert_equals "the clear keeps an active plan" "present" "$(path_state "${studio}/child/.plans/0013-proof-score.md")"
+
+    rm -r "${studio}/child/.plans"
+    exit_code="${EXIT_PASS}"
+    bash "${studio}/scripts/clear-archived-plans.sh" child > /dev/null 2>&1 || exit_code="${EXIT_FAIL}"
+    assert_equals "the clear fails for a repo without an archive" "${EXIT_FAIL}" "${exit_code}"
+}
+
+# --- standards/sync-to-all-repos/.coderabbit.yaml ---------------------------
+
+# Prints the "enabled:" value of one block under "reviews:", such as auto_review.
+coderabbit_review_setting() {
+    awk -v block="$1" '
+        /^[^ #]/ { in_reviews = ($0 == "reviews:") }
+        in_reviews && /^  [^ #]/ { in_block = ($0 == "  " block ":") }
+        in_reviews && in_block && $1 == "enabled:" { print $2; exit }
+    ' "${CODERABBIT_CONFIG}"
+}
+
+test_coderabbit_config() {
+    assert_equals "CodeRabbit reviews every pull request" "true" "$(coderabbit_review_setting auto_review)"
+    assert_equals "CodeRabbit approves once blocking findings are resolved" "true" "$(coderabbit_review_setting auto_approvals)"
+    assert_equals "CodeRabbit reviews pull requests into develop" "1" \
+        "$(grep -cx '      - develop' "${CODERABBIT_CONFIG}")"
+}
+
 main() {
     test_next_version
     test_policy
     test_attribution_policy
+    test_clear_archived_plans
+    test_coderabbit_config
+    test_sync_agent_file
 
     echo "${passed_count} passed, ${failed_count} failed"
     if [ "${failed_count}" -gt 0 ]; then

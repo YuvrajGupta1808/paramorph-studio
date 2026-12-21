@@ -1,5 +1,5 @@
 # Publishes a tagged release when the commits since the last tag call for one.
-# See dev-bible/versioning.md.
+# See the versioning section of standards/dev-bible.md.
 name: Reusable release
 
 on:

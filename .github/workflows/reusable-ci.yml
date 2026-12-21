@@ -1,4 +1,4 @@
-# The one pipeline every Paramorph repo calls. See dev-bible/ci-cd.md.
+# The one pipeline every Paramorph repo calls. See "The pipeline" in README.md.
 name: Reusable CI
 
 on:
