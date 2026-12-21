@@ -71,11 +71,14 @@ bash scripts/sync-standards.sh --check
 # Apply the GitHub settings and rulesets to every repo.
 bash scripts/configure-github.sh
 
+# Delete the finished plans in every repo's .plans/archive/.
+bash scripts/clear-archived-plans.sh
+
 # Run the tests for the scripts.
 bash scripts/tests/run.sh
 ```
 
-- Both scripts are safe to run again at any time.
+- Every script is safe to run again at any time.
 - Never edit a synced file inside a repo. Change the source here, sync, and open one pull request per repo.
 - The nightly run here checks for drift and fails on any.
 
@@ -97,7 +100,7 @@ bash scripts/tests/run.sh
 
 `scripts/configure-github.sh` sets, in every repo:
 
-- default branch `develop`, branches deleted after merge, rebase merges off,
+- default branch `main`, branches deleted after merge, rebase merges off,
 - ruleset `develop`: pull request, squash or merge commit, `ci / passed`, no force push or deletion,
 - ruleset `main`: pull request, merge commit only, `ci / passed`, no force push or deletion,
 - ruleset `release-tags`: `v*` tags cannot move or be deleted,
@@ -107,9 +110,11 @@ The rulesets have no bypass list, so they bind the owner too.
 
 ### Weekly sync
 
-1. In each repo with new work, open a pull request from `develop` into `main` titled `chore(release): weekly sync`.
-2. After CI passes, merge it with a merge commit. The release workflow tags the new version.
-3. Here, move each submodule pin to its new `main` commit.
+1. With every repo on an up-to-date `develop`, run `bash scripts/clear-archived-plans.sh`.
+2. In each repo it changed, land the deletions on `develop` through a pull request from `chore/clear-archived-plans` titled `chore(plans): clear archived plans`.
+3. In each repo with new work, open a pull request from `develop` into `main` titled `chore(release): weekly sync`.
+4. After CI passes, merge it with a merge commit. The release workflow tags the new version.
+5. Here, move each submodule pin to its new `main` commit.
 
 ### Adding a repo
 
