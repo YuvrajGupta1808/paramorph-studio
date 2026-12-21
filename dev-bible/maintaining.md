@@ -32,8 +32,7 @@ Never edit a synced file inside a repo: change the source in `standards/` or `de
 | `.github/workflows/release.yml` | `standards/owned/` | Tags a release on each push to `main` |
 | `.gitignore` | `standards/owned/` | Keeps build output, secrets and local settings out of git |
 | `.plans/` | `standards/common/` | The plan template and folder |
-| `AGENTS.md` | Generated | Agent notes, with the core rules between the `paramorph-standards` markers |
-| `CLAUDE.md` | Generated | A link to `AGENTS.md` |
+| `CLAUDE.md` | Generated | Agent notes, with the core rules between the `paramorph-standards` markers |
 | `SECURITY.md` | `standards/common/` | Points to GitHub's private vulnerability reporting |
 
 `standards/common/` goes to every repo and `standards/owned/` only to repos we fully own. The `app` fork keeps Chili3D's formatting setup and `.gitignore`, with the secret and local-settings lines added by hand, and has no automatic release. Each repo writes its own `README.md`, which says what the repo is and gives the commands to build, test and start it.

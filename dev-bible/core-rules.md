@@ -16,3 +16,4 @@ These rules apply in every Paramorph repo. The full text, with examples, is the 
 12. Use the product vocabulary from the Dev Bible's `code.md`. Do not name things `Manager`, `Helper`, `Util`, `Data`, `Info` or `Temp`.
 13. Every behaviour change ships with a test, and the test name states the behaviour.
 14. No AI attribution anywhere. Never add an AI tool as author or co-author of a commit, and never add a "generated with" line to a commit, pull request, issue or comment. The work is credited to its human author alone.
+15. Load the `technical-writing` skill before writing or editing a document. Each fact lives in one file, and other files link to it.

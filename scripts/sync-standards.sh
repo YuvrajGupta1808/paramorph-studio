@@ -9,14 +9,15 @@ set -euo pipefail
 # shellcheck source=lib/repos.sh
 source "$(dirname "${BASH_SOURCE[0]}")/lib/repos.sh"
 
-readonly AGENTS_FILE="AGENTS.md"
-readonly AGENTS_INTRO="Notes for coding agents working in this repo. Write repo-specific notes above the managed block. The block itself is replaced on every sync."
-readonly AGENTS_LINK="CLAUDE.md"
+readonly AGENT_FILE="CLAUDE.md"
+readonly AGENT_INTRO="Notes for coding agents working in this repo. Write repo-specific notes above the managed block. The block itself is replaced on every sync."
 readonly BLOCK_END="<!-- paramorph-standards:end -->"
 readonly BLOCK_START="<!-- paramorph-standards:start -->"
 readonly CHECK_FLAG="--check"
 readonly COMMON_DIRECTORY="${REPO_ROOT}/standards/common"
 readonly CORE_RULES_FILE="${REPO_ROOT}/dev-bible/core-rules.md"
+# Agent notes used to live here, with CLAUDE.md as a link to it. The sync folds it into CLAUDE.md.
+readonly LEGACY_AGENT_FILE="AGENTS.md"
 readonly OWNED_DIRECTORY="${REPO_ROOT}/standards/owned"
 # The parent calls the pipeline from its own checkout, so it keeps its own workflow files.
 readonly PARENT_SKIPPED_PREFIX=".github/workflows/"
@@ -68,60 +69,84 @@ write_managed_block() {
 }
 
 replace_managed_block() {
-    local agents_path="$1"
+    local agent_path="$1"
     local block_file="$2"
     awk -v start="${BLOCK_START}" -v end="${BLOCK_END}" -v block_file="${block_file}" '
         $0 == start { while ((getline line < block_file) > 0) print line; skipping = 1; next }
         $0 == end { skipping = 0; next }
         !skipping { print }
-    ' "${agents_path}"
+    ' "${agent_path}"
 }
 
-# Prints what a target's AGENTS.md should contain.
-render_agents_file() {
+# Prints the file that holds a target's current agent notes, or nothing when there is none.
+current_agent_path() {
+    local target="$1"
+    local agent_path="${REPO_ROOT}/${target}/${AGENT_FILE}"
+    local legacy_path="${REPO_ROOT}/${target}/${LEGACY_AGENT_FILE}"
+
+    if [ -f "${agent_path}" ] && [ ! -L "${agent_path}" ]; then
+        echo "${agent_path}"
+    elif [ -f "${legacy_path}" ]; then
+        echo "${legacy_path}"
+    fi
+}
+
+# Prints what a target's CLAUDE.md should contain.
+render_agent_file() {
     local target="$1"
     local block_file="$2"
-    local agents_path="${REPO_ROOT}/${target}/${AGENTS_FILE}"
-    local repository
+    local agent_path repository
+    agent_path="$(current_agent_path "${target}")"
     repository="$(github_repository_for "${target}")"
 
-    if [ ! -f "${agents_path}" ]; then
-        printf '# %s\n\n%s\n\n' "${repository#*/}" "${AGENTS_INTRO}"
+    if [ -z "${agent_path}" ]; then
+        printf '# %s\n\n%s\n\n' "${repository#*/}" "${AGENT_INTRO}"
         cat "${block_file}"
-    elif grep -qxF -- "${BLOCK_START}" "${agents_path}"; then
-        replace_managed_block "${agents_path}" "${block_file}"
+    elif grep -qxF -- "${BLOCK_START}" "${agent_path}"; then
+        replace_managed_block "${agent_path}" "${block_file}"
     else
-        cat "${agents_path}"
+        cat "${agent_path}"
         echo
         cat "${block_file}"
     fi
 }
 
-sync_agents_link() {
+remove_path() {
     local target="$1"
-    local link_path="${REPO_ROOT}/${target}/${AGENTS_LINK}"
+    local relative_path="$2"
+    local path="${REPO_ROOT}/${target}/${relative_path}"
 
-    if [ -e "${link_path}" ] || [ -L "${link_path}" ]; then
+    if [ ! -e "${path}" ] && [ ! -L "${path}" ]; then
         return
     fi
     if [ "${check_only}" = true ]; then
-        report_drift "${target}" "${AGENTS_LINK}"
+        report_drift "${target}" "${relative_path}"
         return
     fi
-    ln -s "${AGENTS_FILE}" "${link_path}"
-    echo "linked ${target}/${AGENTS_LINK}"
+    rm "${path}"
+    echo "removed ${target}/${relative_path}"
+}
+
+# Removes AGENTS.md and the CLAUDE.md link to it, once their notes are rendered.
+retire_legacy_agent_files() {
+    local target="$1"
+
+    remove_path "${target}" "${LEGACY_AGENT_FILE}"
+    if [ -L "${REPO_ROOT}/${target}/${AGENT_FILE}" ]; then
+        remove_path "${target}" "${AGENT_FILE}"
+    fi
 }
 
 sync_agents() {
     local target="$1"
     local work_directory="$2"
     local block_file="${work_directory}/block.md"
-    local rendered_file="${work_directory}/agents.md"
+    local rendered_file="${work_directory}/agent.md"
 
     write_managed_block > "${block_file}"
-    render_agents_file "${target}" "${block_file}" > "${rendered_file}"
-    sync_file "${rendered_file}" "${target}" "${AGENTS_FILE}"
-    sync_agents_link "${target}"
+    render_agent_file "${target}" "${block_file}" > "${rendered_file}"
+    retire_legacy_agent_files "${target}"
+    sync_file "${rendered_file}" "${target}" "${AGENT_FILE}"
 }
 
 sync_target() {

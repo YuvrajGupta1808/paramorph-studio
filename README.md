@@ -11,7 +11,7 @@ Planning stage. The repos and their shared engineering standards are set up, and
 
 ## How we work
 
-The [Dev Bible](dev-bible/README.md) holds the rules every repo follows, starting with the 14 [core rules](dev-bible/core-rules.md). The shared files every repo carries live in `standards/`, and [maintaining.md](dev-bible/maintaining.md) explains how the scripts copy them out.
+The [Dev Bible](dev-bible/README.md) holds the rules every repo follows, starting with the 15 [core rules](dev-bible/core-rules.md). The shared files every repo carries live in `standards/`, and [maintaining.md](dev-bible/maintaining.md) explains how the scripts copy them out.
 
 ## Planned features
 

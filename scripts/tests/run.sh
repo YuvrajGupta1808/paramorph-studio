@@ -8,6 +8,7 @@ readonly EXIT_FAIL=1
 readonly EXIT_PASS=0
 readonly NEXT_VERSION="${SCRIPTS_DIRECTORY}/next-version.sh"
 readonly POLICY="${SCRIPTS_DIRECTORY}/check-pr-policy.sh"
+readonly STUDIO_DIRECTORY="${SCRIPTS_DIRECTORY}/.."
 
 WORK_DIRECTORY="$(mktemp -d)"
 readonly WORK_DIRECTORY
@@ -170,10 +171,51 @@ test_attribution_policy() {
         "$(policy_exit_code "fix/empty-file" "develop" "fix: handle empty file" "src/upload.ts" "Fixes the upload." "${human_trailer}")"
 }
 
+# --- sync-standards.sh -------------------------------------------------------
+
+# Builds a copy of the parent repo with one submodule, "child", that has the old
+# AGENTS.md layout: notes above the managed block and CLAUDE.md as a link to it.
+new_studio_with_legacy_child() {
+    local studio
+    studio="$(new_repository)"
+    cp -R "${STUDIO_DIRECTORY}/scripts" "${STUDIO_DIRECTORY}/standards" "${studio}/"
+    mkdir -p "${studio}/dev-bible" "${studio}/child"
+    cp "${STUDIO_DIRECTORY}/dev-bible/core-rules.md" "${studio}/dev-bible/"
+    git config --file "${studio}/.gitmodules" submodule.child.path child
+    git config --file "${studio}/.gitmodules" submodule.child.url https://github.com/example/child.git
+    git -C "${studio}/child" init --quiet
+    printf '# child\n\nChild-only note.\n\n<!-- paramorph-standards:start -->\nold rules\n<!-- paramorph-standards:end -->\n' \
+        > "${studio}/child/AGENTS.md"
+    ln -s AGENTS.md "${studio}/child/CLAUDE.md"
+    echo "${studio}"
+}
+
+sync_exit_code() {
+    if bash "$1/scripts/sync-standards.sh" "${@:2}" > /dev/null 2>&1; then
+        echo "${EXIT_PASS}"
+    else
+        echo "${EXIT_FAIL}"
+    fi
+}
+
+test_sync_agent_file() {
+    local studio
+    studio="$(new_studio_with_legacy_child)"
+
+    assert_equals "the check fails while a repo still has AGENTS.md" "${EXIT_FAIL}" "$(sync_exit_code "${studio}" --check)"
+    assert_equals "the sync succeeds" "${EXIT_PASS}" "$(sync_exit_code "${studio}")"
+    assert_equals "the sync removes AGENTS.md" "absent" "$([ -e "${studio}/child/AGENTS.md" ] && echo present || echo absent)"
+    assert_equals "the sync turns the CLAUDE.md link into a file" "file" "$([ -f "${studio}/child/CLAUDE.md" ] && [ ! -L "${studio}/child/CLAUDE.md" ] && echo file || echo link)"
+    assert_equals "the sync keeps the repo's own notes" "1" "$(grep -c 'Child-only note.' "${studio}/child/CLAUDE.md")"
+    assert_equals "the sync writes the current core rules" "1" "$(grep -c 'Paramorph core rules' "${studio}/child/CLAUDE.md")"
+    assert_equals "the check passes after the sync" "${EXIT_PASS}" "$(sync_exit_code "${studio}" --check)"
+}
+
 main() {
     test_next_version
     test_policy
     test_attribution_policy
+    test_sync_agent_file
 
     echo "${passed_count} passed, ${failed_count} failed"
     if [ "${failed_count}" -gt 0 ]; then
