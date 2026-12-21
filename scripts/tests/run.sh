@@ -5,6 +5,7 @@ set -euo pipefail
 SCRIPTS_DIRECTORY="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 readonly SCRIPTS_DIRECTORY
 readonly EXIT_FAIL=1
+readonly CODERABBIT_CONFIG="${SCRIPTS_DIRECTORY}/../standards/common/.coderabbit.yaml"
 readonly EXIT_PASS=0
 readonly NEXT_VERSION="${SCRIPTS_DIRECTORY}/next-version.sh"
 readonly POLICY="${SCRIPTS_DIRECTORY}/check-pr-policy.sh"
@@ -211,10 +212,27 @@ test_sync_agent_file() {
     assert_equals "the check passes after the sync" "${EXIT_PASS}" "$(sync_exit_code "${studio}" --check)"
 }
 
+# --- standards/common/.coderabbit.yaml --------------------------------------
+
+# Prints the "enabled:" value of one block under "reviews:", such as auto_review.
+coderabbit_review_setting() {
+    awk -v block="$1" '
+        /^[^ #]/ { in_reviews = ($0 == "reviews:") }
+        in_reviews && /^  [^ #]/ { in_block = ($0 == "  " block ":") }
+        in_reviews && in_block && $1 == "enabled:" { print $2; exit }
+    ' "${CODERABBIT_CONFIG}"
+}
+
+test_coderabbit_config() {
+    assert_equals "CodeRabbit reviews every pull request" "true" "$(coderabbit_review_setting auto_review)"
+    assert_equals "CodeRabbit approves once blocking findings are resolved" "true" "$(coderabbit_review_setting auto_approvals)"
+}
+
 main() {
     test_next_version
     test_policy
     test_attribution_policy
+    test_coderabbit_config
     test_sync_agent_file
 
     echo "${passed_count} passed, ${failed_count} failed"
