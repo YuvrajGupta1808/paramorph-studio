@@ -13,12 +13,14 @@ readonly AGENT_FILE="CLAUDE.md"
 readonly AGENT_INTRO="Notes for coding agents working in this repo. Write repo-specific notes above the managed block. The block itself is replaced on every sync."
 readonly BLOCK_END="<!-- paramorph-standards:end -->"
 readonly BLOCK_START="<!-- paramorph-standards:start -->"
+readonly ALL_REPOS_DIRECTORY="${REPO_ROOT}/standards/sync-to-all-repos"
 readonly CHECK_FLAG="--check"
-readonly COMMON_DIRECTORY="${REPO_ROOT}/standards/common"
-readonly DEV_BIBLE_FILE="${REPO_ROOT}/dev-bible.md"
+readonly DEV_BIBLE_FILE="${REPO_ROOT}/standards/dev-bible.md"
 # Agent notes used to live here, with CLAUDE.md as a link to it. The sync folds it into CLAUDE.md.
 readonly LEGACY_AGENT_FILE="AGENTS.md"
-readonly OWNED_DIRECTORY="${REPO_ROOT}/standards/owned"
+# Files that moved inside a repo. The sync writes them at their new path and removes them here.
+readonly MOVED_FILES=("SECURITY.md")
+readonly NON_FORKS_DIRECTORY="${REPO_ROOT}/standards/sync-to-non-forks"
 # The parent calls the pipeline from its own checkout, so it keeps its own workflow files.
 readonly PARENT_SKIPPED_PREFIX=".github/workflows/"
 
@@ -137,6 +139,15 @@ retire_legacy_agent_files() {
     fi
 }
 
+retire_moved_files() {
+    local target="$1"
+    local relative_path
+
+    for relative_path in "${MOVED_FILES[@]}"; do
+        remove_path "${target}" "${relative_path}"
+    done
+}
+
 sync_agents() {
     local target="$1"
     local work_directory="$2"
@@ -156,10 +167,11 @@ sync_target() {
     if [ ! -e "${REPO_ROOT}/${target}/.git" ]; then
         fail "'${target}' is not checked out. Run: git submodule update --init"
     fi
-    sync_directory "${COMMON_DIRECTORY}" "${target}"
+    sync_directory "${ALL_REPOS_DIRECTORY}" "${target}"
     if ! is_forked_target "${target}"; then
-        sync_directory "${OWNED_DIRECTORY}" "${target}"
+        sync_directory "${NON_FORKS_DIRECTORY}" "${target}"
     fi
+    retire_moved_files "${target}"
     sync_agents "${target}" "${work_directory}"
 }
 

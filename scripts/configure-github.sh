@@ -10,9 +10,9 @@ set -euo pipefail
 # shellcheck source=lib/repos.sh
 source "$(dirname "${BASH_SOURCE[0]}")/lib/repos.sh"
 
-readonly GITHUB_DIRECTORY="${REPO_ROOT}/standards/github"
+readonly GITHUB_DIRECTORY="${REPO_ROOT}/standards/github-settings"
 readonly PARENT_VARIABLES_NAME="studio"
-readonly VARIABLES_DIRECTORY="${REPO_ROOT}/standards/variables"
+readonly VARIABLES_DIRECTORY="${REPO_ROOT}/standards/ci-variables"
 
 require_tools() {
     command -v gh > /dev/null || fail "the GitHub CLI (gh) is required"

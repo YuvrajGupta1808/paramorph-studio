@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Checks one pull request against the branch, title, plan and attribution rules in dev-bible.md.
+# Checks one pull request against the branch, title, plan and attribution rules in standards/dev-bible.md.
 #
 # Usage: HEAD_REF=<branch> BASE_REF=<branch> PR_TITLE=<title> [PR_BODY=<description>] \
 #            check-pr-policy.sh <changed-files-list> [commit-messages-file]
@@ -94,7 +94,7 @@ main() {
     check_attribution "${PR_BODY:-}" "${commit_messages}"
 
     if [ "${failure_count}" -gt 0 ]; then
-        echo "${failure_count} policy check(s) failed. See dev-bible.md." >&2
+        echo "${failure_count} policy check(s) failed. See standards/dev-bible.md." >&2
         exit 1
     fi
     echo "All policy checks passed."

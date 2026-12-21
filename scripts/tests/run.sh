@@ -6,7 +6,7 @@ SCRIPTS_DIRECTORY="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 readonly SCRIPTS_DIRECTORY
 readonly CLEAR_ARCHIVED_PLANS="${SCRIPTS_DIRECTORY}/clear-archived-plans.sh"
 readonly EXIT_FAIL=1
-readonly CODERABBIT_CONFIG="${SCRIPTS_DIRECTORY}/../standards/common/.coderabbit.yaml"
+readonly CODERABBIT_CONFIG="${SCRIPTS_DIRECTORY}/../standards/sync-to-all-repos/.coderabbit.yaml"
 readonly EXIT_PASS=0
 readonly NEXT_VERSION="${SCRIPTS_DIRECTORY}/next-version.sh"
 readonly POLICY="${SCRIPTS_DIRECTORY}/check-pr-policy.sh"
@@ -176,19 +176,20 @@ test_attribution_policy() {
 # --- sync-standards.sh -------------------------------------------------------
 
 # Builds a copy of the parent repo with one submodule, "child", that has the old
-# AGENTS.md layout: notes above the managed block and CLAUDE.md as a link to it.
+# AGENTS.md layout, notes above the managed block and CLAUDE.md as a link to it,
+# and SECURITY.md still at its root.
 new_studio_with_legacy_child() {
     local studio
     studio="$(new_repository)"
     cp -R "${STUDIO_DIRECTORY}/scripts" "${STUDIO_DIRECTORY}/standards" "${studio}/"
     mkdir -p "${studio}/child"
-    cp "${STUDIO_DIRECTORY}/dev-bible.md" "${studio}/"
     git config --file "${studio}/.gitmodules" submodule.child.path child
     git config --file "${studio}/.gitmodules" submodule.child.url https://github.com/example/child.git
     git -C "${studio}/child" init --quiet
     printf '# child\n\nChild-only note.\n\n<!-- paramorph-standards:start -->\nold rules\n<!-- paramorph-standards:end -->\n' \
         > "${studio}/child/AGENTS.md"
     ln -s AGENTS.md "${studio}/child/CLAUDE.md"
+    echo "# Security" > "${studio}/child/SECURITY.md"
     echo "${studio}"
 }
 
@@ -210,6 +211,8 @@ test_sync_agent_file() {
     assert_equals "the sync turns the CLAUDE.md link into a file" "file" "$([ -f "${studio}/child/CLAUDE.md" ] && [ ! -L "${studio}/child/CLAUDE.md" ] && echo file || echo link)"
     assert_equals "the sync keeps the repo's own notes" "1" "$(grep -c 'Child-only note.' "${studio}/child/CLAUDE.md")"
     assert_equals "the sync writes the Dev Bible" "1" "$(grep -c '^# Paramorph Dev Bible$' "${studio}/child/CLAUDE.md")"
+    assert_equals "the sync removes SECURITY.md from the root" "absent" "$(path_state "${studio}/child/SECURITY.md")"
+    assert_equals "the sync writes SECURITY.md into .github" "present" "$(path_state "${studio}/child/.github/SECURITY.md")"
     assert_equals "the check passes after the sync" "${EXIT_PASS}" "$(sync_exit_code "${studio}" --check)"
 }
 
@@ -253,7 +256,7 @@ test_clear_archived_plans() {
     assert_equals "the clear fails for a repo without an archive" "${EXIT_FAIL}" "${exit_code}"
 }
 
-# --- standards/common/.coderabbit.yaml --------------------------------------
+# --- standards/sync-to-all-repos/.coderabbit.yaml ---------------------------
 
 # Prints the "enabled:" value of one block under "reviews:", such as auto_review.
 coderabbit_review_setting() {
