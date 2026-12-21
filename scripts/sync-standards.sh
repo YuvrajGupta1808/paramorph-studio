@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Copies the shared standard files into the parent repo and every submodule.
-# See dev-bible/maintaining.md.
+# See "Maintaining the repos" in README.md.
 #
 # Usage: sync-standards.sh [--check]
 #   --check   change nothing; list every file that differs and exit 1 if any does
@@ -15,7 +15,7 @@ readonly BLOCK_END="<!-- paramorph-standards:end -->"
 readonly BLOCK_START="<!-- paramorph-standards:start -->"
 readonly CHECK_FLAG="--check"
 readonly COMMON_DIRECTORY="${REPO_ROOT}/standards/common"
-readonly CORE_RULES_FILE="${REPO_ROOT}/dev-bible/core-rules.md"
+readonly DEV_BIBLE_FILE="${REPO_ROOT}/dev-bible.md"
 # Agent notes used to live here, with CLAUDE.md as a link to it. The sync folds it into CLAUDE.md.
 readonly LEGACY_AGENT_FILE="AGENTS.md"
 readonly OWNED_DIRECTORY="${REPO_ROOT}/standards/owned"
@@ -64,7 +64,7 @@ sync_directory() {
 
 write_managed_block() {
     echo "${BLOCK_START}"
-    cat "${CORE_RULES_FILE}"
+    cat "${DEV_BIBLE_FILE}"
     echo "${BLOCK_END}"
 }
 
