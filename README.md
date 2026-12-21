@@ -11,7 +11,7 @@ Planning stage. The repos and their shared engineering standards are set up, and
 
 ## How we work
 
-The [Dev Bible](dev-bible.md) holds the rules every repo follows. The sync copies it into every repo's `CLAUDE.md`, so people and agents read the same text.
+The [Dev Bible](standards/dev-bible.md) holds the rules every repo follows. The sync copies it into every repo's `CLAUDE.md`, so people and agents read the same text.
 
 ## Planned features
 
@@ -84,9 +84,9 @@ bash scripts/tests/run.sh
 
 ### What the sync copies
 
-- `standards/common/` goes to every repo: `.coderabbit.yaml`, `dependabot.yml`, the pull request template, `ci.yml`, `nightly.yml`, `.plans/` and `SECURITY.md`.
-- `standards/owned/` goes only to repos we fully own: `.editorconfig`, `.gitignore` and `release.yml`. The `app` fork keeps Chili3D's own and is released by hand.
-- `CLAUDE.md` in every repo keeps the repo's own notes above the `paramorph-standards` markers. Between the markers, the sync writes `dev-bible.md`.
+- `standards/sync-to-all-repos/` goes to every repo: `.coderabbit.yaml`, `dependabot.yml`, the pull request template, `SECURITY.md`, `ci.yml`, `nightly.yml` and `.plans/`.
+- `standards/sync-to-non-forks/` goes only to repos we fully own: `.editorconfig`, `.gitignore` and `release.yml`. The `app` fork keeps Chili3D's own and is released by hand.
+- `CLAUDE.md` in every repo keeps the repo's own notes above the `paramorph-standards` markers. Between the markers, the sync writes `standards/dev-bible.md`.
 
 ### The pipeline
 
@@ -94,7 +94,7 @@ bash scripts/tests/run.sh
 - On a pull request: `policy` runs `scripts/check-pr-policy.sh`, and `dependency-review` blocks new high-severity vulnerabilities.
 - Per stack, when its files exist: `dotnet` (build with warnings as errors, format check, test), `node` (`npm ci`, then `lint`, `test`, `build`), and `scripts` (`scripts/tests/run.sh`).
 - `ci / passed` reports the combined result. It is the one check the rulesets require.
-- A repo tunes the pipeline through GitHub Actions variables kept in `standards/variables/<repo>.env`: `CI_DOTNET_VERSION` (default `10.0.x`), `CI_NODE_CHECKS` (default `lint,test,build`), `CI_NODE_VERSION` (default `lts/*`).
+- A repo tunes the pipeline through GitHub Actions variables kept in `standards/ci-variables/<repo>.env`: `CI_DOTNET_VERSION` (default `10.0.x`), `CI_NODE_CHECKS` (default `lint,test,build`), `CI_NODE_VERSION` (default `lts/*`).
 
 ### GitHub settings
 
@@ -106,7 +106,7 @@ bash scripts/tests/run.sh
 - ruleset `release-tags`: `v*` tags cannot move or be deleted,
 - secret scanning with push protection, Dependabot alerts, private vulnerability reporting, CodeQL, and a read-only workflow token.
 
-The rulesets have no bypass list, so they bind the owner too.
+The settings and rulesets live in `standards/github-settings/`. The rulesets have no bypass list, so they bind the owner too.
 
 ### Weekly sync
 
