@@ -179,8 +179,8 @@ new_studio_with_legacy_child() {
     local studio
     studio="$(new_repository)"
     cp -R "${STUDIO_DIRECTORY}/scripts" "${STUDIO_DIRECTORY}/standards" "${studio}/"
-    mkdir -p "${studio}/dev-bible" "${studio}/child"
-    cp "${STUDIO_DIRECTORY}/dev-bible/core-rules.md" "${studio}/dev-bible/"
+    mkdir -p "${studio}/child"
+    cp "${STUDIO_DIRECTORY}/dev-bible.md" "${studio}/"
     git config --file "${studio}/.gitmodules" submodule.child.path child
     git config --file "${studio}/.gitmodules" submodule.child.url https://github.com/example/child.git
     git -C "${studio}/child" init --quiet
@@ -207,7 +207,7 @@ test_sync_agent_file() {
     assert_equals "the sync removes AGENTS.md" "absent" "$([ -e "${studio}/child/AGENTS.md" ] && echo present || echo absent)"
     assert_equals "the sync turns the CLAUDE.md link into a file" "file" "$([ -f "${studio}/child/CLAUDE.md" ] && [ ! -L "${studio}/child/CLAUDE.md" ] && echo file || echo link)"
     assert_equals "the sync keeps the repo's own notes" "1" "$(grep -c 'Child-only note.' "${studio}/child/CLAUDE.md")"
-    assert_equals "the sync writes the current core rules" "1" "$(grep -c 'Paramorph core rules' "${studio}/child/CLAUDE.md")"
+    assert_equals "the sync writes the Dev Bible" "1" "$(grep -c '^# Paramorph Dev Bible$' "${studio}/child/CLAUDE.md")"
     assert_equals "the check passes after the sync" "${EXIT_PASS}" "$(sync_exit_code "${studio}" --check)"
 }
 
