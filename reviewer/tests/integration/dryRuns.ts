@@ -42,6 +42,7 @@ async function runCase(dryRunCase: DryRunCase, index: number, repository: DryRun
     const headCommitId = repository.headCommitIds.get(dryRunCase.name) ?? "";
     const pullRequestNumber = index + 1;
     gateway.pullRequests.set(pullRequestNumber, aPullRequest({ body: dryRunCase.body, headBranch: dryRunCase.branch, headCommitId, number: pullRequestNumber, title: dryRunCase.title }));
+    gateway.commentsByPullRequest.set(pullRequestNumber, dryRunCase.comments);
     gateway.branchHeads.set("develop", repository.baseCommitId);
     gateway.pipelineStates.set(headCommitId, "passed");
     gateway.mergeBase = repository.baseCommitId;
