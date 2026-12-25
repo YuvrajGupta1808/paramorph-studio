@@ -4,6 +4,7 @@ import type { ReviewDecision } from "../../models/reviewDecision.ts";
 import { fullNameOf } from "../../models/repositoryIdentity.ts";
 import type { Clock } from "../../utils/clock.ts";
 import type { Logger } from "../../utils/logger.ts";
+import { escapeHtml } from "../../utils/markdownText.ts";
 import { maskSecrets } from "../../utils/maskSecrets.ts";
 import { type Result, type ReviewerError, succeed } from "../../utils/result.ts";
 import { type Assessment, type AssessmentServices, assessChange } from "./assessChange.ts";
@@ -87,7 +88,8 @@ async function handleFailure(services: ReviewServices, snapshot: PullRequestSnap
         return { error, hasGivenUp: false, kind: "failed" };
     }
     const attemptCount = await services.ledger.recordAttempt(reviewKeyOf(services, snapshot));
-    const message = maskSecrets(error.message);
+    // A message can name a branch, and git allows "<" in branch names, so HTML is escaped.
+    const message = escapeHtml(maskSecrets(error.message));
     if (attemptCount < ATTEMPT_LIMIT) {
         const retrying = { summary: `Attempt ${attemptCount} failed (${error.category}: ${message}). The next poll tries again.`, title: "Retrying the review" };
         logIfFailed(services, await gateway.updateCheck(checkId, retrying), "mark the check as retrying");

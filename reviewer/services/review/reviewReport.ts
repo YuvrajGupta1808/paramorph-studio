@@ -2,6 +2,7 @@ import type { ClaudeUsage } from "../../models/claudeUsage.ts";
 import type { Finding, ReviewFindings } from "../../models/finding.ts";
 import type { ReviewDecision } from "../../models/reviewDecision.ts";
 import type { CheckOutput } from "../../models/reviewerCheck.ts";
+import { escapeHtml, toInlineCode } from "../../utils/markdownText.ts";
 import { maskSecrets } from "../../utils/maskSecrets.ts";
 
 /** The text posted for one decision: the review body and the check's output carry the same report. */
@@ -26,12 +27,13 @@ const SHORT_COMMIT_LENGTH = 7;
 const CUT_NOTE = "\n\n(The report was cut at GitHub's size limit.)";
 const MILLISECONDS_PER_SECOND = 1000;
 
+// Claude quotes the pull request, so its prose is kept to one line with HTML escaped.
 function quoteInline(text: string): string {
-    return text.replace(/\s+/g, " ").replace(/`/g, "'").trim();
+    return escapeHtml(text.replace(/\s+/g, " ").replace(/`/g, "'").trim());
 }
 
 function describeFinding(finding: Finding): string {
-    return `- \`${quoteInline(finding.file)}:${finding.line}\`: ${quoteInline(finding.rule)}\n  > ${quoteInline(finding.evidence)}`;
+    return `- ${toInlineCode(`${finding.file}:${finding.line}`)}: ${quoteInline(finding.rule)}\n  > ${quoteInline(finding.evidence)}`;
 }
 
 function findingSections(findings: ReviewFindings): string[] {
@@ -45,14 +47,14 @@ function findingSections(findings: ReviewFindings): string[] {
         sections.push(`### Advice\n\n${advice.map(describeFinding).join("\n")}`);
     }
     if (findings.notJudged.length > 0) {
-        const lines = findings.notJudged.map((area) => `- ${area.file === null ? "" : `\`${quoteInline(area.file)}\`: `}${quoteInline(area.reason)}`);
+        const lines = findings.notJudged.map((area) => `- ${area.file === null ? "" : `${toInlineCode(area.file)}: `}${quoteInline(area.reason)}`);
         sections.push(`### Not judged\n\n${lines.join("\n")}`);
     }
     return sections;
 }
 
 function footer(input: ReportInput): string {
-    const commits = `Head ${input.headCommitId.slice(0, SHORT_COMMIT_LENGTH)}, target ${input.baseBranch} at ${input.baseCommitId.slice(0, SHORT_COMMIT_LENGTH)}.`;
+    const commits = `Head ${input.headCommitId.slice(0, SHORT_COMMIT_LENGTH)}, target ${escapeHtml(input.baseBranch)} at ${input.baseCommitId.slice(0, SHORT_COMMIT_LENGTH)}.`;
     const usage =
         input.usage === null
             ? ""

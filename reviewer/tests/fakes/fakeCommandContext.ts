@@ -1,4 +1,4 @@
-import { mkdtemp } from "node:fs/promises";
+import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { CommandContext } from "../../routes/commandContext.ts";
@@ -13,13 +13,16 @@ import { aReviewWorld, fixedClock, type FakeReviewWorld, RecordingLogger, Script
 /** A command context over a fake world, with its files in a new temporary home. */
 export interface FakeCommandWorld {
     context: CommandContext;
+    /** Deletes the temporary home. Call it when the test ends. */
+    remove: () => Promise<void>;
     terminal: ScriptedTerminal;
     world: FakeReviewWorld;
 }
 
 /** @returns A context whose GitHub, Claude and job folder are the world's fakes. */
 export async function aCommandWorld(world: FakeReviewWorld = aReviewWorld()): Promise<FakeCommandWorld> {
-    const paths = reviewerPathsFor(await mkdtemp(join(tmpdir(), "reviewer-command-test-")));
+    const homeDirectory = await mkdtemp(join(tmpdir(), "reviewer-command-test-"));
+    const paths = reviewerPathsFor(homeDirectory);
     const runProcess = async () => aProcessOutcome();
     const terminal = new ScriptedTerminal(true);
     const settings = { appId: "424242", claudePath: "/claude", gitPath: "/usr/bin/git", nodePath: "/node" };
@@ -37,5 +40,5 @@ export async function aCommandWorld(world: FakeReviewWorld = aReviewWorld()): Pr
         stateStore: new StateStore(paths.stateFile, fixedClock),
         terminal,
     };
-    return { context, terminal, world };
+    return { context, remove: () => rm(homeDirectory, { force: true, recursive: true }), terminal, world };
 }

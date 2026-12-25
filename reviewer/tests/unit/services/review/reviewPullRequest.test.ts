@@ -407,3 +407,14 @@ test("a CI result that cannot be read never passes", async () => {
     assert.equal(world.gateway.latestCheckOn(HEAD_COMMIT)?.status, "in_progress");
     assert.equal(world.gateway.postedReviews.length, 0);
 });
+
+test("a failure message that holds HTML cannot open it on the check", async () => {
+    const world = worldWith();
+    world.claude.answer = fail("unavailable", "GET /repos/a/b/git/ref/heads/<details> returned 502");
+
+    await review(world);
+
+    const summary = world.gateway.latestCheckOn(HEAD_COMMIT)?.output.summary ?? "";
+    assert.doesNotMatch(summary, /<details>/);
+    assert.match(summary, /&lt;details&gt;/);
+});
