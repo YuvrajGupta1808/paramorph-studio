@@ -1,13 +1,15 @@
 #!/usr/bin/env bash
-# Tests for the scripts in scripts/. Run from anywhere: bash scripts/tests/run.sh
+# Tests for the scripts in standards/scripts/. Run from anywhere: bash standards/scripts/tests/run.sh
 set -euo pipefail
 
 SCRIPTS_DIRECTORY="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 readonly SCRIPTS_DIRECTORY
-readonly CLAUDE_REVIEWER_RULESET="${SCRIPTS_DIRECTORY}/../standards/github-settings/claude-reviewer/ruleset.json"
+STANDARDS_DIRECTORY="$(cd "${SCRIPTS_DIRECTORY}/.." && pwd)"
+readonly STANDARDS_DIRECTORY
+readonly CLAUDE_REVIEWER_RULESET="${STANDARDS_DIRECTORY}/github-settings/claude-reviewer/ruleset.json"
 readonly AUTO_MERGE="${SCRIPTS_DIRECTORY}/auto-merge.sh"
 readonly CLEAR_ARCHIVED_PLANS="${SCRIPTS_DIRECTORY}/clear-archived-plans.sh"
-readonly CODERABBIT_CONFIG="${SCRIPTS_DIRECTORY}/../standards/sync-to-all-repos/.coderabbit.yaml"
+readonly CODERABBIT_CONFIG="${STANDARDS_DIRECTORY}/sync-to-all-repos/.coderabbit.yaml"
 readonly CONFIGURE_GITHUB="${SCRIPTS_DIRECTORY}/configure-github.sh"
 readonly EXIT_FAIL=1
 readonly EXIT_PASS=0
@@ -15,11 +17,10 @@ readonly EXIT_PASS=0
 readonly GITHUB_ACTIONS_APP_ID=15368
 readonly NEXT_VERSION="${SCRIPTS_DIRECTORY}/next-version.sh"
 readonly POLICY="${SCRIPTS_DIRECTORY}/check-pr-policy.sh"
-readonly REVIEWER_DIRECTORY="${SCRIPTS_DIRECTORY}/../reviewer"
+readonly REVIEWER_DIRECTORY="${STANDARDS_DIRECTORY}/../reviewer"
 # The reviewer runs TypeScript without a build step, which Node does from version 24.
 readonly REVIEWER_NODE_MAJOR=24
-readonly RULESETS_DIRECTORY="${SCRIPTS_DIRECTORY}/../standards/github-settings/rulesets"
-readonly STUDIO_DIRECTORY="${SCRIPTS_DIRECTORY}/.."
+readonly RULESETS_DIRECTORY="${STANDARDS_DIRECTORY}/github-settings/rulesets"
 
 WORK_DIRECTORY="$(mktemp -d)"
 readonly WORK_DIRECTORY
@@ -190,7 +191,7 @@ test_attribution_policy() {
 new_studio_with_legacy_child() {
     local studio
     studio="$(new_repository)"
-    cp -R "${STUDIO_DIRECTORY}/scripts" "${STUDIO_DIRECTORY}/standards" "${studio}/"
+    cp -R "${STANDARDS_DIRECTORY}" "${studio}/"
     mkdir -p "${studio}/child"
     git config --file "${studio}/.gitmodules" submodule.child.path child
     git config --file "${studio}/.gitmodules" submodule.child.url https://github.com/example/child.git
@@ -203,7 +204,7 @@ new_studio_with_legacy_child() {
 }
 
 sync_exit_code() {
-    if bash "$1/scripts/sync-standards.sh" "${@:2}" > /dev/null 2>&1; then
+    if bash "$1/standards/scripts/sync-standards.sh" "${@:2}" > /dev/null 2>&1; then
         echo "${EXIT_PASS}"
     else
         echo "${EXIT_FAIL}"
@@ -232,7 +233,7 @@ test_sync_agent_file() {
 new_studio_with_archived_plan() {
     local studio
     studio="$(new_repository)"
-    cp -R "${STUDIO_DIRECTORY}/scripts" "${STUDIO_DIRECTORY}/standards" "${studio}/"
+    cp -R "${STANDARDS_DIRECTORY}" "${studio}/"
     mkdir -p "${studio}/.plans/archive" "${studio}/child/.plans/archive"
     git config --file "${studio}/.gitmodules" submodule.child.path child
     git config --file "${studio}/.gitmodules" submodule.child.url https://github.com/example/child.git
@@ -254,14 +255,14 @@ test_clear_archived_plans() {
     local studio exit_code
     studio="$(new_studio_with_archived_plan)"
 
-    bash "${studio}/scripts/clear-archived-plans.sh" > /dev/null
+    bash "${studio}/standards/scripts/clear-archived-plans.sh" > /dev/null
     assert_equals "the clear removes an archived plan" "absent" "$(path_state "${studio}/child/.plans/archive/0012-upload.md")"
     assert_equals "the clear keeps the archive folder" "present" "$(path_state "${studio}/child/.plans/archive/.gitkeep")"
     assert_equals "the clear keeps an active plan" "present" "$(path_state "${studio}/child/.plans/0013-proof-score.md")"
 
     rm -r "${studio}/child/.plans"
     exit_code="${EXIT_PASS}"
-    bash "${studio}/scripts/clear-archived-plans.sh" child > /dev/null 2>&1 || exit_code="${EXIT_FAIL}"
+    bash "${studio}/standards/scripts/clear-archived-plans.sh" child > /dev/null 2>&1 || exit_code="${EXIT_FAIL}"
     assert_equals "the clear fails for a repo without an archive" "${EXIT_FAIL}" "${exit_code}"
 }
 

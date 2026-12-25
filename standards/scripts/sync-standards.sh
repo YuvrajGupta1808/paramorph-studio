@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Copies the shared standard files into the parent repo and every submodule.
-# See "Maintaining the repos" in README.md.
+# See standards/README.md.
 #
 # Usage: sync-standards.sh [--check]
 #   --check   change nothing; list every file that differs and exit 1 if any does
@@ -193,7 +193,7 @@ main() {
     done < <(list_all_targets)
 
     if [ "${drift_count}" -gt 0 ]; then
-        echo "${drift_count} file(s) differ from the standard. Run scripts/sync-standards.sh to fix." >&2
+        echo "${drift_count} file(s) differ from the standard. Run standards/scripts/sync-standards.sh to fix." >&2
         exit 1
     fi
     echo "Every repo matches the standard."

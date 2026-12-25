@@ -100,7 +100,7 @@ test("advice alone does not stop an approval", async () => {
 
 test("a protected file posts a comment and waits for the owner", async () => {
     const world = worldWith();
-    world.workspaces.changeSet = aChangeSet({ changedFiles: [aChangedFile({ path: "scripts/next-version.sh" })] });
+    world.workspaces.changeSet = aChangeSet({ changedFiles: [aChangedFile({ path: "standards/scripts/next-version.sh" })] });
 
     await review(world);
 

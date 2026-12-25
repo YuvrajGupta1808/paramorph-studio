@@ -1,4 +1,4 @@
-# The one pipeline every Paramorph repo calls. See "The pipeline" in README.md.
+# The one pipeline every Paramorph repo calls. See "The pipeline" in standards/README.md.
 name: Reusable CI
 
 on:
@@ -28,7 +28,13 @@ permissions:
 env:
   DEFAULT_DOTNET_VERSION: 10.0.x
   DEFAULT_NODE_VERSION: lts/*
+  POLICY_SCRIPT: standards/scripts/check-pr-policy.sh
+  # Where main kept the policy script before the scripts moved into standards/. A pull
+  # request's own copy of this file runs against main's copy of the scripts, so until the
+  # release that carries the move, main still has them here.
+  PREVIOUS_POLICY_SCRIPT: scripts/check-pr-policy.sh
   SCRIPTS_NODE_VERSION: "24"
+  SCRIPTS_TEST_RUNNER: standards/scripts/tests/run.sh
   STANDARDS_REPOSITORY: YuvrajGupta1808/paramorph-studio
 
 jobs:
@@ -52,7 +58,7 @@ jobs:
           {
             echo "dotnet=$(has '*.sln' '*.slnx' '*.csproj')"
             echo "node=$(has 'package.json')"
-            echo "scripts=$(has 'scripts/tests/run.sh')"
+            echo "scripts=$(has "${SCRIPTS_TEST_RUNNER}")"
           } >> "${GITHUB_OUTPUT}"
 
   policy:
@@ -79,7 +85,12 @@ jobs:
           gh api --paginate "repos/${GITHUB_REPOSITORY}/pulls/${PR_NUMBER}/files" --jq '.[].filename' > "${changed_files}"
           commit_messages="${RUNNER_TEMP}/commit-messages.txt"
           gh api --paginate "repos/${GITHUB_REPOSITORY}/pulls/${PR_NUMBER}/commits" --jq '.[].commit.message' > "${commit_messages}"
-          bash scripts/check-pr-policy.sh "${changed_files}" "${commit_messages}"
+          policy_script="${POLICY_SCRIPT}"
+          if [ ! -f "${policy_script}" ]; then
+            policy_script="${PREVIOUS_POLICY_SCRIPT}"
+            echo "::notice::main has not released the move into standards/ yet, so the policy runs from ${policy_script}."
+          fi
+          bash "${policy_script}" "${changed_files}" "${commit_messages}"
 
   dependency-review:
     name: dependency review
@@ -160,7 +171,7 @@ jobs:
         with:
           node-version: ${{ env.SCRIPTS_NODE_VERSION }}
       - name: Run script tests
-        run: bash scripts/tests/run.sh
+        run: bash "${SCRIPTS_TEST_RUNNER}"
 
   passed:
     name: passed

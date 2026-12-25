@@ -2,7 +2,7 @@
 
 Claude reviewer reviews pull requests in the seven Paramorph repos from the owner's Mac. Claude Code reads the change and reports findings. Fixed rules in code turn the findings into one check, "Claude reviewer", and one review, both posted by a private GitHub App. An approval lets GitHub's auto-merge merge the pull request.
 
-`scripts/auto-merge.sh` turns auto-merge on for one pull request, and stops unless the target branch's active rules require "Claude reviewer" from this App.
+`standards/scripts/auto-merge.sh` turns auto-merge on for one pull request, and stops unless the target branch's active rules require "Claude reviewer" from this App.
 
 It is TypeScript for Node 24 with no packages: Node runs the `.ts` files directly, and it uses Node's own `fetch`, `crypto` and test runner.
 
@@ -23,7 +23,7 @@ A LaunchAgent runs a poll every 2 minutes. A poll takes each open, non-draft pul
 
 - Protected: `.github/`, `reviewer/`, `scripts/` and `standards/` at the repo root, and `AGENTS.md`, `CLAUDE.md`, `CLAUDE.local.md`, `.claude/`, `.gitmodules`, `.mcp.json` and license files at any depth.
 - Not judged: anything Claude lists as not judged, every binary file, every changed submodule pin, a diff cut at the 600 KB prompt limit, and a target branch with no `CLAUDE.md`.
-- Exemption: every changed file is an exact copy of what `scripts/sync-standards.sh` writes from paramorph-studio's `main`. Such a pull request passes without Claude. In a mixed change, the exact copies do not count as protected.
+- Exemption: every changed file is an exact copy of what `standards/scripts/sync-standards.sh` writes from paramorph-studio's `main`. Such a pull request passes without Claude. In a mixed change, the exact copies do not count as protected.
 - Exemption: a `develop` to `main` pull request in which every commit came from a merged pull request that passed this check. It passes without Claude.
 
 The reviewer never uses the `neutral` or `skipped` results, because GitHub counts them as passed.
@@ -82,7 +82,7 @@ Run every step from the repo's `reviewer/` folder with Node 24. Setup is the onl
 5. From the repo root, require the check and allow auto-merge in every repo:
 
    ```bash
-   PARAMORPH_REVIEWER_APP_ID=<App ID> bash scripts/configure-github.sh --claude-reviewer
+   PARAMORPH_REVIEWER_APP_ID=<App ID> bash standards/scripts/configure-github.sh --claude-reviewer
    ```
 
 To update the installed copy after a change here, run step 3 again.
@@ -117,7 +117,7 @@ Setup writes a launcher to `~/Library/Application Support/claude-reviewer/bin/cl
 ## Tests
 
 ```bash
-# Unit tests, with fakes for GitHub and Claude. scripts/tests/run.sh runs them too.
+# Unit tests, with fakes for GitHub and Claude. standards/scripts/tests/run.sh runs them too.
 PATH=/opt/homebrew/opt/node@24/bin:$PATH npm test
 
 # Dry runs: the real job folder, git and Claude Code on local branches, without GitHub.

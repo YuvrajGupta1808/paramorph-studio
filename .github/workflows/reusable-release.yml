@@ -31,7 +31,7 @@ jobs:
           repository: ${{ env.STANDARDS_REPOSITORY }}
       - name: Work out the next version
         id: next
-        run: echo "version=$(bash "${STANDARDS_DIRECTORY}/scripts/next-version.sh")" >> "${GITHUB_OUTPUT}"
+        run: echo "version=$(bash "${STANDARDS_DIRECTORY}/standards/scripts/next-version.sh")" >> "${GITHUB_OUTPUT}"
       - name: Publish the release
         if: steps.next.outputs.version != ''
         env:

@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Applies the standard GitHub settings, security features, variables and rulesets.
-# See "Maintaining the repos" in README.md. Safe to run again at any time.
+# See "GitHub settings" in standards/README.md. Safe to run again at any time.
 #
 # Usage: configure-github.sh [--claude-reviewer] [target ...]
 #   --claude-reviewer   apply only the claude-reviewer ruleset, which requires the "Claude reviewer"
