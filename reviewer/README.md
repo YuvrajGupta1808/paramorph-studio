@@ -1,6 +1,6 @@
 # Claude reviewer
 
-Claude reviewer reviews pull requests in every Paramorph repo from the owner's Mac. Claude Code reads the change and reports findings. Fixed rules in code turn the findings into one check, "Claude reviewer", and one review, both posted by a private GitHub App. An approval lets GitHub's auto-merge merge the pull request.
+Claude reviewer reviews pull requests from the owner's Mac, in every repo that `models/paramorphRepositories.ts` lists. Claude Code reads the change and reports findings. Fixed rules in code turn the findings into one check, "Claude reviewer", and one review, both posted by a private GitHub App. An approval lets GitHub's auto-merge merge the pull request.
 
 `scripts/auto-merge.sh` turns auto-merge on for one pull request, and stops unless the target branch's active rules require "Claude reviewer" from this App.
 
@@ -71,7 +71,7 @@ Run every step from the repo's `reviewer/` folder with Node 24. Setup is the onl
    /opt/homebrew/opt/node@24/bin/node main.ts setup
    ```
 
-2. Create the App, generate a private key on its page, and install it on every Paramorph repo.
+2. Create the App, generate a private key on its page, and install it on every repo that `models/paramorphRepositories.ts` lists.
 3. Run setup with the App's ID. It asks for the `.pem` file, stores the key in the Keychain, lists which repos the App can reach, copies the program to Application Support, loads the LaunchAgent, and offers Claude Code deny rules for `reviewer accept` and for reading the key.
 
    ```bash
@@ -79,7 +79,7 @@ Run every step from the repo's `reviewer/` folder with Node 24. Setup is the onl
    ```
 
 4. Delete the `.pem` file.
-5. From the repo root, require the check and allow auto-merge in every repo:
+5. From the repo root, run the command below. It requires the check and allows auto-merge in this repo and in every repo that `.gitmodules` lists. `configure-github.sh` and `auto-merge.sh` cannot reach `paramorph-checker` and `paramorph-infra` until that file lists them, so run this step again then.
 
    ```bash
    PARAMORPH_REVIEWER_APP_ID=<App ID> bash scripts/configure-github.sh --claude-reviewer

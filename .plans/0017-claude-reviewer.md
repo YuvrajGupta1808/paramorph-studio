@@ -6,7 +6,7 @@
 
 ## Goal
 
-Every pull request into `develop` or `main` in the seven Paramorph repos gets a "Claude reviewer" check and review from a private GitHub App, run on the owner's Mac. An approval lets GitHub's auto-merge merge it. Anything protected, large or not judged waits for the owner.
+Every pull request into `develop` or `main` in every repo that `reviewer/models/paramorphRepositories.ts` lists gets a "Claude reviewer" check and review from a private GitHub App, run on the owner's Mac. An approval lets GitHub's auto-merge merge it. Anything protected, large or not judged waits for the owner.
 
 ## Out of scope
 
@@ -28,7 +28,7 @@ Every pull request into `develop` or `main` in the seven Paramorph repos gets a 
 - [x] Dry runs on local branches with planted mistakes
 - [x] Ruleset, `configure-github.sh` flag, CI on Node 24, Dev Bible and README changes
 - [ ] The owner creates the App, runs setup and `configure-github.sh --claude-reviewer`
-- [ ] Sync the Dev Bible into the six other repos
+- [ ] Sync the Dev Bible into every linked repo
 
 ## Done when
 

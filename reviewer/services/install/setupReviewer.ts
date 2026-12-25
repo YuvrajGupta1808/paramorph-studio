@@ -56,7 +56,7 @@ async function resolveAppId(services: SetupServices): Promise<Result<string>> {
     }
     services.terminal.print("Create the private GitHub App first. This link opens GitHub's form already filled in:\n");
     services.terminal.print(`  ${appRegistrationLink()}\n`);
-    services.terminal.print("Then generate a private key on the App's page, install the App on every Paramorph repo, and run:");
+    services.terminal.print("Then generate a private key on the App's page, install the App on every repo in reviewer/models/paramorphRepositories.ts, and run:");
     services.terminal.print("  PARAMORPH_REVIEWER_APP_ID=<the App ID> <node 24> reviewer/main.ts setup");
     return fail("not-found", "no App ID yet");
 }

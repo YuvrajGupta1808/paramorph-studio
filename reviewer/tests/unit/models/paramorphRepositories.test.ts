@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { findRepository, PARAMORPH_REPOSITORIES } from "../../../models/paramorphRepositories.ts";
 
-test("the reviewer polls every Paramorph repo", () => {
+test("the reviewer polls the expected repos", () => {
     assert.deepEqual(
         PARAMORPH_REPOSITORIES.map((repository) => repository.name),
         [

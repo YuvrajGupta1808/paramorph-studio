@@ -1,7 +1,7 @@
 import type { RepositoryIdentity } from "./repositoryIdentity.ts";
 
-// Mirrors GITHUB_OWNER, FORKED_TARGETS and .gitmodules in paramorph-studio. The installed copy
-// runs outside the repos, so it cannot read them at run time.
+// Repeats GITHUB_OWNER and FORKED_TARGETS from standards/config.sh and the repos from .gitmodules.
+// The installed copy runs outside the repos, so it cannot read them at run time.
 const OWNER = "YuvrajGupta1808";
 
 /** The repo whose main branch holds the synced standards. */
@@ -12,7 +12,11 @@ export const STANDARDS_REPOSITORY: RepositoryIdentity = {
     owner: OWNER,
 };
 
-/** Every repo the reviewer polls. */
+/**
+ * Every repo the reviewer polls. A repo that is not listed here gets no review.
+ * paramorph-checker and paramorph-infra are listed before they are in .gitmodules, so that their
+ * first pull requests get reviewed.
+ */
 export const PARAMORPH_REPOSITORIES: readonly RepositoryIdentity[] = [
     { isFork: false, isParent: false, name: "paramorph-agent-create", owner: OWNER },
     { isFork: false, isParent: false, name: "paramorph-agent-rebuild", owner: OWNER },
