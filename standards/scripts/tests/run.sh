@@ -6,9 +6,8 @@ SCRIPTS_DIRECTORY="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 readonly SCRIPTS_DIRECTORY
 STANDARDS_DIRECTORY="$(cd "${SCRIPTS_DIRECTORY}/.." && pwd)"
 readonly STANDARDS_DIRECTORY
-readonly CLAUDE_REVIEWER_RULESET="${STANDARDS_DIRECTORY}/github-settings/claude-reviewer/ruleset.json"
 readonly AUTO_MERGE="${SCRIPTS_DIRECTORY}/auto-merge.sh"
-readonly CLEAR_ARCHIVED_PLANS="${SCRIPTS_DIRECTORY}/clear-archived-plans.sh"
+readonly CLAUDE_REVIEWER_RULESET="${STANDARDS_DIRECTORY}/github-settings/claude-reviewer/ruleset.json"
 readonly CODERABBIT_CONFIG="${STANDARDS_DIRECTORY}/sync-to-all-repos/.coderabbit.yaml"
 readonly CONFIGURE_GITHUB="${SCRIPTS_DIRECTORY}/configure-github.sh"
 readonly EXIT_FAIL=1
@@ -17,6 +16,7 @@ readonly EXIT_PASS=0
 readonly GITHUB_ACTIONS_APP_ID=15368
 readonly NEXT_VERSION="${SCRIPTS_DIRECTORY}/next-version.sh"
 readonly POLICY="${SCRIPTS_DIRECTORY}/check-pr-policy.sh"
+readonly REUSABLE_CI_WORKFLOW="${STANDARDS_DIRECTORY}/../.github/workflows/reusable-ci.yml"
 readonly REVIEWER_DIRECTORY="${STANDARDS_DIRECTORY}/../reviewer"
 # The reviewer runs TypeScript without a build step, which Node does from version 24.
 readonly REVIEWER_NODE_MAJOR=24
@@ -433,6 +433,61 @@ test_rulesets() {
     assert_equals "the claude-reviewer ruleset is not in the default run's folder" "absent" "$(path_state "${RULESETS_DIRECTORY}/claude-reviewer.json")"
 }
 
+# --- .github/workflows/reusable-ci.yml: the policy step ---------------------
+
+# Prints the policy step's shell script, as the workflow's "run: |" block holds it.
+policy_step_script() {
+    awk '
+        /- name: Check branch name, title, plan and attribution$/ { in_step = 1; next }
+        in_step && /^        run: \|$/ { in_run = 1; next }
+        in_run && /^          / { sub(/^          /, ""); print; next }
+        in_run { exit }
+    ' "${REUSABLE_CI_WORKFLOW}"
+}
+
+# Prints one top-level env value of the workflow, such as POLICY_SCRIPT.
+workflow_env_value() {
+    awk -v name="$1" '$1 == name ":" { print $2; exit }' "${REUSABLE_CI_WORKFLOW}"
+}
+
+# Runs the policy step in a copy of main laid out as $1 ("new", "old" or "none"), with the
+# pull request title $2, and prints its exit code.
+policy_step_exit_code() {
+    local layout="$1"
+    local title="$2"
+    local main_checkout="${WORK_DIRECTORY}/main-${layout}"
+    local policy_script previous_policy_script bin_directory
+    policy_script="$(workflow_env_value POLICY_SCRIPT)"
+    previous_policy_script="$(workflow_env_value PREVIOUS_POLICY_SCRIPT)"
+    rm -rf "${main_checkout}"
+    mkdir -p "${main_checkout}"
+    case "${layout}" in
+        new) mkdir -p "${main_checkout}/$(dirname "${policy_script}")" && cp "${POLICY}" "${main_checkout}/${policy_script}" ;;
+        old) mkdir -p "${main_checkout}/$(dirname "${previous_policy_script}")" && cp "${POLICY}" "${main_checkout}/${previous_policy_script}" ;;
+    esac
+    policy_step_script > "${WORK_DIRECTORY}/policy-step.sh"
+    bin_directory="$(install_fake_gh)"
+    if (cd "${main_checkout}" && PATH="${bin_directory}:${PATH}" FAKE_GH_LOG="${WORK_DIRECTORY}/gh.log" \
+        RUNNER_TEMP="${WORK_DIRECTORY}" GITHUB_REPOSITORY=example/child PR_NUMBER=1 PR_BODY="" PR_TITLE="${title}" \
+        BASE_REF=develop HEAD_REF=chore/example POLICY_SCRIPT="${policy_script}" \
+        PREVIOUS_POLICY_SCRIPT="${previous_policy_script}" bash -e "${WORK_DIRECTORY}/policy-step.sh") > /dev/null 2>&1; then
+        echo "${EXIT_PASS}"
+    else
+        echo "${EXIT_FAIL}"
+    fi
+}
+
+test_policy_step() {
+    local good_title="chore: tidy the standards"
+    local bad_title="Tidy the standards"
+
+    assert_equals "the policy step finds the script at its new path" "${EXIT_PASS}" "$(policy_step_exit_code new "${good_title}")"
+    assert_equals "the policy step still fails a bad title at the new path" "${EXIT_FAIL}" "$(policy_step_exit_code new "${bad_title}")"
+    assert_equals "the policy step falls back to main's old path" "${EXIT_PASS}" "$(policy_step_exit_code old "${good_title}")"
+    assert_equals "the policy step still fails a bad title at the old path" "${EXIT_FAIL}" "$(policy_step_exit_code old "${bad_title}")"
+    assert_equals "the policy step fails when main has neither path" "${EXIT_FAIL}" "$(policy_step_exit_code none "${good_title}")"
+}
+
 # --- reviewer/ ----------------------------------------------------------------
 
 test_reviewer() {
@@ -456,6 +511,7 @@ main() {
     test_auto_merge
     test_next_version
     test_policy
+    test_policy_step
     test_attribution_policy
     test_clear_archived_plans
     test_coderabbit_config

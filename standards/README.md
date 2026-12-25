@@ -14,11 +14,12 @@ Everything about how the Paramorph repos are run lives in this folder: the share
 
 ## When something changes
 
-| You changed | Run |
+| You changed | Run, as the commands below give it |
 | --- | --- |
-| `dev-bible.md`, `sync-to-all-repos/` or `sync-to-non-forks/` | `bash standards/scripts/sync-standards.sh` |
-| `github-settings/` or `ci-variables/` | `bash standards/scripts/configure-github.sh` |
-| Anything in `scripts/` | `PARAMORPH_NODE_PATH=/opt/homebrew/opt/node@24/bin/node bash standards/scripts/tests/run.sh` |
+| `config.sh` | The script tests, then whichever script reads the setting you changed |
+| `dev-bible.md`, `sync-to-all-repos/` or `sync-to-non-forks/` | `scripts/sync-standards.sh` |
+| `github-settings/` or `ci-variables/` | `scripts/configure-github.sh` |
+| Anything in `scripts/` | The script tests, `scripts/tests/run.sh` |
 
 ## Commands
 
@@ -57,7 +58,7 @@ PARAMORPH_NODE_PATH=/opt/homebrew/opt/node@24/bin/node bash standards/scripts/te
 
 - Every repo's workflows call `.github/workflows/reusable-ci.yml` and `reusable-release.yml` in paramorph-studio.
 - On a pull request: `policy` runs `scripts/check-pr-policy.sh`, and `dependency-review` blocks new high-severity vulnerabilities.
-- Per stack, when its files exist: `dotnet` (build with warnings as errors, format check, test), `node` (`npm ci`, then `lint`, `test`, `build`), and `scripts` (`scripts/tests/run.sh` on Node 24, which also runs Claude reviewer's unit tests).
+- Per stack, when its files exist: `dotnet` (build with warnings as errors, format check, test), `node` (`npm ci`, then `lint`, `test`, `build`), and `scripts` (`standards/scripts/tests/run.sh` on Node 24, which also runs Claude reviewer's unit tests). Only paramorph-studio has that file, so the `scripts` job runs there alone; a `scripts/tests/run.sh` in another repo is not run.
 - `ci / passed` reports the combined result. The `develop` and `main` rulesets require it from GitHub Actions only.
 - A repo tunes the pipeline through GitHub Actions variables kept in `ci-variables/<repo>.env`: `CI_DOTNET_VERSION` (default `10.0.x`), `CI_NODE_CHECKS` (default `lint,test,build`), `CI_NODE_VERSION` (default `lts/*`).
 
