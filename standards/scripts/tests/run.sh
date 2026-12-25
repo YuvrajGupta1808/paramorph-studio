@@ -2,6 +2,7 @@
 # Tests for the scripts in standards/scripts/. Run from anywhere: bash standards/scripts/tests/run.sh
 set -euo pipefail
 
+# The two directories come first because the constants below are built from them.
 SCRIPTS_DIRECTORY="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 readonly SCRIPTS_DIRECTORY
 STANDARDS_DIRECTORY="$(cd "${SCRIPTS_DIRECTORY}/.." && pwd)"
@@ -17,6 +18,7 @@ readonly GITHUB_ACTIONS_APP_ID=15368
 readonly NEXT_VERSION="${SCRIPTS_DIRECTORY}/next-version.sh"
 readonly POLICY="${SCRIPTS_DIRECTORY}/check-pr-policy.sh"
 readonly REUSABLE_CI_WORKFLOW="${STANDARDS_DIRECTORY}/../.github/workflows/reusable-ci.yml"
+readonly REUSABLE_RELEASE_WORKFLOW="${STANDARDS_DIRECTORY}/../.github/workflows/reusable-release.yml"
 readonly REVIEWER_DIRECTORY="${STANDARDS_DIRECTORY}/../reviewer"
 # The reviewer runs TypeScript without a build step, which Node does from version 24.
 readonly REVIEWER_NODE_MAJOR=24
@@ -433,22 +435,27 @@ test_rulesets() {
     assert_equals "the claude-reviewer ruleset is not in the default run's folder" "absent" "$(path_state "${RULESETS_DIRECTORY}/claude-reviewer.json")"
 }
 
-# --- .github/workflows/reusable-ci.yml: the policy step ---------------------
+# --- workflow steps ----------------------------------------------------------
 
-# Prints the policy step's shell script, as the workflow's "run: |" block holds it.
-policy_step_script() {
-    awk '
-        /- name: Check branch name, title, plan and attribution$/ { in_step = 1; next }
+# Prints the shell script of the step named $2 in workflow $1, from a "run: |" block or a
+# one-line "run:". It stops at the next step, so a step with no run prints nothing.
+workflow_step_script() {
+    awk -v step="      - name: $2" '
+        $0 == step { in_step = 1; next }
+        in_step && /^      - / { exit }
         in_step && /^        run: \|$/ { in_run = 1; next }
+        in_step && !in_run && /^        run: / { sub(/^        run: /, ""); print; exit }
         in_run && /^          / { sub(/^          /, ""); print; next }
         in_run { exit }
-    ' "${REUSABLE_CI_WORKFLOW}"
+    ' "$1"
 }
 
-# Prints one top-level env value of the workflow, such as POLICY_SCRIPT.
+# Prints one top-level env value of workflow $1, such as POLICY_SCRIPT.
 workflow_env_value() {
-    awk -v name="$1" '$1 == name ":" { print $2; exit }' "${REUSABLE_CI_WORKFLOW}"
+    awk -v name="$2" '$1 == name ":" { print $2; exit }' "$1"
 }
+
+# --- .github/workflows/reusable-ci.yml: the policy step ---------------------
 
 # Runs the policy step in a copy of main laid out as $1 ("new", "old" or "none"), with the
 # pull request title $2, and prints its exit code.
@@ -457,15 +464,15 @@ policy_step_exit_code() {
     local title="$2"
     local main_checkout="${WORK_DIRECTORY}/main-${layout}"
     local policy_script previous_policy_script bin_directory
-    policy_script="$(workflow_env_value POLICY_SCRIPT)"
-    previous_policy_script="$(workflow_env_value PREVIOUS_POLICY_SCRIPT)"
+    policy_script="$(workflow_env_value "${REUSABLE_CI_WORKFLOW}" POLICY_SCRIPT)"
+    previous_policy_script="$(workflow_env_value "${REUSABLE_CI_WORKFLOW}" PREVIOUS_POLICY_SCRIPT)"
     rm -rf "${main_checkout}"
     mkdir -p "${main_checkout}"
     case "${layout}" in
         new) mkdir -p "${main_checkout}/$(dirname "${policy_script}")" && cp "${POLICY}" "${main_checkout}/${policy_script}" ;;
         old) mkdir -p "${main_checkout}/$(dirname "${previous_policy_script}")" && cp "${POLICY}" "${main_checkout}/${previous_policy_script}" ;;
     esac
-    policy_step_script > "${WORK_DIRECTORY}/policy-step.sh"
+    workflow_step_script "${REUSABLE_CI_WORKFLOW}" "Check branch name, title, plan and attribution" > "${WORK_DIRECTORY}/policy-step.sh"
     bin_directory="$(install_fake_gh)"
     if (cd "${main_checkout}" && PATH="${bin_directory}:${PATH}" FAKE_GH_LOG="${WORK_DIRECTORY}/gh.log" \
         RUNNER_TEMP="${WORK_DIRECTORY}" GITHUB_REPOSITORY=example/child PR_NUMBER=1 PR_BODY="" PR_TITLE="${title}" \
@@ -488,6 +495,35 @@ test_policy_step() {
     assert_equals "the policy step fails when main has neither path" "${EXIT_FAIL}" "$(policy_step_exit_code none "${good_title}")"
 }
 
+# --- .github/workflows/reusable-release.yml: the version step --------------
+
+# Runs the version step with a next-version.sh that is $1 ("working", "failing" or "missing"),
+# and prints its exit code, then what it wrote to GITHUB_OUTPUT.
+version_step_result() {
+    local script_state="$1"
+    local studio_checkout="${WORK_DIRECTORY}/release-${script_state}"
+    local output_file="${WORK_DIRECTORY}/release-${script_state}.output"
+    local exit_code="${EXIT_PASS}"
+    rm -rf "${studio_checkout}"
+    mkdir -p "${studio_checkout}/standards/scripts"
+    : > "${output_file}"
+    case "${script_state}" in
+        working) printf 'echo 1.2.3\n' > "${studio_checkout}/standards/scripts/next-version.sh" ;;
+        failing) printf 'exit 1\n' > "${studio_checkout}/standards/scripts/next-version.sh" ;;
+    esac
+    workflow_step_script "${REUSABLE_RELEASE_WORKFLOW}" "Work out the next version" > "${WORK_DIRECTORY}/version-step.sh"
+    # Through env, because this file has its own read-only STANDARDS_DIRECTORY.
+    env GITHUB_OUTPUT="${output_file}" STANDARDS_DIRECTORY="${studio_checkout}" \
+        bash -e "${WORK_DIRECTORY}/version-step.sh" > /dev/null 2>&1 || exit_code="${EXIT_FAIL}"
+    echo "${exit_code} $(cat "${output_file}")"
+}
+
+test_version_step() {
+    assert_equals "the version step writes the version" "${EXIT_PASS} version=1.2.3" "$(version_step_result working)"
+    assert_equals "the version step fails when next-version.sh fails" "${EXIT_FAIL} " "$(version_step_result failing)"
+    assert_equals "the version step fails when next-version.sh is missing" "${EXIT_FAIL} " "$(version_step_result missing)"
+}
+
 # --- reviewer/ ----------------------------------------------------------------
 
 test_reviewer() {
@@ -508,17 +544,18 @@ test_reviewer() {
 }
 
 main() {
-    test_auto_merge
-    test_next_version
-    test_policy
-    test_policy_step
     test_attribution_policy
+    test_auto_merge
     test_clear_archived_plans
     test_coderabbit_config
     test_configure_github
+    test_next_version
+    test_policy
+    test_policy_step
     test_reviewer
     test_rulesets
     test_sync_agent_file
+    test_version_step
 
     echo "${passed_count} passed, ${failed_count} failed"
     if [ "${failed_count}" -gt 0 ]; then

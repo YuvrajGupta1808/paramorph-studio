@@ -18,7 +18,8 @@ Everything about how the Paramorph repos are run lives in this folder: the share
 | --- | --- |
 | `config.sh` | The script tests, then whichever script reads the setting you changed |
 | `dev-bible.md`, `sync-to-all-repos/` or `sync-to-non-forks/` | `scripts/sync-standards.sh` |
-| `github-settings/` or `ci-variables/` | `scripts/configure-github.sh` |
+| `github-settings/claude-reviewer/ruleset.json` | `scripts/configure-github.sh --claude-reviewer` |
+| The rest of `github-settings/`, or `ci-variables/` | `scripts/configure-github.sh` |
 | Anything in `scripts/` | The script tests, `scripts/tests/run.sh` |
 
 ## Commands
@@ -56,9 +57,11 @@ PARAMORPH_NODE_PATH=/opt/homebrew/opt/node@24/bin/node bash standards/scripts/te
 
 ## The pipeline
 
+Paths in this section are from the root of a repo.
+
 - Every repo's workflows call `.github/workflows/reusable-ci.yml` and `reusable-release.yml` in paramorph-studio.
-- On a pull request: `policy` runs `scripts/check-pr-policy.sh`, and `dependency-review` blocks new high-severity vulnerabilities.
-- Per stack, when its files exist: `dotnet` (build with warnings as errors, format check, test), `node` (`npm ci`, then `lint`, `test`, `build`), and `scripts` (`standards/scripts/tests/run.sh` on Node 24, which also runs Claude reviewer's unit tests). Only paramorph-studio has that file, so the `scripts` job runs there alone; a `scripts/tests/run.sh` in another repo is not run.
+- On a pull request: `policy` runs `standards/scripts/check-pr-policy.sh` from paramorph-studio's `main`, and `dependency-review` blocks new high-severity vulnerabilities.
+- Per stack, when its files exist: `dotnet` (build with warnings as errors, format check, test), `node` (`npm ci`, then `lint`, `test`, `build`), and `scripts` (`standards/scripts/tests/run.sh` on Node 24, which also runs Claude reviewer's unit tests). Only paramorph-studio has that file, so the `scripts` job runs there alone.
 - `ci / passed` reports the combined result. The `develop` and `main` rulesets require it from GitHub Actions only.
 - A repo tunes the pipeline through GitHub Actions variables kept in `ci-variables/<repo>.env`: `CI_DOTNET_VERSION` (default `10.0.x`), `CI_NODE_CHECKS` (default `lint,test,build`), `CI_NODE_VERSION` (default `lts/*`).
 

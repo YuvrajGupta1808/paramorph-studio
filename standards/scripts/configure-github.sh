@@ -13,6 +13,7 @@ set -euo pipefail
 # shellcheck source=lib/repos.sh
 source "$(dirname "${BASH_SOURCE[0]}")/lib/repos.sh"
 
+# First because CLAUDE_REVIEWER_RULESET below is built from it.
 readonly GITHUB_DIRECTORY="${REPO_ROOT}/standards/github-settings"
 readonly APP_ID_PATTERN='^[0-9]+$'
 readonly CLAUDE_REVIEWER_FLAG="--claude-reviewer"
