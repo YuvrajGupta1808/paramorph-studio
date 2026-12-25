@@ -19,7 +19,7 @@ Every pull request into `develop` or `main` in the seven Paramorph repos gets a 
 - `reviewer/` is TypeScript that Node 24 runs directly, with no packages. Commands live in `routes/`, the logic in `services/`, types in `models/` and helpers in `utils/`; `main.ts` only wires them.
 - A gateway interface stands between the logic and GitHub, so the unit tests run every decision against a fake.
 - Claude Code returns findings only. `services/review/decideReview.ts` turns findings and facts into the result.
-- `configure-github.sh --claude-reviewer` applies the `claude-reviewer` ruleset and allows auto-merge. The default run keeps auto-merge in step with that ruleset.
+- `configure-github.sh --claude-reviewer` applies the `claude-reviewer` ruleset and allows auto-merge. The default run leaves auto-merge alone.
 
 ## Steps
 
