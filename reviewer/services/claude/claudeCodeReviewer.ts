@@ -160,6 +160,10 @@ export class ClaudeCodeReviewer implements ClaudeReviewer {
         if (PLAN_LIMIT_PATTERN.test(outcome.standardError) && outcome.exitCode !== 0) {
             return fail("plan-limit", "Claude Code reported a usage limit");
         }
-        return parseClaudeOutput(outcome.standardOutput, changedPaths);
+        const review = parseClaudeOutput(outcome.standardOutput, changedPaths);
+        if (review.isOk && outcome.exitCode !== 0) {
+            return fail("unavailable", `Claude Code printed an answer but exited with ${String(outcome.exitCode)}`);
+        }
+        return review;
     }
 }

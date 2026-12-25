@@ -92,3 +92,16 @@ test("an answer that names a file outside the change is rejected", () => {
 
     assert.equal(review.isOk, false);
 });
+
+test("a run that printed an answer and then crashed or was killed never counts", async () => {
+    const answer = successOutput({ findings: [], notJudged: [] });
+    const categories: string[] = [];
+
+    for (const exitCode of [1, 137, null]) {
+        const reviewer = new ClaudeCodeReviewer({ claudePath: "/claude", parentEnvironment: {}, runProcess: async () => outcomeWith({ exitCode, standardOutput: answer }), timeoutMilliseconds: 1 });
+        const review = await reviewer.review("", "/", CHANGED);
+        categories.push(review.isOk ? "ok" : review.error.category);
+    }
+
+    assert.deepEqual(categories, ["unavailable", "unavailable", "unavailable"]);
+});
