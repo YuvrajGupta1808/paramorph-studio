@@ -23,6 +23,8 @@ readonly MOVED_FILES=("SECURITY.md")
 readonly NON_FORKS_DIRECTORY="${REPO_ROOT}/standards/sync-to-non-forks"
 # The parent calls the pipeline from its own checkout, so it keeps its own workflow files.
 readonly PARENT_SKIPPED_PREFIX=".github/workflows/"
+# Files that left the standard. The sync removes them from every repo.
+readonly RETIRED_FILES=(".coderabbit.yaml")
 
 check_only=false
 drift_count=0
@@ -139,11 +141,11 @@ retire_legacy_agent_files() {
     fi
 }
 
-retire_moved_files() {
+retire_old_files() {
     local target="$1"
     local relative_path
 
-    for relative_path in "${MOVED_FILES[@]}"; do
+    for relative_path in "${MOVED_FILES[@]}" "${RETIRED_FILES[@]}"; do
         remove_path "${target}" "${relative_path}"
     done
 }
@@ -171,7 +173,7 @@ sync_target() {
     if ! is_forked_target "${target}"; then
         sync_directory "${NON_FORKS_DIRECTORY}" "${target}"
     fi
-    retire_moved_files "${target}"
+    retire_old_files "${target}"
     sync_agents "${target}" "${work_directory}"
 }
 

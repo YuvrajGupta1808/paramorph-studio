@@ -9,7 +9,7 @@ Everything about how the Paramorph repos are run lives in this folder: the share
 | `dev-bible.md` | The Dev Bible | Yes, into each repo's `CLAUDE.md` |
 | `github-settings/` | Repository settings and rulesets | No, `scripts/configure-github.sh` applies them |
 | `scripts/` | The scripts below, `lib/` for what they share and `tests/` for their tests | No |
-| `sync-to-all-repos/` | `.coderabbit.yaml`, `dependabot.yml`, the pull request template, `SECURITY.md`, `ci.yml`, `nightly.yml` and `.plans/` | Yes, to every repo |
+| `sync-to-all-repos/` | `dependabot.yml`, the pull request template, `SECURITY.md`, `ci.yml`, `nightly.yml` and `.plans/` | Yes, to every repo |
 | `sync-to-non-forks/` | `.editorconfig`, `.gitignore` and `release.yml` | Yes, to repos we fully own. The `app` fork keeps Chili3D's own and is released by hand |
 
 ## When something changes

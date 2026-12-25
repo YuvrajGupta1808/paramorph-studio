@@ -9,7 +9,6 @@ readonly STANDARDS_DIRECTORY
 readonly CLAUDE_REVIEWER_RULESET="${STANDARDS_DIRECTORY}/github-settings/claude-reviewer/ruleset.json"
 readonly AUTO_MERGE="${SCRIPTS_DIRECTORY}/auto-merge.sh"
 readonly CLEAR_ARCHIVED_PLANS="${SCRIPTS_DIRECTORY}/clear-archived-plans.sh"
-readonly CODERABBIT_CONFIG="${STANDARDS_DIRECTORY}/sync-to-all-repos/.coderabbit.yaml"
 readonly CONFIGURE_GITHUB="${SCRIPTS_DIRECTORY}/configure-github.sh"
 readonly EXIT_FAIL=1
 readonly EXIT_PASS=0
@@ -187,7 +186,7 @@ test_attribution_policy() {
 
 # Builds a copy of the parent repo with one submodule, "child", that has the old
 # AGENTS.md layout, notes above the managed block and CLAUDE.md as a link to it,
-# and SECURITY.md still at its root.
+# SECURITY.md still at its root, and .coderabbit.yaml, which left the standard.
 new_studio_with_legacy_child() {
     local studio
     studio="$(new_repository)"
@@ -200,6 +199,7 @@ new_studio_with_legacy_child() {
         > "${studio}/child/AGENTS.md"
     ln -s AGENTS.md "${studio}/child/CLAUDE.md"
     echo "# Security" > "${studio}/child/SECURITY.md"
+    echo "reviews: {}" > "${studio}/child/.coderabbit.yaml"
     echo "${studio}"
 }
 
@@ -223,6 +223,7 @@ test_sync_agent_file() {
     assert_equals "the sync writes the Dev Bible" "1" "$(grep -c '^# Paramorph Dev Bible$' "${studio}/child/CLAUDE.md")"
     assert_equals "the sync removes SECURITY.md from the root" "absent" "$(path_state "${studio}/child/SECURITY.md")"
     assert_equals "the sync writes SECURITY.md into .github" "present" "$(path_state "${studio}/child/.github/SECURITY.md")"
+    assert_equals "the sync removes a file that left the standard" "absent" "$(path_state "${studio}/child/.coderabbit.yaml")"
     assert_equals "the check passes after the sync" "${EXIT_PASS}" "$(sync_exit_code "${studio}" --check)"
 }
 
@@ -264,24 +265,6 @@ test_clear_archived_plans() {
     exit_code="${EXIT_PASS}"
     bash "${studio}/standards/scripts/clear-archived-plans.sh" child > /dev/null 2>&1 || exit_code="${EXIT_FAIL}"
     assert_equals "the clear fails for a repo without an archive" "${EXIT_FAIL}" "${exit_code}"
-}
-
-# --- standards/sync-to-all-repos/.coderabbit.yaml ---------------------------
-
-# Prints the "enabled:" value of one block under "reviews:", such as auto_review.
-coderabbit_review_setting() {
-    awk -v block="$1" '
-        /^[^ #]/ { in_reviews = ($0 == "reviews:") }
-        in_reviews && /^  [^ #]/ { in_block = ($0 == "  " block ":") }
-        in_reviews && in_block && $1 == "enabled:" { print $2; exit }
-    ' "${CODERABBIT_CONFIG}"
-}
-
-test_coderabbit_config() {
-    assert_equals "CodeRabbit reviews every pull request" "true" "$(coderabbit_review_setting auto_review)"
-    assert_equals "CodeRabbit approves once blocking findings are resolved" "true" "$(coderabbit_review_setting auto_approvals)"
-    assert_equals "CodeRabbit reviews pull requests into develop" "1" \
-        "$(grep -cx '      - develop' "${CODERABBIT_CONFIG}")"
 }
 
 # --- configure-github.sh and auto-merge.sh ------------------------------------
@@ -458,7 +441,6 @@ main() {
     test_policy
     test_attribution_policy
     test_clear_archived_plans
-    test_coderabbit_config
     test_configure_github
     test_reviewer
     test_rulesets
