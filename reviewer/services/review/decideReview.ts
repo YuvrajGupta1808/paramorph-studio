@@ -1,7 +1,7 @@
 import type { Finding, UnjudgedArea } from "../../models/finding.ts";
 import type { ReviewDecision } from "../../models/reviewDecision.ts";
 import { toInlineCode } from "../../utils/markdownText.ts";
-import { maskSecrets } from "../../utils/maskSecrets.ts";
+import { maskSecretsInName } from "../../utils/maskSecrets.ts";
 
 /** Why a review may pass without the usual look. */
 export type ReviewExemption = "release-of-passed-work" | "standards-copy";
@@ -37,7 +37,7 @@ function waitingReasons(input: DecisionInput): string[] {
     if (input.protectedPaths.length > 0) {
         // File names come from the pull request: each is masked on its own and shown as code, so
         // GitHub reads none of them as HTML and a key header in one cannot mask the names after it.
-        const names = input.protectedPaths.map((path) => toInlineCode(maskSecrets(path)));
+        const names = input.protectedPaths.map((path) => toInlineCode(maskSecretsInName(path)));
         reasons.push(`It changes protected files: ${names.join(", ")}.`);
     }
     if (input.changedLineCount > CHANGED_LINES_LIMIT) {

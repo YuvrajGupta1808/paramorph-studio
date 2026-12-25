@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { maskSecrets } from "../../../utils/maskSecrets.ts";
+import { generateKeyPairSync } from "node:crypto";
+import { maskSecrets, maskSecretsInName } from "../../../utils/maskSecrets.ts";
 
 test("known token formats are masked", () => {
     const secrets = [
@@ -33,16 +34,80 @@ test("commit IDs, file paths and plain prose are kept", () => {
     assert.equal(maskSecrets(text), text);
 });
 
-test("a private key header with no end line masks the key's lines and keeps the prose after it", () => {
+test("a private key header with no end line masks the rest of that value", () => {
     const text = "-----BEGIN PRIVATE KEY-----\nMIIEvQIBADANBgkqhkiG9w0BAQEFAASCBKcwggSjAgEAAoIBAQC7xS2f1Zk8rLxW\nqA9u+3Lw==\nThe key above was committed.";
 
-    assert.equal(maskSecrets(text), "[masked secret]\nThe key above was committed.");
+    assert.equal(maskSecrets(text), "[masked secret]");
 });
 
-test("the end of a key quoted without its header is masked with the lines before it", () => {
-    assert.equal(maskSecrets("See the key below:\nqA9u+3Lw==\n-----END PRIVATE KEY-----\ndone"), "See the key below:\n[masked secret]\ndone");
+test("an end line with no header masks everything before it in that value", () => {
+    assert.equal(maskSecrets("See the key below:\nqA9u+3Lw==\n-----END PRIVATE KEY-----\ndone"), "[masked secret]\ndone");
 });
 
 test("a full key line quoted alone is masked", () => {
     assert.equal(maskSecrets("x MIIEvQIBADANBgkqhkiG9w0BAQEFAASCBKcwggSjAgEAAoIBAQC7xS2f1Zk8r/xW y"), "x [masked secret] y");
+});
+
+// Test keys are made here, so no key is ever committed.
+const TEST_KEYS = {
+    ed25519: generateKeyPairSync("ed25519").privateKey.export({ format: "pem", type: "pkcs8" }).toString().trim(),
+    rsa: generateKeyPairSync("rsa", { modulusLength: 2048 }).privateKey.export({ format: "pem", type: "pkcs8" }).toString().trim(),
+};
+
+function keyForms(pem: string): Record<string, string> {
+    const lines = pem.split("\n");
+    return {
+        doubleQuotes: `"${pem}"`,
+        environment: `PRIVATE_KEY="${pem.replaceAll("\n", "\\n")}"`,
+        indented: `key: |\n${lines.map((line) => `    ${line}`).join("\n")}`,
+        json: JSON.stringify({ privateKey: pem }),
+        singleQuotes: `'${pem}'`,
+    };
+}
+
+for (const [keyType, pem] of Object.entries(TEST_KEYS)) {
+    test(`a ${keyType} key written as JSON, .env, indented or in quotes shows no line of itself`, () => {
+        const bodyLines = pem.split("\n").filter((line) => !line.startsWith("-----"));
+
+        const shown = Object.entries(keyForms(pem)).filter(([, value]) => bodyLines.some((line) => maskSecrets(value).includes(line)));
+
+        assert.deepEqual(shown.map(([form]) => form), []);
+    });
+}
+
+test("a password in backticks is masked, whether the name or the value is quoted", () => {
+    const values = ["`password`: `hunter2secret`", "const password = `hunter2secret`;", "secret=`s3cr3tvalue`", "'apiKey': 'abcdef123456'"];
+
+    assert.deepEqual(values.map(maskSecrets).filter((masked) => /hunter2secret|s3cr3tvalue|abcdef123456/.test(masked)), []);
+});
+
+test("a long file name with no digits is shown whole", () => {
+    const path = "packages/parametric/src/sketch/commands/sketchToggleConstruction.ts";
+
+    assert.equal(maskSecretsInName(path), path);
+});
+
+test("a lone key line in quoted text is masked, at a PEM line's 64 characters and OpenSSH's 70", () => {
+    const pem = `x ${"ab/1".repeat(16)} y`;
+    const openSsh = `x\\n${"Ab+2".repeat(17)}cd\\ny`;
+
+    assert.deepEqual([maskSecrets(pem), maskSecrets(openSsh)], ["x [masked secret] y", "x\\[masked secret]\\ny"]);
+});
+
+test("everything the masking at c1bb0fb hid in one value is still hidden", () => {
+    const secrets = [
+        `ghp_${"A1b2".repeat(9)}`,
+        `github_pat_${"B1c2".repeat(6)}`,
+        "AKIAABCDEFGHIJKLMNOP",
+        `AIza${"D4".repeat(17)}x`,
+        `sk-ant-${"e5".repeat(15)}`,
+        "xoxb-123456789012-abc",
+        "eyJhbGciOi1234.eyJzdWIiOi5678.SflKxwRJSMeKKF2QT4",
+        "9f8e7d6c5b4a39281706f5e4d3c2b1a0Zq",
+    ];
+    const named = ['password = "hunter2secret"', "apiKey: 'abcdef123456'", "TOKEN=abcdefgh123"];
+
+    const shown = [...secrets.filter((secret) => maskSecrets(`see ${secret} here`).includes(secret)), ...named.filter((value) => !maskSecrets(value).includes("[masked secret]"))];
+
+    assert.deepEqual(shown, []);
 });

@@ -1,19 +1,18 @@
 const MASK = "[masked secret]";
 
-// One base64 piece of a PEM key on the same line as the rest: it holds a digit, "+", "/" or "=",
-// or runs 16 characters, so a word of prose after the key ends the match instead of being masked.
-const KEY_PIECE = String.raw`(?=[A-Za-z0-9+/]*[0-9+/=]|[A-Za-z0-9+/]{16})[A-Za-z0-9+/]+={0,2}`;
-// A whole line of base64, however short: a PEM key keeps its lines apart, the last one often short.
-const KEY_LINE = String.raw`[A-Za-z0-9+/]+={0,2}`;
-const KEY_END = "-----END [A-Z ]*PRIVATE KEY-----";
-
-// A private key is masked as far as its own base64 reaches, never further: with or without its
-// end line, from the end line back when the header was cut off, and one 64-character PEM line alone.
+// A private key is masked from its header to its end line, or to the end of the value when the
+// end line is missing, however the key is written: in its own file, in JSON or .env with "\n"
+// escapes, indented or in quotes. Each value is masked on its own, so this hides nothing after it.
+// What remains of an end line had no header in this value, so everything before it goes too.
 const PRIVATE_KEY_PATTERNS: readonly RegExp[] = [
-    new RegExp(String.raw`-----BEGIN [A-Z ]*PRIVATE KEY-----(?:\r?\n${KEY_LINE}(?=\r?\n|$)|[ \t]+${KEY_PIECE})*(?:\s+${KEY_END})?`, "g"),
-    new RegExp(String.raw`(?:(?<![^\n])${KEY_LINE}\r?\n|${KEY_PIECE}[ \t]+)*${KEY_END}`, "g"),
-    /(?<![A-Za-z0-9+/=])[A-Za-z0-9+/]{64}(?![A-Za-z0-9+/=])/g,
+    /-----BEGIN [A-Z0-9 ]*PRIVATE KEY-----[\s\S]*?(?:-----END [A-Z0-9 ]*PRIVATE KEY-----|$)/g,
+    /[\s\S]*-----END [A-Z0-9 ]*PRIVATE KEY-----/g,
 ];
+
+// A key split over several findings leaves lines with neither header nor end line. PEM lines are
+// 64 characters and OpenSSH lines 70, so 64 or more base64 characters in a row count as one.
+// File names never get this rule: a long path is a run like that too.
+const KEY_LINE_PATTERN = /(?<![A-Za-z0-9+/])[A-Za-z0-9+/]{64,}={0,2}/g;
 
 // Each pattern matches a whole secret. Sources: the token formats GitHub, AWS, Google,
 // Slack, Anthropic and OpenAI publish, and the PEM format for private keys (RFC 7468).
@@ -28,9 +27,10 @@ const SECRET_PATTERNS: readonly RegExp[] = [
     /\bxox[abopr]-[A-Za-z0-9-]{10,}\b/g,
 ];
 
-// A name that says "secret" followed by a quoted or bare value: the value is masked, the name kept.
+// A name that says "secret" followed by a value, either of them bare or in backticks, single or
+// double quotes: the value is masked, the name kept.
 const NAMED_SECRET_PATTERN =
-    /\b([A-Za-z0-9_]*(?:api[_-]?key|password|passwd|secret|token)[A-Za-z0-9_]*["']?\s*[:=]\s*)(["']?)([^\s"'`,;]{6,})\2/gi;
+    /\b([A-Za-z0-9_]*(?:api[_-]?key|password|passwd|secret|token)[A-Za-z0-9_]*["'`]?\s*[:=]\s*)(["'`]?)([^\s"'`,;]{6,})\2/gi;
 
 // Long unbroken runs of key-like characters that mix letters and digits are almost never prose.
 // 32 characters covers a 128-bit hex value and a 24-byte base64 value, the shortest common key sizes.
@@ -56,16 +56,30 @@ function maskLongToken(token: string): string {
     return isKeyLike(token) ? MASK : token;
 }
 
-/**
- * Replaces anything that looks like a secret with a fixed mask, before text leaves the machine.
- * @param text Text that may hold secrets, such as review findings quoted from a change.
- * @returns The text with every secret-looking value masked. Commit IDs are kept.
- */
-export function maskSecrets(text: string): string {
+function maskValue(text: string, patterns: readonly RegExp[]): string {
     let masked = text;
-    for (const pattern of SECRET_PATTERNS) {
+    for (const pattern of patterns) {
         masked = masked.replace(pattern, MASK);
     }
     masked = masked.replace(NAMED_SECRET_PATTERN, (_whole, name: string, quote: string) => `${name}${quote}${MASK}${quote}`);
     return masked.replace(LONG_TOKEN_PATTERN, maskLongToken);
+}
+
+/**
+ * Replaces anything that looks like a secret with a fixed mask, before text leaves the machine.
+ * Call it on one value at a time, so that a key header in one value cannot hide the next.
+ * @param text One value that may hold secrets, such as the evidence of one finding.
+ * @returns The value with every secret-looking part masked. Commit IDs are kept.
+ */
+export function maskSecrets(text: string): string {
+    return maskValue(text, [...SECRET_PATTERNS, KEY_LINE_PATTERN]);
+}
+
+/**
+ * Masks secrets in a file or branch name, without the rule for lone key lines, which a long path also matches.
+ * @param name One name from the pull request.
+ * @returns The name with every secret-looking part masked.
+ */
+export function maskSecretsInName(name: string): string {
+    return maskValue(name, SECRET_PATTERNS);
 }

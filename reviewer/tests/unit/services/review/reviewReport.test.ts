@@ -116,3 +116,14 @@ test("a key split over several findings shows no part of itself", () => {
     assertNoKeyShows(report.body);
     assert.match(report.body, /later evidence/);
 });
+
+test("a long real file name shows in the report, as a finding's file and as a protected file", () => {
+    const path = "packages/parametric/src/sketch/commands/sketchToggleConstruction.ts";
+    // Advice, so the decision still lists the protected files.
+    const findings = { findings: [{ ...findingAt(path, "evidence"), severity: "advice" as const }], notJudged: [] };
+
+    const report = reportFor([`.github/${path}`], findings);
+
+    assert.ok(report.body.includes(toInlineCode(`${path}:3`)));
+    assert.ok(report.body.includes(toInlineCode(`.github/${path}`)));
+});

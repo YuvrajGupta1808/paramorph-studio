@@ -3,7 +3,7 @@ import type { Finding, ReviewFindings } from "../../models/finding.ts";
 import type { ReviewDecision } from "../../models/reviewDecision.ts";
 import type { CheckOutput } from "../../models/reviewerCheck.ts";
 import { escapeHtml, toInlineCode } from "../../utils/markdownText.ts";
-import { maskSecrets } from "../../utils/maskSecrets.ts";
+import { maskSecrets, maskSecretsInName } from "../../utils/maskSecrets.ts";
 
 /** The text posted for one decision: the review body and the check's output carry the same report. */
 export interface ReviewReport {
@@ -34,7 +34,7 @@ function quoteInline(text: string): string {
 
 // Each name is masked on its own, so a key header in one cannot mask the rest of the report.
 function showName(text: string): string {
-    return toInlineCode(maskSecrets(text));
+    return toInlineCode(maskSecretsInName(text));
 }
 
 function describeFinding(finding: Finding): string {
@@ -59,7 +59,7 @@ function findingSections(findings: ReviewFindings): string[] {
 }
 
 function footer(input: ReportInput): string {
-    const commits = `Head ${input.headCommitId.slice(0, SHORT_COMMIT_LENGTH)}, target ${escapeHtml(maskSecrets(input.baseBranch))} at ${input.baseCommitId.slice(0, SHORT_COMMIT_LENGTH)}.`;
+    const commits = `Head ${input.headCommitId.slice(0, SHORT_COMMIT_LENGTH)}, target ${escapeHtml(maskSecretsInName(input.baseBranch))} at ${input.baseCommitId.slice(0, SHORT_COMMIT_LENGTH)}.`;
     const usage =
         input.usage === null
             ? ""
