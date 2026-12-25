@@ -1,9 +1,8 @@
 # Paramorph Studio
 
-An AI CAD app that turns a text description or a frozen STEP file into an editable part, and proves the result is correct.
+A CAD app for single parts. People open or draw a part, say what to change in plain words, and see proof of what moved and what did not.
 
 > A paramorph is a crystal that keeps its outside shape while its inside structure changes.
-> Paramorph Studio does the same to a part: the shape stays identical, and a frozen solid becomes a list of editable steps.
 
 ## Status
 
@@ -15,13 +14,7 @@ The [Dev Bible](standards/dev-bible.md) holds the rules every repo follows. The 
 
 ## Planned features
 
-| Feature | Input | Output |
-| --- | --- | --- |
-| Create | A text description | A new part made of editable steps |
-| Rebuild | A STEP file with no design steps | The same part as a list of editable steps |
-| Proof | Any result from the two features above | A match score, pass and fail checks, and any mismatch shown in red |
-
-The proof check is exact geometry, not a visual guess: the rebuilt shape is subtracted from the original, and the leftover volume has to be close to zero.
+The [product requirements](docs/product-requirements.md) say what the app must do, how each requirement is tested, which version it belongs to, and what is out of scope for now.
 
 ## Repositories
 
@@ -33,7 +26,7 @@ This repo is the parent. It holds this README and one folder per piece, and each
 | `core` | [paramorph-core](https://github.com/YuvrajGupta1808/paramorph-core) | Shared code: connection to the app, AI client, proof check, retry loop |
 | `server` | [paramorph-server](https://github.com/YuvrajGupta1808/paramorph-server) | The running backend: API, job runs, database, file storage |
 | `agent-create` | [paramorph-agent-create](https://github.com/YuvrajGupta1808/paramorph-agent-create) | AI agent for text → part |
-| `agent-rebuild` | [paramorph-agent-rebuild](https://github.com/YuvrajGupta1808/paramorph-agent-rebuild) | AI agent for STEP → editable steps |
+| `agent-rebuild` | [paramorph-agent-rebuild](https://github.com/YuvrajGupta1808/paramorph-agent-rebuild) | AI agent for STEP → editable steps, out of scope for now |
 | `identity` | [paramorph-identity](https://github.com/YuvrajGupta1808/paramorph-identity) | Sign-in and accounts |
 
 ## Getting the code

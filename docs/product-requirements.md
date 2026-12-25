@@ -1,8 +1,19 @@
-# Paramorph Studio PRD
-
-Copied from revision 16 of the Paramorph Studio PRD Doc, dated 2026-12-25. Changes start in that Doc, not here. This file is what agents and the reviewer follow.
+# Paramorph Studio product requirements
 
 Paramorph Studio is an open-source CAD app for single parts. People draw the usual way, or open a part from anywhere, say what to change, and see proof of what moved and what didn’t.
+
+## Source of this copy
+
+This file is a copy of the Paramorph Studio product requirements document (PRD), revision 16, dated 2026-12-25. Changes start in that document, which is kept outside this repo, and the copy is refreshed from it.
+
+This repo is public, so a refresh must leave out:
+
+- costs, credits and spending limits,
+- open decisions,
+- personal details,
+- research and competitor notes.
+
+The rows AI-7, REL-1 and REL-8 are shorter here than in the document for that reason. Some wording here is newer than revision 16. It has to reach the document before the next refresh, or the refresh undoes it.
 
 ## The smallest core
 
@@ -14,9 +25,9 @@ Paramorph Studio is an open-source CAD app for single parts. People draw the usu
 4. See the new shape and the receipt: what was asked for, what was kept, and what else moved (CHG-3, CHG-4).
 5. Accept or reject it, and save the STEP file (CHG-5, CHG-8).
 
-The core handles imported parts only, runs locally, and needs no login.
+The core handles imported parts only, runs locally, and needs no login. The tests for CHG-1 and CHG-2 also use a drawn part. The core has to pass them on imported parts, and the drawn part joins in the first public version.
 
-## All features at a glance
+## Main features at a glance
 
 | Feature | Where it comes from | When | Details |
 | --- | --- | --- | --- |
@@ -33,7 +44,15 @@ The core handles imported parts only, runs locally, and needs no login.
 | Rules that must stay true, such as “this hole stays centered” | Paramorph | Later | RULE |
 | Printer fits, a change sheet, and parts from scans | Paramorph | Later | MAKE |
 
-The product plan’s five stages still hold. The core is stage 1 plus a small first slice of stage 3. Login joins the first public version, with stage 2 and the rest of stage 3.
+Paramorph’s own features come in five stages:
+
+1. The checker and the 10-request trial (CHK, TRY)
+2. The everyday CAD app (BASE)
+3. The change panel (CHG)
+4. Rules that stay true (RULE)
+5. Making the part and learning from it (MAKE)
+
+The core is stage 1, BASE-2 from stage 2, AI-7, and a small first slice of stage 3: the CHG rows named in [the smallest core](#the-smallest-core). Login joins the first public version, with the rest of stages 2 and 3.
 
 ### How to read the tables
 
@@ -55,7 +74,7 @@ These belong to the first public version. Login, including Google sign-in, was a
 | ACC-5 | Show people only their own projects | Signed in as a second person, the first person’s project address is refused | Must | Planned |
 | ACC-6 | Save projects to the account | Save on one computer, open on another, and the part has the same volume | Must | Planned |
 | ACC-7 | Keep work that was started before signing in | Draw first, then sign in: the part is still there and can be saved | Should | Planned |
-| ACC-8 | Let people download their projects and delete their account | After deleting, no profile, project or file of theirs is left | Must | Planned |
+| ACC-8 | Let people download their projects and delete their account | A downloaded project opens with the same volume. After deleting, no profile, project or file of theirs is left | Must | Planned |
 | ACC-9 | Say what is stored, on a privacy page linked from the home page | The page names everything the database and file storage hold | Must | Planned |
 | ACC-10 | Keep plugins away from accounts | A test plugin can’t read the session or anyone’s projects | Must | Planned |
 
@@ -87,7 +106,7 @@ The `app` repo is a fork of Chili3D 0.8.0. This list comes from its menus and co
 
 ## AI features
 
-These belong to the first public version. Plain-words changes are in CHG and suggested rules are in RULE. These are the rest.
+These belong to the first public version, except AI-7, which the core already needs. Plain-words changes are in CHG and suggested rules are in RULE. These are the rest.
 
 | ID | What it must do | How to test it | Priority | Today |
 | --- | --- | --- | --- | --- |
@@ -105,7 +124,7 @@ These belong to the first public version. Plain-words changes are in CHG and sug
 
 ## Paramorph’s own features
 
-These are the parts Paramorph adds itself, grouped by the product plan’s stages.
+These are the parts Paramorph adds itself, grouped by the five stages in [Main features at a glance](#main-features-at-a-glance).
 
 ### CHK: the checker, stage 1
 
@@ -139,7 +158,7 @@ These are the parts Paramorph adds itself, grouped by the product plan’s stage
 | BASE-6 | Work in inches as well as millimeters | Type 1 inch, and the part measures 25.4 mm | Should | Planned |
 | BASE-7 | Export 3MF for 3D printing | The file opens in a slicer at the right size | Should | Planned |
 | BASE-8 | Cut the view open to see inside | A hidden cavity becomes visible, and the part itself doesn’t change | Should | Planned |
-| BASE-9 | Carry Paramorph’s own name and icon | Chili3D’s name appears only in the credits, notices and licenses | Must | Planned |
+| BASE-9 | Carry Paramorph’s own name and icon | The app shows Paramorph’s name and icon, and Chili3D’s name appears only in the credits, notices and licenses | Must | Planned |
 | BASE-10 | Have help in English | Every everyday job in stages 2 and 3 has an English page | Should | Planned |
 | BASE-11 | Make real screw threads | An M6 thread prints and takes an M6 bolt | Could | Planned |
 
@@ -178,7 +197,7 @@ These are the parts Paramorph adds itself, grouped by the product plan’s stage
 
 ### REL: putting it online
 
-These follow releases, not stages, so the third column says when each one is due.
+These follow releases, not stages, so the third column says when each one is due. All three due dates fall within the first public version, because that version needs every Must row here to pass.
 
 | ID | What it must do | Due by | How to test it | Priority | Today |
 | --- | --- | --- | --- | --- | --- |
@@ -205,11 +224,11 @@ These follow releases, not stages, so the third column says when each one is due
 
 **The Google setup is written as code.** Every server, database and setting on Google Cloud should come from files in a repo, so the whole setup can be rebuilt from them.
 
-- **Open source license:** Chili3D is under the [AGPL](https://choosealicense.com/licenses/agpl-3.0/), so anyone who uses a changed version online must be offered its source. This is a reading of the license, not legal advice.
+- **Open source license:** Chili3D is under the [AGPL](https://choosealicense.com/licenses/agpl-3.0/), so anyone who uses a changed version online must be offered its source. This is a reading of the license, not legal advice. The `app`, [`checker`](https://github.com/YuvrajGupta1808/paramorph-checker) and [`infra`](https://github.com/YuvrajGupta1808/paramorph-infra) repos carry this license. The other repos, this one included, have no license file.
 - **Sketch solver:** the part that solves sketch constraints isn’t open source. Its license allows free use only inside Chili3D and apps based on it.
 - **The checker isn’t fully independent:** it and the app use the same geometry engine, Open CASCADE 8.0.1, so one engine fault could fool both. CHK-4 exists because that engine failed on nearly identical shapes on Dec 21.
 - **Imported parts have no history:** Paramorph changes their shape, but can’t give them editable steps.
-- **Safety rules in the Dev Bible:** treat every uploaded file and every AI answer as hostile, and check geometry with numbers, not screenshots.
+- **Safety rules:** the Dev Bible says how to treat uploaded files and AI answers ([Development assumptions](../standards/dev-bible.md#development-assumptions)) and how to check geometry ([Testing](../standards/dev-bible.md#testing)).
 - **Browser:** the app needs WebAssembly and WebGL 2, which current browsers have.
 
 ## How success is measured
