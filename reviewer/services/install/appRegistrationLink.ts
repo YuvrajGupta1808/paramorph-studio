@@ -7,7 +7,6 @@ const APP_SETTINGS = {
     name: "Paramorph Claude reviewer",
     public: "false",
     pull_requests: "write",
-    statuses: "write",
     url: "https://github.com/YuvrajGupta1808/paramorph-studio",
     webhook_active: "false",
 } as const;
@@ -15,7 +14,7 @@ const NEW_APP_URL = "https://github.com/settings/apps/new";
 
 /**
  * Builds the link that opens GitHub's "new App" page already filled in: private, no webhook,
- * write access to checks, statuses and pull requests, read access to contents.
+ * write access to checks and pull requests, read access to contents.
  * @returns The link.
  */
 export function appRegistrationLink(): string {

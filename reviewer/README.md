@@ -64,7 +64,7 @@ The findings go in the review's text and in the check's summary, never in inline
 
 Run every step from the repo's `reviewer/` folder with Node 24. Setup is the only command that installs or updates the LaunchAgent.
 
-1. Run setup without an App ID. It prints a link that opens GitHub's "new App" form already filled in: private, webhook off, write access to checks, statuses and pull requests, read access to contents.
+1. Run setup without an App ID. It prints a link that opens GitHub's "new App" form already filled in: private, webhook off, write access to checks and pull requests, read access to contents.
 
    ```bash
    /opt/homebrew/opt/node@24/bin/node main.ts setup

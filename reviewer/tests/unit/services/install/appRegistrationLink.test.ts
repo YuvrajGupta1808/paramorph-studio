@@ -8,7 +8,8 @@ test("the App link fills in a private App with no webhook and only the rights th
     assert.equal(`${link.origin}${link.pathname}`, "https://github.com/settings/apps/new");
     const settings = Object.fromEntries(link.searchParams);
     assert.deepEqual(
-        { checks: settings.checks, contents: settings.contents, public: settings.public, pull_requests: settings.pull_requests, statuses: settings.statuses, webhook_active: settings.webhook_active },
-        { checks: "write", contents: "read", public: "false", pull_requests: "write", statuses: "write", webhook_active: "false" },
+        { checks: settings.checks, contents: settings.contents, public: settings.public, pull_requests: settings.pull_requests, webhook_active: settings.webhook_active },
+        { checks: "write", contents: "read", public: "false", pull_requests: "write", webhook_active: "false" },
     );
+    assert.equal(settings.statuses, undefined);
 });
