@@ -1,0 +1,25 @@
+import { access, constants } from "node:fs/promises";
+import { delimiter, isAbsolute, join } from "node:path";
+
+function isExecutable(path: string): Promise<boolean> {
+    return access(path, constants.X_OK).then(
+        () => true,
+        () => false,
+    );
+}
+
+/**
+ * Finds a program on a PATH, the way a shell would, without running a shell.
+ * @param name The program's name, such as "claude".
+ * @param searchPath The PATH to search.
+ * @returns Its absolute path, or null when no folder on the PATH has it.
+ */
+export async function findExecutable(name: string, searchPath: string): Promise<string | null> {
+    for (const directory of searchPath.split(delimiter).filter(isAbsolute)) {
+        const candidate = join(directory, name);
+        if (await isExecutable(candidate)) {
+            return candidate;
+        }
+    }
+    return null;
+}

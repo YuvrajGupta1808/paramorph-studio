@@ -2,15 +2,22 @@
 # Applies the standard GitHub settings, security features, variables and rulesets.
 # See "Maintaining the repos" in README.md. Safe to run again at any time.
 #
-# Usage: configure-github.sh [target ...]
-#   target   "." for the parent repo or a submodule path such as "core".
-#            With no targets, every repo is configured.
+# Usage: configure-github.sh [--claude-reviewer] [target ...]
+#   --claude-reviewer   apply only the claude-reviewer ruleset, which requires the "Claude reviewer"
+#                       check from the App in PARAMORPH_REVIEWER_APP_ID, then allow auto-merge.
+#                       The default run leaves both alone.
+#   target              "." for the parent repo or a submodule path such as "core".
+#                       With no targets, every repo is configured.
 set -euo pipefail
 
 # shellcheck source=lib/repos.sh
 source "$(dirname "${BASH_SOURCE[0]}")/lib/repos.sh"
 
 readonly GITHUB_DIRECTORY="${REPO_ROOT}/standards/github-settings"
+readonly APP_ID_PATTERN='^[0-9]+$'
+readonly CLAUDE_REVIEWER_FLAG="--claude-reviewer"
+readonly CLAUDE_REVIEWER_RULESET="${GITHUB_DIRECTORY}/claude-reviewer/ruleset.json"
+readonly CLAUDE_REVIEWER_RULESET_NAME="claude-reviewer"
 readonly PARENT_VARIABLES_NAME="studio"
 readonly VARIABLES_DIRECTORY="${REPO_ROOT}/standards/ci-variables"
 
@@ -119,18 +126,79 @@ configure_target() {
     enable_code_scanning "${repository}"
 }
 
-main() {
-    require_tools
+require_reviewer_app_id() {
+    if [[ ! "${PARAMORPH_REVIEWER_APP_ID:-}" =~ ${APP_ID_PATTERN} ]]; then
+        fail "${CLAUDE_REVIEWER_FLAG} needs PARAMORPH_REVIEWER_APP_ID, the Claude reviewer App's numeric ID"
+    fi
+}
+
+# Writes the claude-reviewer ruleset with the App's ID, so only that App's check counts.
+render_reviewer_ruleset() {
+    local destination="$1"
+    jq --argjson app_id "${PARAMORPH_REVIEWER_APP_ID}" \
+        '(.rules[] | select(.type == "required_status_checks") | .parameters.required_status_checks[].integration_id) = $app_id' \
+        "${CLAUDE_REVIEWER_RULESET}" > "${destination}"
+}
+
+# Prints the ID of the repo's claude-reviewer ruleset when it is active, or nothing.
+active_reviewer_ruleset_id() {
+    local repository="$1"
+    gh api "repos/${repository}/rulesets" \
+        --jq ".[] | select(.name == \"${CLAUDE_REVIEWER_RULESET_NAME}\" and .enforcement == \"active\") | .id"
+}
+
+# Set by configure_reviewer_all once the ruleset is rendered with the App's ID.
+reviewer_ruleset_file=""
+
+configure_reviewer_target() {
+    local target="$1"
+    local repository
+    repository="$(github_repository_for "${target}")"
+
+    echo "${repository}"
+    apply_ruleset "${repository}" "${reviewer_ruleset_file}"
+    if [ -z "$(active_reviewer_ruleset_id "${repository}")" ]; then
+        fail "the ${CLAUDE_REVIEWER_RULESET_NAME} ruleset is not active in ${repository}, so auto-merge stays off"
+    fi
+    gh api --method PATCH "repos/${repository}" --field allow_auto_merge=true > /dev/null
+    echo "  auto-merge allowed"
+}
+
+for_each_target() {
+    local configure="$1"
+    shift
     local target
     if [ "$#" -gt 0 ]; then
         for target in "$@"; do
-            configure_target "${target}"
+            "${configure}" "${target}"
         done
         return
     fi
     while IFS= read -r target; do
-        configure_target "${target}"
+        "${configure}" "${target}"
     done < <(list_all_targets)
+}
+
+configure_reviewer_all() {
+    local work_directory
+    work_directory="$(mktemp -d)"
+    # Expanded now on purpose: the local variable is gone by the time the trap runs.
+    # shellcheck disable=SC2064
+    trap "rm -rf '${work_directory}'" EXIT
+    reviewer_ruleset_file="${work_directory}/ruleset.json"
+    render_reviewer_ruleset "${reviewer_ruleset_file}"
+    for_each_target configure_reviewer_target "$@"
+}
+
+main() {
+    require_tools
+    if [ "${1:-}" = "${CLAUDE_REVIEWER_FLAG}" ]; then
+        shift
+        require_reviewer_app_id
+        configure_reviewer_all "$@"
+        return
+    fi
+    for_each_target configure_target "$@"
 }
 
 main "$@"

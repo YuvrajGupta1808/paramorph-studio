@@ -1,0 +1,141 @@
+import type { ChangeSet } from "../../models/changeSet.ts";
+import type { ReviewFindings } from "../../models/finding.ts";
+import type { ClaudeReview, ClaudeReviewer } from "../../services/claude/claudeCodeReviewer.ts";
+import type { ReviewLedger } from "../../services/review/reviewLedger.ts";
+import type { ReviewServices } from "../../services/review/reviewPullRequest.ts";
+import type { JobWorkspace, WorkspaceOpener, WorkspaceRequest } from "../../services/workspace/jobWorkspace.ts";
+import type { Clock } from "../../utils/clock.ts";
+import type { Logger } from "../../utils/logger.ts";
+import { type Result, succeed } from "../../utils/result.ts";
+import type { Terminal } from "../../utils/terminal.ts";
+import { aChangeSet, aUsage } from "./builders.ts";
+import { FakeGateway } from "./fakeGateway.ts";
+
+/** A Claude that answers from a script and records every prompt. */
+export class FakeClaude implements ClaudeReviewer {
+    answer: Result<ClaudeReview>;
+    prompts: string[] = [];
+
+    constructor(findings: ReviewFindings = { findings: [], notJudged: [] }) {
+        this.answer = succeed({ findings, usage: aUsage() });
+    }
+
+    async review(prompt: string): Promise<Result<ClaudeReview>> {
+        this.prompts.push(prompt);
+        return this.answer;
+    }
+}
+
+/** A job folder opener that hands out an in-memory change. */
+export class FakeWorkspaces {
+    changeSet: ChangeSet = aChangeSet();
+    /** Files by "commit:path". */
+    files = new Map<string, string>();
+    openCount = 0;
+    removedCount = 0;
+    requests: WorkspaceRequest[] = [];
+
+    readonly open: WorkspaceOpener = async (request) => {
+        this.openCount += 1;
+        this.requests.push(request);
+        const workspace: JobWorkspace = {
+            changeSet: this.changeSet,
+            parentDirectory: "/job-parent",
+            readFile: async (commitId, path) => succeed(this.files.get(`${commitId}:${path}`) ?? null),
+            remove: async () => {
+                this.removedCount += 1;
+            },
+        };
+        return succeed(workspace);
+    };
+}
+
+/** A ledger kept in memory. */
+export class FakeLedger implements ReviewLedger {
+    attempts = new Map<string, number>();
+    limitedUntil: Date | null = null;
+
+    async backOffUntil(until: Date): Promise<void> {
+        this.limitedUntil = until;
+    }
+
+    async clearAttempts(reviewKey: string): Promise<void> {
+        this.attempts.delete(reviewKey);
+    }
+
+    async recordAttempt(reviewKey: string): Promise<number> {
+        const count = (this.attempts.get(reviewKey) ?? 0) + 1;
+        this.attempts.set(reviewKey, count);
+        return count;
+    }
+}
+
+/** A clock stopped at one moment. */
+export const fixedClock: Clock = { now: () => new Date("2026-12-25T12:00:00Z") };
+
+/** A logger that keeps its lines. */
+export class RecordingLogger implements Logger {
+    lines: string[] = [];
+
+    error(message: string): void {
+        this.lines.push(`error ${message}`);
+    }
+
+    info(message: string): void {
+        this.lines.push(`info ${message}`);
+    }
+}
+
+/** A terminal that answers from a script. */
+export class ScriptedTerminal implements Terminal {
+    answers: string[];
+    isTerminalInteractive: boolean;
+    printed: string[] = [];
+    questions: string[] = [];
+
+    constructor(isTerminalInteractive: boolean, answers: string[] = []) {
+        this.isTerminalInteractive = isTerminalInteractive;
+        this.answers = answers;
+    }
+
+    async ask(question: string): Promise<string> {
+        this.questions.push(question);
+        return this.answers.shift() ?? "";
+    }
+
+    isInteractive(): boolean {
+        return this.isTerminalInteractive;
+    }
+
+    print(text: string): void {
+        this.printed.push(text);
+    }
+}
+
+/** Every fake a review uses, wired together. */
+export interface FakeReviewWorld {
+    claude: FakeClaude;
+    gateway: FakeGateway;
+    ledger: FakeLedger;
+    logger: RecordingLogger;
+    services: ReviewServices;
+    workspaces: FakeWorkspaces;
+}
+
+/** @returns A world with a fresh fake of each part. */
+export function aReviewWorld(gateway: FakeGateway = new FakeGateway()): FakeReviewWorld {
+    const claude = new FakeClaude();
+    const ledger = new FakeLedger();
+    const logger = new RecordingLogger();
+    const workspaces = new FakeWorkspaces();
+    const services: ReviewServices = {
+        claude,
+        clock: fixedClock,
+        createFence: () => "FENCE0123",
+        gateway,
+        ledger,
+        logger,
+        openWorkspace: workspaces.open,
+    };
+    return { claude, gateway, ledger, logger, services, workspaces };
+}
