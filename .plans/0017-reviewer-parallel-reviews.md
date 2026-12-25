@@ -32,7 +32,7 @@ All paths are under `reviewer/`. There is still one poll process. It now keeps a
 | --- | --- | --- |
 | `REVIEW_LIMIT` | 4 | One session uses 94 to 134 MB on a Mac with 16 GB and 10 cores. The dry runs start nine sessions together and pass. Four leaves room for the owner's own work |
 | `ROUND_INTERVAL_MILLISECONDS` | 120,000 | The same two minutes as the LaunchAgent's interval |
-| `CLAUDE_TIMEOUT_MILLISECONDS` | 25 minutes, from 15 | The longest review took 801 of 900 seconds alone. Slowed by three others it would time out, and three timeouts fail the check |
+| `CLAUDE_TIMEOUT_MILLISECONDS` | 25 minutes, set in pull request 23 | The longest review took 801 seconds alone, and three others beside it can slow it down |
 
 A pull request that this poll already handled is not started again until two minutes after its review ended. Without that pause, one that waits for CI ends at once and would be started again in a tight loop. "The next poll tries again" in today's messages stays true: a round does what a poll did.
 
@@ -71,7 +71,7 @@ A new push during a review is handled as today: the review sees the move before 
 Both steps come after pull request 23 and before step 2 of the [comment format plan](https://github.com/YuvrajGupta1808/paramorph-studio/blob/docs/reviewer-comment-format/.plans/0017-reviewer-comment-format.md).
 
 - [ ] 1. `fix(reviewer): keep reviews, locks and state safe when runs overlap` (about 380). `utils/fileLock.ts`, `StateStore.update`, the lock of one pull request in `review`, `accept` and the poll, the second look after the lock, the end of a review whose pull request was closed, and the kill of every session when a poll stops. It corrects the sentence on the shared lock in `reviewer/README.md`. If it grows past 400 lines, the closed pull request and the kill become their own pull request.
-- [ ] 2. `feat(reviewer): review up to four pull requests at once` (about 380). `reviewPool.ts`, the rounds, the time limit, the log lines and `reviewer/README.md`. It moves this plan to the archive.
+- [ ] 2. `feat(reviewer): review up to four pull requests at once` (about 380). `reviewPool.ts`, the rounds, the log lines and `reviewer/README.md`. It moves this plan to the archive.
 
 ### Rollout
 
