@@ -7,6 +7,7 @@ import { fail, type Result, succeed } from "../../utils/result.ts";
 export const REVIEWER_DENY_RULES: readonly string[] = [
     "Bash(*claude-reviewer accept*)",
     "Bash(*find-generic-password*claude-reviewer*)",
+    "Bash(*github-app-private-key*)",
     "Bash(*main.ts accept*)",
     "Bash(*security dump-keychain*)",
     "Bash(*security -i*)",

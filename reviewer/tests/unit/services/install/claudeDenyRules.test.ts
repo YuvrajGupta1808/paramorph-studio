@@ -30,3 +30,7 @@ test("settings of an unknown shape are left alone", () => {
     assert.equal(mergeDenyRules([]).isOk, false);
     assert.equal(mergeDenyRules({ permissions: { deny: "everything" } }).isOk, false);
 });
+
+test("the deny rules cover a lookup of the App key by its account name as well as its service name", () => {
+    assert.ok(REVIEWER_DENY_RULES.includes("Bash(*github-app-private-key*)"));
+});
