@@ -1,5 +1,6 @@
 import type { PullRequestFile, PullRequestSnapshot } from "../../models/pullRequest.ts";
 import type { ReviewGateway } from "../../models/reviewGateway.ts";
+import { toPrintableLine } from "../../utils/printableText.ts";
 import type { Terminal } from "../../utils/terminal.ts";
 import { fail, type Result, succeed } from "../../utils/result.ts";
 import { formatCheckMarker } from "./checkMarker.ts";
@@ -20,14 +21,15 @@ function describeChange(snapshot: PullRequestSnapshot, files: PullRequestFile[],
         `${files.length} changed file(s):`,
         ...files.map((file) => `  ${file.status.padEnd(9)} +${file.additions} -${file.deletions}  ${file.path}`),
     ];
-    return lines.join("\n");
+    // Every line holds text from the pull request, so each is cleaned before it reaches the terminal.
+    return lines.map(toPrintableLine).join("\n");
 }
 
 // Said before anything else, because passing the check is the last thing auto-merge waits for.
 function warnAboutAutoMerge(terminal: Terminal, snapshot: PullRequestSnapshot): void {
     const method = snapshot.pullRequest.autoMergeMethod;
     if (method !== null) {
-        terminal.print(`Auto-merge is on (${method}): accepting will merge this pull request as soon as every other required check passes.\n`);
+        terminal.print(`Auto-merge is on (${toPrintableLine(method)}): accepting will merge this pull request as soon as every other required check passes.\n`);
     }
 }
 

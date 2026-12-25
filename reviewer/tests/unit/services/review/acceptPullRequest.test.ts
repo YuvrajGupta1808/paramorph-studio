@@ -94,3 +94,19 @@ test("accept says nothing about merging when auto-merge is off", async () => {
 
     assert.doesNotMatch(terminal.printed.join("\n"), /Auto-merge/);
 });
+
+test("accept shows terminal control codes in names and titles as plain marks, so nothing is hidden", async () => {
+    const gateway = gatewayWithPullRequest();
+    gateway.pullRequests.set(PULL_REQUEST_NUMBER, aPullRequest({ title: "fix: tidy\r\u001b[2K" }));
+    gateway.changedFiles.set(PULL_REQUEST_NUMBER, [
+        { additions: 1, deletions: 0, path: ".github/workflows/ci.yml", status: "modified" },
+        { additions: 1, deletions: 0, path: "src/a.ts\u001b[1A\u001b[2K", status: "modified" },
+    ]);
+    const terminal = new ScriptedTerminal(true, [""]);
+
+    await acceptPullRequest(PULL_REQUEST_NUMBER, gateway, terminal);
+
+    const shown = terminal.printed.join("\n");
+    assert.doesNotMatch(shown, /[\u001b\r]/);
+    assert.match(shown, /\.github\/workflows\/ci\.yml/);
+});
