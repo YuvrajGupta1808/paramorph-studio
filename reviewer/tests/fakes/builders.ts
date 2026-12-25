@@ -38,7 +38,7 @@ export function aPullRequest(overrides: Partial<PullRequest> = {}): PullRequest 
 
 /** @returns One changed source file. */
 export function aChangedFile(overrides: Partial<ChangedFile> = {}): ChangedFile {
-    return { additions: 10, deletions: 2, isBinary: false, path: "src/volume.ts", status: "M", ...overrides };
+    return { additions: 10, deletions: 2, isBinary: false, isSubmodule: false, path: "src/volume.ts", status: "M", ...overrides };
 }
 
 /** @returns A small change with a Dev Bible on the target branch. */

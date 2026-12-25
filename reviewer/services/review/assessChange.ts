@@ -45,6 +45,9 @@ function unjudgedByCode(changeSet: ChangeSet): UnjudgedArea[] {
     const areas: UnjudgedArea[] = changeSet.changedFiles
         .filter((file) => file.isBinary)
         .map((file) => ({ file: file.path, reason: "A binary file: the reviewer does not read it." }));
+    for (const file of changeSet.changedFiles.filter((changed) => changed.isSubmodule)) {
+        areas.push({ file: file.path, reason: "A submodule pin: the reviewer never fetches the code it points to." });
+    }
     if (changeSet.isDiffTruncated) {
         areas.push({ file: null, reason: "The diff was larger than the prompt holds, so part of it was cut." });
     }

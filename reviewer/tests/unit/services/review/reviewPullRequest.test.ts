@@ -143,6 +143,15 @@ test("a binary file waits for the owner even when Claude says nothing about it",
     assert.equal(world.gateway.latestCheckOn(HEAD_COMMIT)?.conclusion, "action_required");
 });
 
+test("a changed submodule pin waits for the owner", async () => {
+    const world = worldWith();
+    world.workspaces.changeSet = aChangeSet({ changedFiles: [aChangedFile({ additions: 1, deletions: 1, isSubmodule: true, path: "vendor/library" })] });
+
+    await review(world);
+
+    assert.equal(world.gateway.latestCheckOn(HEAD_COMMIT)?.conclusion, "action_required");
+});
+
 test("a diff cut at the size limit waits for the owner", async () => {
     const world = worldWith();
     world.workspaces.changeSet = aChangeSet({ isDiffTruncated: true });

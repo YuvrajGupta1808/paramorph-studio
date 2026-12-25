@@ -3,6 +3,8 @@ export interface ChangedFile {
     additions: number;
     deletions: number;
     isBinary: boolean;
+    /** True for a submodule pin, whose code the reviewer never fetches. */
+    isSubmodule: boolean;
     path: string;
     /** git's status letter: A added, D deleted, M modified, T type changed. */
     status: string;

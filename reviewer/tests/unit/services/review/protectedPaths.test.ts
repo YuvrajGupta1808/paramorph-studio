@@ -16,6 +16,13 @@ test("the rules, pipeline, agent settings, license and reviewer are protected", 
         "src/feature/CLAUDE.md",
         "src/feature/.claude/agents/review.md",
         ".GitHub/workflows/ci.yml",
+        "AGENTS.md",
+        "src/feature/AGENTS.md",
+        "CLAUDE.local.md",
+        "src/CLAUDE.local.md",
+        ".mcp.json",
+        "tools/.mcp.json",
+        ".gitmodules",
     ];
 
     assert.deepEqual(paths.filter((path) => !isProtectedPath(path)), []);

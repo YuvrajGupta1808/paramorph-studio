@@ -87,6 +87,7 @@ test("the change lists every file with its status, and marks binary files", () =
     const files = Object.fromEntries(workspace.changeSet.changedFiles.map((file) => [file.path, `${file.status}${file.isBinary ? " binary" : ""}`]));
 
     assert.deepEqual(files, { "CLAUDE.md": "M", "logo.png": "A binary", "notes.md": "A", "vendor/library": "A", "volume.ts": "M" });
+    assert.deepEqual(workspace.changeSet.changedFiles.filter((file) => file.isSubmodule).map((file) => file.path), ["vendor/library"]);
     assert.match(workspace.changeSet.diff, /\+export const b = 3;/);
 });
 

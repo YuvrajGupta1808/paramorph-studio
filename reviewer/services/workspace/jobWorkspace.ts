@@ -52,6 +52,8 @@ const LICENSE_PATTERN = /^(licen[cs]e|copying)(\.[a-z]+)?$/i;
 const NUL = "\0";
 // git's file mode for a symbolic link. The reviewer never follows one.
 const SYMLINK_MODE = "120000";
+// git's file mode for a submodule pin.
+const SUBMODULE_MODE = "160000";
 
 interface Layout {
     gitDirectory: string;
@@ -75,12 +77,24 @@ async function createLayout(rootDirectory: string): Promise<Layout> {
     return layout;
 }
 
-function parseChangedFiles(numstat: string, nameStatus: string): ChangedFile[] {
-    const statuses = new Map<string, string>();
-    const nameFields = nameStatus.split(NUL);
-    for (let index = 0; index + 1 < nameFields.length; index += 2) {
-        statuses.set(nameFields[index + 1] ?? "", nameFields[index] ?? "");
+interface RawEntry {
+    isSubmodule: boolean;
+    status: string;
+}
+
+// Reads "git diff --raw -z": ":<old mode> <new mode> <old id> <new id> <status>" then the path, per file.
+function parseRawEntries(raw: string): Map<string, RawEntry> {
+    const entries = new Map<string, RawEntry>();
+    const fields = raw.split(NUL);
+    for (let index = 0; index + 1 < fields.length; index += 2) {
+        const [oldMode = "", newMode = "", , , status = ""] = (fields[index] ?? "").replace(/^:/, "").split(" ");
+        entries.set(fields[index + 1] ?? "", { isSubmodule: oldMode === SUBMODULE_MODE || newMode === SUBMODULE_MODE, status });
     }
+    return entries;
+}
+
+function parseChangedFiles(numstat: string, raw: string): ChangedFile[] {
+    const entries = parseRawEntries(raw);
     return numstat
         .split(NUL)
         .filter((record) => record.length > 0)
@@ -88,12 +102,14 @@ function parseChangedFiles(numstat: string, nameStatus: string): ChangedFile[] {
             const [additions = "", deletions = "", ...pathParts] = record.split("\t");
             const path = pathParts.join("\t");
             const isBinary = additions === "-";
+            const entry = entries.get(path);
             return {
                 additions: isBinary ? 0 : Number(additions),
                 deletions: isBinary ? 0 : Number(deletions),
                 isBinary,
+                isSubmodule: entry?.isSubmodule ?? false,
                 path,
-                status: statuses.get(path) ?? "M",
+                status: entry?.status ?? "M",
             };
         });
 }
@@ -146,12 +162,12 @@ class WorkspaceBuilder {
         const range = [this.request.mergeBaseCommitId, this.request.headCommitId];
         const diffOptions = ["--no-renames", "--no-ext-diff", "--no-textconv", "--no-color"];
         const numstat = await this.git.run(["diff", ...diffOptions, "--numstat", "-z", ...range], this.layout.rootDirectory);
-        const nameStatus = await this.git.run(["diff", ...diffOptions, "--name-status", "-z", ...range], this.layout.rootDirectory);
+        const rawDiff = await this.git.run(["diff", ...diffOptions, "--raw", "-z", ...range], this.layout.rootDirectory);
         const patch = await this.git.run(["diff", ...diffOptions, ...range], this.layout.rootDirectory);
-        if (!numstat.isOk || !nameStatus.isOk || !patch.isOk) {
+        if (!numstat.isOk || !rawDiff.isOk || !patch.isOk) {
             return fail("unavailable", "git diff failed in the job folder");
         }
-        const changedFiles = parseChangedFiles(numstat.value.standardOutput, nameStatus.value.standardOutput);
+        const changedFiles = parseChangedFiles(numstat.value.standardOutput, rawDiff.value.standardOutput);
         const devBible = await this.readFile(this.request.baseCommitId, DEV_BIBLE_PATH);
         const license = await this.readLicense();
         if (!devBible.isOk || !license.isOk) {
