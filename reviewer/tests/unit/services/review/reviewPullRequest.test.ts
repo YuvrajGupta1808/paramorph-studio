@@ -378,3 +378,23 @@ test("the job folder is fetched from the merge base, the head and the target bra
         mergeBaseCommitId: MERGE_BASE_COMMIT,
     });
 });
+
+test("a target branch with no Dev Bible waits for the owner", async () => {
+    const world = worldWith();
+    world.workspaces.changeSet = aChangeSet({ devBible: null });
+
+    await review(world);
+
+    assert.equal(world.gateway.latestCheckOn(HEAD_COMMIT)?.conclusion, "action_required");
+});
+
+test("a CI result that cannot be read never passes", async () => {
+    const world = worldWith();
+    world.gateway.failures.set("readPipelineState", { category: "unavailable", message: "GET /check-runs returned 502" });
+
+    const outcome = await review(world);
+
+    assert.equal(outcome.kind, "failed");
+    assert.equal(world.gateway.latestCheckOn(HEAD_COMMIT)?.status, "in_progress");
+    assert.equal(world.gateway.postedReviews.length, 0);
+});

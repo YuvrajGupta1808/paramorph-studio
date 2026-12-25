@@ -52,3 +52,12 @@ test("the parent's own workflow files are never copies", async () => {
 
     assert.deepEqual(copies.isOk && [...copies.value], []);
 });
+
+test("CLAUDE.md without the managed block is not a copy", async () => {
+    // Without the markers, a split at "no marker" would see the whole Bible as the block.
+    const unmarked = `${DEV_BIBLE}Repo note.`;
+
+    const copies = await copiesOf(["CLAUDE.md"], { "CLAUDE.md": unmarked }, { "CLAUDE.md": unmarked }, { "standards/dev-bible.md": DEV_BIBLE });
+
+    assert.deepEqual(copies.isOk && [...copies.value], []);
+});

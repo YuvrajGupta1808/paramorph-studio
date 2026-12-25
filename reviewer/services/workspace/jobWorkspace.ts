@@ -40,9 +40,11 @@ export interface WorkspaceOptions {
     timeoutMilliseconds: number;
 }
 
-// A diff past this size is cut in the prompt, and the cut is reported as not judged.
-// 600 KB holds a 3,000-line change with long lines, the size past which a person reviews anyway.
-const DIFF_LIMIT_BYTES = 600 * 1024;
+/**
+ * A diff past this size is cut in the prompt, and the cut is reported as not judged.
+ * 600 KB holds a 3,000-line change with long lines, the size past which a person reviews anyway.
+ */
+export const DIFF_LIMIT_BYTES = 600 * 1024;
 const DEV_BIBLE_PATH = "CLAUDE.md";
 const FILE_LIMIT_BYTES = 1024 * 1024;
 const JOB_FOLDER = "job";
@@ -96,7 +98,12 @@ function parseChangedFiles(numstat: string, nameStatus: string): ChangedFile[] {
         });
 }
 
-function truncateDiff(diff: string): { diff: string; isTruncated: boolean } {
+/**
+ * Cuts a diff to the size the prompt holds.
+ * @param diff The whole diff.
+ * @returns The diff, cut at DIFF_LIMIT_BYTES, and whether it was cut.
+ */
+export function truncateDiff(diff: string): { diff: string; isTruncated: boolean } {
     const bytes = Buffer.from(diff);
     if (bytes.length <= DIFF_LIMIT_BYTES) {
         return { diff, isTruncated: false };
