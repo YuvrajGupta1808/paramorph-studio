@@ -111,3 +111,17 @@ test("everything the masking at c1bb0fb hid in one value is still hidden", () =>
 
     assert.deepEqual(shown, []);
 });
+
+test("a long named value keeps everything beside its key-like run masked", () => {
+    const hexKey = "0123456789abcdef".repeat(4);
+    // 86 URL-safe base64 characters: the length of 64 random bytes, with "-" and "_" inside.
+    const jwtSecret = `${"Zq9x".repeat(18)}-_${"Mw3K".repeat(3)}k8`;
+
+    const masked = [maskSecrets(`API_TOKEN="${hexKey}:hunter2secret"`), maskSecrets(`JWT_SECRET=${jwtSecret}`)];
+
+    assert.deepEqual(masked.filter((value) => /hunter2secret|Mw3K|k8/.test(value)), []);
+});
+
+test("a named secret is masked when its value opens with one quote and ends at another", () => {
+    assert.doesNotMatch(maskSecrets("The line `password: 'hunter2secret` was added"), /hunter2secret/);
+});

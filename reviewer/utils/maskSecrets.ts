@@ -28,9 +28,10 @@ const SECRET_PATTERNS: readonly RegExp[] = [
 ];
 
 // A name that says "secret" followed by a value, either of them bare or in backticks, single or
-// double quotes: the value is masked, the name kept.
+// double quotes: the value is masked, the name kept. The value ends at any quote, so its closing
+// quote need not match its opening one.
 const NAMED_SECRET_PATTERN =
-    /\b([A-Za-z0-9_]*(?:api[_-]?key|password|passwd|secret|token)[A-Za-z0-9_]*["'`]?\s*[:=]\s*)(["'`]?)([^\s"'`,;]{6,})\2/gi;
+    /\b([A-Za-z0-9_]*(?:api[_-]?key|password|passwd|secret|token)[A-Za-z0-9_]*["'`]?\s*[:=]\s*)(["'`]?)([^\s"'`,;]{6,})/gi;
 
 // Long unbroken runs of key-like characters that mix letters and digits are almost never prose.
 // 32 characters covers a 128-bit hex value and a 24-byte base64 value, the shortest common key sizes.
@@ -61,7 +62,7 @@ function maskValue(text: string, patterns: readonly RegExp[]): string {
     for (const pattern of patterns) {
         masked = masked.replace(pattern, MASK);
     }
-    masked = masked.replace(NAMED_SECRET_PATTERN, (_whole, name: string, quote: string) => `${name}${quote}${MASK}${quote}`);
+    masked = masked.replace(NAMED_SECRET_PATTERN, (_whole, name: string, quote: string) => `${name}${quote}${MASK}`);
     return masked.replace(LONG_TOKEN_PATTERN, maskLongToken);
 }
 
@@ -72,7 +73,8 @@ function maskValue(text: string, patterns: readonly RegExp[]): string {
  * @returns The value with every secret-looking part masked. Commit IDs are kept.
  */
 export function maskSecrets(text: string): string {
-    return maskValue(text, [...SECRET_PATTERNS, KEY_LINE_PATTERN]);
+    // Last, so it never cuts a value in two before the named-secret and long-token rules see it whole.
+    return maskValue(text, SECRET_PATTERNS).replace(KEY_LINE_PATTERN, MASK);
 }
 
 /**
