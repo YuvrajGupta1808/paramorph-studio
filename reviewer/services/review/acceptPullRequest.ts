@@ -23,7 +23,16 @@ function describeChange(snapshot: PullRequestSnapshot, files: PullRequestFile[],
     return lines.join("\n");
 }
 
+// Said before anything else, because passing the check is the last thing auto-merge waits for.
+function warnAboutAutoMerge(terminal: Terminal, snapshot: PullRequestSnapshot): void {
+    const method = snapshot.pullRequest.autoMergeMethod;
+    if (method !== null) {
+        terminal.print(`Auto-merge is on (${method}): accepting will merge this pull request as soon as every other required check passes.\n`);
+    }
+}
+
 async function showChange(gateway: ReviewGateway, terminal: Terminal, snapshot: PullRequestSnapshot): Promise<Result<void>> {
+    warnAboutAutoMerge(terminal, snapshot);
     const files = await gateway.listChangedFiles(snapshot.pullRequest.number);
     if (!files.isOk) {
         return files;
@@ -54,7 +63,8 @@ async function passCheck(gateway: ReviewGateway, snapshot: PullRequestSnapshot):
 
 /**
  * Lets the owner pass the check by hand. It works only in an interactive terminal, shows the
- * change, and asks for the pull request's number before it does anything.
+ * change, says first when auto-merge would then merge it, and asks for the pull request's number
+ * before it does anything.
  * @param pullRequestNumber The pull request.
  * @param gateway GitHub.
  * @param terminal The person at the keyboard.

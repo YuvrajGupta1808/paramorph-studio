@@ -24,7 +24,7 @@ export interface ClaudeCodeOptions {
     timeoutMilliseconds: number;
 }
 
-const EFFORT = "high";
+const EFFORT = "max";
 const MODEL = "claude-opus-5-6";
 const OUTPUT_LIMIT_BYTES = 16 * 1024 * 1024;
 // A review reads the diff, then opens files to check context. 60 turns covers a large change

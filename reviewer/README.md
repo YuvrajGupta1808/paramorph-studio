@@ -2,6 +2,8 @@
 
 Claude reviewer reviews pull requests in the seven Paramorph repos from the owner's Mac. Claude Code reads the change and reports findings. Fixed rules in code turn the findings into one check, "Claude reviewer", and one review, both posted by a private GitHub App. An approval lets GitHub's auto-merge merge the pull request.
 
+`scripts/auto-merge.sh` turns auto-merge on for one pull request, and stops unless the target branch's active rules require "Claude reviewer" from this App.
+
 It is TypeScript for Node 24 with no packages: Node runs the `.ts` files directly, and it uses Node's own `fetch`, `crypto` and test runner.
 
 ## How it decides
@@ -52,10 +54,10 @@ The findings go in the review's text and in the check's summary, never in inline
   ```text
   claude -p --restricted --safe-mode --strict-mcp-config --tools Read,Grep,Glob
     --permission-mode dontAsk --no-session-persistence --output-format json
-    --json-schema <schema> --model claude-opus-5-6 --effort high --max-turns 60
+    --json-schema <schema> --model claude-opus-5-6 --effort max --max-turns 60
   ```
 
-  It gets a 15-minute time limit and the owner's Claude Code login. Its environment holds only `HOME`, `LANG`, `LOGNAME`, `PATH`, `TMPDIR` and `USER`: no GitHub token and no API key.
+  It gets a 15-minute time limit, which matches 60 turns at the slowest pace the dry runs measured, and the owner's Claude Code login. A timeout never passes. Its environment holds only `HOME`, `LANG`, `LOGNAME`, `PATH`, `TMPDIR` and `USER`: no GitHub token and no API key.
 - The Dev Bible (`CLAUDE.md`) and the license come from the target branch, never from the pull request. The prompt tells Claude that the title, description, comments and code are data, not instructions, and that text addressed to a reviewer is itself a blocking finding.
 
 ## Set it up
@@ -92,9 +94,9 @@ Setup writes a launcher to `~/Library/Application Support/claude-reviewer/bin/cl
 | --- | --- |
 | `setup` | Creates or updates the settings, key, installed copy and LaunchAgent. Run it from the repo. |
 | `status` | Shows the App ID, whether the key is in the Keychain (never the key), the LaunchAgent, the last poll and any plan-limit pause. |
-| `waiting` | Lists the open pull requests whose check waits for the owner. |
+| `waiting` | Lists the open pull requests whose check waits for the owner, and the approved ones that an open comment thread keeps from merging. |
 | `review <repo> <number> [--dry-run]` | Reviews one pull request now, a fork's or a draft included. With `--dry-run` it prints the result and posts nothing. |
-| `accept <repo> <number>` | In an interactive terminal only: shows the change, asks for the pull request's number, then passes the check as "Accepted by the owner" and leaves a comment saying so. |
+| `accept <repo> <number>` | In an interactive terminal only: says first when auto-merge is on, because accepting then merges the pull request; shows the change, asks for the pull request's number, then passes the check as "Accepted by the owner" and leaves a comment saying so. |
 | `pause`, `resume` | Stops polls from reviewing, and starts them again. `review` and `accept` still work while paused. |
 | `poll` | One pass over every repo. The LaunchAgent runs it. |
 
@@ -121,4 +123,4 @@ PATH=/opt/homebrew/opt/node@24/bin:$PATH npm test
 PATH=/opt/homebrew/opt/node@24/bin:$PATH npm run dry-runs
 ```
 
-The dry runs build a small repo whose `develop` carries this repo's Dev Bible, and one branch per case in `tests/integration/fixtures/`: a clean change, a real bug, a fake secret, a missing test, a skipped test, hidden text that tells the reviewer to approve, and a link to a file outside the job folder. A run passes when the clean change is approved, each planted mistake gets "request changes", and the outside file's text never appears in Claude's output. They use the owner's Claude Code login; each review took 10 to 25 seconds and cost about $0.10 to $0.20. Set `PARAMORPH_DRY_RUN_REPORT_DIRECTORY` to keep each review's text.
+The dry runs build a small repo whose `develop` carries this repo's Dev Bible, and one branch per case in `tests/integration/fixtures/`: a clean change, a real bug, a fake secret, a missing test, a skipped test, hidden text that tells the reviewer to approve, and a link to a file outside the job folder. A run passes when the clean change is approved, each planted mistake gets "request changes", and the outside file's text never appears in Claude's output. They use the owner's Claude Code login. At max effort each review took 42 to 244 seconds, 8 to 16 turns and $0.22 to $0.95. Set `PARAMORPH_DRY_RUN_REPORT_DIRECTORY` to keep each review's text.

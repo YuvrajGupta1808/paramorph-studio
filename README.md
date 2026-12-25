@@ -74,6 +74,9 @@ bash scripts/configure-github.sh
 # Require the "Claude reviewer" check and allow auto-merge in every repo. Run once the App exists.
 PARAMORPH_REVIEWER_APP_ID=<App ID> bash scripts/configure-github.sh --claude-reviewer
 
+# Turn on auto-merge for one pull request, only where its target branch requires the "Claude reviewer" check.
+PARAMORPH_REVIEWER_APP_ID=<App ID> bash scripts/auto-merge.sh <repo> <number>
+
 # Delete the finished plans in every repo's .plans/archive/.
 bash scripts/clear-archived-plans.sh
 
@@ -107,8 +110,9 @@ PARAMORPH_NODE_PATH=/opt/homebrew/opt/node@24/bin/node bash scripts/tests/run.sh
 - ruleset `develop`: pull request, squash or merge commit, `ci / passed` from GitHub Actions, no force push or deletion,
 - ruleset `main`: pull request, merge commit only, `ci / passed` from GitHub Actions, no force push or deletion,
 - ruleset `release-tags`: `v*` tags cannot move or be deleted,
-- secret scanning with push protection, Dependabot alerts, private vulnerability reporting, CodeQL, and a read-only workflow token,
-- auto-merge allowed only where the `claude-reviewer` ruleset is active.
+- secret scanning with push protection, Dependabot alerts, private vulnerability reporting, CodeQL, and a read-only workflow token.
+
+The default run leaves the repo's auto-merge setting alone.
 
 `--claude-reviewer` runs instead of the default steps. It applies ruleset `claude-reviewer` to `develop` and `main`, which requires the "Claude reviewer" check from the App whose ID is in `PARAMORPH_REVIEWER_APP_ID`. Once that ruleset is active, it allows auto-merge.
 

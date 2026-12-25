@@ -32,24 +32,10 @@ require_integration_branch() {
         || fail "${repository} has no '${INTEGRATION_BRANCH}' branch yet. Create it first."
 }
 
-# Prints the ID of the repo's claude-reviewer ruleset when it is active, or nothing.
-active_reviewer_ruleset_id() {
-    local repository="$1"
-    gh api "repos/${repository}/rulesets" \
-        --jq ".[] | select(.name == \"${CLAUDE_REVIEWER_RULESET_NAME}\" and .enforcement == \"active\") | .id"
-}
-
-# Auto-merge stays allowed only where the claude-reviewer ruleset is active, so a re-run
-# never turns it on in a repo whose merges the reviewer does not gate.
 apply_repository_settings() {
     local repository="$1"
-    local allow_auto_merge=false
-    if [ -n "$(active_reviewer_ruleset_id "${repository}")" ]; then
-        allow_auto_merge=true
-    fi
-    jq --argjson allowed "${allow_auto_merge}" '.allow_auto_merge = $allowed' "${GITHUB_DIRECTORY}/repository.json" \
-        | gh api --method PATCH "repos/${repository}" --input - > /dev/null
-    echo "  settings applied (auto-merge allowed: ${allow_auto_merge})"
+    gh api --method PATCH "repos/${repository}" --input "${GITHUB_DIRECTORY}/repository.json" > /dev/null
+    echo "  settings applied"
 }
 
 apply_security_features() {
@@ -152,6 +138,13 @@ render_reviewer_ruleset() {
     jq --argjson app_id "${PARAMORPH_REVIEWER_APP_ID}" \
         '(.rules[] | select(.type == "required_status_checks") | .parameters.required_status_checks[].integration_id) = $app_id' \
         "${CLAUDE_REVIEWER_RULESET}" > "${destination}"
+}
+
+# Prints the ID of the repo's claude-reviewer ruleset when it is active, or nothing.
+active_reviewer_ruleset_id() {
+    local repository="$1"
+    gh api "repos/${repository}/rulesets" \
+        --jq ".[] | select(.name == \"${CLAUDE_REVIEWER_RULESET_NAME}\" and .enforcement == \"active\") | .id"
 }
 
 # Set by configure_reviewer_all once the ruleset is rendered with the App's ID.

@@ -75,3 +75,22 @@ test("accept refuses when the head moved while the change was shown", async () =
     assert.equal(accepted.isOk, false);
     assert.equal(gateway.checks.length, 0);
 });
+
+test("accept says first that it will merge the pull request when auto-merge is on", async () => {
+    const gateway = gatewayWithPullRequest();
+    gateway.pullRequests.set(PULL_REQUEST_NUMBER, aPullRequest({ autoMergeMethod: "squash" }));
+    const terminal = new ScriptedTerminal(true, [""]);
+
+    await acceptPullRequest(PULL_REQUEST_NUMBER, gateway, terminal);
+
+    assert.match(terminal.printed[0] ?? "", /^Auto-merge is on \(squash\): accepting will merge this pull request/);
+});
+
+test("accept says nothing about merging when auto-merge is off", async () => {
+    const gateway = gatewayWithPullRequest();
+    const terminal = new ScriptedTerminal(true, [""]);
+
+    await acceptPullRequest(PULL_REQUEST_NUMBER, gateway, terminal);
+
+    assert.doesNotMatch(terminal.printed.join("\n"), /Auto-merge/);
+});

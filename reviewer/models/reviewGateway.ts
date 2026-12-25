@@ -35,6 +35,8 @@ export interface FetchSource {
  * with a token limited to that repo; tests pass a fake.
  */
 export interface ReviewGateway {
+    /** Counts the review threads that are still open. A merge waits while any is open. */
+    countOpenThreads(pullRequestNumber: number): Promise<Result<number>>;
     completeCheck(checkId: number, conclusion: CheckConclusion, output: CheckOutput, detailsUrl: string): Promise<Result<void>>;
     createCheck(check: CheckToCreate): Promise<Result<number>>;
     createFinishedCheck(check: FinishedCheckToCreate): Promise<Result<number>>;

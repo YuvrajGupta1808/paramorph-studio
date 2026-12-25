@@ -20,6 +20,7 @@ export function aRepository(overrides: Partial<RepositoryIdentity> = {}): Reposi
 export function aPullRequest(overrides: Partial<PullRequest> = {}): PullRequest {
     return {
         author: "ada",
+        autoMergeMethod: null,
         baseBranch: "develop",
         baseRepository: "example/paramorph-core",
         body: "Adds the volume check.",

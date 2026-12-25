@@ -5,6 +5,7 @@ set -euo pipefail
 SCRIPTS_DIRECTORY="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 readonly SCRIPTS_DIRECTORY
 readonly CLAUDE_REVIEWER_RULESET="${SCRIPTS_DIRECTORY}/../standards/github-settings/claude-reviewer/ruleset.json"
+readonly AUTO_MERGE="${SCRIPTS_DIRECTORY}/auto-merge.sh"
 readonly CLEAR_ARCHIVED_PLANS="${SCRIPTS_DIRECTORY}/clear-archived-plans.sh"
 readonly CODERABBIT_CONFIG="${SCRIPTS_DIRECTORY}/../standards/sync-to-all-repos/.coderabbit.yaml"
 readonly CONFIGURE_GITHUB="${SCRIPTS_DIRECTORY}/configure-github.sh"
@@ -282,41 +283,54 @@ test_coderabbit_config() {
         "$(grep -cx '      - develop' "${CODERABBIT_CONFIG}")"
 }
 
-# --- configure-github.sh -----------------------------------------------------
+# --- configure-github.sh and auto-merge.sh ------------------------------------
 
-# Puts a fake gh first on the PATH. It logs every call and its input, and answers a list of
-# rulesets from FAKE_GH_RULESETS, so the script runs without GitHub.
+# Puts a fake gh first on the PATH. It logs every call and its input. For "gh api <path>" it
+# answers from FAKE_GH_RESPONSES, a JSON object of path to body, applying any --jq filter,
+# so the scripts run without GitHub.
 install_fake_gh() {
     local bin_directory="${WORK_DIRECTORY}/fake-bin"
     mkdir -p "${bin_directory}"
     cat > "${bin_directory}/gh" <<'FAKE_GH'
 #!/usr/bin/env bash
 printf 'CALL %s\n' "$*" >> "${FAKE_GH_LOG}"
+path=""
+filter=""
 previous=""
 for argument in "$@"; do
-    if [ "${previous}" = "--input" ]; then
-        if [ "${argument}" = "-" ]; then cat >> "${FAKE_GH_LOG}"; else cat "${argument}" >> "${FAKE_GH_LOG}"; fi
+    case "${previous}" in
+        --input) if [ "${argument}" = "-" ]; then cat >> "${FAKE_GH_LOG}"; else cat "${argument}" >> "${FAKE_GH_LOG}"; fi ;;
+        --jq) filter="${argument}" ;;
+    esac
+    if [ -z "${path}" ] && [[ "${argument}" == repos/* ]] && [ "$1" = "api" ]; then
+        path="${argument}"
     fi
     previous="${argument}"
 done
-if [[ "$1 $2" == "api repos/"*"/rulesets" ]] && [ "${3:-}" = "--jq" ]; then
-    jq --raw-output "$4" <<< "${FAKE_GH_RULESETS:-[]}"
+body="$(jq --compact-output --arg path "${path}" '.[$path] // empty' <<< "${FAKE_GH_RESPONSES:-{\}}")"
+if [ -z "${body}" ]; then
+    exit 0
+fi
+if [ -n "${filter}" ]; then
+    jq --raw-output "${filter}" <<< "${body}"
+else
+    echo "${body}"
 fi
 FAKE_GH
     chmod +x "${bin_directory}/gh"
     echo "${bin_directory}"
 }
 
-# Runs configure-github.sh with the fake gh and prints its exit code. The calls land in FAKE_GH_LOG.
-configure_exit_code() {
-    local rulesets="$1"
+# Runs a script with the fake gh and prints its exit code. The calls land in gh.log.
+fake_gh_exit_code() {
+    local responses="$1"
     local app_id="$2"
     shift 2
     local bin_directory
     bin_directory="$(install_fake_gh)"
     : > "${WORK_DIRECTORY}/gh.log"
-    if FAKE_GH_LOG="${WORK_DIRECTORY}/gh.log" FAKE_GH_RULESETS="${rulesets}" PARAMORPH_REVIEWER_APP_ID="${app_id}" \
-        PATH="${bin_directory}:${PATH}" bash "${CONFIGURE_GITHUB}" "$@" > /dev/null 2>&1; then
+    if FAKE_GH_LOG="${WORK_DIRECTORY}/gh.log" FAKE_GH_RESPONSES="${responses}" PARAMORPH_REVIEWER_APP_ID="${app_id}" \
+        PATH="${bin_directory}:${PATH}" bash "$@" > /dev/null 2>&1; then
         echo "${EXIT_PASS}"
     else
         echo "${EXIT_FAIL}"
@@ -327,28 +341,78 @@ gh_log_count() {
     grep -c -- "$1" "${WORK_DIRECTORY}/gh.log" || true
 }
 
+readonly STUDIO_PATH="repos/YuvrajGupta1808/paramorph-studio"
+
+# Answers for the rulesets list of the parent repo.
+rulesets_response() {
+    jq --null-input --compact-output --arg path "${STUDIO_PATH}/rulesets" --argjson rulesets "$1" '{($path): $rulesets}'
+}
+
 test_configure_github() {
-    local active='[{"enforcement":"active","id":7,"name":"claude-reviewer"}]'
-    local disabled='[{"enforcement":"disabled","id":7,"name":"claude-reviewer"}]'
+    local active
+    local disabled
+    active="$(rulesets_response '[{"enforcement":"active","id":7,"name":"claude-reviewer"}]')"
+    disabled="$(rulesets_response '[{"enforcement":"disabled","id":7,"name":"claude-reviewer"}]')"
 
-    assert_equals "the default run succeeds" "${EXIT_PASS}" "$(configure_exit_code '[]' "" .)"
+    assert_equals "the default run succeeds" "${EXIT_PASS}" "$(fake_gh_exit_code "${active}" "" "${CONFIGURE_GITHUB}" .)"
     assert_equals "the default run never applies the claude-reviewer ruleset" "0" "$(gh_log_count '"Claude reviewer"')"
-    assert_equals "the default run keeps auto-merge off without the claude-reviewer ruleset" "1" "$(gh_log_count '"allow_auto_merge": false')"
+    assert_equals "the default run leaves auto-merge alone" "0" "$(gh_log_count 'allow_auto_merge')"
 
-    configure_exit_code "${active}" "" . > /dev/null
-    assert_equals "the default run keeps auto-merge on where the claude-reviewer ruleset is active" "1" "$(gh_log_count '"allow_auto_merge": true')"
-
-    assert_equals "the reviewer flag fails without an App ID" "${EXIT_FAIL}" "$(configure_exit_code "${active}" "" --claude-reviewer .)"
-    assert_equals "the reviewer flag fails with an App ID that is not a number" "${EXIT_FAIL}" "$(configure_exit_code "${active}" "12a" --claude-reviewer .)"
+    assert_equals "the reviewer flag fails without an App ID" "${EXIT_FAIL}" "$(fake_gh_exit_code "${active}" "" "${CONFIGURE_GITHUB}" --claude-reviewer .)"
+    assert_equals "the reviewer flag fails with an App ID that is not a number" "${EXIT_FAIL}" "$(fake_gh_exit_code "${active}" "12a" "${CONFIGURE_GITHUB}" --claude-reviewer .)"
     assert_equals "the reviewer flag changes nothing without an App ID" "0" "$(gh_log_count 'CALL api --method')"
 
-    assert_equals "the reviewer flag succeeds once the ruleset is active" "${EXIT_PASS}" "$(configure_exit_code "${active}" "123456" --claude-reviewer .)"
+    assert_equals "the reviewer flag succeeds once the ruleset is active" "${EXIT_PASS}" "$(fake_gh_exit_code "${active}" "123456" "${CONFIGURE_GITHUB}" --claude-reviewer .)"
     assert_equals "the reviewer ruleset requires the check from the given App only" "1" "$(gh_log_count '"integration_id": 123456')"
     assert_equals "the reviewer flag allows auto-merge" "1" "$(gh_log_count 'allow_auto_merge=true')"
     assert_equals "the reviewer flag applies nothing from the default run" "0" "$(gh_log_count 'vulnerability-alerts')"
 
-    assert_equals "the reviewer flag fails when the ruleset is not active" "${EXIT_FAIL}" "$(configure_exit_code "${disabled}" "123456" --claude-reviewer .)"
+    assert_equals "the reviewer flag fails when the ruleset is not active" "${EXIT_FAIL}" "$(fake_gh_exit_code "${disabled}" "123456" "${CONFIGURE_GITHUB}" --claude-reviewer .)"
     assert_equals "auto-merge stays off when the ruleset is not active" "0" "$(gh_log_count 'allow_auto_merge=true')"
+}
+
+# Builds the answers for a pull request into a branch, that branch's active rules and ruleset 7.
+auto_merge_responses() {
+    local state="$1"
+    local base="$2"
+    local rule_app_id="$3"
+    local enforcement="$4"
+    local include_rule="$5"
+    jq --null-input --compact-output \
+        --arg pull "${STUDIO_PATH}/pulls/12" --arg rules "${STUDIO_PATH}/rules/branches/${base}" --arg ruleset "${STUDIO_PATH}/rulesets/7" \
+        --arg state "${state}" --arg base "${base}" --argjson app "${rule_app_id}" --arg enforcement "${enforcement}" --argjson include "${include_rule}" '
+        {
+            ($pull): { base: { ref: $base }, state: $state },
+            ($rules): ([{ parameters: { required_status_checks: [{ context: "ci / passed", integration_id: 15368 }] }, ruleset_id: 3, type: "required_status_checks" }]
+                + (if $include then [{ parameters: { required_status_checks: [{ context: "Claude reviewer", integration_id: $app }] }, ruleset_id: 7, type: "required_status_checks" }] else [] end)),
+            ($ruleset): { enforcement: $enforcement }
+        }'
+}
+
+auto_merge_exit_code() {
+    fake_gh_exit_code "$1" "${2-123456}" "${AUTO_MERGE}" "${3:-studio}" "${4:-12}"
+}
+
+test_auto_merge() {
+    local ready
+    ready="$(auto_merge_responses open develop 123456 active true)"
+
+    assert_equals "auto-merge turns on where the reviewer rule is active" "${EXIT_PASS}" "$(auto_merge_exit_code "${ready}")"
+    assert_equals "auto-merge squashes into develop" "1" "$(gh_log_count 'CALL pr merge 12 --repo YuvrajGupta1808/paramorph-studio --auto --squash')"
+    assert_equals "auto-merge never uses --admin" "0" "$(gh_log_count '--admin')"
+
+    assert_equals "auto-merge into main succeeds" "${EXIT_PASS}" "$(auto_merge_exit_code "$(auto_merge_responses open main 123456 active true)")"
+    assert_equals "auto-merge makes a merge commit into main" "1" "$(gh_log_count 'CALL pr merge 12 --repo YuvrajGupta1808/paramorph-studio --auto --merge')"
+
+    assert_equals "auto-merge stops when the reviewer rule is missing" "${EXIT_FAIL}" "$(auto_merge_exit_code "$(auto_merge_responses open develop 123456 active false)")"
+    assert_equals "auto-merge leaves the pull request alone when the rule is missing" "0" "$(gh_log_count 'CALL pr merge')"
+    assert_equals "auto-merge stops when the reviewer ruleset is disabled" "${EXIT_FAIL}" "$(auto_merge_exit_code "$(auto_merge_responses open develop 123456 disabled true)")"
+    assert_equals "auto-merge stops when the rule is tied to another app" "${EXIT_FAIL}" "$(auto_merge_exit_code "$(auto_merge_responses open develop 999 active true)")"
+    assert_equals "auto-merge stops for another target branch" "${EXIT_FAIL}" "$(auto_merge_exit_code "$(auto_merge_responses open feature/other 123456 active true)")"
+    assert_equals "auto-merge stops for a closed pull request" "${EXIT_FAIL}" "$(auto_merge_exit_code "$(auto_merge_responses closed develop 123456 active true)")"
+    assert_equals "auto-merge stops without an App ID" "${EXIT_FAIL}" "$(auto_merge_exit_code "${ready}" "")"
+    assert_equals "auto-merge stops for a number that is not one" "${EXIT_FAIL}" "$(auto_merge_exit_code "${ready}" 123456 studio 12x)"
+    assert_equals "auto-merge never turned on in the failed runs" "0" "$(gh_log_count 'CALL pr merge')"
 }
 
 # Prints the App ID a ruleset accepts "ci / passed" from.
@@ -384,6 +448,7 @@ test_reviewer() {
 }
 
 main() {
+    test_auto_merge
     test_next_version
     test_policy
     test_attribution_policy

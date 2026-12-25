@@ -31,7 +31,7 @@ test("Claude Code runs restricted, in safe mode, read-only, with no MCP servers 
     const valueOf = (flag: string) => commandArguments[commandArguments.indexOf(flag) + 1];
     assert.deepEqual(
         ["--tools", "--permission-mode", "--output-format", "--model", "--effort", "--max-turns"].map(valueOf),
-        ["Read,Grep,Glob", "dontAsk", "json", "claude-opus-5-6", "high", "60"],
+        ["Read,Grep,Glob", "dontAsk", "json", "claude-opus-5-6", "max", "60"],
     );
 });
 

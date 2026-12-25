@@ -31,6 +31,7 @@ export class FakeGateway implements ReviewGateway {
     fetchSource: FetchSource = { authorizationHeader: null, remoteUrl: "https://github.invalid/fake.git" };
     mergeBase = "e".repeat(40);
     /** Called before each readPullRequest, so a test can move the head mid-review. */
+    openThreads = new Map<number, number>();
     onReadPullRequest: (readCount: number) => void = () => undefined;
     passedCommits = new Set<string>();
     pipelineStates = new Map<string, PipelineState>();
@@ -42,6 +43,10 @@ export class FakeGateway implements ReviewGateway {
 
     constructor(repository: RepositoryIdentity = aRepository()) {
         this.repository = repository;
+    }
+
+    async countOpenThreads(pullRequestNumber: number): Promise<Result<number>> {
+        return this.#outcome("countOpenThreads", this.openThreads.get(pullRequestNumber) ?? 0);
     }
 
     async completeCheck(checkId: number, conclusion: CheckConclusion, output: CheckOutput, detailsUrl: string): Promise<Result<void>> {

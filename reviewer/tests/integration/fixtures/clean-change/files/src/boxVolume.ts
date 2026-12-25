@@ -11,11 +11,11 @@ export type VolumeResult =
  * @returns The volume, or a failed result when any side is not a finite number or is negative.
  */
 export function boxVolume(widthMillimetres: number, depthMillimetres: number, heightMillimetres: number): VolumeResult {
-    const sides = [widthMillimetres, depthMillimetres, heightMillimetres];
-    if (!sides.every(Number.isFinite)) {
+    const sidesMillimetres = [widthMillimetres, depthMillimetres, heightMillimetres];
+    if (!sidesMillimetres.every(Number.isFinite)) {
         return { isValid: false, reason: "a side is not a finite number" };
     }
-    if (sides.some((side) => side < 0)) {
+    if (sidesMillimetres.some((sideMillimetres) => sideMillimetres < 0)) {
         return { isValid: false, reason: "a side is negative" };
     }
     return { isValid: true, volumeCubicMillimetres: widthMillimetres * depthMillimetres * heightMillimetres };

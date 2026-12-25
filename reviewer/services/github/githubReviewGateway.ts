@@ -21,6 +21,7 @@ import {
     parseCreatedCheckId,
     parseLatestCheckRun,
     parseMergeBase,
+    parseOpenThreadCount,
     parsePullRequest,
     parsePullRequestFile,
     pipelineStateOf,
@@ -40,6 +41,10 @@ export interface GatewayOptions {
 const GITHUB_ACTIONS_APP_ID = 15368;
 // GitHub lists at most 250 commits for a pull request, so a longer list cannot be checked whole.
 const COMMIT_LIST_LIMIT = 250;
+const GRAPHQL_PATH = "/graphql";
+// The first 100 threads are counted; a pull request with more open threads than that is held either way.
+const OPEN_THREADS_QUERY =
+    "query($owner: String!, $name: String!, $number: Int!) { repository(owner: $owner, name: $name) { pullRequest(number: $number) { reviewThreads(first: 100) { nodes { isResolved } } } } }";
 const INTEGRATION_BRANCH = "develop";
 const PAGE_SIZE = 100;
 const PIPELINE_CHECK_NAME = "ci / passed";
@@ -64,6 +69,12 @@ export class GitHubReviewGateway implements ReviewGateway {
         this.#options = options;
         this.repository = options.repository;
         this.#prefix = `/repos/${options.repository.owner}/${options.repository.name}`;
+    }
+
+    async countOpenThreads(pullRequestNumber: number): Promise<Result<number>> {
+        const variables = { name: this.repository.name, number: pullRequestNumber, owner: this.repository.owner };
+        const response = await this.#send({ body: { query: OPEN_THREADS_QUERY, variables }, method: "POST", path: GRAPHQL_PATH });
+        return response.isOk ? parseOpenThreadCount(response.value) : response;
     }
 
     async completeCheck(checkId: number, conclusion: CheckConclusion, output: CheckOutput, detailsUrl: string): Promise<Result<void>> {

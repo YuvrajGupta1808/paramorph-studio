@@ -33,8 +33,10 @@ export function parsePullRequest(value: unknown): Result<PullRequest> {
     const json = asRecord(value);
     const base = asRecord(json.base);
     const head = asRecord(json.head);
+    const autoMerge = json.auto_merge === null || json.auto_merge === undefined ? null : asRecord(json.auto_merge);
     const pullRequest: PullRequest = {
         author: asString(asRecord(json.user).login),
+        autoMergeMethod: autoMerge === null ? null : asString(autoMerge.merge_method),
         baseBranch: asString(base.ref),
         baseRepository: asString(asRecord(base.repo).full_name),
         body: asString(json.body),
@@ -137,6 +139,23 @@ export function mergedHeadCommits(body: unknown, baseBranch: string): string[] {
         .filter((pull) => typeof pull.merged_at === "string" && asRecord(pull.base).ref === baseBranch)
         .map((pull) => asString(asRecord(pull.head).sha))
         .filter(isCommitId);
+}
+
+/**
+ * Counts the open (unresolved) review threads from a GraphQL answer.
+ * @param body The body of the reviewThreads query.
+ * @returns The count, or a failure when GraphQL reported an error or the answer has no threads.
+ */
+export function parseOpenThreadCount(body: unknown): Result<number> {
+    const json = asRecord(body);
+    if (Array.isArray(json.errors) && json.errors.length > 0) {
+        return fail("rejected", "GitHub's GraphQL API refused the review-thread query");
+    }
+    const threads = asRecord(asRecord(asRecord(asRecord(json.data).repository).pullRequest).reviewThreads).nodes;
+    if (!Array.isArray(threads)) {
+        return fail("invalid-output", "the review-thread answer had no threads");
+    }
+    return succeed(threads.filter((thread) => asRecord(thread).isResolved === false).length);
 }
 
 /**

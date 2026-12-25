@@ -1,6 +1,8 @@
 /** One pull request, as the reviewer needs it. */
 export interface PullRequest {
     author: string;
+    /** GitHub's merge method when auto-merge is on, such as "squash"; null when it is off. */
+    autoMergeMethod: string | null;
     baseBranch: string;
     baseRepository: string;
     body: string;

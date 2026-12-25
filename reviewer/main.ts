@@ -27,6 +27,8 @@ const API_ATTEMPT_LIMIT = 4;
 const API_BASE_URL = "https://api.github.com";
 const API_RETRY_DELAY_MILLISECONDS = 2000;
 const API_TIMEOUT_MILLISECONDS = 30_000;
+// Dry runs at max effort took 42 to 244 seconds, at up to 15 seconds a turn. The 60-turn limit
+// at that pace is 15 minutes, so the timeout stops a run only after the turn limit would have.
 const CLAUDE_TIMEOUT_MILLISECONDS = 15 * 60 * 1000;
 const FENCE_BYTES = 12;
 const GIT_TIMEOUT_MILLISECONDS = 10 * 60 * 1000;
