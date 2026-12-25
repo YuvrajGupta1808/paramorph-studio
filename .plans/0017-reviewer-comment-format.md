@@ -6,7 +6,7 @@
 
 ## Goal
 
-A pull request shows one short main comment with the counts, the verdict, what was tested and what could not be checked. Each finding sits on the exact line it is about, in plain words, with its fix. Everything people see says "Paramorph Code Reviewer".
+A pull request shows one short main comment with the counts, the verdict, what was tested and what could not be checked. Each finding sits on the exact line it is about, in plain words, with its fix. The bot and its reviews are called "Paramorph Code Reviewer", and its check is called `ci / code review`.
 
 The [first real review](https://github.com/YuvrajGupta1808/paramorph-app/pull/17) shows the problem: 12 findings and 2 unjudged parts in one long comment, no inline comments, and one blocking finding about a description section that, in the reviewer's own words, "asks for nothing".
 
@@ -164,21 +164,21 @@ Everything the author writes stays fenced and labelled as data.
 
 ### The name
 
-These change to "Paramorph Code Reviewer":
+The bot, the heading of its reviews and the text about it say "Paramorph Code Reviewer". The check is named `ci / code review`, in the pattern of `ci / passed` and `ci / scripts`, because the owner asked for a CI-style name. Its App still tells it apart: the ruleset, `auto-merge.sh` and the gateway accept the name only from this App.
 
 | Where | What |
 | --- | --- |
-| `services/github/githubReviewGateway.ts` | `REVIEWER_CHECK_NAME`, the check itself |
+| `services/github/githubReviewGateway.ts` | `REVIEWER_CHECK_NAME` becomes `ci / code review` |
 | `services/review/reviewReport.ts` | The comment's heading, already in step 5 |
 | `services/review/acceptPullRequest.ts` | The terminal line and the "Accepted by the owner" comment |
 | `services/install/appRegistrationLink.ts` | The name filled into GitHub's new-App form |
 | `main.ts`, `services/review/listWaiting.ts`, `services/review/releaseException.ts` | An error message and doc comments |
 | `README.md` | Title and text |
-| `scripts/auto-merge.sh` | `REVIEWER_CHECK`, header and error text |
+| `scripts/auto-merge.sh` | `REVIEWER_CHECK` becomes `ci / code review`; header and error text |
 | `scripts/configure-github.sh` | Header and error text |
 | `scripts/tests/run.sh` | The tests that name the check |
 | `services/review/decideReview.ts`, `services/review/reviewPullRequest.ts` | The visible "Claude" in a reason and a message |
-| `standards/github-settings/claude-reviewer/ruleset.json` | The required check's `context` |
+| `standards/github-settings/claude-reviewer/ruleset.json` | The required check's `context` becomes `ci / code review` |
 | `standards/dev-bible.md` and its copy in `CLAUDE.md` | The three lines on the reviewer, auto-merge and attribution, with "blocking finding" becoming "critical or warning finding" |
 | Root `README.md` | The commands, the GitHub settings and the reviewer section. Pull request 20 moves most of this to `standards/README.md` |
 | `.github/workflows/reusable-ci.yml` | One comment |
@@ -225,7 +225,7 @@ Each step is one pull request into `develop`, with one of them open at a time, b
 - [ ] 6. `fix(reviewer): count every open comment thread` (about 150). The `waiting` list and the text after `accept`.
 - [ ] 7. `feat(reviewer): work out which lines a comment can sit on` (about 330). `patch` in `PullRequestFile`, `commentableLines.ts` and `placeFindings.ts`. The main comment groups findings by it. Nothing is inline yet.
 - [ ] 8. `feat(reviewer): post each finding on its line` (about 400). Inline comments, existing threads, the limit of 30, the fallback and the verdict wording for open threads. It is split if it grows past 400 lines.
-- [ ] 9. `feat(reviewer)!: rename the check to Paramorph Code Reviewer` (about 200). After pull requests 20 and 22. Everything in "The name" except the other repos. It moves this plan to the archive.
+- [ ] 9. `feat(reviewer)!: rename the check to ci / code review` (about 200). After pull requests 20 and 22. Everything in "The name" except the other repos. It moves this plan to the archive.
 
 Dry runs use the owner's Claude login and take 42 to 244 seconds a case, so they run only for steps that change the prompt or the finding shape: 1, 3 and 4.
 
@@ -260,7 +260,7 @@ After step 8 is installed, this work's next pull request shows the counts in one
 - A broken Dev Bible rule is at least a warning: the change is not correct by the repo's own standard.
 - A repeated finding on a line that already has a thread goes in the main comment. The check still counts it.
 - Every open pull request is reviewed once more at the rename. The longest review so far took 666 seconds.
-- The comment's heading gets the new name in step 5 and the check in step 9. For that time the two differ, but only in the code: the rollout installs both together.
+- The comment's heading gets its new name in step 5 and the check in step 9. In between, an installed bot posts the new heading under the old check name, which confuses nobody and breaks nothing.
 
 ### After the plan check on 2026-12-25
 
