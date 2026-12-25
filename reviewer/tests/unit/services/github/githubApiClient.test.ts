@@ -71,3 +71,20 @@ test("every page of a list is read by following the next link on the same host",
 
     assert.deepEqual(elements.isOk && elements.value, [1, 2, 3]);
 });
+
+test("a raw file comes back as its text, even though GitHub's raw media type names json", async () => {
+    const markdown = "# Paramorph Dev Bible\n\n- Rule one.\n";
+    const { client } = clientWith([() => new Response(markdown, { headers: { "content-type": "application/vnd.github.raw+json; charset=utf-8" }, status: 200 })]);
+
+    const response = await client.request({ accept: "application/vnd.github.raw+json", authorization: "Bearer x", method: "GET", path: "/repos/a/b/contents/CLAUDE.md" });
+
+    assert.equal(response.isOk && response.value.body, markdown);
+});
+
+test("an ordinary JSON answer is still parsed", async () => {
+    const { client } = clientWith([() => new Response('{"id":7}', { headers: { "content-type": "application/json; charset=utf-8" }, status: 200 })]);
+
+    const response = await client.request({ authorization: "Bearer x", method: "GET", path: "/repos/a/b" });
+
+    assert.deepEqual(response.isOk && response.value.body, { id: 7 });
+});

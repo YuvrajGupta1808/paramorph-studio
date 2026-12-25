@@ -30,6 +30,7 @@ export interface ApiClientOptions {
 const API_VERSION = "2022-11-28";
 const DEFAULT_ACCEPT = "application/vnd.github+json";
 const HTTP_NOT_FOUND = 404;
+const JSON_CONTENT_TYPE_PATTERN = /^application\/json\b/i;
 const HTTP_NO_CONTENT = 204;
 const HTTP_TOO_MANY_REQUESTS = 429;
 const HTTP_SERVER_ERROR = 500;
@@ -57,7 +58,8 @@ async function readBody(response: Response): Promise<unknown> {
         return null;
     }
     const text = await response.text();
-    const isJson = (response.headers.get("content-type") ?? "").includes("json");
+    // Only plain JSON is parsed. GitHub's raw media type, application/vnd.github.raw+json, carries a file's own text.
+    const isJson = JSON_CONTENT_TYPE_PATTERN.test(response.headers.get("content-type") ?? "");
     return isJson && text.length > 0 ? JSON.parse(text) : text;
 }
 
