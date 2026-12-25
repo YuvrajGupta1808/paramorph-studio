@@ -1,0 +1,54 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import type { RepositoryIdentity } from "../../../../models/repositoryIdentity.ts";
+import { findStandardsCopies } from "../../../../services/review/standardsCopy.ts";
+import { succeed } from "../../../../utils/result.ts";
+import { aChangedFile, aRepository } from "../../../fakes/builders.ts";
+
+const DEV_BIBLE = "# Paramorph Dev Bible\n\n- Rule one.\n";
+const START = "<!-- paramorph-standards:start -->";
+const END = "<!-- paramorph-standards:end -->";
+
+function agentFile(notes: string, bible: string): string {
+    return `${notes}\n${START}\n${bible}${END}\n`;
+}
+
+function copiesOf(paths: string[], head: Record<string, string>, base: Record<string, string>, standards: Record<string, string>, repository: RepositoryIdentity = aRepository()) {
+    return findStandardsCopies({
+        changedFiles: paths.map((path) => aChangedFile({ path })),
+        readHeadFile: async (path) => succeed(head[path] ?? null),
+        readMergeBaseFile: async (path) => succeed(base[path] ?? null),
+        readStandardsFile: async (path) => succeed(standards[path] ?? null),
+        repository,
+    });
+}
+
+test("CLAUDE.md is a copy when its block is the Dev Bible and its notes are unchanged", async () => {
+    const copies = await copiesOf(["CLAUDE.md"], { "CLAUDE.md": agentFile("# core\n", DEV_BIBLE) }, { "CLAUDE.md": agentFile("# core\n", "old\n") }, { "standards/dev-bible.md": DEV_BIBLE });
+
+    assert.deepEqual(copies.isOk && [...copies.value], ["CLAUDE.md"]);
+});
+
+test("CLAUDE.md is not a copy when its notes changed too", async () => {
+    const copies = await copiesOf(["CLAUDE.md"], { "CLAUDE.md": agentFile("# core\nNew note.\n", DEV_BIBLE) }, { "CLAUDE.md": agentFile("# core\n", DEV_BIBLE) }, { "standards/dev-bible.md": DEV_BIBLE });
+
+    assert.deepEqual(copies.isOk && [...copies.value], []);
+});
+
+test("a non-fork file is compared with sync-to-non-forks when sync-to-all-repos lacks it", async () => {
+    const copies = await copiesOf([".editorconfig"], { ".editorconfig": "root = true\n" }, {}, { "standards/sync-to-non-forks/.editorconfig": "root = true\n" });
+
+    assert.deepEqual(copies.isOk && [...copies.value], [".editorconfig"]);
+});
+
+test("the fork is never compared with sync-to-non-forks", async () => {
+    const copies = await copiesOf([".editorconfig"], { ".editorconfig": "root = true\n" }, {}, { "standards/sync-to-non-forks/.editorconfig": "root = true\n" }, aRepository({ isFork: true }));
+
+    assert.deepEqual(copies.isOk && [...copies.value], []);
+});
+
+test("the parent's own workflow files are never copies", async () => {
+    const copies = await copiesOf([".github/workflows/ci.yml"], { ".github/workflows/ci.yml": "name: CI\n" }, {}, { "standards/sync-to-all-repos/.github/workflows/ci.yml": "name: CI\n" }, aRepository({ isParent: true }));
+
+    assert.deepEqual(copies.isOk && [...copies.value], []);
+});

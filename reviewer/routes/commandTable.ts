@@ -1,0 +1,40 @@
+import { acceptCommand } from "./acceptCommand.ts";
+import { type Command, type CommandContext, EXIT_CODES } from "./commandContext.ts";
+import { pauseCommand, resumeCommand } from "./pauseCommands.ts";
+import { pollCommand } from "./pollCommand.ts";
+import { reviewCommand } from "./reviewCommand.ts";
+import { setupCommand } from "./setupCommand.ts";
+import { statusCommand } from "./statusCommand.ts";
+import { waitingCommand } from "./waitingCommand.ts";
+
+const COMMANDS: Readonly<Record<string, Command>> = {
+    accept: acceptCommand,
+    pause: pauseCommand,
+    poll: pollCommand,
+    resume: resumeCommand,
+    review: reviewCommand,
+    setup: setupCommand,
+    status: statusCommand,
+    waiting: waitingCommand,
+};
+
+function usageText(): string {
+    const lines = Object.values(COMMANDS).map((command) => `  ${command.usage}`);
+    return `Usage: claude-reviewer <command>\n${lines.join("\n")}`;
+}
+
+/**
+ * Runs the command named first on the command line.
+ * @param commandLine The arguments after the program's name.
+ * @param context What commands can use.
+ * @returns The exit code.
+ */
+export async function runCommand(commandLine: readonly string[], context: CommandContext): Promise<number> {
+    const [name = "", ...commandArguments] = commandLine;
+    const command = Object.hasOwn(COMMANDS, name) ? COMMANDS[name] : undefined;
+    if (command === undefined) {
+        context.terminal.print(usageText());
+        return EXIT_CODES.usage;
+    }
+    return command.run(commandArguments, context);
+}

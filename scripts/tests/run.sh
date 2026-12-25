@@ -4,12 +4,20 @@ set -euo pipefail
 
 SCRIPTS_DIRECTORY="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 readonly SCRIPTS_DIRECTORY
+readonly CLAUDE_REVIEWER_RULESET="${SCRIPTS_DIRECTORY}/../standards/github-settings/claude-reviewer/ruleset.json"
 readonly CLEAR_ARCHIVED_PLANS="${SCRIPTS_DIRECTORY}/clear-archived-plans.sh"
-readonly EXIT_FAIL=1
 readonly CODERABBIT_CONFIG="${SCRIPTS_DIRECTORY}/../standards/sync-to-all-repos/.coderabbit.yaml"
+readonly CONFIGURE_GITHUB="${SCRIPTS_DIRECTORY}/configure-github.sh"
+readonly EXIT_FAIL=1
 readonly EXIT_PASS=0
+# The GitHub Actions App's ID on github.com. Only its "ci / passed" may count.
+readonly GITHUB_ACTIONS_APP_ID=15368
 readonly NEXT_VERSION="${SCRIPTS_DIRECTORY}/next-version.sh"
 readonly POLICY="${SCRIPTS_DIRECTORY}/check-pr-policy.sh"
+readonly REVIEWER_DIRECTORY="${SCRIPTS_DIRECTORY}/../reviewer"
+# The reviewer runs TypeScript without a build step, which Node does from version 24.
+readonly REVIEWER_NODE_MAJOR=24
+readonly RULESETS_DIRECTORY="${SCRIPTS_DIRECTORY}/../standards/github-settings/rulesets"
 readonly STUDIO_DIRECTORY="${SCRIPTS_DIRECTORY}/.."
 
 WORK_DIRECTORY="$(mktemp -d)"
@@ -274,12 +282,116 @@ test_coderabbit_config() {
         "$(grep -cx '      - develop' "${CODERABBIT_CONFIG}")"
 }
 
+# --- configure-github.sh -----------------------------------------------------
+
+# Puts a fake gh first on the PATH. It logs every call and its input, and answers a list of
+# rulesets from FAKE_GH_RULESETS, so the script runs without GitHub.
+install_fake_gh() {
+    local bin_directory="${WORK_DIRECTORY}/fake-bin"
+    mkdir -p "${bin_directory}"
+    cat > "${bin_directory}/gh" <<'FAKE_GH'
+#!/usr/bin/env bash
+printf 'CALL %s\n' "$*" >> "${FAKE_GH_LOG}"
+previous=""
+for argument in "$@"; do
+    if [ "${previous}" = "--input" ]; then
+        if [ "${argument}" = "-" ]; then cat >> "${FAKE_GH_LOG}"; else cat "${argument}" >> "${FAKE_GH_LOG}"; fi
+    fi
+    previous="${argument}"
+done
+if [[ "$1 $2" == "api repos/"*"/rulesets" ]] && [ "${3:-}" = "--jq" ]; then
+    jq --raw-output "$4" <<< "${FAKE_GH_RULESETS:-[]}"
+fi
+FAKE_GH
+    chmod +x "${bin_directory}/gh"
+    echo "${bin_directory}"
+}
+
+# Runs configure-github.sh with the fake gh and prints its exit code. The calls land in FAKE_GH_LOG.
+configure_exit_code() {
+    local rulesets="$1"
+    local app_id="$2"
+    shift 2
+    local bin_directory
+    bin_directory="$(install_fake_gh)"
+    : > "${WORK_DIRECTORY}/gh.log"
+    if FAKE_GH_LOG="${WORK_DIRECTORY}/gh.log" FAKE_GH_RULESETS="${rulesets}" PARAMORPH_REVIEWER_APP_ID="${app_id}" \
+        PATH="${bin_directory}:${PATH}" bash "${CONFIGURE_GITHUB}" "$@" > /dev/null 2>&1; then
+        echo "${EXIT_PASS}"
+    else
+        echo "${EXIT_FAIL}"
+    fi
+}
+
+gh_log_count() {
+    grep -c -- "$1" "${WORK_DIRECTORY}/gh.log" || true
+}
+
+test_configure_github() {
+    local active='[{"enforcement":"active","id":7,"name":"claude-reviewer"}]'
+    local disabled='[{"enforcement":"disabled","id":7,"name":"claude-reviewer"}]'
+
+    assert_equals "the default run succeeds" "${EXIT_PASS}" "$(configure_exit_code '[]' "" .)"
+    assert_equals "the default run never applies the claude-reviewer ruleset" "0" "$(gh_log_count '"Claude reviewer"')"
+    assert_equals "the default run keeps auto-merge off without the claude-reviewer ruleset" "1" "$(gh_log_count '"allow_auto_merge": false')"
+
+    configure_exit_code "${active}" "" . > /dev/null
+    assert_equals "the default run keeps auto-merge on where the claude-reviewer ruleset is active" "1" "$(gh_log_count '"allow_auto_merge": true')"
+
+    assert_equals "the reviewer flag fails without an App ID" "${EXIT_FAIL}" "$(configure_exit_code "${active}" "" --claude-reviewer .)"
+    assert_equals "the reviewer flag fails with an App ID that is not a number" "${EXIT_FAIL}" "$(configure_exit_code "${active}" "12a" --claude-reviewer .)"
+    assert_equals "the reviewer flag changes nothing without an App ID" "0" "$(gh_log_count 'CALL api --method')"
+
+    assert_equals "the reviewer flag succeeds once the ruleset is active" "${EXIT_PASS}" "$(configure_exit_code "${active}" "123456" --claude-reviewer .)"
+    assert_equals "the reviewer ruleset requires the check from the given App only" "1" "$(gh_log_count '"integration_id": 123456')"
+    assert_equals "the reviewer flag allows auto-merge" "1" "$(gh_log_count 'allow_auto_merge=true')"
+    assert_equals "the reviewer flag applies nothing from the default run" "0" "$(gh_log_count 'vulnerability-alerts')"
+
+    assert_equals "the reviewer flag fails when the ruleset is not active" "${EXIT_FAIL}" "$(configure_exit_code "${disabled}" "123456" --claude-reviewer .)"
+    assert_equals "auto-merge stays off when the ruleset is not active" "0" "$(gh_log_count 'allow_auto_merge=true')"
+}
+
+# Prints the App ID a ruleset accepts "ci / passed" from.
+ci_check_app_id() {
+    jq --raw-output '.rules[] | select(.type == "required_status_checks") | .parameters.required_status_checks[] | select(.context == "ci / passed") | .integration_id' "$1"
+}
+
+test_rulesets() {
+    assert_equals "develop accepts ci / passed only from GitHub Actions" "${GITHUB_ACTIONS_APP_ID}" "$(ci_check_app_id "${RULESETS_DIRECTORY}/develop.json")"
+    assert_equals "main accepts ci / passed only from GitHub Actions" "${GITHUB_ACTIONS_APP_ID}" "$(ci_check_app_id "${RULESETS_DIRECTORY}/main.json")"
+    assert_equals "the claude-reviewer ruleset covers develop and main" "refs/heads/develop refs/heads/main" \
+        "$(jq --raw-output '.conditions.ref_name.include | join(" ")' "${CLAUDE_REVIEWER_RULESET}")"
+    assert_equals "the claude-reviewer ruleset is not in the default run's folder" "absent" "$(path_state "${RULESETS_DIRECTORY}/claude-reviewer.json")"
+}
+
+# --- reviewer/ ----------------------------------------------------------------
+
+test_reviewer() {
+    local node_command="${PARAMORPH_NODE_PATH:-node}"
+    local log="${WORK_DIRECTORY}/reviewer-tests.log"
+    local major exit_code
+    major="$("${node_command}" --print 'process.versions.node.split(".")[0]' 2> /dev/null || echo 0)"
+    if [ "${major}" -lt "${REVIEWER_NODE_MAJOR}" ]; then
+        assert_equals "Node ${REVIEWER_NODE_MAJOR} or later runs the reviewer's tests (set PARAMORPH_NODE_PATH)" "${REVIEWER_NODE_MAJOR}" "${major}"
+        return
+    fi
+    exit_code="${EXIT_PASS}"
+    (cd "${REVIEWER_DIRECTORY}" && "${node_command}" --test "tests/unit/**/*.test.ts") > "${log}" 2>&1 || exit_code="${EXIT_FAIL}"
+    if [ "${exit_code}" != "${EXIT_PASS}" ]; then
+        cat "${log}"
+    fi
+    assert_equals "the reviewer's unit tests pass" "${EXIT_PASS}" "${exit_code}"
+}
+
 main() {
     test_next_version
     test_policy
     test_attribution_policy
     test_clear_archived_plans
     test_coderabbit_config
+    test_configure_github
+    test_reviewer
+    test_rulesets
     test_sync_agent_file
 
     echo "${passed_count} passed, ${failed_count} failed"

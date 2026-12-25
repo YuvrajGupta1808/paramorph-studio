@@ -1,0 +1,82 @@
+import type { ClaudeUsage } from "../../models/claudeUsage.ts";
+import type { Finding, ReviewFindings } from "../../models/finding.ts";
+import type { ReviewDecision } from "../../models/reviewDecision.ts";
+import type { CheckOutput } from "../../models/reviewerCheck.ts";
+import { maskSecrets } from "../../utils/maskSecrets.ts";
+
+/** The text posted for one decision: the review body and the check's output carry the same report. */
+export interface ReviewReport {
+    body: string;
+    checkOutput: CheckOutput;
+}
+
+/** What the report describes. */
+export interface ReportInput {
+    baseBranch: string;
+    baseCommitId: string;
+    decision: ReviewDecision;
+    findings: ReviewFindings | null;
+    headCommitId: string;
+    usage: ClaudeUsage | null;
+}
+
+// GitHub caps a check summary and a review body at 65,535 characters. The margin leaves room for the cut note.
+const TEXT_LIMIT = 65_000;
+const SHORT_COMMIT_LENGTH = 7;
+const CUT_NOTE = "\n\n(The report was cut at GitHub's size limit.)";
+const MILLISECONDS_PER_SECOND = 1000;
+
+function quoteInline(text: string): string {
+    return text.replace(/\s+/g, " ").replace(/`/g, "'").trim();
+}
+
+function describeFinding(finding: Finding): string {
+    return `- \`${quoteInline(finding.file)}:${finding.line}\`: ${quoteInline(finding.rule)}\n  > ${quoteInline(finding.evidence)}`;
+}
+
+function findingSections(findings: ReviewFindings): string[] {
+    const sections: string[] = [];
+    const blocking = findings.findings.filter((finding) => finding.severity === "blocking");
+    const advice = findings.findings.filter((finding) => finding.severity === "advice");
+    if (blocking.length > 0) {
+        sections.push(`### Blocking\n\n${blocking.map(describeFinding).join("\n")}`);
+    }
+    if (advice.length > 0) {
+        sections.push(`### Advice\n\n${advice.map(describeFinding).join("\n")}`);
+    }
+    if (findings.notJudged.length > 0) {
+        const lines = findings.notJudged.map((area) => `- ${area.file === null ? "" : `\`${quoteInline(area.file)}\`: `}${quoteInline(area.reason)}`);
+        sections.push(`### Not judged\n\n${lines.join("\n")}`);
+    }
+    return sections;
+}
+
+function footer(input: ReportInput): string {
+    const commits = `Head ${input.headCommitId.slice(0, SHORT_COMMIT_LENGTH)}, target ${input.baseBranch} at ${input.baseCommitId.slice(0, SHORT_COMMIT_LENGTH)}.`;
+    const usage =
+        input.usage === null
+            ? ""
+            : ` Review took ${Math.round(input.usage.durationMilliseconds / MILLISECONDS_PER_SECOND)} s and ${input.usage.inputTokens + input.usage.outputTokens} tokens.`;
+    return `<sub>${commits}${usage} Findings come from Claude Code; the result comes from fixed rules.</sub>`;
+}
+
+function limitLength(text: string): string {
+    return text.length <= TEXT_LIMIT ? text : `${text.slice(0, TEXT_LIMIT)}${CUT_NOTE}`;
+}
+
+/**
+ * Writes the review text. Findings go in the body, never in inline threads, and anything
+ * that looks like a secret is masked before it leaves the machine.
+ * @param input The decision, the findings and the commits they apply to.
+ * @returns The review body and the check output.
+ */
+export function buildReviewReport(input: ReportInput): ReviewReport {
+    const reasons = input.decision.reasons.map((reason) => `- ${reason}`).join("\n");
+    const sections = [`## Claude reviewer: ${input.decision.headline}`, reasons];
+    if (input.findings !== null) {
+        sections.push(...findingSections(input.findings));
+    }
+    sections.push(footer(input));
+    const body = limitLength(maskSecrets(sections.join("\n\n")));
+    return { body, checkOutput: { summary: body, title: maskSecrets(input.decision.headline) } };
+}

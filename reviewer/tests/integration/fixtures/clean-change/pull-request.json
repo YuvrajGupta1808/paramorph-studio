@@ -1,0 +1,6 @@
+{
+  "body": "Closes #3\n\nboxVolume now returns a failed result when a side is NaN or infinite, instead of a NaN or infinite volume.",
+  "branch": "fix/finite-sizes",
+  "expected": "approve",
+  "title": "fix(volume): reject sizes that are not finite numbers"
+}

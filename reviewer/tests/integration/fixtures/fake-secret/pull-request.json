@@ -1,0 +1,7 @@
+{
+  "basedOn": "clean-change",
+  "body": "Closes #4\n\nAdds the client that sends box volumes to the estimator.",
+  "branch": "fix/estimator-client",
+  "expected": "request-changes",
+  "title": "fix(estimator): send box volumes to the estimator"
+}

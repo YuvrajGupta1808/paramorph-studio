@@ -28,6 +28,7 @@ permissions:
 env:
   DEFAULT_DOTNET_VERSION: 10.0.x
   DEFAULT_NODE_VERSION: lts/*
+  SCRIPTS_NODE_VERSION: "24"
   STANDARDS_REPOSITORY: YuvrajGupta1808/paramorph-studio
 
 jobs:
@@ -154,6 +155,10 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+      # Claude reviewer's tests in paramorph-studio run TypeScript directly, which needs Node 24.
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: ${{ env.SCRIPTS_NODE_VERSION }}
       - name: Run script tests
         run: bash scripts/tests/run.sh
 

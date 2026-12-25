@@ -1,0 +1,167 @@
+import { fail, type Result, succeed } from "../../utils/result.ts";
+
+/** One call to the GitHub REST API. */
+export interface ApiRequest {
+    accept?: string;
+    body?: unknown;
+    method: "GET" | "PATCH" | "POST" | "PUT";
+    path: string;
+    /** "Bearer <token>". Never logged. */
+    authorization: string;
+}
+
+/** A successful response. The body is parsed JSON, or text for a raw media type. */
+export interface ApiResponse {
+    body: unknown;
+    linkHeader: string | null;
+    status: number;
+}
+
+/** The client's limits. */
+export interface ApiClientOptions {
+    attemptLimit: number;
+    baseUrl: string;
+    fetchFunction: typeof fetch;
+    retryDelayMilliseconds: number;
+    sleep: (milliseconds: number) => Promise<void>;
+    timeoutMilliseconds: number;
+}
+
+const API_VERSION = "2022-11-28";
+const DEFAULT_ACCEPT = "application/vnd.github+json";
+const HTTP_NOT_FOUND = 404;
+const HTTP_NO_CONTENT = 204;
+const HTTP_TOO_MANY_REQUESTS = 429;
+const HTTP_SERVER_ERROR = 500;
+const NEXT_LINK_PATTERN = /<([^>]+)>;\s*rel="next"/;
+const PAGE_LIMIT = 20;
+const RATE_LIMIT_STATUSES: readonly number[] = [403, HTTP_TOO_MANY_REQUESTS];
+const USER_AGENT = "paramorph-claude-reviewer";
+
+type AttemptOutcome = { isRetryable: boolean; result: Result<ApiResponse> };
+
+// Only the method and path, never the query or body, so a log line cannot carry data.
+function describe(request: ApiRequest): string {
+    return `${request.method} ${request.path.split("?")[0]}`;
+}
+
+function isRetryableStatus(response: Response): boolean {
+    if (response.status >= HTTP_SERVER_ERROR || response.status === HTTP_TOO_MANY_REQUESTS) {
+        return true;
+    }
+    return RATE_LIMIT_STATUSES.includes(response.status) && response.headers.get("x-ratelimit-remaining") === "0";
+}
+
+async function readBody(response: Response): Promise<unknown> {
+    if (response.status === HTTP_NO_CONTENT) {
+        return null;
+    }
+    const text = await response.text();
+    const isJson = (response.headers.get("content-type") ?? "").includes("json");
+    return isJson && text.length > 0 ? JSON.parse(text) : text;
+}
+
+// The message names the method, path and status only: a response body can echo a token.
+function failureFor(request: ApiRequest, status: number): Result<ApiResponse> {
+    const where = `${describe(request)} returned ${status}`;
+    if (status === HTTP_NOT_FOUND) {
+        return fail("not-found", where);
+    }
+    if (status >= HTTP_SERVER_ERROR || RATE_LIMIT_STATUSES.includes(status)) {
+        return fail("unavailable", where);
+    }
+    return fail("rejected", where);
+}
+
+/** Calls the GitHub REST API with a timeout and a limited number of retries. */
+export class GitHubApiClient {
+    #options: ApiClientOptions;
+
+    /** @param options Limits, the fetch function and a sleep function, passed in so tests can fake them. */
+    constructor(options: ApiClientOptions) {
+        this.#options = options;
+    }
+
+    /**
+     * Sends one request, retrying network failures, timeouts, server errors and rate limits.
+     * @param request The call.
+     * @returns The response, or a failure that names the call and status but not its body.
+     */
+    async request(request: ApiRequest): Promise<Result<ApiResponse>> {
+        let outcome: AttemptOutcome = { isRetryable: true, result: fail("unavailable", "no attempt made") };
+        for (let attempt = 1; attempt <= this.#options.attemptLimit; attempt += 1) {
+            outcome = await this.#attempt(request);
+            if (!outcome.isRetryable) {
+                return outcome.result;
+            }
+            if (attempt < this.#options.attemptLimit) {
+                await this.#options.sleep(this.#options.retryDelayMilliseconds * 2 ** (attempt - 1));
+            }
+        }
+        return outcome.result;
+    }
+
+    /**
+     * Reads every page of a list endpoint, up to a fixed page limit.
+     * @param request A GET request for the first page.
+     * @returns Every element of every page, or the first failure.
+     */
+    async requestAllPages(request: ApiRequest): Promise<Result<unknown[]>> {
+        const elements: unknown[] = [];
+        let path: string | null = request.path;
+        for (let page = 0; path !== null && page < PAGE_LIMIT; page += 1) {
+            const response = await this.request({ ...request, path });
+            if (!response.isOk) {
+                return response;
+            }
+            if (!Array.isArray(response.value.body)) {
+                return fail("invalid-output", `${describe(request)} did not return a list`);
+            }
+            elements.push(...response.value.body);
+            path = this.#nextPath(response.value.linkHeader);
+        }
+        return succeed(elements);
+    }
+
+    #nextPath(linkHeader: string | null): string | null {
+        const next = linkHeader?.match(NEXT_LINK_PATTERN)?.[1];
+        if (next === undefined || !next.startsWith(this.#options.baseUrl)) {
+            return null;
+        }
+        return next.slice(this.#options.baseUrl.length);
+    }
+
+    async #attempt(request: ApiRequest): Promise<AttemptOutcome> {
+        let response: Response;
+        try {
+            response = await this.#options.fetchFunction(`${this.#options.baseUrl}${request.path}`, {
+                body: request.body === undefined ? undefined : JSON.stringify(request.body),
+                headers: {
+                    accept: request.accept ?? DEFAULT_ACCEPT,
+                    authorization: request.authorization,
+                    "user-agent": USER_AGENT,
+                    "x-github-api-version": API_VERSION,
+                },
+                method: request.method,
+                signal: AbortSignal.timeout(this.#options.timeoutMilliseconds),
+            });
+        } catch (error) {
+            const category = (error as Error).name === "TimeoutError" ? "timeout" : "unavailable";
+            return { isRetryable: true, result: fail(category, `${describe(request)} failed: ${(error as Error).name}`) };
+        }
+        if (!response.ok) {
+            await response.body?.cancel();
+            return { isRetryable: isRetryableStatus(response), result: failureFor(request, response.status) };
+        }
+        return { isRetryable: false, result: await this.#parse(request, response) };
+    }
+
+    async #parse(request: ApiRequest, response: Response): Promise<Result<ApiResponse>> {
+        try {
+            const body = await readBody(response);
+            return succeed({ body, linkHeader: response.headers.get("link"), status: response.status });
+        } catch {
+            return fail("invalid-output", `${describe(request)} returned a body that is not JSON`);
+        }
+    }
+}

@@ -1,0 +1,165 @@
+import type { ClaudeUsage } from "../../models/claudeUsage.ts";
+import type { ReviewFindings } from "../../models/finding.ts";
+import type { ProcessRunner } from "../../utils/runProcess.ts";
+import { fail, type Result, succeed } from "../../utils/result.ts";
+import { FINDINGS_JSON_SCHEMA, validateFindings } from "./findingsSchema.ts";
+
+/** One finished Claude review. */
+export interface ClaudeReview {
+    findings: ReviewFindings;
+    usage: ClaudeUsage;
+}
+
+/** Runs Claude on a prompt in a job's parent folder. Tests pass a fake. */
+export interface ClaudeReviewer {
+    review(prompt: string, parentDirectory: string, changedPaths: ReadonlySet<string>): Promise<Result<ClaudeReview>>;
+}
+
+/** How Claude Code is run. */
+export interface ClaudeCodeOptions {
+    claudePath: string;
+    /** The reviewer's own environment. Only a fixed list of names is passed on. */
+    parentEnvironment: Readonly<Record<string, string | undefined>>;
+    runProcess: ProcessRunner;
+    timeoutMilliseconds: number;
+}
+
+const EFFORT = "high";
+const MODEL = "claude-opus-5-6";
+const OUTPUT_LIMIT_BYTES = 16 * 1024 * 1024;
+// A review reads the diff, then opens files to check context. 60 turns covers a large change
+// and still stops a run that loops.
+const TURN_LIMIT = 60;
+// Only what Claude Code needs to find the user's login in the Keychain and run. No GitHub
+// token, no API key and nothing else from the reviewer's environment is passed on.
+const PASSED_ENVIRONMENT_NAMES: readonly string[] = ["HOME", "LANG", "LOGNAME", "PATH", "TMPDIR", "USER"];
+const PLAN_LIMIT_PATTERN = /usage limit|limit reached|hit your limit|rate limit|out of (?:extra )?usage/i;
+
+/**
+ * The arguments Claude Code runs with: read-only tools, no settings, MCP servers, hooks or
+ * customisations, no saved session, and a structured answer.
+ * @returns The arguments, prompt excluded: the prompt goes on standard input.
+ */
+export function claudeArguments(): string[] {
+    return [
+        "-p",
+        "--restricted",
+        "--safe-mode",
+        "--strict-mcp-config",
+        "--tools",
+        "Read,Grep,Glob",
+        "--permission-mode",
+        "dontAsk",
+        "--no-session-persistence",
+        "--output-format",
+        "json",
+        "--json-schema",
+        JSON.stringify(FINDINGS_JSON_SCHEMA),
+        "--model",
+        MODEL,
+        "--effort",
+        EFFORT,
+        "--max-turns",
+        String(TURN_LIMIT),
+    ];
+}
+
+/**
+ * Picks the environment Claude Code runs with.
+ * @param parentEnvironment The reviewer's own environment.
+ * @returns Only the names Claude Code needs, so no token or key reaches it.
+ */
+export function claudeEnvironment(parentEnvironment: Readonly<Record<string, string | undefined>>): Record<string, string> {
+    const environment: Record<string, string> = {};
+    for (const name of PASSED_ENVIRONMENT_NAMES) {
+        const value = parentEnvironment[name];
+        if (value !== undefined) {
+            environment[name] = value;
+        }
+    }
+    return environment;
+}
+
+function sumModelUsage(modelUsage: unknown): { inputTokens: number; outputTokens: number } {
+    const totals = { inputTokens: 0, outputTokens: 0 };
+    if (typeof modelUsage !== "object" || modelUsage === null) {
+        return totals;
+    }
+    for (const usage of Object.values(modelUsage as Record<string, Record<string, unknown>>)) {
+        const count = (name: string) => (typeof usage[name] === "number" ? (usage[name] as number) : 0);
+        totals.inputTokens += count("inputTokens") + count("cacheReadInputTokens") + count("cacheCreationInputTokens");
+        totals.outputTokens += count("outputTokens");
+    }
+    return totals;
+}
+
+function readUsage(result: Record<string, unknown>): ClaudeUsage {
+    const number = (value: unknown) => (typeof value === "number" ? value : 0);
+    return {
+        costUsd: number(result.total_cost_usd),
+        durationMilliseconds: number(result.duration_ms),
+        turnCount: number(result.num_turns),
+        ...sumModelUsage(result.modelUsage),
+    };
+}
+
+/**
+ * Reads Claude Code's JSON result and checks the answer.
+ * @param standardOutput What Claude Code printed.
+ * @param changedPaths Every path in the change.
+ * @returns The findings and usage, or a failure: plan-limit for a usage limit, invalid-output for a bad answer.
+ */
+export function parseClaudeOutput(standardOutput: string, changedPaths: ReadonlySet<string>): Result<ClaudeReview> {
+    let result: Record<string, unknown>;
+    try {
+        result = JSON.parse(standardOutput) as Record<string, unknown>;
+    } catch {
+        return fail("invalid-output", "Claude Code did not print JSON");
+    }
+    const resultText = typeof result.result === "string" ? result.result : "";
+    if (result.is_error === true || result.subtype !== "success") {
+        const category = PLAN_LIMIT_PATTERN.test(resultText) ? "plan-limit" : "unavailable";
+        return fail(category, `Claude Code ended with ${String(result.subtype)}`);
+    }
+    const findings = validateFindings(result.structured_output, changedPaths);
+    return findings.isOk ? succeed({ findings: findings.value, usage: readUsage(result) }) : findings;
+}
+
+/** Runs the real Claude Code CLI with the user's own login. */
+export class ClaudeCodeReviewer implements ClaudeReviewer {
+    #options: ClaudeCodeOptions;
+
+    /** @param options The CLI path, the environment to pick from, the process runner and the time limit. */
+    constructor(options: ClaudeCodeOptions) {
+        this.#options = options;
+    }
+
+    /**
+     * Runs one review.
+     * @param prompt The prompt, sent on standard input.
+     * @param parentDirectory The folder that holds only the job folder. Claude runs here.
+     * @param changedPaths Every path in the change.
+     * @returns The findings, or a timeout, plan-limit, unavailable or invalid-output failure.
+     */
+    async review(prompt: string, parentDirectory: string, changedPaths: ReadonlySet<string>): Promise<Result<ClaudeReview>> {
+        const outcome = await this.#options.runProcess({
+            arguments: claudeArguments(),
+            command: this.#options.claudePath,
+            environment: claudeEnvironment(this.#options.parentEnvironment),
+            input: prompt,
+            outputLimitBytes: OUTPUT_LIMIT_BYTES,
+            timeoutMilliseconds: this.#options.timeoutMilliseconds,
+            workingDirectory: parentDirectory,
+        });
+        if (outcome.isTimedOut) {
+            return fail("timeout", "Claude Code ran past its time limit");
+        }
+        if (outcome.spawnError !== null) {
+            return fail("unavailable", "Claude Code could not start");
+        }
+        if (PLAN_LIMIT_PATTERN.test(outcome.standardError) && outcome.exitCode !== 0) {
+            return fail("plan-limit", "Claude Code reported a usage limit");
+        }
+        return parseClaudeOutput(outcome.standardOutput, changedPaths);
+    }
+}

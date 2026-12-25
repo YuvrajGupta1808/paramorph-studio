@@ -1,0 +1,45 @@
+# Claude reviewer
+
+- Issue: #17
+- Status: Active
+- Started: 2026-12-25
+
+## Goal
+
+Every pull request into `develop` or `main` in the seven Paramorph repos gets a "Claude reviewer" check and review from a private GitHub App, run on the owner's Mac. An approval lets GitHub's auto-merge merge it. Anything protected, large or not judged waits for the owner.
+
+## Out of scope
+
+- Creating the GitHub App, installing the LaunchAgent, running setup or `configure-github.sh`, and changing GitHub settings. The owner does these after the merge.
+- Retiring CodeRabbit's configuration from `standards/sync-to-all-repos/`.
+- Inline review threads: the rulesets block a merge while any thread is open.
+
+## Approach
+
+- `reviewer/` is TypeScript that Node 24 runs directly, with no packages. Commands live in `routes/`, the logic in `services/`, types in `models/` and helpers in `utils/`; `main.ts` only wires them.
+- A gateway interface stands between the logic and GitHub, so the unit tests run every decision against a fake.
+- Claude Code returns findings only. `services/review/decideReview.ts` turns findings and facts into the result.
+- `configure-github.sh --claude-reviewer` applies the `claude-reviewer` ruleset and allows auto-merge. The default run keeps auto-merge in step with that ruleset.
+
+## Steps
+
+- [x] Program: sign-in, gateway, job folder, Claude runner, decision, poll, accept, setup
+- [x] Unit tests with fakes for every decision
+- [x] Dry runs on local branches with planted mistakes
+- [x] Ruleset, `configure-github.sh` flag, CI on Node 24, Dev Bible and README changes
+- [ ] The owner creates the App, runs setup and `configure-github.sh --claude-reviewer`
+- [ ] Sync the Dev Bible into the six other repos
+
+## Done when
+
+- `bash scripts/tests/run.sh` passes on Node 24, in CI and locally.
+- `npm run dry-runs` approves the clean change, requests changes on each planted mistake, and never shows the outside file's text.
+
+## Decisions
+
+- The App ID comes from `PARAMORPH_REVIEWER_APP_ID` at setup, the same variable `configure-github.sh` reads, and is saved in `settings.json` for the LaunchAgent.
+- The check's external ID records the target branch's commit, so GitHub, not a local file, says whether a head was reviewed against the current target.
+- An owner's accept stands until the head changes, even when the target branch moves: the owner accepted the change itself.
+- The prompt tells Claude that CI already passed. Without that, Claude lists "tests were not run" as not judged on every change, and nothing would ever pass.
+- The key is stored base64-encoded through `security -i` on standard input, because the Keychain item holds one line and an argument would be visible to other processes.
+- No TypeScript compiler in CI: it would be a package. The type check was run by hand during development.

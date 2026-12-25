@@ -1,0 +1,14 @@
+{
+  "description": "Reviews Paramorph pull requests with Claude Code and reports through a private GitHub App.",
+  "engines": {
+    "node": ">=24"
+  },
+  "name": "claude-reviewer",
+  "private": true,
+  "scripts": {
+    "dry-runs": "node tests/integration/dryRuns.ts",
+    "test": "node --test \"tests/unit/**/*.test.ts\""
+  },
+  "type": "module",
+  "version": "0.0.0"
+}
