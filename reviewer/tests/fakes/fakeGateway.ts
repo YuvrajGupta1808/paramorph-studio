@@ -31,8 +31,8 @@ export class FakeGateway implements ReviewGateway {
     fetchSource: FetchSource = { authorizationHeader: null, remoteUrl: "https://github.invalid/fake.git" };
     mergeBase = "e".repeat(40);
     /** Called before each readPullRequest, so a test can move the head mid-review. */
-    openThreads = new Map<number, number>();
     onReadPullRequest: (readCount: number) => void = () => undefined;
+    openThreads = new Map<number, number>();
     passedCommits = new Set<string>();
     pipelineStates = new Map<string, PipelineState>();
     postedComments: { body: string; pullRequestNumber: number }[] = [];
