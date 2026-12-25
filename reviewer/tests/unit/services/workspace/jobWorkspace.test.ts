@@ -114,3 +114,35 @@ test("a fetch over a transport other than the one allowed is refused", async () 
 
     assert.equal(opened.isOk, false);
 });
+
+test("a change past the diff limit reaches the review marked as cut", async () => {
+    const root = await mkdtemp(join(tmpdir(), "reviewer-workspace-cut-test-"));
+    const directory = join(root, "origin");
+    execFileSync(GIT, ["init", "--quiet", "--initial-branch", "develop", directory]);
+    await writeFile(join(directory, "README.md"), "# fixture\n");
+    git(directory, "add", ".");
+    git(directory, "commit", "--quiet", "-m", "base");
+    const baseCommitId = git(directory, "rev-parse", "HEAD");
+    // One line of 700 KB: a change GitHub counts as one line but which is past the 600 KB limit.
+    await writeFile(join(directory, "data.txt"), `${"x".repeat(700 * 1024)}\n`);
+    git(directory, "add", ".");
+    git(directory, "commit", "--quiet", "-m", "head");
+    const headCommitId = git(directory, "rev-parse", "HEAD");
+
+    const opened = await createWorkspaceOpener({ allowedProtocol: "file", gitPath: GIT, rootDirectory: root, runProcess, timeoutMilliseconds: 60_000 })({
+        baseCommitId,
+        fetchSource: { authorizationHeader: null, remoteUrl: directory },
+        headCommitId,
+        mergeBaseCommitId: baseCommitId,
+    });
+
+    assert.ok(opened.isOk);
+    assert.equal(opened.value.changeSet.isDiffTruncated, true);
+    assert.equal(opened.value.changeSet.changedLineCount, 1);
+    await opened.value.remove();
+    await rm(root, { force: true, recursive: true });
+});
+
+test("a small change reaches the review whole", () => {
+    assert.equal(workspace.changeSet.isDiffTruncated, false);
+});

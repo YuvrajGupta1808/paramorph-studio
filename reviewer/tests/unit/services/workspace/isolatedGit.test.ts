@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { IsolatedGit } from "../../../../services/workspace/isolatedGit.ts";
 import type { ProcessOutcome, ProcessRequest } from "../../../../utils/runProcess.ts";
+import { aProcessOutcome } from "../../../fakes/builders.ts";
 
 const HEADER = "Authorization: Basic dGVzdC10b2tlbi1ub3QtcmVhbA==";
 
@@ -15,7 +16,7 @@ async function runOnce(authorizationHeader: string | null): Promise<ProcessReque
         homeDirectory: "/job/home",
         runProcess: async (request): Promise<ProcessOutcome> => {
             requests.push(request);
-            return { exitCode: 0, isOutputTruncated: false, isTimedOut: false, spawnError: null, standardError: "", standardOutput: "" };
+            return aProcessOutcome();
         },
         timeoutMilliseconds: 1000,
     });

@@ -29,11 +29,11 @@ export interface ApiClientOptions {
 
 const API_VERSION = "2022-11-28";
 const DEFAULT_ACCEPT = "application/vnd.github+json";
-const HTTP_NOT_FOUND = 404;
-const JSON_CONTENT_TYPE_PATTERN = /^application\/json\b/i;
 const HTTP_NO_CONTENT = 204;
-const HTTP_TOO_MANY_REQUESTS = 429;
+const HTTP_NOT_FOUND = 404;
 const HTTP_SERVER_ERROR = 500;
+const HTTP_TOO_MANY_REQUESTS = 429;
+const JSON_CONTENT_TYPE_PATTERN = /^application\/json\b/i;
 const NEXT_LINK_PATTERN = /<([^>]+)>;\s*rel="next"/;
 // GitHub lists at most 3,000 files for a pull request, 100 a page.
 const PAGE_LIMIT = 30;

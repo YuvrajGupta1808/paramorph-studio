@@ -45,7 +45,7 @@ function splitAgentFile(text: string): SplitAgentFile | null {
 }
 
 // A changed file too large to read whole is never a copy: the standards hold no such file,
-// and a person looks at it instead of the check failing.
+// and it goes on to the normal review instead of failing the check.
 async function readChangedFile(request: StandardsCopyRequest, path: string): Promise<Result<string | null>> {
     const text = await request.readHeadFile(path);
     if (!text.isOk && text.error.category === "invalid-input") {

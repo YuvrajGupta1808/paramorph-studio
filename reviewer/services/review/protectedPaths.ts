@@ -1,10 +1,10 @@
-// Folders at the root of a repo that only the owner may change without a look.
-const PROTECTED_ROOT_FOLDERS: readonly string[] = [".github/", "reviewer/", "scripts/", "standards/"];
 // Names protected at any depth, in lower case. Agents read nested instruction files and .claude
 // folders; .mcp.json adds tools to an agent, and .gitmodules decides what code a submodule brings in.
 const AGENT_FOLDER = ".claude";
-const PROTECTED_FILE_NAMES: readonly string[] = [".gitmodules", ".mcp.json", "agents.md", "claude.local.md", "claude.md"];
 const LICENSE_PATTERN = /^(licen[cs]e|copying)([.-].*)?$/i;
+const PROTECTED_FILE_NAMES: readonly string[] = [".gitmodules", ".mcp.json", "agents.md", "claude.local.md", "claude.md"];
+// Folders at the root of a repo that only the owner may change without a look.
+const PROTECTED_ROOT_FOLDERS: readonly string[] = [".github/", "reviewer/", "scripts/", "standards/"];
 
 /**
  * Says whether a change to this path waits for the owner: the rules, the pipeline, the agents'

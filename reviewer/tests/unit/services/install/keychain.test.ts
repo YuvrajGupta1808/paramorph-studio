@@ -1,17 +1,16 @@
 import assert from "node:assert/strict";
-import { generateKeyPairSync } from "node:crypto";
 import { test } from "node:test";
 import { AppKeyStore } from "../../../../services/install/keychain.ts";
 import type { ProcessOutcome, ProcessRequest } from "../../../../utils/runProcess.ts";
+import { aProcessOutcome, TEST_PRIVATE_KEY_PEM } from "../../../fakes/builders.ts";
 
-const PRIVATE_KEY = generateKeyPairSync("rsa", { modulusLength: 2048 }).privateKey.export({ format: "pem", type: "pkcs8" }).toString();
-const ENCODED_KEY = Buffer.from(PRIVATE_KEY).toString("base64");
+const ENCODED_KEY = Buffer.from(TEST_PRIVATE_KEY_PEM).toString("base64");
 
 function storeWith(standardOutput = "") {
     const requests: ProcessRequest[] = [];
     const runProcess = async (request: ProcessRequest): Promise<ProcessOutcome> => {
         requests.push(request);
-        return { exitCode: 0, isOutputTruncated: false, isTimedOut: false, spawnError: null, standardError: "", standardOutput };
+        return aProcessOutcome({ standardOutput });
     };
     return { requests, store: new AppKeyStore(runProcess, { HOME: "/Users/ada" }) };
 }
@@ -19,7 +18,7 @@ function storeWith(standardOutput = "") {
 test("the App key goes to the Keychain on standard input, never as an argument", async () => {
     const { requests, store } = storeWith();
 
-    await store.storeKey(PRIVATE_KEY);
+    await store.storeKey(TEST_PRIVATE_KEY_PEM);
 
     const request = requests[0];
     assert.deepEqual(request?.arguments, ["-i"]);
@@ -32,5 +31,5 @@ test("the App key read from the Keychain comes back as the PEM that was stored",
 
     const key = await store.readKey();
 
-    assert.equal(key.isOk && key.value, PRIVATE_KEY);
+    assert.equal(key.isOk && key.value, TEST_PRIVATE_KEY_PEM);
 });

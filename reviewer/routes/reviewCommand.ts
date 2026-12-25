@@ -1,4 +1,5 @@
 import { type ReviewOutcome, reviewPullRequest } from "../services/review/reviewPullRequest.ts";
+import { toPrintableText } from "../utils/printableText.ts";
 import { type Command, EXIT_CODES } from "./commandContext.ts";
 import { parsePullRequestTarget } from "./parsePullRequestTarget.ts";
 import { withRunLock } from "./withRunLock.ts";
@@ -41,7 +42,8 @@ export const reviewCommand: Command = {
         return withRunLock(context, async () => {
             const services = connected.value.reviewServicesFor(connected.value.gatewayFor(target.value.repository));
             const outcome = await reviewPullRequest({ isDryRun, pullRequestNumber: target.value.pullRequestNumber }, services);
-            context.terminal.print(`${isDryRun ? "Dry run, nothing posted.\n" : ""}${describeOutcome(outcome)}`);
+            // The report quotes the change, so every line is cleaned before it is printed.
+            context.terminal.print(toPrintableText(`${isDryRun ? "Dry run, nothing posted.\n" : ""}${describeOutcome(outcome)}`));
             return outcome.kind === "failed" ? EXIT_CODES.failure : EXIT_CODES.success;
         });
     },

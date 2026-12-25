@@ -1,7 +1,8 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { ClaudeCodeReviewer, claudeArguments, claudeEnvironment, parseClaudeOutput } from "../../../../services/claude/claudeCodeReviewer.ts";
-import type { ProcessOutcome, ProcessRequest } from "../../../../utils/runProcess.ts";
+import type { ProcessRequest } from "../../../../utils/runProcess.ts";
+import { aProcessOutcome } from "../../../fakes/builders.ts";
 
 const CHANGED = new Set(["src/volume.ts"]);
 
@@ -16,10 +17,6 @@ function successOutput(structuredOutput: unknown): string {
         total_cost_usd: 0.25,
         type: "result",
     });
-}
-
-function outcomeWith(overrides: Partial<ProcessOutcome>): ProcessOutcome {
-    return { exitCode: 0, isOutputTruncated: false, isTimedOut: false, spawnError: null, standardError: "", standardOutput: "", ...overrides };
 }
 
 test("Claude Code runs restricted, in safe mode, read-only, with no MCP servers and no saved session", () => {
@@ -48,7 +45,7 @@ test("the prompt goes on standard input and Claude runs in the job's parent fold
         parentEnvironment: {},
         runProcess: async (request) => {
             requests.push(request);
-            return outcomeWith({ standardOutput: successOutput({ findings: [], notJudged: [] }) });
+            return aProcessOutcome({ standardOutput: successOutput({ findings: [], notJudged: [] }) });
         },
         timeoutMilliseconds: 1000,
     });
@@ -69,10 +66,10 @@ test("usage adds up every model's tokens", () => {
 
 test("a timeout, a plan limit and a failed run are failures, never findings", async () => {
     const outcomes = [
-        outcomeWith({ isTimedOut: true }),
-        outcomeWith({ standardOutput: JSON.stringify({ is_error: true, result: "Claude AI usage limit reached", subtype: "success", type: "result" }) }),
-        outcomeWith({ standardOutput: JSON.stringify({ is_error: false, result: "", subtype: "error_max_turns", type: "result" }) }),
-        outcomeWith({ standardOutput: "not json" }),
+        aProcessOutcome({ isTimedOut: true }),
+        aProcessOutcome({ standardOutput: JSON.stringify({ is_error: true, result: "Claude AI usage limit reached", subtype: "success", type: "result" }) }),
+        aProcessOutcome({ standardOutput: JSON.stringify({ is_error: false, result: "", subtype: "error_max_turns", type: "result" }) }),
+        aProcessOutcome({ standardOutput: "not json" }),
     ];
     const categories: string[] = [];
 
@@ -98,7 +95,7 @@ test("a run that printed an answer and then crashed or was killed never counts",
     const categories: string[] = [];
 
     for (const exitCode of [1, 137, null]) {
-        const reviewer = new ClaudeCodeReviewer({ claudePath: "/claude", parentEnvironment: {}, runProcess: async () => outcomeWith({ exitCode, standardOutput: answer }), timeoutMilliseconds: 1 });
+        const reviewer = new ClaudeCodeReviewer({ claudePath: "/claude", parentEnvironment: {}, runProcess: async () => aProcessOutcome({ exitCode, standardOutput: answer }), timeoutMilliseconds: 1 });
         const review = await reviewer.review("", "/", CHANGED);
         categories.push(review.isOk ? "ok" : review.error.category);
     }
@@ -107,15 +104,23 @@ test("a run that printed an answer and then crashed or was killed never counts",
 });
 
 test("each of Claude Code's limit messages pauses the review instead of failing it", async () => {
-    const messages = ["You've hit your session limit · resets 3pm", "You’ve hit your weekly limit", "You've reached your Opus limit", "Claude AI usage limit reached|1767000000"];
+    const messages = [
+        "You've hit your session limit · resets 3pm",
+        "You’ve hit your weekly limit",
+        "You've reached your Opus limit",
+        "Claude AI usage limit reached|1767000000",
+        "You've hit your org's monthly spend limit",
+        "You’ve hit your channel’s monthly spend limit",
+        "You've hit your team's shared budget",
+    ];
     const categories: string[] = [];
 
     for (const message of messages) {
         const output = JSON.stringify({ is_error: true, result: message, subtype: "success", type: "result" });
-        const reviewer = new ClaudeCodeReviewer({ claudePath: "/claude", parentEnvironment: {}, runProcess: async () => outcomeWith({ exitCode: 1, standardOutput: output }), timeoutMilliseconds: 1 });
+        const reviewer = new ClaudeCodeReviewer({ claudePath: "/claude", parentEnvironment: {}, runProcess: async () => aProcessOutcome({ exitCode: 1, standardOutput: output }), timeoutMilliseconds: 1 });
         const review = await reviewer.review("", "/", CHANGED);
         categories.push(review.isOk ? "ok" : review.error.category);
     }
 
-    assert.deepEqual(categories, ["plan-limit", "plan-limit", "plan-limit", "plan-limit"]);
+    assert.deepEqual(categories, messages.map(() => "plan-limit"));
 });

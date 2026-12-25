@@ -40,20 +40,20 @@ export interface WorkspaceOptions {
     timeoutMilliseconds: number;
 }
 
+const DEV_BIBLE_PATH = "CLAUDE.md";
 /**
  * A diff past this size is cut in the prompt, and the cut is reported as not judged.
  * 600 KB holds a 3,000-line change with long lines, the size past which a person reviews anyway.
  */
 export const DIFF_LIMIT_BYTES = 600 * 1024;
-const DEV_BIBLE_PATH = "CLAUDE.md";
 const FILE_LIMIT_BYTES = 1024 * 1024;
 const JOB_FOLDER = "job";
 const LICENSE_PATTERN = /^(licen[cs]e|copying)(\.[a-z]+)?$/i;
 const NUL = "\0";
-// git's file mode for a symbolic link. The reviewer never follows one.
-const SYMLINK_MODE = "120000";
 // git's file mode for a submodule pin.
 const SUBMODULE_MODE = "160000";
+// git's file mode for a symbolic link. The reviewer never follows one.
+const SYMLINK_MODE = "120000";
 
 interface Layout {
     gitDirectory: string;

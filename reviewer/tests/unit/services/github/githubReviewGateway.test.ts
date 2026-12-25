@@ -1,16 +1,14 @@
 import assert from "node:assert/strict";
-import { generateKeyPairSync } from "node:crypto";
 import { test } from "node:test";
 import { GitHubApiClient } from "../../../../services/github/githubApiClient.ts";
 import { GitHubReviewGateway } from "../../../../services/github/githubReviewGateway.ts";
 import { InstallationTokens } from "../../../../services/github/installationTokens.ts";
 import { succeed } from "../../../../utils/result.ts";
-import { aRepository, HEAD_COMMIT } from "../../../fakes/builders.ts";
+import { aRepository, HEAD_COMMIT, TEST_PRIVATE_KEY_PEM } from "../../../fakes/builders.ts";
 import { fixedClock } from "../../../fakes/fakeServices.ts";
 
 const APP_ID = "424242";
 const INSTALLATION_TOKEN = "test-token-not-real";
-const PRIVATE_KEY = generateKeyPairSync("rsa", { modulusLength: 2048 }).privateKey.export({ format: "pem", type: "pkcs8" }).toString();
 
 interface SentRequest {
     authorization: string;
@@ -36,7 +34,7 @@ function gatewayWith(answers: Record<string, unknown> = {}) {
         return new Response(JSON.stringify(body), { headers: { "content-type": "application/json" }, status: 200 });
     };
     const api = new GitHubApiClient({ attemptLimit: 1, baseUrl: "https://api.github.invalid", fetchFunction, retryDelayMilliseconds: 1, sleep: async () => undefined, timeoutMilliseconds: 1000 });
-    const tokens = new InstallationTokens({ api, appId: APP_ID, clock: fixedClock, readPrivateKey: async () => succeed(PRIVATE_KEY) });
+    const tokens = new InstallationTokens({ api, appId: APP_ID, clock: fixedClock, readPrivateKey: async () => succeed(TEST_PRIVATE_KEY_PEM) });
     return { gateway: new GitHubReviewGateway({ api, appId: APP_ID, clock: fixedClock, repository: aRepository({ owner: "example" }), tokens }), sent };
 }
 

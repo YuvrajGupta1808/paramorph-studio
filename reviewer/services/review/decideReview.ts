@@ -15,11 +15,11 @@ export interface DecisionInput {
     protectedPaths: string[];
 }
 
-/** The check's title when CI failed. A poll reads it to review again once CI passes on the same commit. */
-export const PIPELINE_FAILED_HEADLINE = "Changes requested: ci / passed failed";
-
 /** Past this many changed lines, a person reviews the change. */
 export const CHANGED_LINES_LIMIT = 3000;
+
+/** The check's title when CI failed. A poll reads it to review again once CI passes on the same commit. */
+export const PIPELINE_FAILED_HEADLINE = "Changes requested: ci / passed failed";
 
 const EXEMPTION_REASONS: Readonly<Record<ReviewExemption, string>> = {
     "release-of-passed-work": "Every commit came from a pull request that passed this check.",

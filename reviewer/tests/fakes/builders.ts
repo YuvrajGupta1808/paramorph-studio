@@ -1,8 +1,10 @@
+import { generateKeyPairSync } from "node:crypto";
 import type { ChangedFile, ChangeSet } from "../../models/changeSet.ts";
 import type { ClaudeUsage } from "../../models/claudeUsage.ts";
 import type { Finding } from "../../models/finding.ts";
 import type { PullRequest } from "../../models/pullRequest.ts";
 import type { RepositoryIdentity } from "../../models/repositoryIdentity.ts";
+import type { ProcessOutcome } from "../../utils/runProcess.ts";
 
 /** Fixed commit IDs, one letter repeated, so a failing test shows which commit it means. */
 export const BASE_COMMIT = "b".repeat(40);
@@ -10,6 +12,14 @@ export const HEAD_COMMIT = "a".repeat(40);
 export const MERGE_BASE_COMMIT = "e".repeat(40);
 export const NEW_BASE_COMMIT = "c".repeat(40);
 export const NEW_HEAD_COMMIT = "d".repeat(40);
+
+/** A private key made fresh for each test run, so no key is ever committed. */
+export const TEST_PRIVATE_KEY_PEM = generateKeyPairSync("rsa", { modulusLength: 2048 }).privateKey.export({ format: "pem", type: "pkcs8" }).toString();
+
+/** @returns How a process ended: exit code 0 and no output, unless overridden. */
+export function aProcessOutcome(overrides: Partial<ProcessOutcome> = {}): ProcessOutcome {
+    return { exitCode: 0, isOutputTruncated: false, isTimedOut: false, spawnError: null, standardError: "", standardOutput: "", ...overrides };
+}
 
 /** @returns A repo the tests own. */
 export function aRepository(overrides: Partial<RepositoryIdentity> = {}): RepositoryIdentity {
