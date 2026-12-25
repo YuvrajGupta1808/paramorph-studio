@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { PipelineState } from "../../../../models/reviewDecision.ts";
 import { reviewPullRequest } from "../../../../services/review/reviewPullRequest.ts";
+import { toInlineCode } from "../../../../utils/markdownText.ts";
 import { fail } from "../../../../utils/result.ts";
 import {
     aChangedFile,
@@ -329,7 +330,7 @@ test("findings go in the review body and never in inline comments", async () => 
     await review(world);
 
     const posted = world.gateway.postedReviews[0]?.review;
-    assert.match(posted?.body ?? "", /src\/volume\.ts:3/);
+    assert.ok((posted?.body ?? "").includes(toInlineCode("src/volume.ts:3")));
     assert.equal(posted?.comments, undefined);
 });
 

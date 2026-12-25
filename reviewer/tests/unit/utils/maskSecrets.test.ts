@@ -32,3 +32,17 @@ test("commit IDs, file paths and plain prose are kept", () => {
 
     assert.equal(maskSecrets(text), text);
 });
+
+test("a private key header with no end line masks the key's lines and keeps the prose after it", () => {
+    const text = "-----BEGIN PRIVATE KEY-----\nMIIEvQIBADANBgkqhkiG9w0BAQEFAASCBKcwggSjAgEAAoIBAQC7xS2f1Zk8rLxW\nqA9u+3Lw==\nThe key above was committed.";
+
+    assert.equal(maskSecrets(text), "[masked secret]\nThe key above was committed.");
+});
+
+test("the end of a key quoted without its header is masked with the lines before it", () => {
+    assert.equal(maskSecrets("See the key below:\nqA9u+3Lw==\n-----END PRIVATE KEY-----\ndone"), "See the key below:\n[masked secret]\ndone");
+});
+
+test("a full key line quoted alone is masked", () => {
+    assert.equal(maskSecrets("x MIIEvQIBADANBgkqhkiG9w0BAQEFAASCBKcwggSjAgEAAoIBAQC7xS2f1Zk8r/xW y"), "x [masked secret] y");
+});

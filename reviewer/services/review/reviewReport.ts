@@ -27,13 +27,18 @@ const SHORT_COMMIT_LENGTH = 7;
 const CUT_NOTE = "\n\n(The report was cut at GitHub's size limit.)";
 const MILLISECONDS_PER_SECOND = 1000;
 
-// Claude quotes the pull request, so its prose is kept to one line with HTML escaped.
+// Claude quotes the pull request, so its prose is masked on its own, kept to one line, and has its HTML escaped.
 function quoteInline(text: string): string {
-    return escapeHtml(text.replace(/\s+/g, " ").replace(/`/g, "'").trim());
+    return escapeHtml(maskSecrets(text).replace(/\s+/g, " ").replace(/`/g, "'").trim());
+}
+
+// Each name is masked on its own, so a key header in one cannot mask the rest of the report.
+function showName(text: string): string {
+    return toInlineCode(maskSecrets(text));
 }
 
 function describeFinding(finding: Finding): string {
-    return `- ${toInlineCode(`${finding.file}:${finding.line}`)}: ${quoteInline(finding.rule)}\n  > ${quoteInline(finding.evidence)}`;
+    return `- ${showName(`${finding.file}:${finding.line}`)}: ${quoteInline(finding.rule)}\n  > ${quoteInline(finding.evidence)}`;
 }
 
 function findingSections(findings: ReviewFindings): string[] {
@@ -47,14 +52,14 @@ function findingSections(findings: ReviewFindings): string[] {
         sections.push(`### Advice\n\n${advice.map(describeFinding).join("\n")}`);
     }
     if (findings.notJudged.length > 0) {
-        const lines = findings.notJudged.map((area) => `- ${area.file === null ? "" : `${toInlineCode(area.file)}: `}${quoteInline(area.reason)}`);
+        const lines = findings.notJudged.map((area) => `- ${area.file === null ? "" : `${showName(area.file)}: `}${quoteInline(area.reason)}`);
         sections.push(`### Not judged\n\n${lines.join("\n")}`);
     }
     return sections;
 }
 
 function footer(input: ReportInput): string {
-    const commits = `Head ${input.headCommitId.slice(0, SHORT_COMMIT_LENGTH)}, target ${escapeHtml(input.baseBranch)} at ${input.baseCommitId.slice(0, SHORT_COMMIT_LENGTH)}.`;
+    const commits = `Head ${input.headCommitId.slice(0, SHORT_COMMIT_LENGTH)}, target ${escapeHtml(maskSecrets(input.baseBranch))} at ${input.baseCommitId.slice(0, SHORT_COMMIT_LENGTH)}.`;
     const usage =
         input.usage === null
             ? ""
@@ -68,7 +73,7 @@ function limitLength(text: string): string {
 
 /**
  * Writes the review text. Findings go in the body, never in inline threads, and anything
- * that looks like a secret is masked before it leaves the machine.
+ * that looks like a secret is masked, value by value, before it leaves the machine.
  * @param input The decision, the findings and the commits they apply to.
  * @returns The review body and the check output.
  */
@@ -79,6 +84,7 @@ export function buildReviewReport(input: ReportInput): ReviewReport {
         sections.push(...findingSections(input.findings));
     }
     sections.push(footer(input));
-    const body = limitLength(maskSecrets(sections.join("\n\n")));
+    // Every value from the pull request was masked on its own above, never the report as a whole.
+    const body = limitLength(sections.join("\n\n"));
     return { body, checkOutput: { summary: body, title: maskSecrets(input.decision.headline) } };
 }

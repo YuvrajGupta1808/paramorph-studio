@@ -2,7 +2,8 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { decideReview } from "../../../../services/review/decideReview.ts";
 import { buildReviewReport } from "../../../../services/review/reviewReport.ts";
-import { aFinding, aUsage, BASE_COMMIT, HEAD_COMMIT } from "../../../fakes/builders.ts";
+import { toInlineCode } from "../../../../utils/markdownText.ts";
+import { aFinding, aUsage, BASE_COMMIT, HEAD_COMMIT, TEST_PRIVATE_KEY_PEM } from "../../../fakes/builders.ts";
 
 function reportWith(evidence: string) {
     const findings = { findings: [aFinding({ evidence }), aFinding({ severity: "advice" })], notJudged: [{ file: "docs/logo.png", reason: "binary" }] };
@@ -34,33 +35,84 @@ function reportFor(protectedPaths: string[], findings: Parameters<typeof buildRe
     return buildReviewReport({ baseBranch, baseCommitId: BASE_COMMIT, decision, findings, headCommitId: HEAD_COMMIT, usage: null });
 }
 
-// Inside a code span HTML is shown as text, so only the rest of the report must hold none.
-function outsideCodeSpans(body: string): string {
-    return body.replace(/(`+)[^`].*?\1/g, "");
+const KEY_PEM = TEST_PRIVATE_KEY_PEM.trim();
+const KEY_LINES = KEY_PEM.split("\n");
+// Every line of the key's body, including the short last one: none of them may show.
+const KEY_BODY_LINES = KEY_LINES.filter((line) => !line.startsWith("-----"));
+const LATER_FILE = ".github/workflows/ci.yml";
+
+function findingAt(file: string, evidence: string, rule = "No key ever enters git.") {
+    return aFinding({ evidence, file, rule });
+}
+
+function assertNoKeyShows(body: string): void {
+    for (const line of KEY_BODY_LINES) {
+        assert.ok(!body.includes(line), `a line of the key shows: ${line}`);
+    }
 }
 
 test("a protected file name that holds HTML is shown as code, so it cannot hide the names after it", () => {
-    const report = reportFor([".github/a<details>", ".github/workflows/ci.yml"]);
+    const report = reportFor([".github/a<details>", LATER_FILE]);
 
-    assert.match(report.body, /`\.github\/a<details>`, `\.github\/workflows\/ci\.yml`/);
+    assert.ok(report.body.includes(`${toInlineCode(".github/a<details>")}, ${toInlineCode(LATER_FILE)}`));
+    assert.doesNotMatch(report.body, /<details>/);
 });
 
-test("a protected file name that holds a backtick or a line break stays in its own code span", () => {
-    const report = reportFor(["scripts/a`b.sh", "scripts/c\n<!--.sh"]);
+test("a name with backticks, even 80 in a row, or a line break cannot hide the names after it", () => {
+    const names = ["scripts/a`b.sh", `scripts/${"`".repeat(80)}<details>.sh`, "scripts/c\n<!--.sh", LATER_FILE];
 
-    assert.match(report.body, /``scripts\/a`b\.sh``, `scripts\/c\?<!--\.sh`/);
-    assert.doesNotMatch(report.body, /\n<!--/);
+    const report = reportFor(names);
+
+    assert.ok(report.body.includes(names.map(toInlineCode).join(", ")));
+    assert.doesNotMatch(report.body, /(?<!\\)`|<details>|<!--/);
 });
 
 test("finding names, rules, evidence and reasons cannot open HTML in the report", () => {
     const findings = {
-        findings: [aFinding({ evidence: "<!-- the rest is hidden", file: "src/a<details>.ts", rule: "<details><summary>x</summary>" })],
+        findings: [aFinding({ evidence: "<!-- the rest is hidden", file: "src/a<details>.ts", rule: "<details><summary>x</summary>" }), findingAt("src/later.ts", "later evidence")],
         notJudged: [{ file: "docs/b`c.md", reason: "<img src=x>" }],
     };
 
     const report = reportFor([], findings, "<details>");
 
-    assert.doesNotMatch(outsideCodeSpans(report.body), /<!--|<details>|<img/);
-    assert.match(report.body, /`src\/a<details>\.ts:3`/);
-    assert.match(report.body, /``docs\/b`c\.md``/);
+    assert.doesNotMatch(report.body, /<!--|<details>|<img/);
+    assert.ok(report.body.includes(toInlineCode("src/a<details>.ts:3")));
+    assert.ok(report.body.includes(toInlineCode("src/later.ts:3")));
+    assert.ok(report.body.includes(toInlineCode("docs/b`c.md")));
+});
+
+test("a private key header in a file name masks only that name, never the names after it", () => {
+    const report = reportFor([".github/a-----BEGIN PRIVATE KEY-----", LATER_FILE, ".github/z-----END PRIVATE KEY-----"]);
+
+    assert.ok(report.body.includes(toInlineCode(LATER_FILE)));
+    assert.doesNotMatch(report.body, /BEGIN PRIVATE KEY|END PRIVATE KEY/);
+});
+
+test("a key header with no end line masks the key and leaves the findings after it", () => {
+    const findings = { findings: [findingAt("src/key.ts", KEY_LINES.slice(0, 4).join("\n")), findingAt("src/later.ts", "later evidence")], notJudged: [] };
+
+    const report = reportFor([], findings);
+
+    assertNoKeyShows(report.body);
+    assert.match(report.body, /later evidence/);
+});
+
+test("a whole key quoted in a finding is masked, and the findings after it still show", () => {
+    const findings = { findings: [findingAt("src/key.ts", KEY_PEM), findingAt("src/later.ts", "later evidence")], notJudged: [] };
+
+    const report = reportFor([], findings);
+
+    assertNoKeyShows(report.body);
+    assert.match(report.body, /later evidence/);
+});
+
+test("a key split over several findings shows no part of itself", () => {
+    const third = Math.ceil(KEY_LINES.length / 3);
+    const parts = [KEY_LINES.slice(0, third), KEY_LINES.slice(third, 2 * third), KEY_LINES.slice(2 * third)].map((lines) => lines.join("\n"));
+    const findings = { findings: [...parts.map((part, index) => findingAt(`src/key${index}.ts`, part)), findingAt("src/later.ts", "later evidence")], notJudged: [] };
+
+    const report = reportFor([], findings);
+
+    assertNoKeyShows(report.body);
+    assert.match(report.body, /later evidence/);
 });

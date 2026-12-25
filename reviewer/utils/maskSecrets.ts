@@ -1,9 +1,24 @@
 const MASK = "[masked secret]";
 
+// One base64 piece of a PEM key on the same line as the rest: it holds a digit, "+", "/" or "=",
+// or runs 16 characters, so a word of prose after the key ends the match instead of being masked.
+const KEY_PIECE = String.raw`(?=[A-Za-z0-9+/]*[0-9+/=]|[A-Za-z0-9+/]{16})[A-Za-z0-9+/]+={0,2}`;
+// A whole line of base64, however short: a PEM key keeps its lines apart, the last one often short.
+const KEY_LINE = String.raw`[A-Za-z0-9+/]+={0,2}`;
+const KEY_END = "-----END [A-Z ]*PRIVATE KEY-----";
+
+// A private key is masked as far as its own base64 reaches, never further: with or without its
+// end line, from the end line back when the header was cut off, and one 64-character PEM line alone.
+const PRIVATE_KEY_PATTERNS: readonly RegExp[] = [
+    new RegExp(String.raw`-----BEGIN [A-Z ]*PRIVATE KEY-----(?:\r?\n${KEY_LINE}(?=\r?\n|$)|[ \t]+${KEY_PIECE})*(?:\s+${KEY_END})?`, "g"),
+    new RegExp(String.raw`(?:(?<![^\n])${KEY_LINE}\r?\n|${KEY_PIECE}[ \t]+)*${KEY_END}`, "g"),
+    /(?<![A-Za-z0-9+/=])[A-Za-z0-9+/]{64}(?![A-Za-z0-9+/=])/g,
+];
+
 // Each pattern matches a whole secret. Sources: the token formats GitHub, AWS, Google,
-// Slack, Anthropic and OpenAI publish, and the PEM header for private keys.
+// Slack, Anthropic and OpenAI publish, and the PEM format for private keys (RFC 7468).
 const SECRET_PATTERNS: readonly RegExp[] = [
-    /-----BEGIN [A-Z ]*PRIVATE KEY-----[\s\S]*?(-----END [A-Z ]*PRIVATE KEY-----|$)/g,
+    ...PRIVATE_KEY_PATTERNS,
     /\b(?:AKIA|ASIA)[0-9A-Z]{16}\b/g,
     /\bAIza[0-9A-Za-z_-]{35}\b/g,
     /\beyJ[A-Za-z0-9_-]{8,}\.eyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}/g,
