@@ -425,6 +425,10 @@ test_rulesets() {
     assert_equals "main accepts ci / passed only from GitHub Actions" "${GITHUB_ACTIONS_APP_ID}" "$(ci_check_app_id "${RULESETS_DIRECTORY}/main.json")"
     assert_equals "the claude-reviewer ruleset covers develop and main" "refs/heads/develop refs/heads/main" \
         "$(jq --raw-output '.conditions.ref_name.include | join(" ")' "${CLAUDE_REVIEWER_RULESET}")"
+    assert_equals "the claude-reviewer ruleset is active" "active" "$(jq --raw-output '.enforcement' "${CLAUDE_REVIEWER_RULESET}")"
+    assert_equals "nobody can bypass the claude-reviewer ruleset" "0" "$(jq '.bypass_actors | length' "${CLAUDE_REVIEWER_RULESET}")"
+    assert_equals "the claude-reviewer ruleset requires only the Claude reviewer check" "Claude reviewer" \
+        "$(jq --raw-output '[.rules[] | select(.type == "required_status_checks") | .parameters.required_status_checks[].context] | join(",")' "${CLAUDE_REVIEWER_RULESET}")"
     assert_equals "the claude-reviewer ruleset is not in the default run's folder" "absent" "$(path_state "${RULESETS_DIRECTORY}/claude-reviewer.json")"
 }
 
