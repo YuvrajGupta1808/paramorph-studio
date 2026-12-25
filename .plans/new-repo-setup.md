@@ -1,6 +1,6 @@
 # Set up paramorph-checker and paramorph-infra
 
-- Issue: none yet. When one is opened, this file is renamed after it.
+- Issue: none. The owner asked for no new issues. Step 1 is part of #17, the reviewer's issue.
 - Status: Active
 - Started: 2026-12-25
 
@@ -12,8 +12,9 @@
 
 - Product code, a .NET solution, Terraform files, and any CI job for Terraform.
 - Longer READMEs. Both new repos keep a one-line README, like `core` and `server`.
-- Requiring the "Claude reviewer" check and allowing auto-merge. No repo has that ruleset yet, so it is turned on for every repo at once with `configure-github.sh --claude-reviewer`.
-- Syncing the newer Dev Bible into the six repos that are already linked. That is a step of `0017-claude-reviewer.md`.
+- Requiring the "Claude reviewer" check and allowing auto-merge. No repo has that ruleset yet.
+- Changing the settings of the seven linked repos, or syncing the newer Dev Bible into them.
+- The PRD's split of work between `core` and the checker. The `core` row of the README stays as it is.
 
 ## What exists
 
@@ -30,7 +31,7 @@
 | `reviewer/tests/unit/models/paramorphRepositories.test.ts` | Expects the nine names instead of a count of 7 | 1 |
 | `reviewer/services/install/setupReviewer.ts`, `reviewer/README.md` (two lines), `README.md` ("Claude reviewer") | "seven" becomes "every" | 1 |
 | `.gitmodules` and the two submodule pins | Two entries and two pins | 5 |
-| `README.md`, the "Repositories" table | Two rows. The `core` row stops listing the proof check, which the PRD gives to the checker | 5 |
+| `README.md`, the "Repositories" table | The two rows under step 5 | 5 |
 | "Adding a repo" (`README.md`, moved to `standards/README.md` by pull request 20) | The steps this setup showed to be missing | 6 |
 
 These need no change:
@@ -42,87 +43,132 @@ These need no change:
 
 ## Approach
 
-Claude reviewer learns about the two repos first, so it reviews their first pull requests. The shared files come next, then `CLAUDE.md`, then the first merge into `main`. The link in paramorph-studio comes after that, because a submodule pin points at a `main` commit and the nightly drift check on `develop` fails for a linked repo without the shared files.
+Claude reviewer learns about the two repos first, so it reviews their first pull requests. The shared files come next, then the first merge into `main`, then `CLAUDE.md`. The link in paramorph-studio comes last, because a submodule pin points at a `main` commit and the nightly drift check on `develop` fails for a linked repo without the shared files.
 
-The scripts need the `.gitmodules` entries before that link is merged. The branch of step 5 is therefore created first, from `develop` and only locally, and steps 2 to 4 run the scripts from it.
+The first merge into `main` comes before `CLAUDE.md`. The reviewer passes a `develop` to `main` pull request only when every commit in it came from a pull request that passed, and the first `CLAUDE.md` cannot pass by itself.
 
-The sync writes 13 files, 524 lines, into each new repo. That is over the limit of about 400 lines per pull request, so it is split into the 12 shared files (280 lines) and `CLAUDE.md` (244 lines).
+The scripts need `.gitmodules` entries before the link is merged. They run from temporary checkouts that carry the two entries and are never pushed.
 
-Claude reviewer treats the two parts differently:
+### What the owner's approval covers
 
-- The 12 shared files are exact copies of the standards on paramorph-studio's `main`, so that pull request passes.
-- A new `CLAUDE.md` waits for the owner. The reviewer accepts it as a copy only when the target branch already has one.
+The owner approved merging when CI is green, the newest review is of that exact commit, and no blocking finding is left. A review that waits only because of protected files or size counts as approved. A review that says something could not be judged does not:
+
+- a target branch without `CLAUDE.md`: step 4,
+- a submodule pin: step 5.
+
+Those pull requests are opened, reviewed and left for the owner. Nobody runs the reviewer's `accept` command, and the reviewer's rules are not changed to get past this.
 
 ## Steps
 
-Each step below is one pull request, or one per new repo where it says so. Line counts for steps 2 and 3 are measured, the others are estimates.
-
 - [ ] Step 1, paramorph-studio, `chore/reviewer-new-repos` (about 30 lines): Claude reviewer covers both repos
-- [ ] Owner step A: install the App on both repos and update the installed reviewer
-- [ ] Owner step B: apply the GitHub settings to both repos
-- [ ] Step 2, one in each new repo, `chore/shared-files` (280 lines): the 12 shared files
-- [ ] Step 3, one in each new repo, `chore/dev-bible` (244 lines): `CLAUDE.md`
-- [ ] Step 4, one in each new repo, `develop` into `main`: `chore(release): weekly sync`. It repeats the 524 lines of steps 2 and 3 and adds nothing
-- [ ] Step 5, paramorph-studio, `chore/link-new-repos` (about 40 lines): `.gitmodules`, the two pins, the README rows, and a test that compares the reviewer's list with `.gitmodules`
-- [ ] Step 6, paramorph-studio, `docs/adding-a-repo` (about 20 lines): "Adding a repo" gains the App, the reviewer's list, the owner's accept of the first `CLAUDE.md` and the order above. It also moves this plan to the archive
+- [ ] Setup A: update the installed reviewer
+- [ ] Setup B: apply the GitHub settings to both repos
+- [ ] Step 2, one in each new repo, `chore/shared-files` (254 lines): 11 shared files
+- [ ] Step 3, one in each new repo, `develop` into `main`, titled `chore(release): weekly sync`. It holds only step 2's commit
+- [ ] Setup B again, which turns on CodeQL now that `main` has workflow files
+- [ ] Step 4, one in each new repo, `chore/dev-bible` (about 244 lines): `CLAUDE.md`. Waits for the owner
+- [ ] Step 5, paramorph-studio, `chore/link-new-repos` (about 40 lines): `.gitmodules`, two pins, two README rows, and a test that compares the reviewer's list with `.gitmodules`. Waits for step 4 and for the owner
+- [ ] Step 6, paramorph-studio, `docs/adding-a-repo` (about 20 lines): "Adding a repo" gains the App, the reviewer's list and setup, and the order above. Waits for pull request 20
 
 The steps run in this order. Steps 2 to 4 run in both new repos at the same time.
 
-### What waits for pull request 20
+### Setup A
 
-Only step 6 waits, because pull request 20 moves "Adding a repo" into `standards/README.md`.
+- Run it after step 1 merges and before any code of the new comment format merges, because it installs whatever is on `develop`.
+- Run it only while no review is running. Setup reloads the background job, which would stop a review.
+- From `reviewer/` on an up-to-date `develop`:
 
-- Step 1 does not wait. In a trial, its wording edits merged cleanly with pull request 20's own commit.
-- Steps 2 and 3 do not wait. The pipeline runs its scripts from paramorph-studio's `main`, where the workflow and the scripts always match.
-- Pull request 20 changes three lines of the Dev Bible. If it merges after step 3, both new repos join the next Dev Bible sync with the others.
-- Once it merges, the commands below start with `standards/scripts/` instead of `scripts/`.
+  ```bash
+  echo n | PARAMORPH_REVIEWER_APP_ID=6396818 /opt/homebrew/opt/node@24/bin/node main.ts setup
+  ```
 
-## Steps only the owner can take or approve
+- The `n` answers setup's last question, whether to add deny rules to `~/.claude/settings.json`. That file is not changed here.
+- Setup prints which repos the App reaches. When it prints `not reachable` for a new repo, the owner adds that repo on the App's page, and no pull request is merged there until then.
 
-| When | What | Why it is the owner's |
+### Setup B
+
+- Use the scripts and settings of paramorph-studio's `main`, because they are what the seven repos have today. The newer files on `develop` also tie `ci / passed` to GitHub Actions, and no repo has that yet.
+- In a detached checkout of `origin/main`, add the two entries to `.gitmodules`, then run `bash scripts/configure-github.sh checker infra`. Never run it without the two names: it would then change every repo.
+
+### Step 2
+
+- It copies every shared file except `.coderabbit.yaml` and `CLAUDE.md`. Pull request 21 removes `.coderabbit.yaml` from the standards, so copying it would only lead to a pull request that deletes it.
+- All 11 files are exact copies of the standards on `main`, so the reviewer passes them without Claude.
+
+### Step 5
+
+The new rows of the README table:
+
+| Folder | Repo | Role |
 | --- | --- | --- |
-| After step 1 merges | A1. On the App's GitHub page, add `paramorph-checker` and `paramorph-infra` to the repos it can reach | It gives an app access |
-| After A1 | A2. From `reviewer/` on an up-to-date `develop`, run `PARAMORPH_REVIEWER_APP_ID=<App ID> /opt/homebrew/opt/node@24/bin/node main.ts setup` | Only setup updates the installed copy, and it can ask questions |
-| Before step 2 | B. Approve or run `bash scripts/configure-github.sh checker infra` from the branch of step 5 | It changes GitHub settings. Dependency review fails until it has run |
-| Steps 1, 3, 5 and 6 | Accept the "Claude reviewer" check | They change protected files or submodule pins |
-| Every step | Merge once the checks pass | Auto-merge is off in every repo |
+| `checker` | paramorph-checker, linked | The part checker: compares two STEP files and writes a receipt |
+| `infra` | paramorph-infra, linked | The Google Cloud setup, written as code |
+
+The test goes in `reviewer/tests/unit/models/paramorphRepositories.test.ts`, which pull requests 20 and 21 do not touch.
+
+### If pull request 20 or 21 merges halfway
+
+- Steps 1 to 3 do not change. The pipeline runs its scripts from paramorph-studio's `main`.
+- Step 4: write `CLAUDE.md` again, because pull request 20 changes three lines of the Dev Bible.
+- Step 5: rebase and use the new `standards/scripts/` path.
 
 ## Done when
 
-### Step 1
+### Step 1 and setup A
 
 - `bash scripts/tests/run.sh` passes on Node 24. The reviewer's list equals nine expected names, `app` is the only fork, and `findRepository` finds `checker` and `infra`.
 - `git grep -wi seven -- README.md reviewer/` finds nothing.
-- After A2, setup prints "installed" for both new repos.
+- Setup exits 0 and prints `paramorph-checker: installed`, `paramorph-infra: installed` and "Setup finished.". The log then gets a new "polled every repo" line.
 
-### Owner step B
+### Setup B
 
-- For both repos, the GitHub API lists the rulesets `develop`, `main` and `release-tags`, all active, and reports rebase merges off, branches deleted after merge, Dependabot alerts on and a read-only workflow token.
-- A second run changes nothing and succeeds.
+- The rulesets `develop`, `main` and `release-tags` of both repos equal `core`'s in full, apart from IDs and dates.
+- Both repos have the same merge settings, workflow permissions, Dependabot alerts and private vulnerability reporting as `core`.
+- Dependency review answers for `main...develop` instead of refusing.
+- After the second run, CodeQL is configured for the language `actions`, as in `core`.
+- The settings of the seven linked repos are the same before and after.
 
 ### Steps 2 to 4
 
-- From the branch of step 5, `bash scripts/sync-standards.sh --check` reports exactly one file for each new repo after step 2, `CLAUDE.md`, and none after step 3. It may still report the other repos.
-- On each pull request, `ci / passed` succeeds, with `policy` and `dependency review` run and `dotnet`, `node` and `scripts` skipped.
-- Claude reviewer passes step 2 as an exact copy, leaves step 3 waiting for the owner, and passes step 4 because every commit in it already passed.
-- After step 4, a nightly run started by hand succeeds on `main` and `develop`, and the release workflow publishes no version, because the commits are all `chore`.
+- `bash scripts/sync-standards.sh --check` reports these files for each new repo:
+
+  | | After step 2 | After step 4 |
+  | --- | --- | --- |
+  | Before pull request 21 merges | `.coderabbit.yaml`, `CLAUDE.md` | `.coderabbit.yaml` |
+  | After it merges | `CLAUDE.md` | None |
+
+- On each pull request into `develop`, `ci / passed` succeeds, with `policy` and `dependency review` run and `dotnet`, `node` and `scripts` skipped.
+- The reviewer passes step 2 with "Every changed file is an exact copy of the standards on paramorph-studio's main." and step 3 with "Every commit came from a pull request that passed this check."
+- After step 3, a nightly run started by hand succeeds, and no version is released, because the commit is a `chore`.
 
 ### Steps 5 and 6
 
 - `bash scripts/tests/run.sh` passes. The new test fails when an entry is removed from either the reviewer's list or `.gitmodules`.
 - `git clone --recurse-submodules` of the branch checks out eight submodules, and each new pin is the tip of that repo's `main`.
-- After step 5 merges, the nightly drift job on `develop` reports no file in `checker` or `infra`.
+- After step 5 merges, the nightly drift job on `develop` reports nothing for `checker` or `infra` beyond the table above.
 - Every command and path in the new "Adding a repo" text has been run or opened.
 
 ## Known limits
 
 - The shared `.gitignore` has no Terraform entries. Terraform state can hold secrets, so `standards/sync-to-non-forks/.gitignore` needs them before the first Terraform file enters `infra`.
-- GitHub turns on CodeQL only for a repo with code it supports. `configure-github.sh` reports that and carries on, and has to run again once each repo has code.
-- Whether the App reaches paramorph-studio is not confirmed. The reviewer's log shows a review in `app` only. A2 prints the answer for every repo.
+- `CLAUDE.md` reaches `main` in both new repos with the first weekly sync after step 4.
+- The wiki is on in both new repos and off in `core`. No script sets it, so it stays as it is until the owner decides.
+- The nightly drift check already fails for the six linked repos until the newer Dev Bible is synced into them.
 
 ## Decisions
 
 - The reviewer's list changes before the repos are linked. The other order would leave the first pull requests in both repos without a review.
 - The comments and documents say "every repo" instead of "nine", so the next new repo does not make them wrong.
 - The test against `.gitmodules` arrives in step 5, because the two lists differ until then.
-- `CLAUDE.md` is written from `develop`'s Dev Bible, not `main`'s. The drift check compares with `develop`, and this pull request waits for the owner either way.
+- `CLAUDE.md` is written from `develop`'s Dev Bible, because the drift check compares with `develop`.
+- This plan stays on its branch, because a chore needs no plan in the repo.
+
+### After the plan check on 2026-12-25
+
+A separate checker sent the first version back. These points changed:
+
+- The first merge into `main` moved before `CLAUDE.md`. In the old order it could not pass.
+- Steps 4 and 5 now wait for the owner, because the approval does not cover parts the reviewer could not judge.
+- Setup gets its answer from a pipe. Without one it exits with an error after it has already installed everything.
+- The settings come from `main` instead of `develop`, and the check compares them in full with `core`.
+- `.coderabbit.yaml` is left out, and so are the edit of the `core` row and moving this plan to the archive.
