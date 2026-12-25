@@ -137,4 +137,4 @@ The settings and rulesets live in `standards/github-settings/`. The rulesets hav
 
 ## Claude reviewer
 
-`reviewer/` holds Claude reviewer, which reviews pull requests in all seven repos from the owner's Mac. Setup, commands and the rules it decides by are in [reviewer/README.md](reviewer/README.md).
+`reviewer/` holds Claude reviewer, which reviews pull requests in every repo from the owner's Mac. Setup, commands and the rules it decides by are in [reviewer/README.md](reviewer/README.md).

@@ -1,6 +1,6 @@
 # Claude reviewer
 
-Claude reviewer reviews pull requests in the seven Paramorph repos from the owner's Mac. Claude Code reads the change and reports findings. Fixed rules in code turn the findings into one check, "Claude reviewer", and one review, both posted by a private GitHub App. An approval lets GitHub's auto-merge merge the pull request.
+Claude reviewer reviews pull requests in every Paramorph repo from the owner's Mac. Claude Code reads the change and reports findings. Fixed rules in code turn the findings into one check, "Claude reviewer", and one review, both posted by a private GitHub App. An approval lets GitHub's auto-merge merge the pull request.
 
 `scripts/auto-merge.sh` turns auto-merge on for one pull request, and stops unless the target branch's active rules require "Claude reviewer" from this App.
 
@@ -71,7 +71,7 @@ Run every step from the repo's `reviewer/` folder with Node 24. Setup is the onl
    /opt/homebrew/opt/node@24/bin/node main.ts setup
    ```
 
-2. Create the App, generate a private key on its page, and install it on the seven repos.
+2. Create the App, generate a private key on its page, and install it on every Paramorph repo.
 3. Run setup with the App's ID. It asks for the `.pem` file, stores the key in the Keychain, lists which repos the App can reach, copies the program to Application Support, loads the LaunchAgent, and offers Claude Code deny rules for `reviewer accept` and for reading the key.
 
    ```bash

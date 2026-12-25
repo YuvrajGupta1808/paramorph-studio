@@ -12,13 +12,15 @@ export const STANDARDS_REPOSITORY: RepositoryIdentity = {
     owner: OWNER,
 };
 
-/** The seven repos the reviewer polls. */
+/** Every repo the reviewer polls. */
 export const PARAMORPH_REPOSITORIES: readonly RepositoryIdentity[] = [
     { isFork: false, isParent: false, name: "paramorph-agent-create", owner: OWNER },
     { isFork: false, isParent: false, name: "paramorph-agent-rebuild", owner: OWNER },
     { isFork: true, isParent: false, name: "paramorph-app", owner: OWNER },
+    { isFork: false, isParent: false, name: "paramorph-checker", owner: OWNER },
     { isFork: false, isParent: false, name: "paramorph-core", owner: OWNER },
     { isFork: false, isParent: false, name: "paramorph-identity", owner: OWNER },
+    { isFork: false, isParent: false, name: "paramorph-infra", owner: OWNER },
     { isFork: false, isParent: false, name: "paramorph-server", owner: OWNER },
     STANDARDS_REPOSITORY,
 ];
@@ -29,7 +31,7 @@ const PARENT_ALIASES: readonly string[] = [".", "studio"];
 /**
  * Finds a repo by its GitHub name or its folder in paramorph-studio.
  * @param name Such as "paramorph-core", "core" or "studio".
- * @returns The repo, or null when the name is not one of the seven.
+ * @returns The repo, or null when the reviewer does not poll a repo with that name.
  */
 export function findRepository(name: string): RepositoryIdentity | null {
     const fullName = PARENT_ALIASES.includes(name) ? STANDARDS_REPOSITORY.name : name;
