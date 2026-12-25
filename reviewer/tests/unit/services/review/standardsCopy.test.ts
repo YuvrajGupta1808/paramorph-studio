@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { RepositoryIdentity } from "../../../../models/repositoryIdentity.ts";
 import { findStandardsCopies } from "../../../../services/review/standardsCopy.ts";
-import { succeed } from "../../../../utils/result.ts";
+import { fail, succeed } from "../../../../utils/result.ts";
 import { aChangedFile, aRepository } from "../../../fakes/builders.ts";
 
 const DEV_BIBLE = "# Paramorph Dev Bible\n\n- Rule one.\n";
@@ -58,6 +58,20 @@ test("CLAUDE.md without the managed block is not a copy", async () => {
     const unmarked = `${DEV_BIBLE}Repo note.`;
 
     const copies = await copiesOf(["CLAUDE.md"], { "CLAUDE.md": unmarked }, { "CLAUDE.md": unmarked }, { "standards/dev-bible.md": DEV_BIBLE });
+
+    assert.deepEqual(copies.isOk && [...copies.value], []);
+});
+
+test("a file too large to read is not a copy, and does not fail the review", async () => {
+    const tooLarge = fail("invalid-input", "the file is larger than the reviewer reads");
+
+    const copies = await findStandardsCopies({
+        changedFiles: [aChangedFile({ path: "fixtures/large-part.step" }), aChangedFile({ path: ".github/SECURITY.md" }), aChangedFile({ path: "CLAUDE.md" })],
+        readHeadFile: async () => tooLarge,
+        readMergeBaseFile: async () => succeed(null),
+        readStandardsFile: async (path) => succeed(path.endsWith("SECURITY.md") || path.endsWith("dev-bible.md") ? "# text\n" : null),
+        repository: aRepository(),
+    });
 
     assert.deepEqual(copies.isOk && [...copies.value], []);
 });

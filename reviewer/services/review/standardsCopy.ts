@@ -44,9 +44,19 @@ function splitAgentFile(text: string): SplitAgentFile | null {
     };
 }
 
+// A changed file too large to read whole is never a copy: the standards hold no such file,
+// and a person looks at it instead of the check failing.
+async function readChangedFile(request: StandardsCopyRequest, path: string): Promise<Result<string | null>> {
+    const text = await request.readHeadFile(path);
+    if (!text.isOk && text.error.category === "invalid-input") {
+        return succeed(null);
+    }
+    return text;
+}
+
 async function isAgentFileCopy(request: StandardsCopyRequest): Promise<Result<boolean>> {
     const [head, mergeBase, devBible] = await Promise.all([
-        request.readHeadFile(AGENT_FILE),
+        readChangedFile(request, AGENT_FILE),
         request.readMergeBaseFile(AGENT_FILE),
         request.readStandardsFile(DEV_BIBLE_PATH),
     ]);
@@ -72,21 +82,27 @@ function sourcePathsFor(path: string, repository: RepositoryIdentity): string[] 
     return sources;
 }
 
+async function readStandardsSource(request: StandardsCopyRequest, path: string): Promise<Result<string | null>> {
+    for (const sourcePath of sourcePathsFor(path, request.repository)) {
+        const source = await request.readStandardsFile(sourcePath);
+        if (!source.isOk || source.value !== null) {
+            return source;
+        }
+    }
+    return succeed(null);
+}
+
+// The standards are read first, so a changed file is read only when the standards have one of that name.
 async function isSyncedFileCopy(request: StandardsCopyRequest, path: string): Promise<Result<boolean>> {
-    const head = await request.readHeadFile(path);
+    const source = await readStandardsSource(request, path);
+    if (!source.isOk || source.value === null) {
+        return source.isOk ? succeed(false) : source;
+    }
+    const head = await readChangedFile(request, path);
     if (!head.isOk) {
         return head;
     }
-    for (const sourcePath of sourcePathsFor(path, request.repository)) {
-        const source = await request.readStandardsFile(sourcePath);
-        if (!source.isOk) {
-            return source;
-        }
-        if (source.value !== null) {
-            return succeed(source.value === head.value);
-        }
-    }
-    return succeed(false);
+    return succeed(head.value !== null && head.value === source.value);
 }
 
 async function isCopy(request: StandardsCopyRequest, file: ChangedFile): Promise<Result<boolean>> {
