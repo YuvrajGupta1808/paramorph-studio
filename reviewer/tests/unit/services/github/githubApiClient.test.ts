@@ -88,3 +88,27 @@ test("an ordinary JSON answer is still parsed", async () => {
 
     assert.deepEqual(response.isOk && response.value.body, { id: 7 });
 });
+
+function pages(count: number, isLastPageLinked: boolean) {
+    return Array.from({ length: count }, (_unused, index) => {
+        const hasNext = index < count - 1 || isLastPageLinked;
+        const headers: Record<string, string> = hasNext ? { link: `<https://api.github.invalid/repos/a/b/pulls/1/files?page=${index + 2}>; rel="next"` } : {};
+        return json([index], 200, headers);
+    });
+}
+
+test("a list of 30 pages, GitHub's 3,000-file maximum, is read whole", async () => {
+    const { client } = clientWith(pages(30, false));
+
+    const elements = await client.requestAllPages({ authorization: "Bearer x", method: "GET", path: "/repos/a/b/pulls/1/files" });
+
+    assert.equal(elements.isOk && elements.value.length, 30);
+});
+
+test("a list with pages left past the limit is a failure, never a silent cut", async () => {
+    const { client } = clientWith(pages(30, true));
+
+    const elements = await client.requestAllPages({ authorization: "Bearer x", method: "GET", path: "/repos/a/b/pulls/1/files" });
+
+    assert.equal(elements.isOk, false);
+});

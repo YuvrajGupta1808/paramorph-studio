@@ -35,7 +35,8 @@ const HTTP_NO_CONTENT = 204;
 const HTTP_TOO_MANY_REQUESTS = 429;
 const HTTP_SERVER_ERROR = 500;
 const NEXT_LINK_PATTERN = /<([^>]+)>;\s*rel="next"/;
-const PAGE_LIMIT = 20;
+// GitHub lists at most 3,000 files for a pull request, 100 a page.
+const PAGE_LIMIT = 30;
 const RATE_LIMIT_STATUSES: readonly number[] = [403, HTTP_TOO_MANY_REQUESTS];
 const USER_AGENT = "paramorph-claude-reviewer";
 
@@ -106,7 +107,7 @@ export class GitHubApiClient {
     /**
      * Reads every page of a list endpoint, up to a fixed page limit.
      * @param request A GET request for the first page.
-     * @returns Every element of every page, or the first failure.
+     * @returns Every element of every page, or a failure: the first one, or pages left past the limit.
      */
     async requestAllPages(request: ApiRequest): Promise<Result<unknown[]>> {
         const elements: unknown[] = [];
@@ -121,6 +122,9 @@ export class GitHubApiClient {
             }
             elements.push(...response.value.body);
             path = this.#nextPath(response.value.linkHeader);
+        }
+        if (path !== null) {
+            return fail("invalid-output", `${describe(request)} has more than ${PAGE_LIMIT} pages`);
         }
         return succeed(elements);
     }
