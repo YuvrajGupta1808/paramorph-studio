@@ -105,3 +105,17 @@ test("a run that printed an answer and then crashed or was killed never counts",
 
     assert.deepEqual(categories, ["unavailable", "unavailable", "unavailable"]);
 });
+
+test("each of Claude Code's limit messages pauses the review instead of failing it", async () => {
+    const messages = ["You've hit your session limit · resets 3pm", "You’ve hit your weekly limit", "You've reached your Opus limit", "Claude AI usage limit reached|1767000000"];
+    const categories: string[] = [];
+
+    for (const message of messages) {
+        const output = JSON.stringify({ is_error: true, result: message, subtype: "success", type: "result" });
+        const reviewer = new ClaudeCodeReviewer({ claudePath: "/claude", parentEnvironment: {}, runProcess: async () => outcomeWith({ exitCode: 1, standardOutput: output }), timeoutMilliseconds: 1 });
+        const review = await reviewer.review("", "/", CHANGED);
+        categories.push(review.isOk ? "ok" : review.error.category);
+    }
+
+    assert.deepEqual(categories, ["plan-limit", "plan-limit", "plan-limit", "plan-limit"]);
+});

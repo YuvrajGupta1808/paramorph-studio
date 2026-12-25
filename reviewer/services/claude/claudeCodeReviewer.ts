@@ -33,7 +33,9 @@ const TURN_LIMIT = 60;
 // Only what Claude Code needs to find the user's login in the Keychain and run. No GitHub
 // token, no API key and nothing else from the reviewer's environment is passed on.
 const PASSED_ENVIRONMENT_NAMES: readonly string[] = ["HOME", "LANG", "LOGNAME", "PATH", "TMPDIR", "USER"];
-const PLAN_LIMIT_PATTERN = /usage limit|limit reached|hit your limit|rate limit|out of (?:extra )?usage/i;
+// Claude Code's limit messages, such as "You've hit your session limit" and "You've hit your weekly limit".
+// Source: https://code.claude.com/docs/en/errors#usage-limits
+const PLAN_LIMIT_PATTERN = /usage limit|limit reached|(?:hit|reached) your [\w -]*limit|rate limit|out of (?:extra )?usage/i;
 
 /**
  * The arguments Claude Code runs with: read-only tools, no settings, MCP servers, hooks or
