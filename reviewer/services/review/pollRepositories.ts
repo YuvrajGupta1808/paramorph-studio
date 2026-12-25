@@ -7,6 +7,7 @@ import type { Clock } from "../../utils/clock.ts";
 import type { Logger } from "../../utils/logger.ts";
 import { type Result, succeed } from "../../utils/result.ts";
 import { parseCheckMarker } from "./checkMarker.ts";
+import { PIPELINE_FAILED_HEADLINE } from "./decideReview.ts";
 import { reviewPullRequest, type ReviewServices } from "./reviewPullRequest.ts";
 
 /** What one poll uses. */
@@ -42,7 +43,8 @@ export function isPolledPullRequest(pullRequest: PullRequest, repository: Reposi
 
 /**
  * Says whether a head commit needs a review now: it has no finished check for the target
- * branch's current tip. A check the owner accepted stands until the head moves.
+ * branch's current tip, or its check failed on a CI run that has since been redone. A check the
+ * owner accepted stands until the head moves.
  * @param pullRequest The pull request.
  * @param gateway GitHub.
  * @returns True to review it.
@@ -58,6 +60,16 @@ export async function needsReview(pullRequest: PullRequest, gateway: ReviewGatew
     const marker = parseCheckMarker(latest.value.externalId);
     if (marker?.isAccepted === true && latest.value.conclusion === "success") {
         return succeed(false);
+    }
+    // CI can run again on the same commit, after a re-run or an edited title, so a failure is not final.
+    if (latest.value.title === PIPELINE_FAILED_HEADLINE) {
+        const pipelineState = await gateway.readPipelineState(pullRequest.headCommitId);
+        if (!pipelineState.isOk) {
+            return pipelineState;
+        }
+        if (pipelineState.value !== "failed") {
+            return succeed(true);
+        }
     }
     const baseCommitId = await gateway.readBranchHead(pullRequest.baseBranch);
     if (!baseCommitId.isOk) {

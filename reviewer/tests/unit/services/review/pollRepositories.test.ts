@@ -119,3 +119,16 @@ test("a poll stops early once Claude reports a plan limit", async () => {
     assert.match(summary, /plan limit/);
     assert.equal(world.claude.prompts.length, 1);
 });
+
+test("a review is redone when CI passes on a commit whose CI had failed", async () => {
+    const world = worldWith([aPullRequest()]);
+    world.gateway.pipelineStates.set(HEAD_COMMIT, "failed");
+
+    await poll(world);
+    await poll(world);
+    world.gateway.pipelineStates.set(HEAD_COMMIT, "passed");
+    await poll(world);
+
+    assert.deepEqual(world.gateway.postedReviews.map((posted) => posted.review.event), ["REQUEST_CHANGES", "APPROVE"]);
+    assert.equal(world.gateway.latestCheckOn(HEAD_COMMIT)?.conclusion, "success");
+});

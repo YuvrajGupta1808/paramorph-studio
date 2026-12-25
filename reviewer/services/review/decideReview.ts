@@ -15,6 +15,9 @@ export interface DecisionInput {
     protectedPaths: string[];
 }
 
+/** The check's title when CI failed. A poll reads it to review again once CI passes on the same commit. */
+export const PIPELINE_FAILED_HEADLINE = "Changes requested: ci / passed failed";
+
 /** Past this many changed lines, a person reviews the change. */
 export const CHANGED_LINES_LIMIT = 3000;
 
@@ -50,7 +53,7 @@ function waitingReasons(input: DecisionInput): string[] {
  */
 export function decideReview(input: DecisionInput): ReviewDecision {
     if (input.pipelineState === "failed") {
-        return requestChanges("Changes requested: ci / passed failed", ["The CI run on this commit failed."]);
+        return requestChanges(PIPELINE_FAILED_HEADLINE, ["The CI run on this commit failed."]);
     }
     const blockingCount = input.findings.filter((finding) => finding.severity === "blocking").length;
     if (blockingCount > 0) {
