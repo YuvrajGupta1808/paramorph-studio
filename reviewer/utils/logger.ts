@@ -21,9 +21,3 @@ export function createStandardErrorLogger(now: () => Date): Logger {
         info: (message) => write("info", message),
     };
 }
-
-/** A logger that drops everything, for commands whose output goes to a person. */
-export const silentLogger: Logger = {
-    error: () => undefined,
-    info: () => undefined,
-};
