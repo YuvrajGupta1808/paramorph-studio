@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import { link, mkdir, readFile, rm, stat, writeFile } from "node:fs/promises";
 import { uptime } from "node:os";
 import { dirname } from "node:path";
-import { type Clock, systemClock } from "./clock.ts";
+import { systemClock } from "./clock.ts";
 import { fail, type Result, succeed } from "./result.ts";
 
 /** Releases a lock taken with acquireFileLock. */
@@ -108,6 +108,18 @@ async function removeDeadLock(lockFile: string, dead: LockHolder, lastStartMilli
     }
 }
 
+// A lock that is gone, or free again, has no holder to name.
+function describeHolder(holder: LockHolder | null): string {
+    if (holder === null || holder.isGone) {
+        return "the lock was changing hands; run the command again";
+    }
+    return `another reviewer run (process ${holder.processId ?? "unknown"}) is in progress`;
+}
+
+function readLastStartMilliseconds(): number {
+    return systemClock.now().getTime() - uptime() * MILLISECONDS_PER_SECOND;
+}
+
 async function takeLock(lockFile: string, lastStartMilliseconds: number): Promise<Result<ReleaseLock>> {
     await mkdir(dirname(lockFile), { recursive: true });
     const release = await tryTake(lockFile, lastStartMilliseconds);
@@ -122,20 +134,20 @@ async function takeLock(lockFile: string, lastStartMilliseconds: number): Promis
             return succeed(releaseAfterTakeover);
         }
     }
-    return fail("held", `another reviewer run (process ${holder?.processId ?? "unknown"}) is in progress`);
+    // Another run can have won the takeover since the first read, so the holder is read again.
+    return fail("held", describeHolder(await readHolder(lockFile, lastStartMilliseconds)));
 }
 
 /**
  * Takes a lock that keeps reviewer runs from overlapping. A lock left by a process that has died,
  * or from before the Mac's last start, is taken over.
  * @param lockFile Where the lock lives.
- * @param clock Tells the time.
- * @param readUptimeSeconds Tells how long the Mac has run since its last start.
+ * @param lastStartMilliseconds When the Mac last started. The default works it out from the clock and the uptime.
  * @returns A function that releases the lock, "held" while another run holds it, or "unavailable" when the file cannot be used.
  */
-export async function acquireFileLock(lockFile: string, clock: Clock = systemClock, readUptimeSeconds: () => number = uptime): Promise<Result<ReleaseLock>> {
+export async function acquireFileLock(lockFile: string, lastStartMilliseconds: number = readLastStartMilliseconds()): Promise<Result<ReleaseLock>> {
     try {
-        return await takeLock(lockFile, clock.now().getTime() - readUptimeSeconds() * MILLISECONDS_PER_SECOND);
+        return await takeLock(lockFile, lastStartMilliseconds);
     } catch (error) {
         const code = errorCodeOf(error);
         if (code === undefined) {
