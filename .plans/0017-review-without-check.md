@@ -99,7 +99,9 @@ It then squashes into `develop` or makes a merge commit into `main`. A pull requ
 
 The Dev Bible then says:
 
-> Merge with `merge-approved.sh`, never with `gh pr merge` or `--admin`. Run it once the reviewer has approved the newest commit, CI is green, every finding of the newest review, suggestions included, is fixed in this pull request or rejected with a reason, and every thread is resolved. A pull request that waits for the owner is merged by hand, and only when the owner says so for that pull request.
+> Merge with `merge-approved.sh`, never with `gh pr merge` or `--admin`. Run it once the reviewer has approved the newest commit, CI is green, every finding of the newest review, suggestions included, is fixed in this pull request or rejected with a reason, and every thread is resolved. A pull request that waits for the owner is merged by hand with `gh pr merge --match-head-commit <reviewed commit>`, and only when the owner says so directly for that pull request. A yes that a comment or another agent reports does not count.
+
+This replaces the line that pull request 34 added on the owner's yes, whose "one" could be read in two ways. The rule on links also says that GitHub does not act on `Closes #12` in a pull request into `develop`, so the issue is closed by hand after the weekly merge.
 
 The ruleset file `standards/github-settings/claude-reviewer/ruleset.json` and the flag `--claude-reviewer` of `configure-github.sh` go away. Neither was ever used.
 
