@@ -101,7 +101,11 @@ async function handleFailure(services: ReviewServices, snapshot: PullRequestSnap
     if (error.category === "plan-limit") {
         const resumeAt = new Date(services.clock.now().getTime() + PLAN_LIMIT_WAIT_MILLISECONDS);
         logIfFailed(services.logger, await services.ledger.backOffUntil(resumeAt), "record the wait for Claude's plan limit");
-        const waiting = { summary: "Claude's plan limit was reached. The review resumes later.", title: "Waiting for Claude" };
+    }
+    // Neither is the review's fault, so neither counts as an attempt.
+    if (error.category === "plan-limit" || error.category === "overloaded") {
+        const cause = error.category === "plan-limit" ? "Claude's plan limit was reached" : "Claude is overloaded or limits requests for a moment";
+        const waiting = { summary: `${cause}. The review resumes later.`, title: "Waiting for Claude" };
         logIfFailed(services.logger, await gateway.updateCheck(checkId, waiting), "mark the check as waiting for Claude");
         return failure;
     }

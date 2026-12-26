@@ -39,7 +39,7 @@ The reviewer never uses the `neutral` or `skipped` results, because GitHub count
 - When `ci / passed` failed and CI runs again on the same commit, the next poll puts the check back in progress and reviews once CI passes.
 - An owner's accept stands until the head commit changes or somebody runs `review` on it by hand.
 - A pull request that is closed or merged during its review gets no review, and its check fails. One that is already closed when its review starts gets no review and no new check, and an unfinished check on its head commit fails.
-- A pull request that is closed between two polls while its check still waits, for example for CI, keeps an unfinished check, because a poll lists only open pull requests. The same is true of one that is closed during a review that then fails or reaches the plan limit. An unfinished check never passes.
+- A pull request that is closed between two polls while its check still waits, for example for CI, keeps an unfinished check, because a poll lists only open pull requests. The same is true of one that is closed during a review that then fails, reaches the plan limit or finds Claude overloaded. An unfinished check never passes.
 - If one of these closed pull requests is opened again, the next poll reviews it.
 
 ### Failures
@@ -47,6 +47,7 @@ The reviewer never uses the `neutral` or `skipped` results, because GitHub count
 - An error or a timeout keeps the check in progress, and the next poll tries again. The third failed attempt at the same head and target fails the check and posts no review. So does the first one when `state.json` cannot be changed, because it cannot be counted.
 - When a poll or a `review` by hand is stopped, by `setup`, a shutdown, Ctrl-C or a closed terminal, it ends every Claude session it started. After a forced kill (SIGKILL) it cannot, and a session then ends at its own turn limit.
 - A Claude plan limit keeps the check in progress and pauses every poll for 30 minutes. It does not count as an attempt. If the pause cannot be saved in `state.json`, the next poll asks Claude again.
+- When Claude is overloaded or limits requests for a moment, the check stays in progress and the next poll tries again. It does not count as an attempt, and the poll goes on with the next pull request.
 - When `state.json` cannot be read, a poll reviews nothing, logs an error and exits with a failure.
 - When a poll cannot take `run.lock`, it reviews nothing and exits with a failure. It logs that as info while another poll runs, and as an error when the lock file cannot be used.
 - When the lock file of a head commit cannot be used, nothing is reviewed or accepted on that commit and no check changes. A poll logs an error and goes on with the next pull request, and `review` and `accept` say so and exit with a failure. The message names the disk's error code, for example `EACCES` for missing rights on `locks/` or `ENOSPC` for a full disk. Fix that cause, and the next poll tries again.

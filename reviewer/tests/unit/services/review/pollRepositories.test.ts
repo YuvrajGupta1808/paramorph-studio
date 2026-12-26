@@ -115,6 +115,16 @@ test("a poll reads the target branch's tip once for a pull request that needs no
     assert.equal(readCount, 1);
 });
 
+test("a poll goes on with the next pull request after an overload and tries the first one again at the next poll", async () => {
+    const world = worldWith(FIRST_AND_SECOND);
+    world.claude.answer = fail("overloaded", "Claude Code ended with API status 529");
+
+    await poll(world);
+    await poll(world);
+
+    assert.equal(world.claude.prompts.length, 4);
+});
+
 test("a review is redone when the target branch moves later", async () => {
     const world = worldWith([aPullRequest()]);
 

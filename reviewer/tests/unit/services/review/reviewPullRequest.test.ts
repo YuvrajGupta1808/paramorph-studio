@@ -546,6 +546,49 @@ test("a plan limit keeps the check in progress, waits, and counts no attempt", a
     assert.equal(world.ledger.attempts.size, 0);
 });
 
+/** @returns The fakes after three reviews in a row that Claude was too busy for. */
+async function reviewUnderOverload(): Promise<FakeReviewWorld> {
+    const world = worldWith();
+    world.claude.answer = fail("overloaded", "Claude Code ended with API status 529");
+    for (let attempt = 0; attempt < 3; attempt += 1) {
+        await review(world);
+    }
+    return world;
+}
+
+test("an overload keeps the check in progress, however often it happens", async () => {
+    const { gateway } = await reviewUnderOverload();
+
+    const check = gateway.latestCheckOn(HEAD_COMMIT);
+    assert.deepEqual([check?.status, check?.output.title], ["in_progress", "Waiting for Claude"]);
+});
+
+for (const [category, cause] of [
+    ["overloaded", "Claude is overloaded or limits requests for a moment"],
+    ["plan-limit", "Claude's plan limit was reached"],
+] as const) {
+    test(`the check of a review that ends as ${category} says why it waits`, async () => {
+        const world = worldWith();
+        world.claude.answer = fail(category, "no answer");
+
+        await review(world);
+
+        assert.equal(world.gateway.latestCheckOn(HEAD_COMMIT)?.output.summary, `${cause}. The review resumes later.`);
+    });
+}
+
+test("an overload counts no attempt", async () => {
+    const { ledger } = await reviewUnderOverload();
+
+    assert.equal(ledger.attempts.size, 0);
+});
+
+test("an overload does not pause the polls", async () => {
+    const { ledger } = await reviewUnderOverload();
+
+    assert.equal(ledger.limitedUntil, null);
+});
+
 test("an answer that fails the schema never passes", async () => {
     const world = worldWith();
     world.claude.answer = fail("invalid-output", "a finding names a file that is not in the change");
