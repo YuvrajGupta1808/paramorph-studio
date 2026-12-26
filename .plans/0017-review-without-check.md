@@ -176,7 +176,7 @@ On GitHub: a pull request whose CI passed shows green checks only, and the bot's
 - The owner decided on 2026-12-26 that the bot is a reviewer and not part of CI, and that its approval is what lets a change go forward. This replaces the planned name `ci / code review` for the check.
 - The bot reviews each commit once: again only after a new push, or when somebody asks with `review`. The owner decided that on 2026-12-26. Before, every merge into `develop` made it review all other open pull requests again, although their code was the same: one commit of pull request 19 was reviewed four times. What is lost: a change is not read again against what was merged after its review.
 - A change to the merge script always waits for the owner, because the script is the only place that checks the approval. The owner decided that on 2026-12-26.
-- The wait for a green CI (`reviewPullRequest.ts`) and the list of reviewed branches (`reviewedBranches.ts`) are not protected files. The owner wants the list of protected files short. GitHub requires `ci / passed` for every merge into `develop` or `main`, and `merge-approved.sh` checks CI and the target branch itself.
+- The wait for a green CI (`reviewPullRequest.ts`) and the list of reviewed branches (`reviewedBranches.ts`) are not protected files. The owner wants the list of protected files short. GitHub requires `ci / passed` for every merge into `develop` or `main`, and `merge-approved.sh` itself stops while a CI run is unfinished and for any other target branch.
 - Every thread still has to be resolved before a merge. The owner decided that on 2026-12-25.
 - Small findings, suggestions included, are fixed in the same pull request or rejected with a reason. The owner decided that on 2026-12-26.
 
