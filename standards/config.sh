@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Project-wide settings shared by the scripts in scripts/.
+# Project-wide settings shared by the scripts in standards/scripts/.
 
 # Submodule paths that are forks of someone else's repo. They keep their own
 # .editorconfig and .gitignore and receive only the files in standards/sync-to-all-repos.

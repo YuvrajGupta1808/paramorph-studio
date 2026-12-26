@@ -2,7 +2,7 @@
 
 Claude reviewer reviews pull requests from the owner's Mac, in every repo that `models/paramorphRepositories.ts` lists. Claude Code reads the change and reports findings. Fixed rules in code turn the findings into one check, "Claude reviewer", and one review, both posted by a private GitHub App. An approval lets GitHub's auto-merge merge the pull request.
 
-`scripts/auto-merge.sh` turns auto-merge on for one pull request, and stops unless the target branch's active rules require "Claude reviewer" from this App.
+`standards/scripts/auto-merge.sh` turns auto-merge on for one pull request, and stops unless the target branch's active rules require "Claude reviewer" from this App.
 
 It is TypeScript for Node 24 with no packages: Node runs the `.ts` files directly, and it uses Node's own `fetch`, `crypto` and test runner.
 
@@ -21,9 +21,9 @@ A LaunchAgent runs a poll every 2 minutes. A poll takes each open, non-draft pul
 | A protected file changed, more than 3,000 lines changed, or something was not judged | Comment | `action_required` |
 | Anything else | Approve | `success` |
 
-- Protected: the reviewer's approval rules (`acceptPullRequest.ts`, `assessChange.ts`, `decideReview.ts`, `protectedPaths.ts`, `releaseException.ts` and `standardsCopy.ts` in `reviewer/services/review/`), `scripts/check-pr-policy.sh` and `scripts/next-version.sh`, which the workflows run, and at any depth `.github/workflows/`, `.github/actions/` and license files. The reviewer decides on every other file itself, its own prompt and code, the Dev Bible and agent files such as `CLAUDE.md` included. A merged `CLAUDE.md` rules every later review of its repo. The owner accepted that for a short list.
+- Protected: the reviewer's approval rules (`acceptPullRequest.ts`, `assessChange.ts`, `decideReview.ts`, `protectedPaths.ts`, `releaseException.ts` and `standardsCopy.ts` in `reviewer/services/review/`), `standards/scripts/check-pr-policy.sh` and `standards/scripts/next-version.sh`, which the workflows run, the same two at their old paths in `scripts/` until `main` has the new ones, and at any depth `.github/workflows/`, `.github/actions/` and license files. The reviewer decides on every other file itself, its own prompt and code, the Dev Bible and agent files such as `CLAUDE.md` included. A merged `CLAUDE.md` rules every later review of its repo. The owner accepted that for a short list.
 - Not judged: anything Claude lists as not judged, every binary file, every changed submodule pin, a diff cut at the 600 KB prompt limit, and a target branch with no `CLAUDE.md`.
-- Exemption: every changed file is an exact copy of what `scripts/sync-standards.sh` writes from paramorph-studio's `main`. Such a pull request passes without Claude. In a mixed change, the exact copies do not count as protected.
+- Exemption: every changed file is an exact copy of what `standards/scripts/sync-standards.sh` writes from paramorph-studio's `main`. Such a pull request passes without Claude. In a mixed change, the exact copies do not count as protected.
 - Exemption: a `develop` to `main` pull request in which every commit came from a merged pull request that passed this check. It passes without Claude.
 
 The reviewer never uses the `neutral` or `skipped` results, because GitHub counts them as passed.
@@ -88,7 +88,7 @@ Run every step from the repo's `reviewer/` folder with Node 24. Setup is the onl
 5. From the repo root, run the command below. It requires the check and allows auto-merge, but only in this repo and the repos in `.gitmodules`. `auto-merge.sh` reaches only those repos too. Run this step again whenever a repo is added to `.gitmodules`.
 
    ```bash
-   PARAMORPH_REVIEWER_APP_ID=<App ID> bash scripts/configure-github.sh --claude-reviewer
+   PARAMORPH_REVIEWER_APP_ID=<App ID> bash standards/scripts/configure-github.sh --claude-reviewer
    ```
 
 To update the installed copy after a change here, run step 3 again.
@@ -133,7 +133,7 @@ When a command or `poll.log` says that a run is in progress or that the lock was
 ## Tests
 
 ```bash
-# Unit tests, with fakes for GitHub and Claude. scripts/tests/run.sh runs them too.
+# Unit tests, with fakes for GitHub and Claude. standards/scripts/tests/run.sh runs them too.
 PATH=/opt/homebrew/opt/node@24/bin:$PATH npm test
 
 # Dry runs: the real job folder, git and Claude Code on local branches, without GitHub.

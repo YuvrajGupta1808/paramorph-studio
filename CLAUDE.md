@@ -8,13 +8,13 @@ Notes for coding agents working in this repo. Write repo-specific notes above th
 How every Paramorph repo is built. It binds every person and every coding agent.
 
 - This file lives in `paramorph-studio` at `standards/dev-bible.md`, and the sync copies it into every repo's `CLAUDE.md`.
-- Change it through a pull request to `paramorph-studio`, then run the sync in every repo (see the studio README).
+- Change it through a pull request to `paramorph-studio`, then run the sync in every repo (see `standards/README.md` in paramorph-studio).
 - Load the `technical-writing` skill before writing or editing any document. Each fact lives in one place, and other places link to it.
 
 ## Versioning
 
 - Every repo follows [Semantic Versioning](https://semver.org): `MAJOR.MINOR.PATCH`, tagged `vMAJOR.MINOR.PATCH`.
-- Nobody picks a version by hand. On each push to `main`, `scripts/next-version.sh` reads the commit messages since the last tag and applies this table:
+- Nobody picks a version by hand. On each push to `main`, `standards/scripts/next-version.sh` reads the commit messages since the last tag and applies this table:
 
 | Commits since the last tag include | From 1.0.0 | Before 1.0.0 |
 | --- | --- | --- |
@@ -44,7 +44,7 @@ How every Paramorph repo is built. It binds every person and every coding agent.
 - Work branches are squashed into `develop`. `develop` is merged into `main` with a merge commit once a week.
 - `ci / passed` must be green before any merge.
 - Claude reviewer reviews every pull request into `develop` or `main` against this Bible, through a private GitHub App on the owner's Mac. Its "Claude reviewer" check fails on a failed CI or a blocking finding, waits for the owner on a protected file, a change over 3,000 lines or anything it could not judge, and passes otherwise. How it works: `reviewer/README.md` in paramorph-studio.
-- Turn on auto-merge for each pull request you open with `bash scripts/auto-merge.sh <repo> <number>` from paramorph-studio, never with `gh pr merge --auto` directly and never with `--admin`. The script stops unless the target branch's active rules require the "Claude reviewer" check from the reviewer App, then squashes into `develop` or makes a merge commit into `main`. GitHub merges once every required check passes; a pull request that waits for the owner stays open.
+- Turn on auto-merge for each pull request you open with `bash standards/scripts/auto-merge.sh <repo> <number>` from paramorph-studio, never with `gh pr merge --auto` directly and never with `--admin`. The script stops unless the target branch's active rules require the "Claude reviewer" check from the reviewer App, then squashes into `develop` or makes a merge commit into `main`. GitHub merges once every required check passes; a pull request that waits for the owner stays open.
 - Agents never run `reviewer accept`. Only the owner passes a check by hand.
 - Agents never create, move or delete a tag. Release tags belong to the owner and the release workflow.
 - No AI attribution anywhere: no AI author or co-author on any commit, and no "generated with" line in a commit, pull request, issue or comment. A review, check or comment that the Claude reviewer App posts is a review, not attribution.
