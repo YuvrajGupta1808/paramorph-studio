@@ -14,8 +14,8 @@ export const STANDARDS_REPOSITORY: RepositoryIdentity = {
 
 /**
  * Every repo the reviewer polls. A repo that is not listed here gets no review.
- * paramorph-checker and paramorph-infra are listed before they are in .gitmodules, so that their
- * first pull requests get reviewed.
+ * A repo goes on this list before it goes in .gitmodules, so that its first pull requests get
+ * reviewed.
  */
 export const PARAMORPH_REPOSITORIES: readonly RepositoryIdentity[] = [
     { isFork: false, isParent: false, name: "paramorph-agent-create", owner: OWNER },

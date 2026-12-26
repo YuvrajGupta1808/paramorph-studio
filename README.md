@@ -71,7 +71,7 @@ bash scripts/sync-standards.sh --check
 # Apply the GitHub settings and rulesets to every repo.
 bash scripts/configure-github.sh
 
-# Require the "Claude reviewer" check and allow auto-merge in every repo. Run once the App exists.
+# Require the "Claude reviewer" check and allow auto-merge in every repo. Run once the App exists, and again for each new repo.
 PARAMORPH_REVIEWER_APP_ID=<App ID> bash scripts/configure-github.sh --claude-reviewer
 
 # Turn on auto-merge for one pull request, only where its target branch requires the "Claude reviewer" check.
@@ -133,9 +133,10 @@ The settings and rulesets live in `standards/github-settings/`. The rulesets hav
 3. Add it here as a submodule.
 4. Create `develop` from `main` and push it.
 5. Run `bash scripts/configure-github.sh <path>` before the first pull request, because dependency review needs the dependency graph it turns on.
-6. Run `bash scripts/sync-standards.sh` and land the result through a pull request.
-7. Add the repo to the table above.
-8. The first project of a new stack brings its tooling in the same pull request: for .NET a solution file, `Directory.Build.props` with warnings as errors and a `nuget` Dependabot entry; for Node a lock file, `lint`, `test` and `build` scripts and an `npm` entry.
+6. Run `PARAMORPH_REVIEWER_APP_ID=<App ID> bash scripts/configure-github.sh --claude-reviewer <path>` to require the "Claude reviewer" check and allow auto-merge.
+7. Run `bash scripts/sync-standards.sh` and land the result through a pull request.
+8. Add the repo to the table above.
+9. The first project of a new stack brings its tooling in the same pull request: for .NET a solution file, `Directory.Build.props` with warnings as errors and a `nuget` Dependabot entry; for Node a lock file, `lint`, `test` and `build` scripts and an `npm` entry.
 
 ## Claude reviewer
 
