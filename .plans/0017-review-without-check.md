@@ -31,7 +31,7 @@ So the merge script checks the approval, not GitHub. GitHub could check it only 
 - Pull request 26, the short protected list. Without it almost every change in this repo waits for the owner, and nearly nothing gets approved.
 - Pull request 36, which names the pull request in every log line. Merged.
 - Some of plan 2's steps before this plan's step 4. The start of "Steps" in [plan 2](0017-reviewer-comment-format.md) says which and why.
-- The rest of the parallel reviews before this plan's step 4: up to 12 reviews at once, together with the question before the lock, as one pull request. The owner asked for it early on 2026-12-26, so that reviews never become the bottleneck. The overload part comes with step 3.
+- The rest of the parallel reviews before this plan's step 4: up to 12 reviews at once, together with the question before the lock, as one pull request. The owner asked for it early on 2026-12-26, so that reviews never become the bottleneck. The overload part came first, with pull request 39.
 
 Until `develop` has both the parallel reviews and step 4, the bot on the owner's Mac stays the build that reviews 12 at once and still posts the check. So there is never a version in use that reviews one pull request at a time. Every version installed after that is exactly `develop`.
 
@@ -75,7 +75,7 @@ If the reviews cannot be read, nothing is posted and nothing passes, as today.
 ### Posting once, and giving up
 
 - Posting a review is sent once, without the client's automatic repeat, which becomes a choice per request. The reviewer notes the ID of the newest App review before posting. If the answer is lost, it reads the reviews at once and posts again only when none is newer.
-- After three failed attempts on a head commit, a poll no longer starts Claude for it. It only tries to post "The review could not finish". The ledger gets a way to read the count. The count belongs to the head commit alone, starts once CI is known to be green, and a count that cannot be written ends the review, as today.
+- After three failed attempts or twelve overloads on a head commit, a poll no longer starts Claude for it. It only tries to post "The review could not finish". The ledger gets a way to read the counts. Each count belongs to the head commit alone, starts once CI is known to be green, and a count that cannot be written ends the review, as today.
 
 ### The owner's part
 
@@ -133,7 +133,7 @@ It is built beside step 1 and merged after it, because the merge script needs an
 
 ### Phase 3: backend, the check goes
 
-- [ ] 3. `fix(reviewer): post a review once and give up after three attempts` (about 350). "Posting once, and giving up", still beside the check. It takes over the part of `scratch/next-2c-overload` that recognises an overloaded Claude, so an overload is tried again and does not count as an attempt. Without that, three overloads in a row would leave a commit without a review.
+- [x] 3. `fix(reviewer): post a review once and give up after three attempts` (about 350). "Posting once, and giving up", still beside the check. Pull request 39 came first and recognises an overloaded Claude, so an overload does not count as a failed attempt. Without that, three overloads in a row would leave a commit without a review.
 - [ ] 4. `feat(reviewer)!: review without a check` (probably over 600, most of it removed lines and tests).
   - `needsReview`, `reviewPullRequest` and `accept` use reviews only, with one lock for each pull request. A failed or running CI posts nothing, so that branch leaves `decideReview.ts`.
   - The check's functions and `checkMarker.ts` go. What reads `ci / passed` stays. The token and the form for a new App ask for `checks: read`.
