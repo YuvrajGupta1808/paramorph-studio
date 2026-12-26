@@ -119,9 +119,10 @@ export class FakeGateway implements ReviewGateway {
     async readLatestReviewerCheck(commitId: string): Promise<Result<ReviewerCheck | null>> {
         const latest = this.checks.filter((check) => check.commitId === commitId).at(-1);
         if (latest === undefined) {
-            return succeed(null);
+            return this.#outcome("readLatestReviewerCheck", null);
         }
-        return succeed({ conclusion: latest.conclusion, externalId: latest.externalId, id: latest.id, isCompleted: latest.status === "completed", title: latest.output.title });
+        const check = { conclusion: latest.conclusion, externalId: latest.externalId, id: latest.id, isCompleted: latest.status === "completed", title: latest.output.title };
+        return this.#outcome("readLatestReviewerCheck", check);
     }
 
     async readMergeBase(_baseCommitId: string, _headCommitId: string): Promise<Result<string>> {
