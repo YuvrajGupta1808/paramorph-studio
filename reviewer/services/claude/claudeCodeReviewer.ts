@@ -24,6 +24,13 @@ export interface ClaudeCodeOptions {
     timeoutMilliseconds: number;
 }
 
+/**
+ * How long one Claude session may take. Dry runs at max effort took up to 21 seconds a turn. The
+ * 60-turn limit at that pace is 21 minutes, so the timeout stops a run only after the turn limit
+ * would have. The longest review of a real pull request took 801 seconds, measured under the old
+ * limit of 15 minutes.
+ */
+export const CLAUDE_TIMEOUT_MILLISECONDS = 25 * 60 * 1000;
 const EFFORT = "max";
 const MODEL = "claude-opus-5-6";
 const OUTPUT_LIMIT_BYTES = 16 * 1024 * 1024;
