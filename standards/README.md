@@ -62,7 +62,7 @@ Paths in this section are from the root of a repo.
 
 - Every repo's workflows call `.github/workflows/reusable-ci.yml` in paramorph-studio. Every repo but the `app` fork also calls `reusable-release.yml` there.
 - On a pull request: `policy` runs `standards/scripts/check-pr-policy.sh` from paramorph-studio's `main`, and `dependency-review` blocks new high-severity vulnerabilities.
-- Per stack, when its files exist: `dotnet` (build with warnings as errors, format check, test), `node` (`npm ci`, then `lint`, `test`, `build`), and `scripts` (`standards/scripts/tests/run.sh` on Node 24, which also runs Claude reviewer's unit tests). Only paramorph-studio has that file, so the `scripts` job runs there alone.
+- Per stack, when its files exist: `dotnet` (build with warnings as errors, format check, test), `node` (`npm ci`, then `lint`, `test`, `build`), and `scripts` (`standards/scripts/tests/run.sh` on Node 24, which also runs Claude reviewer's unit tests). Only paramorph-studio has that file, so the `scripts` job runs there alone, and the pipeline fails there when the file is missing.
 - On a push to `main`: `release` runs `standards/scripts/next-version.sh` from paramorph-studio's `main`, and tags a release when the commits call for one.
 - `ci / passed` reports the combined result. The `develop` and `main` rulesets require it from GitHub Actions only.
 - A repo tunes the pipeline through GitHub Actions variables kept in paramorph-studio's `standards/ci-variables/<repo>.env`: `CI_DOTNET_VERSION` (default `10.0.x`), `CI_NODE_CHECKS` (default `lint,test,build`), `CI_NODE_VERSION` (default `lts/*`).
@@ -88,7 +88,7 @@ The settings and rulesets live in `github-settings/`. The rulesets have no bypas
 1. With every repo on an up-to-date `develop`, run `bash standards/scripts/clear-archived-plans.sh`.
 2. In each repo it changed, land the deletions on `develop` through a pull request from `chore/clear-archived-plans` titled `chore(plans): clear archived plans`.
 3. In each repo with new work, open a pull request from `develop` into `main` titled `chore(release): weekly sync`.
-4. Turn on auto-merge with `bash standards/scripts/auto-merge.sh <repo> <number>`, which makes a merge commit once the checks pass. The release workflow tags the new version.
+4. Turn on auto-merge with `PARAMORPH_REVIEWER_APP_ID=<App ID> bash standards/scripts/auto-merge.sh <repo> <number>`, which makes a merge commit once the checks pass. The release workflow tags the new version.
 5. In paramorph-studio, move each submodule pin to its new `main` commit.
 
 ## Adding a repo

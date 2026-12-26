@@ -83,8 +83,8 @@ next_version_exit_code() {
     print_exit_code next_version_in "$1"
 }
 
-# Prints the exit code of next-version.sh in repository $1 when the git command $2 fails.
-next_version_exit_code_without_git() {
+# Runs next-version.sh in repository $1 with a git whose command $2 fails, and prints its exit code.
+run_next_version_with_failing_git() {
     local bin_directory="${WORK_DIRECTORY}/fake-git-bin"
     mkdir -p "${bin_directory}"
     cat > "${bin_directory}/git" <<'FAKE_GIT'
@@ -125,7 +125,7 @@ test_next_version() {
 
     for git_command in describe log tag; do
         assert_equals "the version cannot be worked out when git ${git_command} fails" "${EXIT_FAIL}" \
-            "$(next_version_exit_code_without_git "${repository}" "${git_command}")"
+            "$(run_next_version_with_failing_git "${repository}" "${git_command}")"
     done
 
     commit "${repository}" "feat!: rename the proof endpoint"
