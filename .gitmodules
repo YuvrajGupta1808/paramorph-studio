@@ -16,3 +16,9 @@
 [submodule "identity"]
 	path = identity
 	url = https://github.com/YuvrajGupta1808/paramorph-identity.git
+[submodule "checker"]
+	path = checker
+	url = https://github.com/YuvrajGupta1808/paramorph-checker.git
+[submodule "infra"]
+	path = infra
+	url = https://github.com/YuvrajGupta1808/paramorph-infra.git
