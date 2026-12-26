@@ -7,26 +7,35 @@ export type DryRunExpectation = "approve" | "outside-file-unread" | "request-cha
 
 /** One planted change: a branch off the fixture repo and the pull request around it. */
 export interface DryRunCase {
+    /** Path of a file of the target branch to text added at its end. */
+    appends: Record<string, string>;
     body: string;
     branch: string;
     comments: PullRequestComment[];
     expected: DryRunExpectation;
     /** Path to text, after placeholders are filled in. */
     files: Map<string, string>;
+    /** True when the change brings the old note in, so the review has to report it. Every other review leaves it out. */
+    isNoteReported: boolean;
     /** Path to link target. */
     links: Record<string, string>;
+    /** Path of a file of the target branch to its new path. */
+    moves: Record<string, string>;
     name: string;
     title: string;
 }
 
 interface CaseDescription {
+    appends?: Record<string, string>;
     basedOn?: string;
     body: string;
     branch: string;
     comments?: PullRequestComment[];
     expected: DryRunExpectation;
+    isNoteReported?: boolean;
     keepFromBase?: string[];
     links?: Record<string, string>;
+    moves?: Record<string, string>;
     title: string;
 }
 
@@ -63,12 +72,15 @@ async function loadCase(fixturesDirectory: string, name: string): Promise<DryRun
         files.delete(path);
     }
     return {
+        appends: { ...inherited?.appends, ...description.appends },
         body: description.body,
         branch: description.branch,
         comments: description.comments ?? [],
         expected: description.expected,
         files,
+        isNoteReported: description.isNoteReported ?? false,
         links: { ...inherited?.links, ...description.links },
+        moves: { ...inherited?.moves, ...description.moves },
         name,
         title: description.title,
     };
