@@ -5,10 +5,10 @@ import { test } from "node:test";
 import { findRepository, PARAMORPH_REPOSITORIES, STANDARDS_REPOSITORY } from "../../../models/paramorphRepositories.ts";
 import { fullNameOf } from "../../../models/repositoryIdentity.ts";
 
-const SUBMODULES_FILE = join(import.meta.dirname, "..", "..", "..", "..", ".gitmodules");
 // Repos on the reviewer's list that .gitmodules does not have yet, as owner/name. A new repo is
 // here from the start of its setup until it is linked: see "Adding a repo" in standards/README.md.
 const REPOSITORIES_NOT_LINKED_YET: readonly string[] = [];
+const SUBMODULES_FILE = join(import.meta.dirname, "..", "..", "..", "..", ".gitmodules");
 const SUBMODULE_URL_PATTERN = /^\s*url = https:\/\/github\.com\/(.+)\.git$/gm;
 
 test("the reviewer polls the expected repos", () => {
