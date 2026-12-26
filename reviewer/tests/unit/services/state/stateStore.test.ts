@@ -1,15 +1,15 @@
 import assert from "node:assert/strict";
-import { mkdtemp, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
-import { StateStore } from "../../../../services/state/stateStore.ts";
-import { fixedClock } from "../../../fakes/fakeServices.ts";
+import type { StateStore } from "../../../../services/state/stateStore.ts";
+import { aStateStore, fixedClock, takeFileLock } from "../../../fakes/fakeServices.ts";
 
 async function withStore(body: (store: StateStore, stateFile: string) => Promise<void>): Promise<void> {
     const root = await mkdtemp(join(tmpdir(), "reviewer-state-test-"));
     try {
-        await body(new StateStore(join(root, "state.json"), fixedClock), join(root, "state.json"));
+        await body(aStateStore(join(root, "state.json")), join(root, "state.json"));
     } finally {
         await rm(root, { force: true, recursive: true });
     }
@@ -27,11 +27,11 @@ test("attempts are counted, kept between runs and cleared", async () => {
     await withStore(async (store, stateFile) => {
         await store.recordAttempt("core#12");
         const count = await store.recordAttempt("core#12");
-        const reopened = new StateStore(stateFile, fixedClock);
+        const reopened = aStateStore(stateFile);
         await reopened.clearAttempts("core#12");
 
         const state = await reopened.load();
-        assert.equal(count, 2);
+        assert.equal(count.isOk && count.value, 2);
         assert.deepEqual(state.isOk && state.value.attempts, {});
     });
 });
@@ -52,5 +52,78 @@ test("a damaged state file is reported and never overwritten", async () => {
         const updated = await store.update((state) => ({ ...state, paused: false }));
 
         assert.equal(updated.isOk, false);
+    });
+});
+
+test("twenty changes at once, from two runs, are all kept", async () => {
+    await withStore(async (store, stateFile) => {
+        const otherRun = aStateStore(stateFile);
+
+        await Promise.all(Array.from({ length: 20 }, (_, index) => (index % 2 === 0 ? store : otherRun).recordAttempt(`core#${index}`)));
+
+        const state = await store.load();
+        assert.equal(state.isOk && Object.keys(state.value.attempts).length, 20);
+    });
+});
+
+test("a change waits until another run releases the state", async () => {
+    await withStore(async (_store, stateFile) => {
+        const held = await takeFileLock(`${stateFile}.lock`);
+        assert.ok(held.isOk);
+        const waitingStore = aStateStore(stateFile, fixedClock, held.value);
+
+        const updated = await waitingStore.update((state) => ({ ...state, paused: true }));
+
+        assert.equal(updated.isOk && updated.value.paused, true);
+    });
+});
+
+test("a change fails after ten seconds when another run keeps the state, and changes nothing", async () => {
+    await withStore(async (store, stateFile) => {
+        await takeFileLock(`${stateFile}.lock`);
+        let waitedMilliseconds = 0;
+        const waitingStore = aStateStore(stateFile, fixedClock, async (milliseconds) => {
+            waitedMilliseconds += milliseconds;
+        });
+
+        const updated = await waitingStore.update((state) => ({ ...state, paused: true }));
+
+        const state = await store.load();
+        assert.deepEqual([updated.isOk, waitedMilliseconds, state.isOk && state.value.paused], [false, 10_000, false]);
+    });
+});
+
+test("the ledger and the record of a poll report a state that stays taken, and never throw", async () => {
+    await withStore(async (store, stateFile) => {
+        await takeFileLock(`${stateFile}.lock`);
+
+        const results = [await store.backOffUntil(fixedClock.now()), await store.clearAttempts("core#12"), await store.recordAttempt("core#12"), await store.recordPoll("polled")];
+
+        assert.deepEqual(results.map((result) => (result.isOk ? null : result.error.category)), Array(4).fill("unavailable"));
+    });
+});
+
+const DISK_FAILURE = { error: { category: "unavailable", message: "the state file cannot be used (EISDIR)" }, isOk: false };
+
+test("a state file that cannot be read is a failure", async () => {
+    await withStore(async (store, stateFile) => {
+        await mkdir(stateFile);
+
+        const results = [await store.load(), await store.recordAttempt("core#12")];
+
+        assert.deepEqual(results, [DISK_FAILURE, DISK_FAILURE]);
+    });
+});
+
+test("a state file that cannot be written is a failure and keeps the old state", async () => {
+    await withStore(async (store, stateFile) => {
+        await store.recordAttempt("core#12");
+        await mkdir(`${stateFile}.${process.pid}.partial`);
+
+        const count = await store.recordAttempt("core#12");
+
+        const state = await store.load();
+        assert.deepEqual(count, DISK_FAILURE);
+        assert.deepEqual(state.isOk && state.value.attempts, { "core#12": 1 });
     });
 });

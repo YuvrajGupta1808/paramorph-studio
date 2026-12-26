@@ -1,4 +1,7 @@
 import assert from "node:assert/strict";
+import { mkdtemp, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { test } from "node:test";
 import type { PipelineState } from "../../../../models/reviewDecision.ts";
 import { reviewPullRequest } from "../../../../services/review/reviewPullRequest.ts";
@@ -15,7 +18,7 @@ import {
     NEW_BASE_COMMIT,
     NEW_HEAD_COMMIT,
 } from "../../../fakes/builders.ts";
-import { aReviewWorld, FakeClaude, type FakeReviewWorld } from "../../../fakes/fakeServices.ts";
+import { aReviewWorld, aStateStore, FakeClaude, type FakeReviewWorld } from "../../../fakes/fakeServices.ts";
 
 const PULL_REQUEST_NUMBER = 12;
 
@@ -254,6 +257,56 @@ test("a target branch that moves before posting starts the review again", async 
     assert.equal(world.claude.prompts.length, 2);
     assert.equal(world.gateway.postedReviews.length, 1);
     assert.match(world.gateway.latestCheckOn(HEAD_COMMIT)?.externalId ?? "", new RegExp(NEW_BASE_COMMIT));
+});
+
+test("a plan limit whose wait cannot be recorded is logged and leaves the check waiting", async () => {
+    const world = worldWith();
+    world.claude.answer = fail("plan-limit", "Claude Code reported a usage limit");
+    world.ledger.backOffUntil = async () => fail("unavailable", "the state is locked");
+
+    await review(world);
+
+    const check = world.gateway.latestCheckOn(HEAD_COMMIT);
+    assert.deepEqual([check?.status, check?.output.title], ["in_progress", "Waiting for Claude"]);
+    assert.ok(world.logger.lines.includes("error could not record the wait for Claude's plan limit: the state is locked"));
+});
+
+test("a posted review stands when its failed attempts cannot be cleared", async () => {
+    const world = worldWith();
+    world.ledger.clearAttempts = async () => fail("unavailable", "the state is locked");
+
+    const outcome = await review(world);
+
+    assert.equal(outcome.kind, "decided");
+    assert.equal(world.gateway.latestCheckOn(HEAD_COMMIT)?.conclusion, "success");
+    assert.ok(world.logger.lines.includes("error could not clear the failed attempts: the state is locked"));
+});
+
+test("a failed attempt that cannot be recorded fails the check, so the review does not repeat for ever", async () => {
+    const world = worldWith();
+    world.claude.answer = fail("timeout", "Claude Code took too long");
+    world.ledger.recordAttempt = async () => fail("unavailable", "the state is locked");
+
+    const outcome = await review(world);
+
+    const check = world.gateway.latestCheckOn(HEAD_COMMIT);
+    assert.ok(outcome.kind === "failed" && outcome.hasGivenUp);
+    assert.deepEqual([check?.conclusion, check?.output.title], ["failure", "The reviewer could not finish"]);
+    assert.match(check?.output.summary ?? "", /^The review failed and its attempts cannot be counted \(timeout: Claude Code took too long\)/);
+    assert.equal(world.gateway.postedReviews.length, 0);
+});
+
+test("a state file that the disk refuses fails the check of a failed review", async (t) => {
+    const stateDirectory = await mkdtemp(join(tmpdir(), "reviewer-state-test-"));
+    t.after(() => rm(stateDirectory, { force: true, recursive: true }));
+    const world = worldWith();
+    world.claude.answer = fail("timeout", "Claude Code took too long");
+    // A folder in place of the file, so the disk refuses to read it.
+    world.services.ledger = aStateStore(stateDirectory);
+
+    await review(world);
+
+    assert.equal(world.gateway.latestCheckOn(HEAD_COMMIT)?.conclusion, "failure");
 });
 
 test("a pull request that keeps moving is never posted and its check stays in progress", async () => {

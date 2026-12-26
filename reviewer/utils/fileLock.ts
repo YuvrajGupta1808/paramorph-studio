@@ -12,6 +12,9 @@ export type ReleaseLock = () => Promise<void>;
 /** Takes the lock at a path, or fails the way acquireFileLock does. */
 export type FileLocker = (lockFile: string) => Promise<Result<ReleaseLock>>;
 
+/** Waits. Passed in so a test does not have to. */
+export type Sleep = (milliseconds: number) => Promise<unknown>;
+
 interface LockHolder {
     isGone: boolean;
     modifiedMilliseconds: number;
@@ -20,6 +23,9 @@ interface LockHolder {
 }
 
 const LOCK_FILE_SUBJECT = "its lock file";
+const RETRY_DELAY_MILLISECONDS = 50;
+// With the delay above, a wait of 10 seconds.
+const RETRY_LIMIT = 200;
 // The uptime comes in whole seconds on macOS, so the last start is known only to about a second.
 const START_TOLERANCE_MILLISECONDS = 2000;
 const TAKEOVER_SUFFIX = ".takeover";
@@ -156,4 +162,19 @@ async function releaseOrLog(release: ReleaseLock, lockFile: string, logger: Logg
 export async function acquireFileLock(lockFile: string, lastStartMilliseconds: number, logger: Logger): Promise<Result<ReleaseLock>> {
     const lock = await failOnDiskError(() => takeOrTakeOver(lockFile, lastStartMilliseconds), LOCK_FILE_SUBJECT);
     return lock.isOk ? succeed(() => releaseOrLog(lock.value, lockFile, logger)) : lock;
+}
+
+/**
+ * Takes a lock that others hold only for a moment, trying for up to 10 seconds.
+ * @param takeLock Tries once to take the lock.
+ * @param sleep Waits between two tries.
+ * @returns A function that releases the lock, or the last try's failure.
+ */
+export async function waitForFileLock(takeLock: () => Promise<Result<ReleaseLock>>, sleep: Sleep): Promise<Result<ReleaseLock>> {
+    let lock = await takeLock();
+    for (let retry = 0; !lock.isOk && retry < RETRY_LIMIT; retry += 1) {
+        await sleep(RETRY_DELAY_MILLISECONDS);
+        lock = await takeLock();
+    }
+    return lock;
 }

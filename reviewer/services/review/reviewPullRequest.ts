@@ -82,20 +82,26 @@ async function handleFailure(services: ReviewServices, snapshot: PullRequestSnap
     }
     const { gateway } = services;
     if (error.category === "plan-limit") {
-        await services.ledger.backOffUntil(new Date(services.clock.now().getTime() + PLAN_LIMIT_WAIT_MILLISECONDS));
+        const resumeAt = new Date(services.clock.now().getTime() + PLAN_LIMIT_WAIT_MILLISECONDS);
+        logIfFailed(services, await services.ledger.backOffUntil(resumeAt), "record the wait for Claude's plan limit");
         const waiting = { summary: "Claude's plan limit was reached. The review resumes later.", title: "Waiting for Claude" };
         logIfFailed(services, await gateway.updateCheck(checkId, waiting), "mark the check as waiting for Claude");
         return { error, hasGivenUp: false, kind: "failed" };
     }
-    const attemptCount = await services.ledger.recordAttempt(reviewKeyOf(services, snapshot));
+    const attempt = await services.ledger.recordAttempt(reviewKeyOf(services, snapshot));
+    if (!attempt.isOk) {
+        services.logger.error(`could not record the failed attempt: ${attempt.error.message}`);
+    }
     // A message can name a branch, and git allows "<" in branch names, so HTML is escaped.
     const message = escapeHtml(maskSecrets(error.message));
-    if (attemptCount < ATTEMPT_LIMIT) {
-        const retrying = { summary: `Attempt ${attemptCount} failed (${error.category}: ${message}). The next poll tries again.`, title: "Retrying the review" };
+    if (attempt.isOk && attempt.value < ATTEMPT_LIMIT) {
+        const retrying = { summary: `Attempt ${attempt.value} failed (${error.category}: ${message}). The next poll tries again.`, title: "Retrying the review" };
         logIfFailed(services, await gateway.updateCheck(checkId, retrying), "mark the check as retrying");
         return { error, hasGivenUp: false, kind: "failed" };
     }
-    const summary = `The review failed ${attemptCount} times (${error.category}: ${message}). Run \`review\` on this pull request to try again.`;
+    // Attempts that cannot be counted could go on for ever, so the first one ends the review.
+    const attemptPhrase = attempt.isOk ? `${attempt.value} times` : "and its attempts cannot be counted";
+    const summary = `The review failed ${attemptPhrase} (${error.category}: ${message}). Run \`review\` on this pull request to try again.`;
     const failed = await gateway.completeCheck(checkId, "failure", { summary, title: "The reviewer could not finish" }, snapshot.pullRequest.url);
     logIfFailed(services, failed, "fail the check");
     return { error, hasGivenUp: true, kind: "failed" };
@@ -120,7 +126,7 @@ async function publish(services: ReviewServices, snapshot: PullRequestSnapshot, 
     if (!completed.isOk) {
         return handleFailure(services, snapshot, checkId, completed.error);
     }
-    await services.ledger.clearAttempts(reviewKeyOf(services, snapshot));
+    logIfFailed(services, await services.ledger.clearAttempts(reviewKeyOf(services, snapshot)), "clear the failed attempts");
     return { decision: assessment.decision, kind: "decided", report, usage: assessment.usage };
 }
 

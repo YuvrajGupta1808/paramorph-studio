@@ -3,11 +3,11 @@ import { test } from "node:test";
 import type { PullRequest } from "../../../../models/pullRequest.ts";
 import type { ReviewerState } from "../../../../models/reviewerSettings.ts";
 import { formatCheckMarker } from "../../../../services/review/checkMarker.ts";
-import { isPolledPullRequest, pollRepositories } from "../../../../services/review/pollRepositories.ts";
+import { isPolledPullRequest, pollRepositories, type PollServices } from "../../../../services/review/pollRepositories.ts";
 import { fail, succeed } from "../../../../utils/result.ts";
 import { aPullRequest, aRepository, BASE_COMMIT, HEAD_COMMIT, NEW_BASE_COMMIT } from "../../../fakes/builders.ts";
 import { FakeGateway } from "../../../fakes/fakeGateway.ts";
-import { aReviewWorld, fixedClock, type FakeReviewWorld, RecordingLogger } from "../../../fakes/fakeServices.ts";
+import { aReviewWorld, fixedClock, type FakeReviewWorld } from "../../../fakes/fakeServices.ts";
 
 const REPOSITORY = aRepository();
 const IDLE_STATE: ReviewerState = { attempts: {}, lastPollFinishedAt: null, lastPollSummary: null, limitedUntil: null, paused: false };
@@ -23,13 +23,13 @@ function worldWith(pullRequests: PullRequest[]): FakeReviewWorld {
     return world;
 }
 
-function poll(world: FakeReviewWorld, state: ReviewerState = IDLE_STATE) {
+function poll(world: FakeReviewWorld, state: ReviewerState = IDLE_STATE, recordPoll: PollServices["recordPoll"] = async () => succeed(undefined)) {
     return pollRepositories({
         clock: fixedClock,
         gatewayFor: () => world.gateway,
         loadState: async () => succeed(state),
-        logger: new RecordingLogger(),
-        recordPoll: async () => undefined,
+        logger: world.logger,
+        recordPoll,
         repositories: [REPOSITORY],
         reviewServicesFor: () => world.services,
     });
@@ -92,6 +92,21 @@ test("a review is redone when the target branch moves later", async () => {
     assert.equal(world.gateway.postedReviews.length, 2);
     assert.match(world.gateway.latestCheckOn(HEAD_COMMIT)?.externalId ?? "", new RegExp(NEW_BASE_COMMIT));
 });
+
+for (const [answer, summary] of [
+    [null, "polled every repo"],
+    [fail("plan-limit", "Claude Code reported a usage limit"), "stopped early: Claude's plan limit was reached"],
+] as const) {
+    test(`a poll that cannot be recorded is logged and ends as usual: ${summary}`, async () => {
+        const world = worldWith([aPullRequest()]);
+        world.claude.answer = answer ?? world.claude.answer;
+
+        const polled = await poll(world, IDLE_STATE, async () => fail("unavailable", "the state is locked"));
+
+        assert.equal(polled, summary);
+        assert.ok(world.logger.lines.includes("error the poll was not recorded: the state is locked"));
+    });
+}
 
 test("an owner's accept stands when the target branch moves", async () => {
     const world = worldWith([aPullRequest()]);
