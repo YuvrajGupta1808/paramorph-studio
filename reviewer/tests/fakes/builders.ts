@@ -3,7 +3,7 @@ import type { ChangedFile, ChangeSet } from "../../models/changeSet.ts";
 import type { ClaudeUsage } from "../../models/claudeUsage.ts";
 import type { Finding } from "../../models/finding.ts";
 import { STANDARDS_REPOSITORY } from "../../models/paramorphRepositories.ts";
-import type { PullRequest } from "../../models/pullRequest.ts";
+import type { PullRequest, PullRequestFile } from "../../models/pullRequest.ts";
 import { fullNameOf, type RepositoryIdentity } from "../../models/repositoryIdentity.ts";
 import type { ProcessOutcome } from "../../utils/runProcess.ts";
 
@@ -58,6 +58,11 @@ export function aChangedFile(overrides: Partial<ChangedFile> = {}): ChangedFile 
     return { additions: 10, deletions: 2, isBinary: false, isSubmodule: false, path: "src/volume.ts", status: "M", ...overrides };
 }
 
+/** @returns One changed file as GitHub lists it, with the lines 3 to 5 in its patch. */
+export function aPullRequestFile(overrides: Partial<PullRequestFile> = {}): PullRequestFile {
+    return { additions: 1, deletions: 0, patch: "@@ -3,2 +3,3 @@\n a\n+b\n c", path: "src/volume.ts", status: "modified", ...overrides };
+}
+
 /** @returns A small change with a Dev Bible on the target branch. */
 export function aChangeSet(overrides: Partial<ChangeSet> = {}): ChangeSet {
     const changedFiles = overrides.changedFiles ?? [aChangedFile()];
@@ -72,9 +77,19 @@ export function aChangeSet(overrides: Partial<ChangeSet> = {}): ChangeSet {
     };
 }
 
-/** @returns A finding about src/volume.ts. */
+/** @returns A warning about src/volume.ts. */
 export function aFinding(overrides: Partial<Finding> = {}): Finding {
-    return { evidence: "return width * depth;", file: "src/volume.ts", line: 3, rule: "Every behaviour change ships with a test.", severity: "blocking", ...overrides };
+    return {
+        category: "Tests",
+        file: "src/volume.ts",
+        fix: "Add a test for the volume.",
+        issue: "Nothing checks return width * depth;",
+        line: 3,
+        rule: "Every behaviour change ships with a test.",
+        severity: "warning",
+        title: "The new volume has no test",
+        ...overrides,
+    };
 }
 
 /** @returns What one Claude review cost. */

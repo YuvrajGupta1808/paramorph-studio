@@ -2,6 +2,8 @@ import { toPrintableLine } from "./printableText.ts";
 
 const HTML_ENTITIES: Readonly<Record<string, string>> = { "&": "&amp;", "<": "&lt;", ">": "&gt;" };
 const HTML_PATTERN = /[&<>]/g;
+// What draws links, images, emphasis, strikethrough and tables inside a line. Prose keeps its other punctuation readable.
+const MARKDOWN_INLINE_PATTERN = /[!*[\\\]_|~]/g;
 // CommonMark lets a backslash make any ASCII punctuation literal; HTML's own three use entities instead.
 const MARKDOWN_PUNCTUATION_PATTERN = /[!"#$%'()*+,\-./:;=?@[\\\]^_`{|}~]/g;
 
@@ -21,8 +23,18 @@ export function toInlineCode(text: string): string {
 }
 
 /**
- * Escapes the characters that start HTML, for untrusted prose in Markdown.
- * @param text The text, such as a finding's evidence.
+ * Escapes untrusted prose, so that GitHub draws no HTML, link, image, emphasis or table from it.
+ * @param text One line of text without backticks, such as a finding's title. The caller puts words of
+ *     its own in front, because a mark at the start of a line could still open a heading or a list.
+ * @returns The text with HTML's characters as entities and a backslash before each Markdown mark.
+ */
+export function escapeMarkdown(text: string): string {
+    return escapeHtml(text).replace(MARKDOWN_INLINE_PATTERN, (character) => `\\${character}`);
+}
+
+/**
+ * Escapes the characters that start HTML, for untrusted text in Markdown.
+ * @param text The text, such as a branch name.
  * @returns The text with &, < and > as entities.
  */
 export function escapeHtml(text: string): string {

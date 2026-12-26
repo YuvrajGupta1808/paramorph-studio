@@ -7,12 +7,13 @@ import type { PipelineState } from "../../../../models/reviewDecision.ts";
 import { CLOSED_TITLE } from "../../../../services/review/needsReview.ts";
 import { type CommitLocker, reviewPullRequest } from "../../../../services/review/reviewPullRequest.ts";
 import { toInlineCode } from "../../../../utils/markdownText.ts";
-import { fail } from "../../../../utils/result.ts";
+import { fail, succeed } from "../../../../utils/result.ts";
 import {
     aChangedFile,
     aChangeSet,
     aFinding,
     aPullRequest,
+    aPullRequestFile,
     BASE_COMMIT,
     HEAD_COMMIT,
     MERGE_BASE_COMMIT,
@@ -72,7 +73,7 @@ test("a failed CI requests changes and fails the check without asking Claude", a
     assert.equal(world.claude.prompts.length, 0);
 });
 
-test("a blocking finding requests changes and fails the check", async () => {
+test("a warning requests changes and fails the check", async () => {
     const world = worldWith();
     useClaude(world, new FakeClaude({ findings: [aFinding()], notJudged: [] }));
 
@@ -82,7 +83,7 @@ test("a blocking finding requests changes and fails the check", async () => {
     assert.equal(world.gateway.latestCheckOn(HEAD_COMMIT)?.conclusion, "failure");
 });
 
-test("a blocking finding requests changes even when a protected file also changed", async () => {
+test("a warning requests changes even when a protected file also changed", async () => {
     const world = worldWith();
     world.workspaces.changeSet = aChangeSet({ changedFiles: [aChangedFile(), aChangedFile({ path: ".github/workflows/ci.yml" })] });
     useClaude(world, new FakeClaude({ findings: [aFinding()], notJudged: [] }));
@@ -102,9 +103,9 @@ test("a clean change is approved and passes the check", async () => {
     assert.equal(world.gateway.latestCheckOn(HEAD_COMMIT)?.conclusion, "success");
 });
 
-test("advice alone does not stop an approval", async () => {
+test("suggestions alone do not stop an approval", async () => {
     const world = worldWith();
-    useClaude(world, new FakeClaude({ findings: [aFinding({ severity: "advice" })], notJudged: [] }));
+    useClaude(world, new FakeClaude({ findings: [aFinding({ severity: "suggestion" })], notJudged: [] }));
 
     await review(world);
 
@@ -156,6 +157,7 @@ test("anything Claude could not judge waits for the owner", async () => {
     await review(world);
 
     assert.equal(world.gateway.latestCheckOn(HEAD_COMMIT)?.conclusion, "action_required");
+    assert.match(world.gateway.postedReviews[0]?.review.body ?? "", /Needs running to judge\./);
 });
 
 test("a binary file waits for the owner even when Claude says nothing about it", async () => {
@@ -776,10 +778,45 @@ test("findings go in the review body and never in inline comments", async () => 
     assert.equal(posted?.comments, undefined);
 });
 
+test("a finding on a line of the diff is told apart from one GitHub would refuse there", async () => {
+    const world = worldWith();
+    world.gateway.changedFiles.set(PULL_REQUEST_NUMBER, [aPullRequestFile()]);
+    useClaude(world, new FakeClaude({ findings: [aFinding({ line: 90, title: "Far away" }), aFinding({ title: "On its line" })], notJudged: [] }));
+
+    await review(world);
+
+    assert.match(world.gateway.postedReviews[0]?.review.body ?? "", /On its line[\s\S]*Could not be placed on a line of the diff:[\s\S]*Far away/);
+});
+
+test("a review still posts every finding when GitHub's file list cannot be read", async () => {
+    const world = worldWith();
+    world.gateway.failures.set("listChangedFiles", { category: "unavailable", message: "GitHub is down" });
+    useClaude(world, new FakeClaude({ findings: [aFinding()], notJudged: [] }));
+
+    const outcome = await review(world);
+
+    assert.equal(outcome.kind, "decided");
+    assert.match(world.gateway.postedReviews[0]?.review.body ?? "", /Could not be placed on a line of the diff:[\s\S]*The new volume has no test/);
+    assert.ok(world.logger.lines.includes("error paramorph-core#12: could not read the lines of the diff: GitHub is down"));
+});
+
+test("a review without findings does not ask for the file list", async () => {
+    const world = worldWith();
+    let isListRead = false;
+    world.gateway.listChangedFiles = async () => {
+        isListRead = true;
+        return succeed([]);
+    };
+
+    await review(world);
+
+    assert.equal(isListRead, false);
+});
+
 test("a secret quoted in a finding is masked before posting", async () => {
     const world = worldWith();
     const fakeKey = `AIza${"Q".repeat(35)}`;
-    useClaude(world, new FakeClaude({ findings: [aFinding({ evidence: `const key = "${fakeKey}";` })], notJudged: [] }));
+    useClaude(world, new FakeClaude({ findings: [aFinding({ issue: `const key = "${fakeKey}";` })], notJudged: [] }));
 
     await review(world);
 

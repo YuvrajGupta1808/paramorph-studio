@@ -1,4 +1,5 @@
 import type { ClaudeUsage } from "../../models/claudeUsage.ts";
+import type { Finding } from "../../models/finding.ts";
 import type { PullRequestSnapshot } from "../../models/pullRequest.ts";
 import { pullRequestNameOf } from "../../models/repositoryIdentity.ts";
 import type { ReviewDecision } from "../../models/reviewDecision.ts";
@@ -11,6 +12,7 @@ import { type Assessment, type AssessmentServices, assessChange } from "./assess
 import { formatCheckMarker, parseCheckMarker } from "./checkMarker.ts";
 import { clearFailureCounts, endWhenOutOfAttempts, type FailedReview, handleFailure, reportFailure } from "./failedReview.ts";
 import { CLOSED_TITLE, needsReview } from "./needsReview.ts";
+import { type PlacedFindings, placeFindings } from "./placeFindings.ts";
 import { isSameSnapshot, readSnapshot } from "./pullRequestSnapshot.ts";
 import type { ReviewLedger } from "./reviewLedger.ts";
 import { buildReviewReport, type ReviewReport } from "./reviewReport.ts";
@@ -144,6 +146,17 @@ async function endBeforeStart(request: ReviewRequest, services: ReviewServices, 
     return pipelineState.isOk ? null : reportFailure(services.logger, pipelineState.error);
 }
 
+// The list is read before publish asks whether the pull request moved, so its lines belong to the
+// reviewed commit. When it cannot be read, every finding goes in the main comment.
+async function placeOnDiff({ gateway, logger }: ReviewServices, pullRequestNumber: number, findings: Finding[]): Promise<PlacedFindings> {
+    if (findings.length === 0) {
+        return { inline: [], mainComment: [] };
+    }
+    const changedFiles = await gateway.listChangedFiles(pullRequestNumber);
+    logIfFailed(logger, changedFiles, "read the lines of the diff");
+    return placeFindings(findings, changedFiles.isOk ? changedFiles.value : []);
+}
+
 async function reviewSnapshot(request: ReviewRequest, services: ReviewServices, snapshot: PullRequestSnapshot): Promise<AttemptOutcome> {
     let checkId: number | null = null;
     if (!request.isDryRun) {
@@ -164,12 +177,14 @@ async function reviewSnapshot(request: ReviewRequest, services: ReviewServices, 
     if (assessment.value === null) {
         return { kind: "waiting-for-ci" };
     }
+    const { findings } = assessment.value;
     const report = buildReviewReport({
         baseBranch: snapshot.pullRequest.baseBranch,
         baseCommitId: snapshot.baseCommitId,
         decision: assessment.value.decision,
-        findings: assessment.value.findings,
         headCommitId: snapshot.pullRequest.headCommitId,
+        notJudged: findings?.notJudged ?? [],
+        placedFindings: await placeOnDiff(services, snapshot.pullRequest.number, findings?.findings ?? []),
         usage: assessment.value.usage,
     });
     if (checkId === null) {

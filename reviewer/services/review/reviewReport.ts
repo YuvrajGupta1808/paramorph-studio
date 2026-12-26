@@ -1,10 +1,12 @@
 import type { ClaudeUsage } from "../../models/claudeUsage.ts";
-import type { Finding, ReviewFindings } from "../../models/finding.ts";
+import type { Finding, FindingSeverity, UnjudgedArea } from "../../models/finding.ts";
 import type { ReviewDecision } from "../../models/reviewDecision.ts";
 import type { CheckOutput } from "../../models/reviewerCheck.ts";
 import { escapeHtml, toInlineCode } from "../../utils/markdownText.ts";
 import { maskSecrets, maskSecretsInName } from "../../utils/maskSecrets.ts";
 import { MILLISECONDS_PER_SECOND } from "../../utils/timeUnits.ts";
+import { quoteProse, writeFinding } from "./findingText.ts";
+import type { PlacedFindings } from "./placeFindings.ts";
 import { formatReviewHeading } from "./reviewHeading.ts";
 
 /** The text posted for one decision: the review body and the check's output carry the same report. */
@@ -18,20 +20,23 @@ export interface ReportInput {
     baseBranch: string;
     baseCommitId: string;
     decision: ReviewDecision;
-    findings: ReviewFindings | null;
     headCommitId: string;
+    notJudged: UnjudgedArea[];
+    placedFindings: PlacedFindings;
     usage: ClaudeUsage | null;
 }
 
+const CUT_NOTE = "\n\n(The report was cut at GitHub's size limit.)";
+// Worst first, so a report that is cut at the size limit loses suggestions before warnings.
+const SEVERITY_HEADINGS: readonly (readonly [FindingSeverity, string])[] = [
+    ["critical", "Critical"],
+    ["warning", "Warnings"],
+    ["suggestion", "Suggestions"],
+];
+const SHORT_COMMIT_LENGTH = 7;
 // GitHub caps a check summary and a review body at 65,535 characters. The margin leaves room for the cut note.
 const TEXT_LIMIT = 65_000;
-const SHORT_COMMIT_LENGTH = 7;
-const CUT_NOTE = "\n\n(The report was cut at GitHub's size limit.)";
-
-// Claude quotes the pull request, so its prose is masked on its own, kept to one line, and has its HTML escaped.
-function quoteInline(text: string): string {
-    return escapeHtml(maskSecrets(text).replace(/\s+/g, " ").replace(/`/g, "'").trim());
-}
+const UNPLACED_LABEL = "Could not be placed on a line of the diff:";
 
 // Each name is masked on its own, so a key header in one cannot mask the rest of the report.
 function showName(text: string): string {
@@ -39,24 +44,31 @@ function showName(text: string): string {
 }
 
 function describeFinding(finding: Finding): string {
-    return `- ${showName(`${finding.file}:${finding.line}`)}: ${quoteInline(finding.rule)}\n  > ${quoteInline(finding.evidence)}`;
+    if (finding.file === null) {
+        return writeFinding(finding);
+    }
+    const place = finding.line === null ? finding.file : `${finding.file}:${finding.line}`;
+    return `${showName(place)}\n\n${writeFinding(finding)}`;
 }
 
-function findingSections(findings: ReviewFindings): string[] {
+function findingSections({ inline, mainComment }: PlacedFindings): string[] {
     const sections: string[] = [];
-    const blocking = findings.findings.filter((finding) => finding.severity === "blocking");
-    const advice = findings.findings.filter((finding) => finding.severity === "advice");
-    if (blocking.length > 0) {
-        sections.push(`### Blocking\n\n${blocking.map(describeFinding).join("\n")}`);
-    }
-    if (advice.length > 0) {
-        sections.push(`### Advice\n\n${advice.map(describeFinding).join("\n")}`);
-    }
-    if (findings.notJudged.length > 0) {
-        const lines = findings.notJudged.map((area) => `- ${area.file === null ? "" : `${showName(area.file)}: `}${quoteInline(area.reason)}`);
-        sections.push(`### Not judged\n\n${lines.join("\n")}`);
+    for (const [severity, heading] of SEVERITY_HEADINGS) {
+        const onLines = inline.filter(({ finding }) => finding.severity === severity).map(({ finding }) => describeFinding(finding));
+        const others = mainComment.filter((finding) => finding.severity === severity).map(describeFinding);
+        if (onLines.length + others.length > 0) {
+            sections.push(`### ${heading}`, ...onLines, ...(others.length > 0 ? [UNPLACED_LABEL, ...others] : []));
+        }
     }
     return sections;
+}
+
+function unjudgedSections(notJudged: UnjudgedArea[]): string[] {
+    if (notJudged.length === 0) {
+        return [];
+    }
+    const lines = notJudged.map((area) => `- ${area.file === null ? "" : `${showName(area.file)}: `}${quoteProse(area.reason)}`);
+    return [`### Not judged\n\n${lines.join("\n")}`];
 }
 
 function footer(input: ReportInput): string {
@@ -80,11 +92,13 @@ function limitLength(text: string): string {
  */
 export function buildReviewReport(input: ReportInput): ReviewReport {
     const reasons = input.decision.reasons.map((reason) => `- ${reason}`).join("\n");
-    const sections = [formatReviewHeading(input.decision.headline), reasons];
-    if (input.findings !== null) {
-        sections.push(...findingSections(input.findings));
-    }
-    sections.push(footer(input));
+    const sections = [
+        formatReviewHeading(input.decision.headline),
+        reasons,
+        ...findingSections(input.placedFindings),
+        ...unjudgedSections(input.notJudged),
+        footer(input),
+    ];
     // Every value from the pull request was masked on its own above, never the report as a whole.
     const body = limitLength(sections.join("\n\n"));
     return { body, checkOutput: { summary: body, title: maskSecrets(input.decision.headline) } };
