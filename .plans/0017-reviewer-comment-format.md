@@ -188,7 +188,7 @@ Each step is one pull request into `develop`. Sizes are estimates of changed lin
 
 1. Steps 3, 4 and 6 run beside plan 1, one after another. They are merged before plan 1's step 4, because all of them change `decideReview.ts`, `reviewReport.ts` or `reviewPullRequest.ts` too.
 2. Steps 5 and 8 follow plan 1, which rewrites the posting. After step 8 the owner sees the whole format.
-3. Then steps 7, 9, 10, 11 and 12, one after another, and the three parts of the parallel reviews that wait.
+3. Then steps 7, 9, 10, 11 and 12, one after another.
 
 Steps 3, 7 and 10 may change protected files, such as `decideReview.ts` and `assessChange.ts`, and then wait for the owner.
 
@@ -294,4 +294,4 @@ A separate checker sent the first version back. Besides the thread rule, these p
 
 ### After the owner's new order on 2026-12-26
 
-- The owner wants to see this format before the rest of the parallel reviews. Step 8 moved before step 7 and is installed on its own, with two rules for the time until the reviewer reads replies.
+- The owner wants to see this format early. Step 8 moved before step 7 and is installed on its own, with two rules for the time until the reviewer reads replies.

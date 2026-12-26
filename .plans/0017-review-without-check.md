@@ -31,8 +31,9 @@ So the merge script checks the approval, not GitHub. GitHub could check it only 
 - Pull request 26, the short protected list. Without it almost every change in this repo waits for the owner, and nearly nothing gets approved.
 - Pull request 36, which names the pull request in every log line. Merged.
 - Plan 2's step 3 before this plan's step 4, because both change `decideReview.ts`.
+- The rest of the parallel reviews before this plan's step 4: up to 12 reviews at once, together with the question before the lock, as one pull request. The owner asked for it early on 2026-12-26, so that reviews never become the bottleneck. The overload part comes with step 3.
 
-The other three parts of the parallel reviews come after plan 2's step 8, because the owner put the reviewer without a check and the new format first on 2026-12-26. They change the same files, so they are adapted to this plan then. Every version installed from here on is exactly `develop`. Until those parts are merged, the installed bot reviews one pull request at a time instead of up to 12.
+Until `develop` has both the parallel reviews and step 4, the bot on the owner's Mac stays the build that reviews 12 at once and still posts the check. So there is never a version in use that reviews one pull request at a time. Every version installed after that is exactly `develop`.
 
 ## Approach
 
@@ -64,7 +65,7 @@ The App's own reviews replace the check as the record. GitHub gives each review 
 | Does it wait for the owner? | The newest App review of its head has the state `COMMENTED`. `waiting` and `accept` print its heading, read from the text, so "The review could not finish" is told apart |
 | Did a merged pull request pass? | The newest App review of its last head commit has the state `APPROVED` |
 
-- `needsReview` runs before the lock and reads CI first. While `ci / passed` is not green, it takes no lock and writes no log line. The saved branch `scratch/next-2b-ask` already asks before the lock, and step 4 takes that part over. `review` by hand then says that CI is not green.
+- `needsReview` runs before the lock and reads CI first. While `ci / passed` is not green, it takes no lock and writes no log line. The parallel reviews already bring the question before the lock. `review` by hand then says that CI is not green.
 - The lock moves from the head commit to the pull request. Two pull requests with one head commit share a check today, but each has its own reviews.
 - A changed target branch, unlike a moved one, restarts a running review. For a finished review, CI runs again when the target is edited, and its policy step refuses a branch that does not fit the new target.
 - The reviewer posts nothing for a target other than `develop` or `main`, also when `review` is started by hand. CI does not run there, so an approval of a smaller difference could otherwise be carried back to `develop`.
