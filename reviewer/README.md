@@ -30,7 +30,7 @@ The reviewer never uses the `neutral` or `skipped` results, because GitHub count
 
 ### What restarts or redoes a review
 
-- Just before posting, the reviewer reads the pull request again. If the head commit, the target branch or that branch's tip has moved, it starts again, up to 3 times. After that the check stays in progress for the next poll. A poll does not start again when no review is needed any more, for example because the pull request became a draft or the owner accepted its new head.
+- Just before posting, the reviewer reads the pull request again. If the head commit, the target branch or that branch's tip has moved, it starts again, up to 3 times. After that the check stays in progress for the next poll. A poll does not start again when no review is needed any more, for example because the pull request became a draft or now targets a branch that polls do not review.
 - When the target branch moves after a review, the next poll reviews the head again.
 - When `ci / passed` failed and CI runs again on the same commit, the next poll puts the check back in progress and reviews once CI passes.
 - An owner's accept stands until the head commit changes.
@@ -107,14 +107,14 @@ Setup writes a launcher to `~/Library/Application Support/claude-reviewer/bin/cl
 | `pause`, `resume` | Stops polls from reviewing, and starts them again. `review` and `accept` still work while paused. |
 | `poll` | One pass over every repo. The LaunchAgent runs it. |
 
-`<repo>` is a GitHub name such as `paramorph-core`, a folder name such as `core`, or `studio`. Only one poll runs at a time. `review` and `accept` work beside it, but never on the pull request it is reviewing: each pull request has its own lock.
+`<repo>` is a GitHub name such as `paramorph-core`, a folder name such as `core`, or `studio`. Only one poll runs at a time. `review` and `accept` work beside it, but never on a head commit that another run is working on. Each head commit has its own lock, because two pull requests with the same one share its check.
 
 ## Files on the Mac
 
 | Path | Holds |
 | --- | --- |
 | `~/Library/Application Support/claude-reviewer/app/` | The installed copy the LaunchAgent runs |
-| `~/Library/Application Support/claude-reviewer/locks/` | One lock for each pull request at work |
+| `~/Library/Application Support/claude-reviewer/locks/` | One lock for each head commit at work |
 | `~/Library/Application Support/claude-reviewer/run.lock` | The lock of the poll |
 | `~/Library/Application Support/claude-reviewer/settings.json` | The App ID and the paths of Node, git and Claude Code |
 | `~/Library/Application Support/claude-reviewer/state.json` | Paused or not, the last poll, failed attempts, any plan-limit pause |
@@ -127,7 +127,7 @@ Setup writes a launcher to `~/Library/Application Support/claude-reviewer/bin/cl
 
 When a command or `poll.log` says that a run is in progress or that the lock was changing hands, run the command again or wait for the next poll first: a lock whose process has ended is taken over. If the message stays:
 
-1. Find the lock. `state.lock` when the message says that the state was not changed, `run.lock` when a poll did not start. Otherwise it is the pull request's in `locks/`, for example `paramorph-core-12.lock`. When the message says that the lock was changing hands, the file to check is the one with `.takeover` at its end, for example `run.lock.takeover`.
+1. Find the lock. `state.lock` when the message says that the state was not changed, `run.lock` when a poll did not start. Otherwise it is the head commit's in `locks/`, named after the repo and the commit that the message gives, for example `paramorph-core-<commit>.lock`. When the message says that the lock was changing hands, the file to check is the one with `.takeover` at its end, for example `run.lock.takeover`.
 2. Read the process ID inside the file and check it with `ps -p <process ID>`. Delete the file only when that ID belongs to another program.
 3. When the file holds no process ID, delete it only when `pgrep -fl main.ts` lists no reviewer. Otherwise it stays until the Mac restarts.
 

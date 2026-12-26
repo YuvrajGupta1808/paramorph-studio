@@ -4,9 +4,9 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
 import type { PipelineState } from "../../../../models/reviewDecision.ts";
-import { CLOSED_TITLE, reviewPullRequest } from "../../../../services/review/reviewPullRequest.ts";
+import { CLOSED_TITLE, type CommitLocker, reviewPullRequest } from "../../../../services/review/reviewPullRequest.ts";
 import { toInlineCode } from "../../../../utils/markdownText.ts";
-import { fail } from "../../../../utils/result.ts";
+import { fail, succeed } from "../../../../utils/result.ts";
 import {
     aChangedFile,
     aChangeSet,
@@ -18,7 +18,7 @@ import {
     NEW_BASE_COMMIT,
     NEW_HEAD_COMMIT,
 } from "../../../fakes/builders.ts";
-import { aReviewWorld, aStateStore, FakeClaude, type FakeReviewWorld } from "../../../fakes/fakeServices.ts";
+import { aReviewWorld, aStateStore, createLocks, FakeClaude, type FakeReviewWorld, takeAnyLock } from "../../../fakes/fakeServices.ts";
 
 const PULL_REQUEST_NUMBER = 12;
 
@@ -32,8 +32,16 @@ function worldWith(pipelineState: PipelineState = "passed"): FakeReviewWorld {
     return world;
 }
 
-function review(world: FakeReviewWorld, isDryRun = false) {
-    return reviewPullRequest({ isDryRun, pullRequestNumber: PULL_REQUEST_NUMBER }, world.services);
+function review(world: FakeReviewWorld, isDryRun = false, lockCommit: CommitLocker = takeAnyLock) {
+    return reviewPullRequest({ isDryRun, lockCommit, pullRequestNumber: PULL_REQUEST_NUMBER }, world.services);
+}
+
+function moveHeadDuringReview(world: FakeReviewWorld): void {
+    world.gateway.onReadPullRequest = (readCount) => {
+        if (readCount === 2) {
+            world.gateway.pullRequests.set(PULL_REQUEST_NUMBER, aPullRequest({ headCommitId: NEW_HEAD_COMMIT }));
+        }
+    };
 }
 
 function useClaude(world: FakeReviewWorld, claude: FakeClaude): void {
@@ -240,11 +248,7 @@ test("a develop-to-main pull request with one unreviewed commit gets a normal re
 
 test("a head that moves before posting starts the review again on the new head", async () => {
     const world = worldWith();
-    world.gateway.onReadPullRequest = (readCount) => {
-        if (readCount === 2) {
-            world.gateway.pullRequests.set(PULL_REQUEST_NUMBER, aPullRequest({ headCommitId: NEW_HEAD_COMMIT }));
-        }
-    };
+    moveHeadDuringReview(world);
 
     await review(world);
 
@@ -329,6 +333,46 @@ test("a check that cannot be opened ends the review as a failure and counts no a
 
     assert.deepEqual(outcome, { error, hasGivenUp: false, kind: "failed" });
     assert.deepEqual([world.claude.prompts.length, world.ledger.attempts.size], [0, 0]);
+});
+
+test("nothing is reviewed or written while another run holds the head commit's lock", async () => {
+    const world = worldWith();
+    const lockCommit = createLocks();
+    const lock = await lockCommit(HEAD_COMMIT);
+    assert.ok(lock.isOk);
+
+    const whileLocked = await review(world, false, lockCommit);
+    const checkCount = world.gateway.checks.length;
+    await lock.value();
+    const afterwards = await review(world, false, lockCommit);
+
+    assert.deepEqual([whileLocked.kind, checkCount, afterwards.kind], ["locked", 0, "decided"]);
+});
+
+test("a review that starts again on a head commit another run holds writes nothing there", async () => {
+    const world = worldWith();
+    const lockCommit = createLocks();
+    await lockCommit(NEW_HEAD_COMMIT);
+    moveHeadDuringReview(world);
+
+    const outcome = await review(world, false, lockCommit);
+
+    assert.equal(outcome.kind, "locked");
+    assert.deepEqual([world.gateway.postedReviews.length, world.gateway.latestCheckOn(NEW_HEAD_COMMIT)], [0, undefined]);
+});
+
+test("a review that starts again gives back its old head commit's lock before it takes the new one's", async () => {
+    const world = worldWith();
+    moveHeadDuringReview(world);
+    const events: string[] = [];
+    const lockCommit: CommitLocker = async (commitId) => {
+        events.push(`take ${commitId}`);
+        return succeed(async () => void events.push(`release ${commitId}`));
+    };
+
+    await review(world, false, lockCommit);
+
+    assert.deepEqual(events, [`take ${HEAD_COMMIT}`, `release ${HEAD_COMMIT}`, `take ${NEW_HEAD_COMMIT}`, `release ${NEW_HEAD_COMMIT}`]);
 });
 
 test("a pull request closed during its review ends it after one Claude run, with no review and a failed check", async () => {

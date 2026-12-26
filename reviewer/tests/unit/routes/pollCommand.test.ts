@@ -4,7 +4,7 @@ import { test } from "node:test";
 import { STANDARDS_REPOSITORY } from "../../../models/paramorphRepositories.ts";
 import { fullNameOf } from "../../../models/repositoryIdentity.ts";
 import { pollCommand } from "../../../routes/pollCommand.ts";
-import { pullRequestLockFileFor } from "../../../utils/reviewerPaths.ts";
+import { commitLockFileFor } from "../../../utils/reviewerPaths.ts";
 import { aPullRequest, BASE_COMMIT, HEAD_COMMIT, NEW_HEAD_COMMIT } from "../../fakes/builders.ts";
 import { aCommandWorld } from "../../fakes/fakeCommandContext.ts";
 
@@ -17,7 +17,7 @@ test("a lock that the disk does not release is logged, and the poll keeps its re
     world.gateway.pullRequests.set(12, first).set(13, aPullRequest({ ...first, headCommitId: NEW_HEAD_COMMIT, number: 13 }));
     world.gateway.branchHeads.set("develop", BASE_COMMIT);
     world.gateway.pipelineStates.set(HEAD_COMMIT, "passed").set(NEW_HEAD_COMMIT, "passed");
-    const lockFile = pullRequestLockFileFor(context.paths, STANDARDS_REPOSITORY, 12);
+    const lockFile = commitLockFileFor(context.paths, STANDARDS_REPOSITORY, HEAD_COMMIT);
     const review = world.claude.review.bind(world.claude);
     world.claude.review = async (prompt) => {
         world.claude.review = review;
@@ -31,7 +31,7 @@ test("a lock that the disk does not release is logged, and the poll keeps its re
 
     assert.equal(exitCode, 0);
     assert.deepEqual(world.gateway.postedReviews.map((posted) => posted.pullRequestNumber), [12, 13]);
-    assert.ok(world.logger.lines.includes("error paramorph-studio-12.lock was not released: its lock file cannot be used (EISDIR)"));
+    assert.ok(world.logger.lines.includes(`error paramorph-studio-${HEAD_COMMIT}.lock was not released: its lock file cannot be used (EISDIR)`));
 });
 
 test("a poll whose state cannot be read reviews nothing, logs an error and exits with a failure", async (t) => {

@@ -1,7 +1,7 @@
 import { PARAMORPH_REPOSITORIES } from "../models/paramorphRepositories.ts";
 import { pollRepositories } from "../services/review/pollRepositories.ts";
-import { pullRequestLockFileFor } from "../utils/reviewerPaths.ts";
 import { type Command, EXIT_CODES } from "./commandContext.ts";
+import { commitLockerFor } from "./commitLocker.ts";
 import { withFileLock } from "./withFileLock.ts";
 
 /** poll: one pass over every repo. The LaunchAgent runs this every 2 minutes. */
@@ -15,9 +15,9 @@ export const pollCommand: Command = {
         return withFileLock(context, context.paths.lockFile, async () => {
             const summary = await pollRepositories({
                 clock: context.clock,
+                commitLockerFor: (repository) => commitLockerFor(context, repository),
                 gatewayFor: connected.value.gatewayFor,
                 loadState: () => context.stateStore.load(),
-                lockPullRequest: (repository, number) => context.takeFileLock(pullRequestLockFileFor(context.paths, repository, number)),
                 logger: context.logger,
                 recordPoll: (text) => context.stateStore.recordPoll(text),
                 repositories: PARAMORPH_REPOSITORIES,

@@ -1,23 +1,21 @@
-import type { PullRequest } from "../../models/pullRequest.ts";
+import type { PullRequest, PullRequestSnapshot } from "../../models/pullRequest.ts";
 import type { RepositoryIdentity } from "../../models/repositoryIdentity.ts";
 import { fullNameOf } from "../../models/repositoryIdentity.ts";
 import type { ReviewerState } from "../../models/reviewerSettings.ts";
 import type { ReviewGateway } from "../../models/reviewGateway.ts";
 import type { Clock } from "../../utils/clock.ts";
-import type { ReleaseLock } from "../../utils/fileLock.ts";
 import { type Logger, logIfFailed } from "../../utils/logger.ts";
-import { type Result, type ReviewerError, succeed } from "../../utils/result.ts";
+import { type Result, succeed } from "../../utils/result.ts";
 import { parseCheckMarker } from "./checkMarker.ts";
 import { PIPELINE_FAILED_HEADLINE } from "./decideReview.ts";
-import { CLOSED_TITLE, reviewPullRequest, type ReviewServices } from "./reviewPullRequest.ts";
+import { CLOSED_TITLE, type CommitLocker, type ReviewOutcome, reviewPullRequest, type ReviewServices } from "./reviewPullRequest.ts";
 
 /** What one poll uses. */
 export interface PollServices {
     clock: Clock;
+    commitLockerFor: (repository: RepositoryIdentity) => CommitLocker;
     gatewayFor: (repository: RepositoryIdentity) => ReviewGateway;
     loadState: () => Promise<Result<ReviewerState>>;
-    /** Takes the lock that keeps a poll, a review and an accept off the same pull request. */
-    lockPullRequest: (repository: RepositoryIdentity, pullRequestNumber: number) => Promise<Result<ReleaseLock>>;
     logger: Logger;
     recordPoll: (summary: string) => Promise<Result<void>>;
     repositories: readonly RepositoryIdentity[];
@@ -48,11 +46,11 @@ export function isPolledPullRequest(pullRequest: PullRequest, repository: Reposi
  * Says whether a head commit needs a review now: it has no finished check for the target
  * branch's current tip, its check failed on a CI run that has since been redone, or its pull
  * request was closed during the last review. A check the owner accepted stands until the head moves.
- * @param pullRequest The pull request.
+ * @param snapshot The pull request and its target branch's tip.
  * @param gateway GitHub.
  * @returns True to review it.
  */
-export async function needsReview(pullRequest: PullRequest, gateway: ReviewGateway): Promise<Result<boolean>> {
+export async function needsReview({ baseCommitId, pullRequest }: PullRequestSnapshot, gateway: ReviewGateway): Promise<Result<boolean>> {
     const latest = await gateway.readLatestReviewerCheck(pullRequest.headCommitId);
     if (!latest.isOk) {
         return latest;
@@ -74,28 +72,27 @@ export async function needsReview(pullRequest: PullRequest, gateway: ReviewGatew
             return succeed(true);
         }
     }
-    const baseCommitId = await gateway.readBranchHead(pullRequest.baseBranch);
-    if (!baseCommitId.isOk) {
-        return baseCommitId;
-    }
-    return succeed(marker === null || marker.baseCommitId !== baseCommitId.value);
+    return succeed(marker === null || marker.baseCommitId !== baseCommitId);
 }
 
-// Run it while holding the pull request's lock. Returns false when Claude's plan limit was reached.
+function logOutcome(logger: Logger, name: string, outcome: ReviewOutcome): void {
+    if (outcome.kind === "locked") {
+        // A lock that another run holds is no error, but one whose file cannot be used is.
+        const level = outcome.error.category === "held" ? "info" : "error";
+        logger[level](`${name}: not reviewed: ${outcome.error.message}`);
+    } else if (outcome.kind !== "not-needed") {
+        logger.info(`${name}: ${outcome.kind}`);
+    }
+}
+
+// Returns false when Claude's plan limit was reached.
 async function pollPullRequest(repository: RepositoryIdentity, pullRequestNumber: number, gateway: ReviewGateway, services: PollServices): Promise<boolean> {
-    // The list can be older than a push, a review or an accept by hand, so only the copy read under the lock counts.
-    const isNeeded = async (pullRequest: PullRequest) => (isPolledPullRequest(pullRequest, repository) ? needsReview(pullRequest, gateway) : succeed(false));
-    const outcome = await reviewPullRequest({ isDryRun: false, isNeeded, pullRequestNumber }, services.reviewServicesFor(gateway));
-    if (outcome.kind !== "not-needed") {
-        services.logger.info(`${repository.name}#${pullRequestNumber}: ${outcome.kind}`);
-    }
+    // The list can be older than a push, a review or an accept by hand, so the review asks with the copy it reads itself.
+    const isNeeded = async (snapshot: PullRequestSnapshot) => (isPolledPullRequest(snapshot.pullRequest, repository) ? needsReview(snapshot, gateway) : succeed(false));
+    const lockCommit = services.commitLockerFor(repository);
+    const outcome = await reviewPullRequest({ isDryRun: false, isNeeded, lockCommit, pullRequestNumber }, services.reviewServicesFor(gateway));
+    logOutcome(services.logger, `${repository.name}#${pullRequestNumber}`, outcome);
     return outcome.kind !== "failed" || outcome.error.category !== "plan-limit";
-}
-
-// A lock that another run holds is no error, but one whose file cannot be used is.
-function logUntakenLock(logger: Logger, name: string, error: ReviewerError): void {
-    const level = error.category === "held" ? "info" : "error";
-    logger[level](`${name}: not polled: ${error.message}`);
 }
 
 // Returns false when Claude's plan limit was reached, so the poll stops early.
@@ -107,13 +104,7 @@ async function pollRepository(repository: RepositoryIdentity, services: PollServ
         return true;
     }
     for (const { number } of pullRequests.value.filter((pull) => isPolledPullRequest(pull, repository))) {
-        const lock = await services.lockPullRequest(repository, number);
-        if (!lock.isOk) {
-            logUntakenLock(services.logger, `${repository.name}#${number}`, lock.error);
-            continue;
-        }
-        const canContinue = await pollPullRequest(repository, number, gateway, services).finally(lock.value);
-        if (!canContinue) {
+        if (!(await pollPullRequest(repository, number, gateway, services))) {
             return false;
         }
     }

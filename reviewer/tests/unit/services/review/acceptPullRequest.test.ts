@@ -1,9 +1,10 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { acceptPullRequest } from "../../../../services/review/acceptPullRequest.ts";
+import { fail } from "../../../../utils/result.ts";
 import { aPullRequest, BASE_COMMIT, HEAD_COMMIT, NEW_HEAD_COMMIT } from "../../../fakes/builders.ts";
 import { FakeGateway } from "../../../fakes/fakeGateway.ts";
-import { ScriptedTerminal } from "../../../fakes/fakeServices.ts";
+import { createLocks, ScriptedTerminal, takeAnyLock } from "../../../fakes/fakeServices.ts";
 
 const PULL_REQUEST_NUMBER = 12;
 
@@ -19,7 +20,7 @@ test("accept refuses to run outside an interactive terminal and asks nothing", a
     const gateway = gatewayWithPullRequest();
     const terminal = new ScriptedTerminal(false, [String(PULL_REQUEST_NUMBER)]);
 
-    const accepted = await acceptPullRequest(PULL_REQUEST_NUMBER, gateway, terminal);
+    const accepted = await acceptPullRequest(PULL_REQUEST_NUMBER, gateway, terminal, takeAnyLock);
 
     assert.equal(accepted.isOk, false);
     assert.equal(terminal.questions.length, 0);
@@ -30,7 +31,7 @@ test("accept shows the change before it asks", async () => {
     const gateway = gatewayWithPullRequest();
     const terminal = new ScriptedTerminal(true, [""]);
 
-    await acceptPullRequest(PULL_REQUEST_NUMBER, gateway, terminal);
+    await acceptPullRequest(PULL_REQUEST_NUMBER, gateway, terminal, takeAnyLock);
 
     assert.match(terminal.printed.join("\n"), /\.github\/workflows\/ci\.yml/);
     assert.match(terminal.printed.join("\n"), new RegExp(HEAD_COMMIT));
@@ -40,7 +41,7 @@ test("accept does nothing when the typed number does not match", async () => {
     const gateway = gatewayWithPullRequest();
     const terminal = new ScriptedTerminal(true, ["13"]);
 
-    const accepted = await acceptPullRequest(PULL_REQUEST_NUMBER, gateway, terminal);
+    const accepted = await acceptPullRequest(PULL_REQUEST_NUMBER, gateway, terminal, takeAnyLock);
 
     assert.equal(accepted.isOk, false);
     assert.equal(gateway.checks.length, 0);
@@ -51,7 +52,7 @@ test("accept passes the check as accepted by the owner and leaves a comment", as
     const gateway = gatewayWithPullRequest();
     const terminal = new ScriptedTerminal(true, [String(PULL_REQUEST_NUMBER)]);
 
-    const accepted = await acceptPullRequest(PULL_REQUEST_NUMBER, gateway, terminal);
+    const accepted = await acceptPullRequest(PULL_REQUEST_NUMBER, gateway, terminal, takeAnyLock);
 
     const check = gateway.latestCheckOn(HEAD_COMMIT);
     assert.equal(accepted.isOk, true);
@@ -70,7 +71,7 @@ test("accept refuses when the head moved while the change was shown", async () =
     };
     const terminal = new ScriptedTerminal(true, [String(PULL_REQUEST_NUMBER)]);
 
-    const accepted = await acceptPullRequest(PULL_REQUEST_NUMBER, gateway, terminal);
+    const accepted = await acceptPullRequest(PULL_REQUEST_NUMBER, gateway, terminal, takeAnyLock);
 
     assert.equal(accepted.isOk, false);
     assert.equal(gateway.checks.length, 0);
@@ -81,7 +82,7 @@ test("accept says first that it will merge the pull request when auto-merge is o
     gateway.pullRequests.set(PULL_REQUEST_NUMBER, aPullRequest({ autoMergeMethod: "squash" }));
     const terminal = new ScriptedTerminal(true, [""]);
 
-    await acceptPullRequest(PULL_REQUEST_NUMBER, gateway, terminal);
+    await acceptPullRequest(PULL_REQUEST_NUMBER, gateway, terminal, takeAnyLock);
 
     assert.match(terminal.printed[0] ?? "", /^Auto-merge is on \(squash\): accepting will merge this pull request/);
 });
@@ -90,7 +91,7 @@ test("accept says nothing about merging when auto-merge is off", async () => {
     const gateway = gatewayWithPullRequest();
     const terminal = new ScriptedTerminal(true, [""]);
 
-    await acceptPullRequest(PULL_REQUEST_NUMBER, gateway, terminal);
+    await acceptPullRequest(PULL_REQUEST_NUMBER, gateway, terminal, takeAnyLock);
 
     assert.doesNotMatch(terminal.printed.join("\n"), /Auto-merge/);
 });
@@ -104,9 +105,52 @@ test("accept shows terminal control codes in names and titles as plain marks, so
     ]);
     const terminal = new ScriptedTerminal(true, [""]);
 
-    await acceptPullRequest(PULL_REQUEST_NUMBER, gateway, terminal);
+    await acceptPullRequest(PULL_REQUEST_NUMBER, gateway, terminal, takeAnyLock);
 
     const shown = terminal.printed.join("\n");
     assert.doesNotMatch(shown, /[\u001b\r]/);
     assert.match(shown, /\.github\/workflows\/ci\.yml/);
 });
+
+test("accept asks nothing and passes nothing while the head commit is under review, and works once it is free", async () => {
+    const gateway = gatewayWithPullRequest();
+    const terminal = new ScriptedTerminal(true, [String(PULL_REQUEST_NUMBER)]);
+    const lockCommit = createLocks();
+    const held = await lockCommit(HEAD_COMMIT);
+    assert.ok(held.isOk);
+
+    const whileLocked = await acceptPullRequest(PULL_REQUEST_NUMBER, gateway, terminal, lockCommit);
+    const questionCount = terminal.questions.length;
+    const checkCount = gateway.checks.length;
+    await held.value();
+    const afterwards = await acceptPullRequest(PULL_REQUEST_NUMBER, gateway, terminal, lockCommit);
+    const lockAfterwards = await lockCommit(HEAD_COMMIT);
+
+    assert.deepEqual([whileLocked.isOk, questionCount, checkCount], [false, 0, 0]);
+    assert.deepEqual([afterwards.isOk, lockAfterwards.isOk], [true, true]);
+});
+
+for (const [reason, breakAccept] of Object.entries<(gateway: FakeGateway, terminal: ScriptedTerminal) => void>({
+    "the change cannot be listed": (gateway) => {
+        gateway.listChangedFiles = async () => fail("unavailable", "GitHub is down");
+    },
+    "the pull request cannot be read again": (gateway) => {
+        gateway.onReadPullRequest = (readCount) => void (readCount === 2 && gateway.pullRequests.delete(PULL_REQUEST_NUMBER));
+    },
+    "the terminal ends in an exception": (_gateway, terminal) => {
+        terminal.ask = () => Promise.reject(new Error("a bug"));
+    },
+})) {
+    test(`accept passes nothing and frees the head commit when ${reason}`, async () => {
+        const gateway = gatewayWithPullRequest();
+        const terminal = new ScriptedTerminal(true, [String(PULL_REQUEST_NUMBER)]);
+        const lockCommit = createLocks();
+        breakAccept(gateway, terminal);
+
+        const accepted = await acceptPullRequest(PULL_REQUEST_NUMBER, gateway, terminal, lockCommit).catch(() => null);
+
+        const lockAfterwards = await lockCommit(HEAD_COMMIT);
+        assert.notEqual(accepted?.isOk, true);
+        assert.deepEqual([gateway.checks.length, lockAfterwards.isOk], [0, true]);
+    });
+}

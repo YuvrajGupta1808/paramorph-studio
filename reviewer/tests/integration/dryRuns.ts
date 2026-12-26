@@ -12,7 +12,7 @@ import { killRunningProcessesOnExit, type ProcessRequest, runProcess } from "../
 import { MILLISECONDS_PER_SECOND } from "../../utils/timeUnits.ts";
 import { aPullRequest, aRepository } from "../fakes/builders.ts";
 import { FakeGateway } from "../fakes/fakeGateway.ts";
-import { FakeLedger, fixedClock, RecordingLogger } from "../fakes/fakeServices.ts";
+import { FakeLedger, fixedClock, RecordingLogger, takeAnyLock } from "../fakes/fakeServices.ts";
 import { type DryRunCase, loadDryRunCases, readFolder } from "./dryRunCases.ts";
 import { buildDryRunRepository, type DryRunRepository } from "./dryRunRepository.ts";
 
@@ -62,7 +62,7 @@ async function runCase(dryRunCase: DryRunCase, index: number, repository: DryRun
     };
     const started = Date.now();
     const outcome = await reviewPullRequest(
-        { isDryRun: true, pullRequestNumber },
+        { isDryRun: true, lockCommit: takeAnyLock, pullRequestNumber },
         {
             claude: new ClaudeCodeReviewer({ claudePath, parentEnvironment: process.env, runProcess: observedRunProcess, timeoutMilliseconds: CLAUDE_TIMEOUT_MILLISECONDS }),
             clock: fixedClock,

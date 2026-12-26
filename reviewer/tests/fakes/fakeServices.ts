@@ -9,7 +9,7 @@ import type { JobWorkspace, WorkspaceOpener, WorkspaceRequest } from "../../serv
 import type { Clock } from "../../utils/clock.ts";
 import { acquireFileLock, type FileLocker, type ReleaseLock, type Sleep, waitForFileLock } from "../../utils/fileLock.ts";
 import type { Logger } from "../../utils/logger.ts";
-import { type Result, succeed } from "../../utils/result.ts";
+import { fail, type Result, succeed } from "../../utils/result.ts";
 import type { Terminal } from "../../utils/terminal.ts";
 import { aChangeSet, aUsage } from "./builders.ts";
 import { FakeGateway } from "./fakeGateway.ts";
@@ -99,6 +99,18 @@ export function aStateStore(stateFile: string, lockFile: string, sleep: Sleep = 
 
 /** A lock that is always free. */
 export const takeAnyLock = async (): Promise<Result<ReleaseLock>> => succeed(async () => undefined);
+
+/** @returns Locks kept in memory. A second take of the same one fails until the first is released. */
+export function createLocks() {
+    const held = new Set<string>();
+    return async (name: string): Promise<Result<ReleaseLock>> => {
+        if (held.has(name)) {
+            return fail("held", "another run has the lock");
+        }
+        held.add(name);
+        return succeed(async () => void held.delete(name));
+    };
+}
 
 /** A logger that keeps its lines. */
 export class RecordingLogger implements Logger {

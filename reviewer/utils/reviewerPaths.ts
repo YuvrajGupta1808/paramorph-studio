@@ -13,7 +13,7 @@ export interface ReviewerPaths {
     launcherFile: string;
     /** Held by a poll, so only one runs at a time. */
     lockFile: string;
-    /** Holds one lock for each pull request at work. */
+    /** Holds one lock for each head commit at work. */
     locksDirectory: string;
     logFile: string;
     settingsFile: string;
@@ -46,12 +46,13 @@ export function reviewerPathsFor(homeDirectory: string): ReviewerPaths {
 }
 
 /**
- * Works out where one pull request's lock lives. A poll, a review and an accept all take it.
+ * Works out where the lock of one head commit lives. A poll, a review and an accept all take it,
+ * because two pull requests with the same head commit share its check.
  * @param paths The reviewer's paths.
  * @param repository The repo.
- * @param pullRequestNumber The pull request.
+ * @param commitId The head commit.
  * @returns The lock's path.
  */
-export function pullRequestLockFileFor(paths: ReviewerPaths, repository: RepositoryIdentity, pullRequestNumber: number): string {
-    return join(paths.locksDirectory, `${repository.name}-${pullRequestNumber}.lock`);
+export function commitLockFileFor(paths: ReviewerPaths, repository: RepositoryIdentity, commitId: string): string {
+    return join(paths.locksDirectory, `${repository.name}-${commitId}.lock`);
 }
