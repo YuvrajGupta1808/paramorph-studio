@@ -357,8 +357,6 @@ gh_log_count() {
     grep -c -- "$1" "${WORK_DIRECTORY}/gh.log" || true
 }
 
-readonly STUDIO_PATH="repos/YuvrajGupta1808/paramorph-studio"
-
 test_configure_github() {
     assert_equals "the settings are applied" "${EXIT_PASS}" "$(fake_gh_exit_code "{}" "${CONFIGURE_GITHUB}" .)"
     assert_equals "the settings leave auto-merge alone" "0" "$(gh_log_count 'allow_auto_merge')"
@@ -369,6 +367,7 @@ readonly HEAD_COMMIT="aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
 readonly OLD_COMMIT="bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
 readonly RELEASE_COMMIT="cccccccccccccccccccccccccccccccccccccccc"
 readonly REVIEWER_LOGIN="paramorph-code-reviewer[bot]"
+readonly STUDIO_PATH="repos/YuvrajGupta1808/paramorph-studio"
 readonly STUDIO_REPOSITORY="YuvrajGupta1808/paramorph-studio"
 
 # Builds one review: its state, then the commit, the author's login and the author's type.
