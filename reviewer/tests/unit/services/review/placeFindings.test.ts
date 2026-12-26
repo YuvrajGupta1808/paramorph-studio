@@ -3,8 +3,8 @@ import { test } from "node:test";
 import { placeFindings } from "../../../../services/review/placeFindings.ts";
 import { aFinding, aPullRequestFile } from "../../../fakes/builders.ts";
 
-const CHANGED = aPullRequestFile({ path: "src/volume.ts", patch: "@@ -3,2 +3,3 @@\n a\n+b\n c" });
-const DELETED = aPullRequestFile({ path: "src/old.ts", patch: "@@ -1,2 +0,0 @@\n-a\n-b", status: "removed" });
+const CHANGED = aPullRequestFile({ patch: "@@ -3,2 +3,3 @@\n a\n+b\n c", path: "src/volume.ts" });
+const DELETED = aPullRequestFile({ patch: "@@ -1,2 +0,0 @@\n-a\n-b", path: "src/old.ts", status: "removed" });
 
 test("a finding on the first or the last line of a hunk goes on that line, and one past either end does not", () => {
     const findings = [2, 3, 5, 6].map((line) => aFinding({ line }));
@@ -38,7 +38,7 @@ test("a finding without a line or a file, in a file without a patch, or under a 
         aFinding({ file: "docs/logo.png", line: 1 }),
         aFinding({ file: "src/before.ts", line: 1 }),
     ];
-    const renamed = aPullRequestFile({ path: "src/after.ts", patch: "@@ -1 +1 @@\n-a\n+b", status: "renamed" });
+    const renamed = aPullRequestFile({ patch: "@@ -1 +1 @@\n-a\n+b", path: "src/after.ts", status: "renamed" });
 
     const placed = placeFindings(findings, [CHANGED, aPullRequestFile({ patch: null, path: "docs/logo.png" }), renamed]);
 
@@ -46,7 +46,7 @@ test("a finding without a line or a file, in a file without a patch, or under a 
 });
 
 test("a finding in a renamed file goes on a line that its patch holds, never on an unchanged line far from it", () => {
-    const renamed = aPullRequestFile({ path: "src/after.ts", patch: "@@ -20 +20 @@\n-a\n+b", status: "renamed" });
+    const renamed = aPullRequestFile({ patch: "@@ -20 +20 @@\n-a\n+b", path: "src/after.ts", status: "renamed" });
     const [changed, unchanged] = [aFinding({ file: "src/after.ts", line: 20 }), aFinding({ file: "src/after.ts", line: 1 })];
 
     const placed = placeFindings([changed, unchanged], [renamed]);
