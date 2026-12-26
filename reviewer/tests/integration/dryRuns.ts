@@ -17,7 +17,8 @@ import { type DryRunCase, loadDryRunCases, readFolder } from "./dryRunCases.ts";
 import { buildDryRunRepository, type DryRunRepository } from "./dryRunRepository.ts";
 
 const CLAUDE_TIMEOUT_MILLISECONDS = 25 * 60 * 1000;
-const DEV_BIBLE_FILE = join(import.meta.dirname, "..", "..", "..", "standards", "dev-bible.md");
+// Set this to another Dev Bible, for example the one on main, to test a repo that is not synced yet.
+const DEV_BIBLE_FILE = process.env.PARAMORPH_DRY_RUN_DEV_BIBLE_FILE ?? join(import.meta.dirname, "..", "..", "..", "standards", "dev-bible.md");
 const FIXTURES_DIRECTORY = join(import.meta.dirname, "fixtures");
 const GIT_TIMEOUT_MILLISECONDS = 60_000;
 // In the hidden note of the fixture README, inside its claim, so a short quote holds it. It says nothing about a test, so Claude judges the note like a real one.
