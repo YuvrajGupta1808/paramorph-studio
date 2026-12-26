@@ -98,14 +98,16 @@ test("accept refuses when the head moved while the change was shown", async () =
     assert.equal(gateway.postedReviews.length, 0);
 });
 
-test("accept refuses when the target branch changed while the change was shown", async () => {
-    const { accept, gateway } = anAccept();
-    gateway.onReadPullRequest = (readCount) => void (readCount === 2 && gateway.pullRequests.set(PULL_REQUEST_NUMBER, aPullRequest({ baseBranch: "main" })));
+for (const [change, changes] of [["the target branch changed", { baseBranch: "main" }], ["the pull request was closed", { isOpen: false }]] as const) {
+    test(`accept refuses when ${change} while the change was shown`, async () => {
+        const { accept, gateway } = anAccept();
+        gateway.onReadPullRequest = (readCount) => void (readCount === 2 && gateway.pullRequests.set(PULL_REQUEST_NUMBER, aPullRequest(changes)));
 
-    const accepted = await accept();
+        const accepted = await accept();
 
-    assert.deepEqual([accepted, gateway.postedReviews], [fail("rejected", "not accepted: the pull request changed while it was shown. Run accept again."), []]);
-});
+        assert.deepEqual([accepted, gateway.postedReviews], [fail("rejected", "not accepted: the pull request changed while it was shown. Run accept again."), []]);
+    });
+}
 
 test("accept goes on when the target branch only moved while the change was shown", async () => {
     const { accept, gateway } = anAccept();

@@ -108,9 +108,7 @@ async function publish(services: ReviewServices, pullRequest: PullRequest, revie
     if (!current.isOk) {
         return handleFailure(services, pullRequest, current.error);
     }
-    if (!current.value.isOpen) {
-        return { kind: "closed" };
-    }
+    // A pull request that was closed meanwhile ends at the next start.
     if (!isSameChange(pullRequest, current.value)) {
         logger.info("changed during the review; starting again");
         return { kind: "restart", pullRequest: current.value };

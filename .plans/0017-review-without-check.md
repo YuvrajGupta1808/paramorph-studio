@@ -65,10 +65,10 @@ The App's own reviews replace the check as the record. GitHub gives each review 
 | Does it wait for the owner? | The newest App review of its head has the state `COMMENTED`. `waiting` and `accept` print its heading, read from the text, so "The review could not finish" is told apart |
 | Did a merged pull request pass? | The newest App review of its last head commit has the state `APPROVED` |
 
-- `needsReview` runs before the lock and reads CI first. While `ci / passed` is not green, it takes no lock and writes no log line. The parallel reviews already bring the question before the lock. `review` by hand then says that CI is not green.
-- The lock moves from the head commit to the pull request. Two pull requests with one head commit share a check today, but each has its own reviews.
+- Before the lock, the reviewer reads CI first and then asks `needsReview`. While `ci / passed` is not green, it takes no lock and writes no log line. The parallel reviews already bring the question before the lock. `review` by hand then says that CI is not green.
+- The lock moves from the head commit to the pull request. Two pull requests with one head commit share a check today, but each has its own reviews. A review that starts again keeps its lock, so no other run can post in between.
 - A changed target branch, unlike a moved one, restarts a running review. For a finished review, CI runs again when the target is edited, and its policy step refuses a branch that does not fit the new target.
-- The reviewer posts nothing for a target other than `develop` or `main`, also when `review` is started by hand. CI does not run there, so an approval of a smaller difference could otherwise be carried back to `develop`.
+- The reviewer posts nothing for a target other than `develop` or `main`, also when `review` is started by hand, and `accept` refuses such a pull request. CI does not run there, so an approval of a smaller difference could otherwise be carried back to `develop`.
 
 If the reviews cannot be read, nothing is posted and nothing passes, as today.
 
@@ -135,7 +135,7 @@ It is built beside step 1 and merged after it, because the merge script needs an
 ### Phase 3: backend, the check goes
 
 - [x] 3. `fix(reviewer): post a review once and give up after three attempts` (about 350). "Posting once, and giving up", still beside the check. Pull request 39 came first and recognises an overloaded Claude, so an overload does not count as a failed attempt. Without that, three overloads in a row would leave a commit without a review.
-- [ ] 4. `feat(reviewer)!: review without a check` (probably over 600, most of it removed lines and tests).
+- [x] 4. `feat(reviewer)!: review without a check` (probably over 600, most of it removed lines and tests).
   - `needsReview`, `reviewPullRequest` and `accept` use reviews only, with one lock for each pull request. A failed or running CI posts nothing, so that branch leaves `decideReview.ts`.
   - The check's functions and `checkMarker.ts` go. What reads `ci / passed` stays. The token and the form for a new App ask for `checks: read`.
   - `dryRuns.ts` and `reviewCommand.ts` print the decision without a check's result.
