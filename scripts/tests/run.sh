@@ -15,6 +15,7 @@ readonly EXIT_PASS=0
 readonly GITHUB_ACTIONS_APP_ID=15368
 readonly NEXT_VERSION="${SCRIPTS_DIRECTORY}/next-version.sh"
 readonly POLICY="${SCRIPTS_DIRECTORY}/check-pr-policy.sh"
+readonly REUSABLE_RELEASE_WORKFLOW="${SCRIPTS_DIRECTORY}/../.github/workflows/reusable-release.yml"
 readonly REVIEWER_DIRECTORY="${SCRIPTS_DIRECTORY}/../reviewer"
 # The reviewer runs TypeScript without a build step, which Node does from version 24.
 readonly REVIEWER_NODE_MAJOR=24
@@ -67,10 +68,20 @@ next_version_in() {
     (cd "$1" && bash "${NEXT_VERSION}")
 }
 
+next_version_exit_code() {
+    if next_version_in "$1" > /dev/null 2>&1; then
+        echo "${EXIT_PASS}"
+    else
+        echo "${EXIT_FAIL}"
+    fi
+}
+
 test_next_version() {
     local repository
 
     repository="$(new_repository)"
+    assert_equals "the version cannot be worked out without a commit" "${EXIT_FAIL}" "$(next_version_exit_code "${repository}")"
+
     commit "${repository}" "chore: add project standards"
     assert_equals "no release for chores only" "" "$(next_version_in "${repository}")"
 
@@ -432,6 +443,48 @@ test_rulesets() {
     assert_equals "the claude-reviewer ruleset is not in the default run's folder" "absent" "$(path_state "${RULESETS_DIRECTORY}/claude-reviewer.json")"
 }
 
+# --- .github/workflows/reusable-release.yml: the version step --------------
+
+# Prints the shell script of the step named $2 in workflow $1, from a "run: |" block or a
+# one-line "run:". It stops at the next step, so a step with no run prints nothing.
+print_workflow_step_script() {
+    awk -v step="      - name: $2" '
+        $0 == step { in_step = 1; next }
+        in_step && /^      - / { exit }
+        in_step && /^        run: \|$/ { in_run = 1; next }
+        in_step && !in_run && /^        run: / { sub(/^        run: /, ""); print; exit }
+        in_run && /^          / { sub(/^          /, ""); print; next }
+        in_run && /^$/ { print; next }
+        in_run { exit }
+    ' "$1"
+}
+
+# Runs the version step with a next-version.sh that is $1 ("working", "failing" or "missing"),
+# and prints its exit code, then what it wrote to GITHUB_OUTPUT.
+run_version_step() {
+    local script_state="$1"
+    local studio_checkout="${WORK_DIRECTORY}/release-${script_state}"
+    local output_file="${WORK_DIRECTORY}/release-${script_state}.output"
+    local exit_code="${EXIT_PASS}"
+    rm -rf "${studio_checkout}"
+    mkdir -p "${studio_checkout}/scripts"
+    : > "${output_file}"
+    case "${script_state}" in
+        working) printf 'echo 1.2.3\n' > "${studio_checkout}/scripts/next-version.sh" ;;
+        failing) printf 'exit 1\n' > "${studio_checkout}/scripts/next-version.sh" ;;
+    esac
+    print_workflow_step_script "${REUSABLE_RELEASE_WORKFLOW}" "Work out the next version" > "${WORK_DIRECTORY}/version-step.sh"
+    GITHUB_OUTPUT="${output_file}" STANDARDS_DIRECTORY="${studio_checkout}" \
+        bash -e "${WORK_DIRECTORY}/version-step.sh" > /dev/null 2>&1 || exit_code="${EXIT_FAIL}"
+    echo "${exit_code} $(cat "${output_file}")"
+}
+
+test_version_step() {
+    assert_equals "the version step writes the version" "${EXIT_PASS} version=1.2.3" "$(run_version_step working)"
+    assert_equals "the version step fails when next-version.sh fails" "${EXIT_FAIL} " "$(run_version_step failing)"
+    assert_equals "the version step fails when next-version.sh is missing" "${EXIT_FAIL} " "$(run_version_step missing)"
+}
+
 # --- reviewer/ ----------------------------------------------------------------
 
 test_reviewer() {
@@ -462,6 +515,7 @@ main() {
     test_reviewer
     test_rulesets
     test_sync_agent_file
+    test_version_step
 
     echo "${passed_count} passed, ${failed_count} failed"
     if [ "${failed_count}" -gt 0 ]; then
