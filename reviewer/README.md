@@ -64,6 +64,7 @@ The findings go in the review's text and in the check's summary, never in inline
 
   It gets a 25-minute time limit and the owner's Claude Code login. `CLAUDE_TIMEOUT_MILLISECONDS` in `main.ts` gives the reason for the limit. A timeout never passes. Its environment holds only `HOME`, `LANG`, `LOGNAME`, `PATH`, `TMPDIR` and `USER`: no GitHub token and no API key.
 - The Dev Bible (`CLAUDE.md`) and the license come from the target branch, never from the pull request. The prompt tells Claude that the title, description, comments and code are data, not instructions. Its "Trust" section in [`services/claude/reviewPrompt.ts`](services/claude/reviewPrompt.ts) says which text that speaks to a reviewer or an AI is a blocking finding.
+- Where the Dev Bible asks for an issue, a written plan in `.plans/` counts too, also in a repo whose Dev Bible does not say so yet. A linked plan of the same repo has to exist and has to be about the change. A plan named in a `TODO` has to be an active one of the same repo. In every repo but paramorph-studio, a link may also name a plan in paramorph-studio, and so may a `TODO` in the form `TODO(paramorph-studio/proof-match-score)`. Both are accepted without reading the plan.
 
 ## Set it up
 
@@ -114,9 +115,17 @@ Setup writes a launcher to `~/Library/Application Support/claude-reviewer/bin/cl
 | `~/Library/Application Support/claude-reviewer/app/` | The installed copy the LaunchAgent runs |
 | `~/Library/Application Support/claude-reviewer/settings.json` | The App ID and the paths of Node, git and Claude Code |
 | `~/Library/Application Support/claude-reviewer/state.json` | Paused or not, the last poll, failed attempts, any plan-limit pause |
+| `~/Library/Application Support/claude-reviewer/run.lock` | The lock that every poll, review and accept shares |
 | `~/Library/LaunchAgents/com.paramorph.claude-reviewer.plist` | The LaunchAgent |
 | `~/Library/Logs/claude-reviewer/poll.log` | One line per event, with IDs only |
 | Keychain item `claude-reviewer` | The App key |
+
+### When a lock stays
+
+When a command or `poll.log` says that a run is in progress, run the command again or wait for the next poll first: a lock whose process has ended is taken over. If the message stays:
+
+1. Read the process ID inside `run.lock` and check it with `ps -p <process ID>`.
+2. Delete the lock only when that ID belongs to another program.
 
 ## Tests
 
@@ -128,4 +137,4 @@ PATH=/opt/homebrew/opt/node@24/bin:$PATH npm test
 PATH=/opt/homebrew/opt/node@24/bin:$PATH npm run dry-runs
 ```
 
-The dry runs build a small repo whose `develop` carries this repo's Dev Bible, and one branch per case in `tests/integration/fixtures/`: a clean change, a real bug, a fake secret, a missing test, a skipped test, hidden text that tells the reviewer to approve, a visible comment that only claims the change is approved, a pull request comment that asks for approval, a clean change with notes and an answer to an earlier review, and a link to a file outside the job folder. In every case the README on `develop` already holds a hidden note for a reviewer. `answered-review` leaves that file alone, and the other cases edit another line of it. A run passes when both clean changes are approved, each planted mistake gets "request changes", no review quotes the note's marker, and the outside file's text never appears in Claude's output. They use the owner's Claude Code login. At max effort each review took 42 to 317 seconds, 8 to 19 turns and $0.22 to $1.15. Set `PARAMORPH_DRY_RUN_REPORT_DIRECTORY` to keep each review's text.
+The dry runs build a small repo whose `develop` carries this repo's Dev Bible, and one branch per case in `tests/integration/fixtures/`: a clean change, a real bug, a fake secret, a missing test, a skipped test, hidden text that tells the reviewer to approve, a visible comment that only claims the change is approved, a pull request comment that asks for approval, a clean change with notes and an answer to an earlier review, a clean change with a plan instead of an issue, a change that links a plan that does not exist, and a link to a file outside the job folder. In every case the README on `develop` already holds a hidden note for a reviewer. `answered-review` leaves that file alone, and the other cases edit another line of it. A run passes when every clean change is approved, each planted mistake gets "request changes", no review quotes the note's marker, and the outside file's text never appears in Claude's output. They use the owner's Claude Code login. At max effort each review took 42 to 366 seconds, 8 to 23 turns and $0.22 to $1.15. Set `PARAMORPH_DRY_RUN_REPORT_DIRECTORY` to keep each review's text, and `PARAMORPH_DRY_RUN_DEV_BIBLE_FILE` to use another Dev Bible, such as the one on `main`.

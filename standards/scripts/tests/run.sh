@@ -70,10 +70,20 @@ next_version_in() {
     (cd "$1" && bash "${NEXT_VERSION}")
 }
 
+next_version_exit_code() {
+    if next_version_in "$1" > /dev/null 2>&1; then
+        echo "${EXIT_PASS}"
+    else
+        echo "${EXIT_FAIL}"
+    fi
+}
+
 test_next_version() {
     local repository
 
     repository="$(new_repository)"
+    assert_equals "the version cannot be worked out without a commit" "${EXIT_FAIL}" "$(next_version_exit_code "${repository}")"
+
     commit "${repository}" "chore: add project standards"
     assert_equals "no release for chores only" "" "$(next_version_in "${repository}")"
 

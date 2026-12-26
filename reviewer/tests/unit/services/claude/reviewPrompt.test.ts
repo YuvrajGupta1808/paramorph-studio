@@ -49,6 +49,30 @@ test("the prompt asks for findings and never for a verdict", () => {
     assert.match(prompt, /You never decide whether the pull request passes/);
 });
 
+test("the prompt lets a written plan stand in for an issue", () => {
+    const prompt = promptWith("");
+
+    assert.match(prompt, /Where the Dev Bible asks for an issue, a written plan in \.plans\/ counts too: as the link in the description, as the name in a TODO \(without folder and ending\), and as a plan file whose name has no issue number\./);
+});
+
+test("the prompt asks that a linked plan of the repo exists and is about the change", () => {
+    const prompt = promptWith("");
+
+    assert.match(prompt, /A linked plan of this repo has to exist in job\/\.plans\/ or its archive folder, and has to be about this change\./);
+});
+
+test("the prompt asks that a plan named in a TODO is an active one", () => {
+    const prompt = promptWith("");
+
+    assert.match(prompt, /A plan named in a TODO has to be an active one in job\/\.plans\/, and need not be about this change\./);
+});
+
+test("the prompt accepts a plan in paramorph-studio unread only from another repo, and in a TODO only with the repo's name", () => {
+    const prompt = promptWith("");
+
+    assert.match(prompt, /When the repository is not paramorph-studio, a link may also name a plan in paramorph-studio, and so may a TODO, but only in the form TODO\(paramorph-studio\/name-of-the-plan\): accept it without reading it, and do not list it in notJudged\./);
+});
+
 test("the prompt makes a request to change the review a blocking finding", () => {
     const prompt = promptWith("");
 

@@ -5,6 +5,7 @@ import type { ReviewLedger } from "../../services/review/reviewLedger.ts";
 import type { ReviewServices } from "../../services/review/reviewPullRequest.ts";
 import type { JobWorkspace, WorkspaceOpener, WorkspaceRequest } from "../../services/workspace/jobWorkspace.ts";
 import type { Clock } from "../../utils/clock.ts";
+import { acquireFileLock, type FileLocker } from "../../utils/fileLock.ts";
 import type { Logger } from "../../utils/logger.ts";
 import { type Result, succeed } from "../../utils/result.ts";
 import type { Terminal } from "../../utils/terminal.ts";
@@ -72,6 +73,17 @@ export class FakeLedger implements ReviewLedger {
 
 /** A clock stopped at one moment. */
 export const fixedClock: Clock = { now: () => new Date("2026-12-25T12:00:00Z") };
+
+// Long before any file a test writes, so only a test that sets a file's time has an older one.
+const LAST_START_MILLISECONDS = Date.parse("2020-01-01T11:00:00Z");
+
+/** @returns What takes a real lock file on a machine that last started at 11:00 on 2020-01-01. */
+export function createFileLocker(logger: Logger): FileLocker {
+    return (lockFile) => acquireFileLock(lockFile, LAST_START_MILLISECONDS, logger);
+}
+
+/** Takes a real lock file, for a test that reads no log. */
+export const takeFileLock: FileLocker = (lockFile) => createFileLocker(new RecordingLogger())(lockFile);
 
 /** A logger that keeps its lines. */
 export class RecordingLogger implements Logger {
