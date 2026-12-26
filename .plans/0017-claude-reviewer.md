@@ -39,7 +39,7 @@ Every pull request into `develop` or `main` in every repo that `reviewer/models/
 
 - The App ID comes from `PARAMORPH_REVIEWER_APP_ID` at setup, the same variable `configure-github.sh` reads, and is saved in `settings.json` for the LaunchAgent.
 - The check's external ID records the target branch's commit, so GitHub, not a local file, says whether a head was reviewed against the current target.
-- An owner's accept stands until the head changes, even when the target branch moves: the owner accepted the change itself.
+- An owner's accept stands until the head changes or somebody runs `review` on it by hand, even when the target branch moves: the owner accepted the change itself.
 - The prompt tells Claude that CI already passed. Without that, Claude lists "tests were not run" as not judged on every change, and nothing would ever pass.
 - The key is stored base64-encoded through `security -i` on standard input, because the Keychain item holds one line and an argument would be visible to other processes.
 - Claude runs at max effort, as the owner asked. It is stricter than high: it caught a unit-less name in the clean fixture that high let through. The timeout is 25 minutes, because the slowest dry run took 21 seconds a turn and the turn limit is 60.

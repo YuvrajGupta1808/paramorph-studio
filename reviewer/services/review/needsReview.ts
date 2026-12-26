@@ -13,7 +13,7 @@ export const CLOSED_TITLE = "The pull request was closed during its review";
  * request was closed during the last review. A check the owner accepted stands until the head moves.
  * @param snapshot The pull request and its target branch's tip.
  * @param gateway GitHub.
- * @returns True to review it.
+ * @returns True to review it, or a failure when the check or the CI result cannot be read.
  */
 export async function needsReview({ baseCommitId, pullRequest }: PullRequestSnapshot, gateway: ReviewGateway): Promise<Result<boolean>> {
     const latest = await gateway.readLatestReviewerCheck(pullRequest.headCommitId);
