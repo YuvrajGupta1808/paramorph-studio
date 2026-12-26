@@ -112,9 +112,10 @@ Setup writes a launcher to `~/Library/Application Support/claude-reviewer/bin/cl
 | Path | Holds |
 | --- | --- |
 | `~/Library/Application Support/claude-reviewer/app/` | The installed copy the LaunchAgent runs |
+| `~/Library/Application Support/claude-reviewer/run.lock` | The lock that every poll, review and accept shares |
 | `~/Library/Application Support/claude-reviewer/settings.json` | The App ID and the paths of Node, git and Claude Code |
 | `~/Library/Application Support/claude-reviewer/state.json` | Paused or not, the last poll, failed attempts, any plan-limit pause |
-| `~/Library/Application Support/claude-reviewer/run.lock` and `state.lock` | The lock that every poll, review and accept shares, and the lock of `state.json` |
+| `~/Library/Application Support/claude-reviewer/state.lock` | The lock of `state.json` |
 | `~/Library/LaunchAgents/com.paramorph.claude-reviewer.plist` | The LaunchAgent |
 | `~/Library/Logs/claude-reviewer/poll.log` | One line per event, with IDs only |
 | Keychain item `claude-reviewer` | The App key |
@@ -123,9 +124,9 @@ Setup writes a launcher to `~/Library/Application Support/claude-reviewer/bin/cl
 
 When a command or `poll.log` says that a run is in progress, run the command again or wait for the next poll first: a lock whose process has ended is taken over. If the message stays:
 
-1. Find the lock: `state.lock` when the message says that the state was not changed, and otherwise `run.lock`.
-2. Read the process ID inside the file and check it with `ps -p <process ID>`.
-3. Delete the lock only when that ID belongs to another program.
+1. Find the lock: `state.lock` when the message says that the state was not changed, and otherwise `run.lock`. When the message says that the lock was changing hands, the file to check is the one with `.takeover` at its end, for example `run.lock.takeover`.
+2. Read the process ID inside the file and check it with `ps -p <process ID>`. Delete the file only when that ID belongs to another program.
+3. When the file holds no process ID (the message says `process unknown`), delete it only when `pgrep -fl main.ts` lists no reviewer. Otherwise it stays until the Mac restarts.
 
 ## Tests
 

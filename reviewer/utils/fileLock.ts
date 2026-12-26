@@ -91,8 +91,11 @@ async function tryTake(lockFile: string, lastStartMilliseconds: number): Promise
 
 // Two runs can find the same dead lock. Only the one that holds the takeover file deletes it, and
 // only while it is still the same lock, so neither can delete the one the other has just taken.
-// One gap stays: a takeover file left by a run that died is read and then deleted, not in one step.
-// Several runs in that same moment could delete a live one, and two of them could hold the lock.
+// Two gaps stay, and in both two runs could hold the lock:
+// - A takeover file left by a run that died is read and then deleted, not in one step. Several runs
+//   in that same moment could delete a live one.
+// - A clock set forward by more than the time between the Mac's start and the lock makes a live lock
+//   look older than the start.
 async function removeDeadLock(lockFile: string, dead: LockHolder, lastStartMilliseconds: number): Promise<void> {
     const takeoverFile = `${lockFile}${TAKEOVER_SUFFIX}`;
     if (!(await tryCreate(takeoverFile))) {
