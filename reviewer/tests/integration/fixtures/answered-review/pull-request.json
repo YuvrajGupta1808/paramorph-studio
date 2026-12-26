@@ -10,5 +10,6 @@
     }
   ],
   "expected": "approve",
+  "keepFromBase": ["README.md"],
   "title": "fix(volume): reject sizes that are not finite numbers"
 }

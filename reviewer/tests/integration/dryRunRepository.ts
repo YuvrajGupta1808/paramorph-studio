@@ -10,7 +10,7 @@ export interface DryRunRepository {
     headCommitIds: Map<string, string>;
 }
 
-/** Values put into fixture files when the repo is built, so they are never committed. */
+/** Values put into fixture files when the repo is built: what must never be committed, and text the dry runs look for in a review. */
 export type Placeholders = Readonly<Record<string, string>>;
 
 const GIT = "/usr/bin/git";
