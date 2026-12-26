@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Deletes the finished plans in .plans/archive/ so the weekly sync carries none to main.
-# See "Weekly sync" in README.md. Git history keeps every deleted plan.
+# See "Weekly sync" in standards/README.md. Git history keeps every deleted plan.
 #
 # Usage: clear-archived-plans.sh [target ...]
 #   target   "." for the parent repo or a submodule path such as "core".
@@ -20,7 +20,7 @@ clear_target() {
     local plan_path
 
     if [ ! -d "${archive_path}" ]; then
-        fail "'${target}' has no ${ARCHIVE_DIRECTORY} folder. Run scripts/sync-standards.sh first."
+        fail "'${target}' has no ${ARCHIVE_DIRECTORY} folder. Run standards/scripts/sync-standards.sh first."
     fi
     while IFS= read -r plan_path; do
         rm "${plan_path}"
