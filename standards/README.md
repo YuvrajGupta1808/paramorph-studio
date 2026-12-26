@@ -49,7 +49,7 @@ PARAMORPH_NODE_PATH=/opt/homebrew/opt/node@24/bin/node bash standards/scripts/te
 ```
 
 - Every script is safe to run again at any time.
-- Never edit a synced file inside a repo. Change the source here, sync, and open one pull request per repo.
+- Never edit a synced file inside a repo: the next sync overwrites it.
 - The nightly run in paramorph-studio checks for drift and fails on any.
 
 ## How the sync writes CLAUDE.md

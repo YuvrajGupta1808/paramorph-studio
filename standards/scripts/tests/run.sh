@@ -2,11 +2,12 @@
 # Tests for the scripts in standards/scripts/. Run from anywhere: bash standards/scripts/tests/run.sh
 set -euo pipefail
 
-# The two directories come first because the constants below are built from them.
+# The directories come first because the constants below are built from them.
 SCRIPTS_DIRECTORY="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 readonly SCRIPTS_DIRECTORY
 STANDARDS_DIRECTORY="$(cd "${SCRIPTS_DIRECTORY}/.." && pwd)"
 readonly STANDARDS_DIRECTORY
+readonly WORKFLOWS_DIRECTORY="${STANDARDS_DIRECTORY}/../.github/workflows"
 readonly AUTO_MERGE="${SCRIPTS_DIRECTORY}/auto-merge.sh"
 readonly CLAUDE_REVIEWER_RULESET="${STANDARDS_DIRECTORY}/github-settings/claude-reviewer/ruleset.json"
 readonly CODERABBIT_CONFIG="${STANDARDS_DIRECTORY}/sync-to-all-repos/.coderabbit.yaml"
@@ -17,8 +18,8 @@ readonly EXIT_PASS=0
 readonly GITHUB_ACTIONS_APP_ID=15368
 readonly NEXT_VERSION="${SCRIPTS_DIRECTORY}/next-version.sh"
 readonly POLICY="${SCRIPTS_DIRECTORY}/check-pr-policy.sh"
-readonly REUSABLE_CI_WORKFLOW="${STANDARDS_DIRECTORY}/../.github/workflows/reusable-ci.yml"
-readonly REUSABLE_RELEASE_WORKFLOW="${STANDARDS_DIRECTORY}/../.github/workflows/reusable-release.yml"
+readonly REUSABLE_CI_WORKFLOW="${WORKFLOWS_DIRECTORY}/reusable-ci.yml"
+readonly REUSABLE_RELEASE_WORKFLOW="${WORKFLOWS_DIRECTORY}/reusable-release.yml"
 readonly REVIEWER_DIRECTORY="${STANDARDS_DIRECTORY}/../reviewer"
 # The reviewer runs TypeScript without a build step, which Node does from version 24.
 readonly REVIEWER_NODE_MAJOR=24
@@ -479,6 +480,22 @@ print_workflow_env_value() {
     awk -v name="$2" '$1 == name ":" { print $2; exit }' "$1"
 }
 
+# Prints every script that a workflow names and this repo lacks. The policy script's previous
+# path is left out, because only main still has a file there.
+print_missing_workflow_scripts() {
+    local previous_policy_script script_path
+    previous_policy_script="$(print_workflow_env_value "${REUSABLE_CI_WORKFLOW}" PREVIOUS_POLICY_SCRIPT)"
+    grep -ohE '[A-Za-z0-9_./-]+\.sh' "${WORKFLOWS_DIRECTORY}"/*.yml | sort -u | while IFS= read -r script_path; do
+        if [ "${script_path}" != "${previous_policy_script}" ] && [ ! -f "${STANDARDS_DIRECTORY}/../${script_path}" ]; then
+            echo "${script_path}"
+        fi
+    done
+}
+
+test_workflow_scripts() {
+    assert_equals "every script that a workflow names exists" "" "$(print_missing_workflow_scripts)"
+}
+
 # --- .github/workflows/reusable-ci.yml: the stack step ----------------------
 
 # Runs the stack step as repo $1, in a checkout that holds only the file $2, and prints its
@@ -613,6 +630,7 @@ main() {
     test_stack_step
     test_sync_agent_file
     test_version_step
+    test_workflow_scripts
 
     echo "${passed_count} passed, ${failed_count} failed"
     if [ "${failed_count}" -gt 0 ]; then
