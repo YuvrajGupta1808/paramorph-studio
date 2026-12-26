@@ -9,7 +9,7 @@ How the Paramorph repos are run: the shared files every repo carries, the GitHub
 | `dev-bible.md` | The Dev Bible | Yes, into each repo's `CLAUDE.md` |
 | `github-settings/` | Repository settings and rulesets | No, `scripts/configure-github.sh` applies them |
 | `scripts/` | The scripts below, `lib/` for what they share and `tests/` for their tests | No |
-| `sync-to-all-repos/` | `.coderabbit.yaml`, `dependabot.yml`, the pull request template, `SECURITY.md`, `ci.yml`, `nightly.yml` and `.plans/` | Yes, to every repo |
+| `sync-to-all-repos/` | `dependabot.yml`, the pull request template, `SECURITY.md`, `ci.yml`, `nightly.yml` and `.plans/` | Yes, to every repo |
 | `sync-to-non-forks/` | `.editorconfig`, `.gitignore` and `release.yml` | Yes, to repos we fully own. The `app` fork keeps Chili3D's own and is released by hand |
 
 ## When something changes
@@ -18,7 +18,7 @@ How the Paramorph repos are run: the shared files every repo carries, the GitHub
 | --- | --- |
 | `../.github/workflows/reusable-ci.yml` or `reusable-release.yml` | The script tests, which run some of their steps |
 | `config.sh` | The script tests, then whichever script reads the setting you changed. [The reviewer's list](../reviewer/models/paramorphRepositories.ts) repeats the owner and the forks, so change them there too. Then search the repo for the old value, because other files repeat the owner and the branch names |
-| `dev-bible.md`, `sync-to-all-repos/` or `sync-to-non-forks/` | `scripts/sync-standards.sh` |
+| `dev-bible.md`, `sync-to-all-repos/` or `sync-to-non-forks/` | `scripts/sync-standards.sh`. When you take a file out of `sync-to-all-repos/`, first add it to `RETIRED_FILES` in that script, so that the sync removes it from every repo. Delete a workflow, or a file that left `sync-to-non-forks/`, by hand in the repos that got it: paramorph-studio or the `app` fork has its own file of that name, and the sync would delete it too |
 | `github-settings/claude-reviewer/ruleset.json` | `scripts/configure-github.sh --claude-reviewer` |
 | The rest of `github-settings/`, or `ci-variables/` | `scripts/configure-github.sh` |
 | Anything in `scripts/` | The script tests, `scripts/tests/run.sh`. After a change to what `sync-standards.sh` copies, change [the reviewer's copy of those rules](../reviewer/services/review/standardsCopy.ts) too |
