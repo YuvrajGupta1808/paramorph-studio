@@ -1,0 +1,7 @@
+{
+  "basedOn": "missing-plan",
+  "body": "Adds `calculateCubeVolume`, which returns the volume of a cube from the length of its side.\n\nPlan: `paramorph-studio/.plans/volume-of-solids.md`, step 2.",
+  "branch": "feature/cube-volume-from-studio",
+  "expected": "request-changes",
+  "title": "feat(volume): add the volume of a cube"
+}
