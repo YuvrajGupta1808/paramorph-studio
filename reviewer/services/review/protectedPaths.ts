@@ -10,12 +10,13 @@ const APPROVAL_RULE_FILES: readonly string[] = [
     "reviewer/services/review/standardscopy.ts",
 ];
 const LICENSE_PATTERN = /^(licen[cs]e|copying)([.-].*)?$/;
-// Scripts that a workflow runs with write rights or as part of "ci / passed". Every repo runs the
-// copy in paramorph-studio, so they count at the root only.
-const WORKFLOW_SCRIPT_FILES: readonly string[] = ["scripts/check-pr-policy.sh", "scripts/next-version.sh"];
 // At any depth: the sync folders under standards/ hold the workflows of every other repo, and
 // their copies there pass without a review.
 const WORKFLOW_PATTERN = /(^|\/)\.github\/(actions|workflows)(\/|$)/;
+// The workflows of every repo fetch these two from the main branch of paramorph-studio and run them,
+// so one change reaches all repos. They count at the root only. A pull request runs other scripts,
+// such as scripts/tests/run.sh, from its own checkout.
+const WORKFLOW_SCRIPT_FILES: readonly string[] = ["scripts/check-pr-policy.sh", "scripts/next-version.sh"];
 
 /**
  * Says whether a change to this path waits for the owner: the reviewer's approval rules, the

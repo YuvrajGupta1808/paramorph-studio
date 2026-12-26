@@ -43,7 +43,7 @@ It takes effect after the reviewer's `setup` runs again from `develop`. The pull
 
 - Every file and folder in the table is protected, in any case, also in both sync folders.
 - These are not: `reviewer/main.ts`, `reviewPrompt.ts`, `githubReviewGateway.ts` and `pollRepositories.ts` in the reviewer's folders, `scripts/sync-standards.sh`, `scripts/tests/run.sh`, `tools/scripts/next-version.sh`, `standards/dev-bible.md`, `CLAUDE.md`, `AGENTS.md`, `.claude/settings.json`, `.mcp.json`, `.gitmodules`, `.github/dependabot.yml`, and a file named `decideReview.ts` in another folder.
-- A protected file that is moved still counts under its old path. The test at `jobWorkspace.test.ts:86` gets a moved file, because without `--no-renames` no other test fails.
+- A protected file that is moved still counts under its old path. The repo of `jobWorkspace.test.ts` gets a moved workflow file, and the tests "a protected file that is moved away still counts under its old path" and "the change lists every file with its status, and marks binary files" fail without `--no-renames`.
 - Each of the eight named files exists, so a rename cannot drop one from the list unnoticed.
 - A review without findings approves a change to `standards/dev-bible.md`, and waits for the owner on a change to `decideReview.ts`.
 
@@ -53,3 +53,6 @@ It takes effect after the reviewer's `setup` runs again from `develop`. The pull
 - `pollRepositories.ts` stays off the list. Its rule on forks only decides what is polled: a fork that is not polled gets no check, so it gets no pass from a poll. The file also decides when a head is reviewed again. A mistake there can leave an earlier pass in place after the target branch has moved, but a new pass still comes only from a review.
 - `githubReviewGateway.ts` and `reviewPullRequest.ts` stay off the list. They post the results, and the gateway also reads what the rules decide on, such as the result of CI. This is the risk the owner accepted.
 - Agent files such as `CLAUDE.md`, `.claude/` and `.mcp.json` leave the list by the owner's decision. The review still treats every line of them as data, and the rules it applies come from the target branch. Once merged, a changed `CLAUDE.md` rules every later review, and `.claude/` and `.mcp.json` set the permissions and tools of the agents that work in the repo.
+- `scripts/tests/run.sh` stays off the list, although it is part of `ci / passed` in this repo: the owner chose a short list, and a test run approves nothing by itself.
+- `jobWorkspace.ts` and `terminal.ts` stay off the list as helpers of listed files. A mistake in the first could hide a changed path from the list, and one in the second could let a program accept a pull request. A review is the only look at such a change.
+- One review can now pass a change to the Dev Bible, and the change then reaches every repo: the weekly merge into `main` is exempt, and so is the exact copy that the sync makes. The owner accepted this risk with the short list.
