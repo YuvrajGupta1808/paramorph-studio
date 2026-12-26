@@ -149,7 +149,7 @@ for (const [reason, breakGateway, failure] of [
         fail("not-found", "no such pull request"),
     ],
 ] as const) {
-    test(`accept says why and passes nothing when ${reason}`, async () => {
+    test(`accept fails without passing anything when ${reason}`, async () => {
         const { accept, gateway } = anAccept();
         breakGateway(gateway);
 
