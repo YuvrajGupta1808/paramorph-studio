@@ -2,8 +2,8 @@ import { type ReviewOutcome, reviewPullRequest } from "../services/review/review
 import { toPrintableText } from "../utils/printableText.ts";
 import { MILLISECONDS_PER_SECOND } from "../utils/timeUnits.ts";
 import { type Command, EXIT_CODES } from "./commandContext.ts";
+import { commitLockerFor } from "./commitLocker.ts";
 import { parsePullRequestTarget } from "./parsePullRequestTarget.ts";
-import { withFileLock } from "./withFileLock.ts";
 
 const DRY_RUN_FLAG = "--dry-run";
 
@@ -21,6 +21,10 @@ function describeOutcome(outcome: ReviewOutcome): string {
             return `The review failed (${outcome.error.category}): ${outcome.error.message}${outcome.hasGivenUp ? ". The check failed." : ". The check stays in progress."}`;
         case "kept-changing":
             return "The pull request kept changing during the review. The check stays in progress for the next poll.";
+        case "locked":
+            return `No review was posted: ${outcome.error.message}.`;
+        case "not-needed":
+            return "The pull request changed during the review, and its head commit already has a finished check. No review was posted.";
         case "waiting-for-ci":
             return "Waiting for ci / passed. The check stays in progress until it finishes.";
     }
@@ -41,13 +45,12 @@ export const reviewCommand: Command = {
             context.terminal.print(connected.error.message);
             return EXIT_CODES.failure;
         }
-        return withFileLock(context, context.paths.lockFile, async () => {
-            const services = connected.value.reviewServicesFor(connected.value.gatewayFor(target.value.repository));
-            const outcome = await reviewPullRequest({ isDryRun, pullRequestNumber: target.value.pullRequestNumber }, services);
-            // The report quotes the change, so every line is cleaned before it is printed.
-            context.terminal.print(toPrintableText(`${isDryRun ? "Dry run, nothing posted.\n" : ""}${describeOutcome(outcome)}`));
-            return outcome.kind === "failed" ? EXIT_CODES.failure : EXIT_CODES.success;
-        });
+        const { pullRequestNumber, repository } = target.value;
+        const services = connected.value.reviewServicesFor(connected.value.gatewayFor(repository));
+        const outcome = await reviewPullRequest({ isDryRun, lockCommit: commitLockerFor(context, repository), pullRequestNumber }, services);
+        // The report quotes the change, so every line is cleaned before it is printed.
+        context.terminal.print(toPrintableText(`${isDryRun ? "Dry run, nothing posted.\n" : ""}${describeOutcome(outcome)}`));
+        return outcome.kind === "failed" || outcome.kind === "locked" ? EXIT_CODES.failure : EXIT_CODES.success;
     },
     usage: "review <repo> <number> [--dry-run]",
 };

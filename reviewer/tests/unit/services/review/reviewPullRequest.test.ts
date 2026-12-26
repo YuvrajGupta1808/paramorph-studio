@@ -4,7 +4,8 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
 import type { PipelineState } from "../../../../models/reviewDecision.ts";
-import { CLOSED_TITLE, reviewPullRequest } from "../../../../services/review/reviewPullRequest.ts";
+import { CLOSED_TITLE } from "../../../../services/review/needsReview.ts";
+import { type CommitLocker, reviewPullRequest } from "../../../../services/review/reviewPullRequest.ts";
 import { toInlineCode } from "../../../../utils/markdownText.ts";
 import { fail } from "../../../../utils/result.ts";
 import {
@@ -18,7 +19,7 @@ import {
     NEW_BASE_COMMIT,
     NEW_HEAD_COMMIT,
 } from "../../../fakes/builders.ts";
-import { aReviewWorld, aStateStore, FakeClaude, type FakeReviewWorld } from "../../../fakes/fakeServices.ts";
+import { aRecordingLock, aReviewWorld, aStateStore, createLocks, FakeClaude, type FakeReviewWorld, takeAnyLock } from "../../../fakes/fakeServices.ts";
 
 const PULL_REQUEST_NUMBER = 12;
 
@@ -32,8 +33,16 @@ function worldWith(pipelineState: PipelineState = "passed"): FakeReviewWorld {
     return world;
 }
 
-function review(world: FakeReviewWorld, isDryRun = false) {
-    return reviewPullRequest({ isDryRun, pullRequestNumber: PULL_REQUEST_NUMBER }, world.services);
+function review(world: FakeReviewWorld, isDryRun = false, lockCommit: CommitLocker = takeAnyLock) {
+    return reviewPullRequest({ isDryRun, lockCommit, pullRequestNumber: PULL_REQUEST_NUMBER }, world.services);
+}
+
+function moveHeadDuringReview(world: FakeReviewWorld): void {
+    world.gateway.onReadPullRequest = (readCount) => {
+        if (readCount === 2) {
+            world.gateway.pullRequests.set(PULL_REQUEST_NUMBER, aPullRequest({ headCommitId: NEW_HEAD_COMMIT }));
+        }
+    };
 }
 
 function useClaude(world: FakeReviewWorld, claude: FakeClaude): void {
@@ -240,11 +249,7 @@ test("a develop-to-main pull request with one unreviewed commit gets a normal re
 
 test("a head that moves before posting starts the review again on the new head", async () => {
     const world = worldWith();
-    world.gateway.onReadPullRequest = (readCount) => {
-        if (readCount === 2) {
-            world.gateway.pullRequests.set(PULL_REQUEST_NUMBER, aPullRequest({ headCommitId: NEW_HEAD_COMMIT }));
-        }
-    };
+    moveHeadDuringReview(world);
 
     await review(world);
 
@@ -252,6 +257,15 @@ test("a head that moves before posting starts the review again on the new head",
     assert.equal(world.gateway.postedReviews[0]?.review.commitId, NEW_HEAD_COMMIT);
     assert.equal(world.gateway.latestCheckOn(HEAD_COMMIT)?.status, "in_progress");
     assert.equal(world.gateway.latestCheckOn(NEW_HEAD_COMMIT)?.conclusion, "success");
+});
+
+test("a review that starts again says so in the log, with the repo and the number", async () => {
+    const world = worldWith();
+    moveHeadDuringReview(world);
+
+    await review(world);
+
+    assert.deepEqual(world.logger.lines, ["info paramorph-core#12 moved during the review; starting again"]);
 });
 
 test("a target branch that moves before posting starts the review again", async () => {
@@ -318,6 +332,78 @@ test("a state file that the disk refuses fails the check of a failed review", as
     await review(world);
 
     assert.equal(world.gateway.latestCheckOn(HEAD_COMMIT)?.conclusion, "failure");
+});
+
+test("a check that cannot be opened ends the review as a failure", async () => {
+    const world = worldWith();
+    const error = { category: "unavailable", message: "GitHub is down" } as const;
+    world.gateway.failures.set("createCheck", error);
+
+    const outcome = await review(world);
+
+    assert.deepEqual(outcome, { error, hasGivenUp: false, kind: "failed" });
+});
+
+test("a check that cannot be opened counts no attempt", async () => {
+    const world = worldWith();
+    world.gateway.failures.set("createCheck", { category: "unavailable", message: "GitHub is down" });
+
+    await review(world);
+
+    assert.equal(world.ledger.attempts.size, 0);
+});
+
+test("nothing is reviewed or written while another run holds the head commit's lock", async () => {
+    const world = worldWith();
+    const lockCommit = createLocks();
+    await lockCommit(HEAD_COMMIT);
+
+    const outcome = await review(world, false, lockCommit);
+
+    assert.equal(outcome.kind, "locked");
+    assert.deepEqual([world.claude.prompts.length, world.gateway.checks.length], [0, 0]);
+});
+
+test("a dry run does not start while another run holds the head commit's lock", async () => {
+    const world = worldWith();
+    const lockCommit = createLocks();
+    await lockCommit(HEAD_COMMIT);
+
+    const outcome = await review(world, true, lockCommit);
+
+    assert.deepEqual([outcome.kind, world.claude.prompts.length], ["locked", 0]);
+});
+
+test("a finished review gives its head commit's lock back", async () => {
+    const world = worldWith();
+    const lockCommit = createLocks();
+
+    await review(world, false, lockCommit);
+
+    const lock = await lockCommit(HEAD_COMMIT);
+    assert.equal(lock.isOk, true);
+});
+
+test("a review that starts again on a head commit another run holds writes nothing there", async () => {
+    const world = worldWith();
+    const lockCommit = createLocks();
+    await lockCommit(NEW_HEAD_COMMIT);
+    moveHeadDuringReview(world);
+
+    const outcome = await review(world, false, lockCommit);
+
+    assert.equal(outcome.kind, "locked");
+    assert.deepEqual([world.gateway.postedReviews.length, world.gateway.latestCheckOn(NEW_HEAD_COMMIT)], [0, undefined]);
+});
+
+test("a review that starts again gives back its old head commit's lock before it takes the new one's", async () => {
+    const world = worldWith();
+    moveHeadDuringReview(world);
+    const { events, lockCommit } = aRecordingLock();
+
+    await review(world, false, lockCommit);
+
+    assert.deepEqual(events, [`take ${HEAD_COMMIT}`, `release ${HEAD_COMMIT}`, `take ${NEW_HEAD_COMMIT}`, `release ${NEW_HEAD_COMMIT}`]);
 });
 
 test("a pull request closed during its review ends it after one Claude run, with no review and a failed check", async () => {

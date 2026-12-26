@@ -3,13 +3,13 @@ import type { ChangeSet } from "../../models/changeSet.ts";
 import type { ReviewFindings } from "../../models/finding.ts";
 import type { ClaudeReview, ClaudeReviewer } from "../../services/claude/claudeCodeReviewer.ts";
 import type { ReviewLedger } from "../../services/review/reviewLedger.ts";
-import type { ReviewServices } from "../../services/review/reviewPullRequest.ts";
+import type { CommitLocker, ReviewServices } from "../../services/review/reviewPullRequest.ts";
 import { StateStore } from "../../services/state/stateStore.ts";
 import type { JobWorkspace, WorkspaceOpener, WorkspaceRequest } from "../../services/workspace/jobWorkspace.ts";
 import type { Clock } from "../../utils/clock.ts";
-import { acquireFileLock, type FileLocker, type Sleep, waitForFileLock } from "../../utils/fileLock.ts";
+import { acquireFileLock, type FileLocker, type ReleaseLock, type Sleep, waitForFileLock } from "../../utils/fileLock.ts";
 import type { Logger } from "../../utils/logger.ts";
-import { type Result, succeed } from "../../utils/result.ts";
+import { fail, type Result, succeed } from "../../utils/result.ts";
 import type { Terminal } from "../../utils/terminal.ts";
 import { aChangeSet, aUsage } from "./builders.ts";
 import { FakeGateway } from "./fakeGateway.ts";
@@ -17,6 +17,8 @@ import { FakeGateway } from "./fakeGateway.ts";
 /** A Claude that answers from a script and records every prompt. */
 export class FakeClaude implements ClaudeReviewer {
     answer: Result<ClaudeReview>;
+    /** Called once, while the first review runs, so a test can change something in the middle of it. */
+    onFirstReview: () => Promise<unknown> = async () => undefined;
     prompts: string[] = [];
 
     constructor(findings: ReviewFindings = { findings: [], notJudged: [] }) {
@@ -25,6 +27,9 @@ export class FakeClaude implements ClaudeReviewer {
 
     async review(prompt: string): Promise<Result<ClaudeReview>> {
         this.prompts.push(prompt);
+        if (this.prompts.length === 1) {
+            await this.onFirstReview();
+        }
         return this.answer;
     }
 }
@@ -95,6 +100,31 @@ export const takeFileLock: FileLocker = (lockFile) => createFileLocker(new Recor
 /** @returns A store on a real file with a real lock. */
 export function aStateStore(stateFile: string, lockFile: string, sleep: Sleep = letOthersRun): StateStore {
     return new StateStore(stateFile, fixedClock, () => waitForFileLock(() => takeFileLock(lockFile), sleep));
+}
+
+/** A lock that is always free. */
+export const takeAnyLock = async (): Promise<Result<ReleaseLock>> => succeed(async () => undefined);
+
+/** @returns A commit lock that is always free, and a list of each take and release. */
+export function aRecordingLock() {
+    const events: string[] = [];
+    const lockCommit: CommitLocker = async (commitId) => {
+        events.push(`take ${commitId}`);
+        return succeed(async () => void events.push(`release ${commitId}`));
+    };
+    return { events, lockCommit };
+}
+
+/** @returns Locks kept in memory. A second take of the same one fails until the first is released. */
+export function createLocks() {
+    const held = new Set<string>();
+    return async (name: string): Promise<Result<ReleaseLock>> => {
+        if (held.has(name)) {
+            return fail("held", "another run has the lock");
+        }
+        held.add(name);
+        return succeed(async () => void held.delete(name));
+    };
 }
 
 /** A logger that keeps its lines. */

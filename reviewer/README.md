@@ -30,10 +30,10 @@ The reviewer never uses the `neutral` or `skipped` results, because GitHub count
 
 ### What restarts or redoes a review
 
-- Just before posting, the reviewer reads the pull request again. If the head commit, the target branch or that branch's tip has moved, it starts again, up to 3 times. After that the check stays in progress for the next poll.
+- Just before posting, the reviewer reads the pull request again. If the head commit, the target branch or that branch's tip has moved, it starts again, with at most 3 starts in all. After that the check stays in progress for the next poll. A poll does not start again when no review is needed any more, for example because the pull request became a draft or now targets a branch that polls do not review. The check it had opened then stays in progress, and never passes, until a review runs on that commit again. A `review` by hand always runs once. It does not start again when the head commit got an accept or a finished review in the meantime, and it says so. Each start takes the lock of its head commit again, also when that commit is the same. When another run, for example an `accept`, holds it by then, the review ends there, and the check it had opened stays in progress as well.
 - When the target branch moves after a review, the next poll reviews the head again.
 - When `ci / passed` failed and CI runs again on the same commit, the next poll puts the check back in progress and reviews once CI passes.
-- An owner's accept stands until the head commit changes.
+- An owner's accept stands until the head commit changes or somebody runs `review` on it by hand.
 - A pull request that is closed or merged during its review gets no review, and its check fails. One that is already closed when its review starts gets no review and no new check, and an unfinished check on its head commit fails.
 - A pull request that is closed between two polls while its check still waits, for example for CI, keeps an unfinished check, because a poll lists only open pull requests. The same is true of one that is closed during a review that then fails or reaches the plan limit. An unfinished check never passes.
 - If one of these closed pull requests is opened again, the next poll reviews it.
@@ -44,6 +44,7 @@ The reviewer never uses the `neutral` or `skipped` results, because GitHub count
 - When a poll or a `review` by hand is stopped, by `setup`, a shutdown, Ctrl-C or a closed terminal, it ends every Claude session it started. After a forced kill (SIGKILL) it cannot, and a session then ends at its own turn limit.
 - A Claude plan limit keeps the check in progress and pauses every poll for 30 minutes. It does not count as an attempt. If the pause cannot be saved in `state.json`, the next poll asks Claude again.
 - When `state.json` cannot be read, a poll reviews nothing, logs an error and exits with a failure.
+- When the lock file of a head commit cannot be used, nothing is reviewed or accepted on that commit and no check changes. A poll logs an error and goes on with the next pull request, and `review` and `accept` say so and exit with a failure. The message names the disk's error code, for example `EACCES` for missing rights on `locks/` or `ENOSPC` for a full disk. Fix that cause, and the next poll tries again.
 - Claude's answer is rejected when it does not fit the schema, holds a verdict, or names a file that is not in the change.
 
 ### What gets posted
@@ -102,19 +103,20 @@ Setup writes a launcher to `~/Library/Application Support/claude-reviewer/bin/cl
 | `setup` | Creates or updates the settings, key, installed copy and LaunchAgent. Run it from the repo. |
 | `status` | Shows the App ID, whether the key is in the Keychain (never the key), the LaunchAgent, the last poll and any plan-limit pause. |
 | `waiting` | Lists the open pull requests whose check waits for the owner, and the approved ones that an open comment thread keeps from merging. |
-| `review <repo> <number> [--dry-run]` | Reviews one pull request now, a fork's or a draft included. With `--dry-run` it prints the result and posts nothing. |
+| `review <repo> <number> [--dry-run]` | Reviews one pull request now, a fork's or a draft included. With `--dry-run` it prints the result and posts nothing. It still counts as a run on that head commit: until it ends, `accept` refuses it and polls leave it out. |
 | `accept <repo> <number>` | In an interactive terminal only: says first when auto-merge is on, because accepting then merges the pull request; shows the change, asks for the pull request's number, then passes the check as "Accepted by the owner" and leaves a comment saying so. |
 | `pause`, `resume` | Stops polls from reviewing, and starts them again. `review` and `accept` still work while paused. |
 | `poll` | One pass over every repo. The LaunchAgent runs it. |
 
-`<repo>` is a GitHub name such as `paramorph-core`, a folder name such as `core`, or `studio`. A poll, a review and an accept never overlap: they share one lock.
+`<repo>` is a GitHub name such as `paramorph-core`, a folder name such as `core`, or `studio`. Only one poll runs at a time. `review` and `accept` work beside it, but never on a head commit that another run is working on. Each head commit has its own lock, because two pull requests with the same one share its check.
 
 ## Files on the Mac
 
 | Path | Holds |
 | --- | --- |
 | `~/Library/Application Support/claude-reviewer/app/` | The installed copy the LaunchAgent runs |
-| `~/Library/Application Support/claude-reviewer/run.lock` | The lock that every poll, review and accept shares |
+| `~/Library/Application Support/claude-reviewer/locks/` | One lock for each head commit at work, and those that stopped runs left behind |
+| `~/Library/Application Support/claude-reviewer/run.lock` | The lock of the poll |
 | `~/Library/Application Support/claude-reviewer/settings.json` | The App ID and the paths of Node, git and Claude Code |
 | `~/Library/Application Support/claude-reviewer/state.json` | Paused or not, the last poll, failed attempts, any plan-limit pause |
 | `~/Library/Application Support/claude-reviewer/state.lock` | The lock of `state.json` |
@@ -126,9 +128,11 @@ Setup writes a launcher to `~/Library/Application Support/claude-reviewer/bin/cl
 
 When a command or `poll.log` says that a run is in progress or that the lock was changing hands, run the command again or wait for the next poll first: a lock whose process has ended is taken over. If the message stays:
 
-1. Find the lock: `state.lock` when the message says that the state was not changed, and otherwise `run.lock`. When the message says that the lock was changing hands, the file to check is the one with `.takeover` at its end, for example `run.lock.takeover`.
+1. Find the lock. `state.lock` when the message says that the state was not changed, `run.lock` when a poll did not start. Otherwise it is the head commit's in `locks/`, named after the repo and the commit that the message gives, for example `paramorph-core-<commit>.lock`. When the message says that the lock was changing hands, the file to check is the one with `.takeover` at its end, for example `run.lock.takeover`.
 2. Read the process ID inside the file and check it with `ps -p <process ID>`. Delete the file only when that ID belongs to another program.
 3. When the file holds no process ID, delete it only when `pgrep -fl main.ts` lists no reviewer. Otherwise it stays until the Mac restarts.
+
+A run that was stopped can leave its lock in `locks/`. Such a file is harmless, because the next run on that head commit takes it over. You may delete it when `pgrep -fl main.ts` lists no reviewer.
 
 ## Tests
 

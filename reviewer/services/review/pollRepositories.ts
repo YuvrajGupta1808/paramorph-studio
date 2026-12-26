@@ -1,4 +1,4 @@
-import type { PullRequest } from "../../models/pullRequest.ts";
+import type { PullRequest, PullRequestSnapshot } from "../../models/pullRequest.ts";
 import type { RepositoryIdentity } from "../../models/repositoryIdentity.ts";
 import { fullNameOf } from "../../models/repositoryIdentity.ts";
 import type { ReviewerState } from "../../models/reviewerSettings.ts";
@@ -6,13 +6,13 @@ import type { ReviewGateway } from "../../models/reviewGateway.ts";
 import type { Clock } from "../../utils/clock.ts";
 import { type Logger, logIfFailed } from "../../utils/logger.ts";
 import { type Result, succeed } from "../../utils/result.ts";
-import { parseCheckMarker } from "./checkMarker.ts";
-import { PIPELINE_FAILED_HEADLINE } from "./decideReview.ts";
-import { CLOSED_TITLE, reviewPullRequest, type ReviewServices } from "./reviewPullRequest.ts";
+import { needsReview } from "./needsReview.ts";
+import { type CommitLocker, type ReviewOutcome, reviewPullRequest, type ReviewServices } from "./reviewPullRequest.ts";
 
 /** What one poll uses. */
 export interface PollServices {
     clock: Clock;
+    commitLockerFor: (repository: RepositoryIdentity) => CommitLocker;
     gatewayFor: (repository: RepositoryIdentity) => ReviewGateway;
     loadState: () => Promise<Result<ReviewerState>>;
     logger: Logger;
@@ -41,41 +41,25 @@ export function isPolledPullRequest(pullRequest: PullRequest, repository: Reposi
     );
 }
 
-/**
- * Says whether a head commit needs a review now: it has no finished check for the target
- * branch's current tip, its check failed on a CI run that has since been redone, or its pull
- * request was closed during the last review. A check the owner accepted stands until the head moves.
- * @param pullRequest The pull request.
- * @param gateway GitHub.
- * @returns True to review it.
- */
-export async function needsReview(pullRequest: PullRequest, gateway: ReviewGateway): Promise<Result<boolean>> {
-    const latest = await gateway.readLatestReviewerCheck(pullRequest.headCommitId);
-    if (!latest.isOk) {
-        return latest;
+function logOutcome(logger: Logger, name: string, outcome: ReviewOutcome): void {
+    if (outcome.kind === "locked") {
+        // A lock that another run holds is no error, but one whose file cannot be used is.
+        const level = outcome.error.category === "held" ? "info" : "error";
+        logger[level](`${name}: not reviewed: ${outcome.error.message}`);
+    } else if (outcome.kind !== "not-needed" || outcome.hasStarted) {
+        // Most pull requests of a poll need no review, and a line for each would hide the rest.
+        logger.info(`${name}: ${outcome.kind}`);
     }
-    if (latest.value === null || !latest.value.isCompleted || latest.value.title === CLOSED_TITLE) {
-        return succeed(true);
-    }
-    const marker = parseCheckMarker(latest.value.externalId);
-    if (marker?.isAccepted === true && latest.value.conclusion === "success") {
-        return succeed(false);
-    }
-    // CI can run again on the same commit, after a re-run or an edited title, so a failure is not final.
-    if (latest.value.title === PIPELINE_FAILED_HEADLINE) {
-        const pipelineState = await gateway.readPipelineState(pullRequest.headCommitId);
-        if (!pipelineState.isOk) {
-            return pipelineState;
-        }
-        if (pipelineState.value !== "failed") {
-            return succeed(true);
-        }
-    }
-    const baseCommitId = await gateway.readBranchHead(pullRequest.baseBranch);
-    if (!baseCommitId.isOk) {
-        return baseCommitId;
-    }
-    return succeed(marker === null || marker.baseCommitId !== baseCommitId.value);
+}
+
+// Returns false when Claude's plan limit was reached.
+async function pollPullRequest(repository: RepositoryIdentity, pullRequestNumber: number, gateway: ReviewGateway, services: PollServices): Promise<boolean> {
+    // The list can be older than a push, a review or an accept by hand, so the review asks with the copy it reads itself.
+    const isNeeded = async (snapshot: PullRequestSnapshot) => (isPolledPullRequest(snapshot.pullRequest, repository) ? needsReview(snapshot, gateway) : succeed(false));
+    const lockCommit = services.commitLockerFor(repository);
+    const outcome = await reviewPullRequest({ isDryRun: false, isNeeded, lockCommit, pullRequestNumber }, services.reviewServicesFor(gateway));
+    logOutcome(services.logger, `${repository.name}#${pullRequestNumber}`, outcome);
+    return outcome.kind !== "failed" || outcome.error.category !== "plan-limit";
 }
 
 // Returns false when Claude's plan limit was reached, so the poll stops early.
@@ -86,18 +70,8 @@ async function pollRepository(repository: RepositoryIdentity, services: PollServ
         services.logger.error(`${repository.name}: ${pullRequests.error.message}`);
         return true;
     }
-    for (const pullRequest of pullRequests.value.filter((pull) => isPolledPullRequest(pull, repository))) {
-        const isNeeded = await needsReview(pullRequest, gateway);
-        if (!isNeeded.isOk) {
-            services.logger.error(`${repository.name}#${pullRequest.number}: ${isNeeded.error.message}`);
-            continue;
-        }
-        if (!isNeeded.value) {
-            continue;
-        }
-        const outcome = await reviewPullRequest({ isDryRun: false, pullRequestNumber: pullRequest.number }, services.reviewServicesFor(gateway));
-        services.logger.info(`${repository.name}#${pullRequest.number}: ${outcome.kind}`);
-        if (outcome.kind === "failed" && outcome.error.category === "plan-limit") {
+    for (const { number } of pullRequests.value.filter((pull) => isPolledPullRequest(pull, repository))) {
+        if (!(await pollPullRequest(repository, number, gateway, services))) {
             return false;
         }
     }

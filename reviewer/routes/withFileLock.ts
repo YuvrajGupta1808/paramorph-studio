@@ -3,7 +3,7 @@ import { type CommandContext, EXIT_CODES } from "./commandContext.ts";
 /**
  * Runs a command body while holding a lock, so two runs never do the same work at once.
  * @param context The command context, for the lock and the terminal.
- * @param lockFile Where the lock lives. Every command passes the one run lock.
+ * @param lockFile Where the lock lives. A poll passes the run lock.
  * @param body The work to do.
  * @returns The body's exit code, or failure when the lock cannot be taken.
  */

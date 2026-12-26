@@ -2,8 +2,9 @@ import { generateKeyPairSync } from "node:crypto";
 import type { ChangedFile, ChangeSet } from "../../models/changeSet.ts";
 import type { ClaudeUsage } from "../../models/claudeUsage.ts";
 import type { Finding } from "../../models/finding.ts";
+import { STANDARDS_REPOSITORY } from "../../models/paramorphRepositories.ts";
 import type { PullRequest } from "../../models/pullRequest.ts";
-import type { RepositoryIdentity } from "../../models/repositoryIdentity.ts";
+import { fullNameOf, type RepositoryIdentity } from "../../models/repositoryIdentity.ts";
 import type { ProcessOutcome } from "../../utils/runProcess.ts";
 
 /** Fixed commit IDs, one letter repeated, so a failing test shows which commit it means. */
@@ -44,6 +45,12 @@ export function aPullRequest(overrides: Partial<PullRequest> = {}): PullRequest 
         url: "https://github.invalid/example/paramorph-core/pull/12",
         ...overrides,
     };
+}
+
+/** @returns An open pull request from a branch in paramorph-studio into develop, a repo that a real command knows. */
+export function aStudioPullRequest(overrides: Partial<PullRequest> = {}): PullRequest {
+    const repositoryName = fullNameOf(STANDARDS_REPOSITORY);
+    return aPullRequest({ baseRepository: repositoryName, headRepository: repositoryName, ...overrides });
 }
 
 /** @returns One changed source file. */
