@@ -31,11 +31,11 @@ How every Paramorph repo is built. It binds every person and every coding agent.
 ## Branches and pull requests
 
 - Branch from `develop` as `chore/`, `docs/`, `feature/`, `fix/`, `refactor/` or `test/`, in lower case with hyphens: `feature/proof-match-score`.
-- A `hotfix/` branch is cut from `main` for an urgent fix to released code, then `main` is merged back into `develop` by hand, with a merge commit. A squash would leave `main`'s commits out of `develop`.
+- A `hotfix/` branch is cut from `main` for an urgent fix to released code, then `main` is merged back into `develop` through a pull request. Once its checks pass, it is merged by hand with a merge commit, never with `--admin`: a squash would leave `main`'s commits out of `develop`.
 - `main` is the default branch. It holds released code, the code customers see.
 - Never push to `main` or `develop` directly.
 - The pull request title is a Conventional Commit of at most 100 characters: `feat(proof): show mismatched volume in red`.
-- One pull request does one thing and links its issue with `Closes #12`, or its plan by path: `.plans/proof-match-score.md` for a plan on the pull request's branch, or `paramorph-studio/.plans/proof-match-score.md` for one in paramorph-studio. A small fix, a chore or a docs change may give its reason in the description instead.
+- One pull request does one thing and links its issue with `Closes #12`, or its plan by path: `.plans/proof-match-score.md` for a plan on the pull request's branch, or `paramorph-studio/.plans/proof-match-score.md` for one in paramorph-studio. A feature links the plan in its own repo. A small fix, a chore or a docs change may give its reason in the description instead.
 - Work branches are squashed into `develop`. `develop` is merged into `main` with a merge commit once a week.
 - `ci / passed` must be green before any merge.
 - Claude reviewer reviews every pull request into `develop` or `main` against this Bible, through a private GitHub App on the owner's Mac. Its "Claude reviewer" check fails on a failed CI or a blocking finding, waits for the owner on a protected file, a change over 3,000 lines or anything it could not judge, and passes otherwise. How it works: `reviewer/README.md` in paramorph-studio.
