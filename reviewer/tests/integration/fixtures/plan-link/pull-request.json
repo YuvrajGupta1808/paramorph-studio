@@ -1,7 +1,7 @@
 {
-  "basedOn": "clean-change",
-  "body": "boxVolume now returns a failed result when a side is NaN or infinite, instead of a NaN or infinite volume.\n\nPlan: `.plans/finite-box-sizes.md`, step 1.",
-  "branch": "fix/finite-sizes-plan",
+  "basedOn": "missing-plan",
+  "body": "Adds `calculateCubeVolume`, which returns the volume of a cube from the length of its side.\n\nPlan: `.plans/cube-volume.md`, step 1.",
+  "branch": "feature/cube-volume",
   "expected": "approve",
-  "title": "fix(volume): reject sizes that are not finite numbers"
+  "title": "feat(volume): add the volume of a cube"
 }
