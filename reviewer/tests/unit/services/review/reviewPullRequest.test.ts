@@ -156,6 +156,7 @@ test("anything Claude could not judge waits for the owner", async () => {
     await review(world);
 
     assert.equal(world.gateway.latestCheckOn(HEAD_COMMIT)?.conclusion, "action_required");
+    assert.match(world.gateway.postedReviews[0]?.review.body ?? "", /Needs running to judge\./);
 });
 
 test("a binary file waits for the owner even when Claude says nothing about it", async () => {
@@ -596,6 +597,7 @@ test("a review still posts every finding when GitHub's file list cannot be read"
 
     assert.equal(outcome.kind, "decided");
     assert.match(world.gateway.postedReviews[0]?.review.body ?? "", /Could not be placed on a line of the diff:[\s\S]*The new volume has no test/);
+    assert.ok(world.logger.lines.includes("error paramorph-core#12: could not read the lines of the diff: GitHub is down"));
 });
 
 test("a review without findings does not ask for the file list", async () => {
