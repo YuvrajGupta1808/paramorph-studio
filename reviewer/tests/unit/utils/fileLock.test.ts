@@ -5,6 +5,7 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { test, type TestContext } from "node:test";
 import { setImmediate as nextTurn } from "node:timers/promises";
+import { errorCodeOf } from "../../../utils/diskError.ts";
 import { calculateLastStartMilliseconds } from "../../../utils/fileLock.ts";
 import { createFileLocker, fixedClock, RecordingLogger, takeFileLock as acquire } from "../../fakes/fakeServices.ts";
 
@@ -92,8 +93,11 @@ test("a lock whose owner is still being written is never taken over", async (t) 
 function readIfPresent(file: string): string | null {
     try {
         return readFileSync(file, "utf8");
-    } catch {
-        return null;
+    } catch (error) {
+        if (errorCodeOf(error) === "ENOENT") {
+            return null;
+        }
+        throw error;
     }
 }
 

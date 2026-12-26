@@ -85,17 +85,17 @@ async function handleFailure(services: ReviewServices, snapshot: PullRequestSnap
         logIfFailed(services.logger, await gateway.updateCheck(checkId, waiting), "mark the check as waiting for Claude");
         return { error, hasGivenUp: false, kind: "failed" };
     }
-    const attempt = await services.ledger.recordAttempt(reviewKeyOf(services, snapshot));
-    logIfFailed(services.logger, attempt, "record the failed attempt");
+    const attemptCount = await services.ledger.recordAttempt(reviewKeyOf(services, snapshot));
+    logIfFailed(services.logger, attemptCount, "record the failed attempt");
     // A message can name a branch, and git allows "<" in branch names, so HTML is escaped.
     const message = escapeHtml(maskSecrets(error.message));
-    if (attempt.isOk && attempt.value < ATTEMPT_LIMIT) {
-        const retrying = { summary: `Attempt ${attempt.value} failed (${error.category}: ${message}). The next poll tries again.`, title: "Retrying the review" };
+    if (attemptCount.isOk && attemptCount.value < ATTEMPT_LIMIT) {
+        const retrying = { summary: `Attempt ${attemptCount.value} failed (${error.category}: ${message}). The next poll tries again.`, title: "Retrying the review" };
         logIfFailed(services.logger, await gateway.updateCheck(checkId, retrying), "mark the check as retrying");
         return { error, hasGivenUp: false, kind: "failed" };
     }
     // Attempts that cannot be counted could go on for ever, so the first one ends the review.
-    const attemptPhrase = attempt.isOk ? `${attempt.value} times` : "and its attempts cannot be counted";
+    const attemptPhrase = attemptCount.isOk ? `${attemptCount.value} times` : "and its attempts cannot be counted";
     const summary = `The review failed ${attemptPhrase} (${error.category}: ${message}). Run \`review\` on this pull request to try again.`;
     const failed = await gateway.completeCheck(checkId, "failure", { summary, title: "The reviewer could not finish" }, snapshot.pullRequest.url);
     logIfFailed(services.logger, failed, "fail the check");

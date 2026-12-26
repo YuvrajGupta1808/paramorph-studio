@@ -121,12 +121,13 @@ export async function pollRepositories(services: PollServices): Promise<Result<s
     if (limitedUntil !== null && Date.parse(limitedUntil) > services.clock.now().getTime()) {
         return succeed(`not polled: waiting for Claude's plan limit until ${limitedUntil}`);
     }
+    let summary = "polled every repo";
     for (const repository of services.repositories) {
         if (!(await pollRepository(repository, services))) {
-            logIfFailed(services.logger, await services.recordPoll("stopped early: Claude's plan limit was reached"), "record the poll");
-            return succeed("stopped early: Claude's plan limit was reached");
+            summary = "stopped early: Claude's plan limit was reached";
+            break;
         }
     }
-    logIfFailed(services.logger, await services.recordPoll("polled every repo"), "record the poll");
-    return succeed("polled every repo");
+    logIfFailed(services.logger, await services.recordPoll(summary), "record the poll");
+    return succeed(summary);
 }
