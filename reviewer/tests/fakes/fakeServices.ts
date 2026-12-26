@@ -92,9 +92,9 @@ export function createFileLocker(logger: Logger): FileLocker {
 /** Takes a real lock file, for a test that reads no log. */
 export const takeFileLock: FileLocker = (lockFile) => createFileLocker(new RecordingLogger())(lockFile);
 
-/** @returns A store on a real file, whose lock is the same path with .lock at its end. */
-export function aStateStore(stateFile: string, clock: Clock = fixedClock, sleep: Sleep = letOthersRun): StateStore {
-    return new StateStore(stateFile, clock, () => waitForFileLock(() => takeFileLock(`${stateFile}.lock`), sleep));
+/** @returns A store on a real file with a real lock. */
+export function aStateStore(stateFile: string, lockFile: string, sleep: Sleep = letOthersRun): StateStore {
+    return new StateStore(stateFile, fixedClock, () => waitForFileLock(() => takeFileLock(lockFile), sleep));
 }
 
 /** A logger that keeps its lines. */

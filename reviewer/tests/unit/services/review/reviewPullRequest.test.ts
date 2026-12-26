@@ -313,7 +313,7 @@ test("a state file that the disk refuses fails the check of a failed review", as
     const world = worldWith();
     world.claude.answer = fail("timeout", "Claude Code took too long");
     // A folder in place of the file, so the disk refuses to read it.
-    world.services.ledger = aStateStore(stateDirectory);
+    world.services.ledger = aStateStore(stateDirectory, `${stateDirectory}.lock`);
 
     await review(world);
 
