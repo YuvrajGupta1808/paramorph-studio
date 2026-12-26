@@ -7,6 +7,7 @@ import type { Clock } from "../../utils/clock.ts";
 import { logUntakenLock } from "../../utils/fileLock.ts";
 import { type Logger, logIfFailed, withName } from "../../utils/logger.ts";
 import { type ErrorCategory, type Result, succeed } from "../../utils/result.ts";
+import { isWaitInForce } from "../state/isWaitInForce.ts";
 import { needsReview } from "./needsReview.ts";
 import { type CommitLocker, type ReviewOutcome, reviewPullRequest, type ReviewServices } from "./reviewPullRequest.ts";
 
@@ -96,8 +97,8 @@ export async function pollRepositories(services: PollServices): Promise<Result<s
     if (state.value.paused) {
         return succeed("not polled: the reviewer is paused");
     }
-    const limitedUntil = state.value.limitedUntil;
-    if (limitedUntil !== null && Date.parse(limitedUntil) > services.clock.now().getTime()) {
+    const { limitedUntil } = state.value;
+    if (isWaitInForce(limitedUntil, services.clock.now())) {
         return succeed(`not polled: waiting for Claude until ${limitedUntil}`);
     }
     let summary = "polled every repo";

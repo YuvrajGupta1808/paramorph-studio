@@ -3,6 +3,7 @@ import type { Clock } from "../../utils/clock.ts";
 import type { Result } from "../../utils/result.ts";
 import type { ReviewerPaths } from "../../utils/reviewerPaths.ts";
 import { isOverloadKey } from "../review/failureKeys.ts";
+import { isWaitInForce } from "../state/isWaitInForce.ts";
 import { loadSettings } from "../state/settingsStore.ts";
 import type { AppKeyStore } from "./keychain.ts";
 import type { LaunchAgentControl } from "./launchAgent.ts";
@@ -16,12 +17,6 @@ export interface StatusSources {
     paths: ReviewerPaths;
 }
 
-// The state keeps the end of the last wait, so one that has passed is no wait any more.
-function describeWait(limitedUntil: string | null, now: Date): string {
-    const isWaiting = limitedUntil !== null && Date.parse(limitedUntil) > now.getTime();
-    return `Waiting for Claude until: ${isWaiting ? limitedUntil : "not waiting"}`;
-}
-
 function describeState(state: Result<ReviewerState>, now: Date): string[] {
     if (!state.isOk) {
         return [`State: ${state.error.message}`];
@@ -32,7 +27,7 @@ function describeState(state: Result<ReviewerState>, now: Date): string[] {
     return [
         `Paused: ${value.paused ? "yes" : "no"}`,
         `Last poll: ${value.lastPollFinishedAt ?? "never"}${value.lastPollSummary === null ? "" : ` (${value.lastPollSummary})`}`,
-        describeWait(value.limitedUntil, now),
+        `Waiting for Claude until: ${isWaitInForce(value.limitedUntil, now) ? value.limitedUntil : "not waiting"}`,
         `Reviews with failed attempts: ${failureKeys.length - overloadCount}`,
         `Head commits with overloads: ${overloadCount}`,
     ];

@@ -1,7 +1,11 @@
-import type { PullRequestSnapshot } from "../../models/pullRequest.ts";
+import type { PullRequest, PullRequestSnapshot } from "../../models/pullRequest.ts";
 import { fullNameOf, type RepositoryIdentity } from "../../models/repositoryIdentity.ts";
 
 const OVERLOAD_SUFFIX = ":overloaded";
+
+function headKeyOf(repository: RepositoryIdentity, { headCommitId, number }: PullRequest): string {
+    return `${fullNameOf(repository)}#${number}@${headCommitId}`;
+}
 
 /**
  * Names the count of failed attempts at one review. A new head commit or a moved target branch starts a new count.
@@ -10,7 +14,7 @@ const OVERLOAD_SUFFIX = ":overloaded";
  * @returns The key in the ledger.
  */
 export function attemptKeyOf(repository: RepositoryIdentity, { baseCommitId, pullRequest }: PullRequestSnapshot): string {
-    return `${fullNameOf(repository)}#${pullRequest.number}@${pullRequest.headCommitId}:${baseCommitId}`;
+    return `${headKeyOf(repository, pullRequest)}:${baseCommitId}`;
 }
 
 /**
@@ -20,7 +24,7 @@ export function attemptKeyOf(repository: RepositoryIdentity, { baseCommitId, pul
  * @returns The key in the ledger.
  */
 export function overloadKeyOf(repository: RepositoryIdentity, { pullRequest }: PullRequestSnapshot): string {
-    return `${fullNameOf(repository)}#${pullRequest.number}@${pullRequest.headCommitId}${OVERLOAD_SUFFIX}`;
+    return `${headKeyOf(repository, pullRequest)}${OVERLOAD_SUFFIX}`;
 }
 
 /**

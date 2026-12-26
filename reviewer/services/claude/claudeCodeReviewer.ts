@@ -138,6 +138,8 @@ interface ParsedOutput {
 }
 
 function parseFailedRun(result: Record<string, unknown>): ParsedOutput {
+    // api_error_status is the HTTP status of the API error that ended the run, and missing or null without one.
+    // Source: https://code.claude.com/docs/en/agent-sdk/typescript#sdkresultmessage
     const { api_error_status: apiStatus, subtype } = result;
     const category = categoryOf(typeof result.result === "string" ? result.result : "", apiStatus);
     const hasApiStatus = typeof apiStatus === "number";
