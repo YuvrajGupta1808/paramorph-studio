@@ -8,7 +8,7 @@ import type { CommitLocker } from "../../../../services/review/reviewPullRequest
 import { fail, succeed } from "../../../../utils/result.ts";
 import { aPullRequest, aRepository, BASE_COMMIT, HEAD_COMMIT, NEW_BASE_COMMIT, NEW_HEAD_COMMIT } from "../../../fakes/builders.ts";
 import { FakeGateway } from "../../../fakes/fakeGateway.ts";
-import { aRecordingLock, aReviewWorld, createLocks, type FakeReviewWorld, fixedClock, takeAnyLock } from "../../../fakes/fakeServices.ts";
+import { aRecordingLock, aReviewWorld, createLocks, type FakeReviewWorld, fixedClock, limitStateReads, limitWait, takeAnyLock } from "../../../fakes/fakeServices.ts";
 
 const FIRST_AND_SECOND = [aPullRequest(), aPullRequest({ headCommitId: NEW_HEAD_COMMIT, number: 13 })];
 const IDLE_STATE: ReviewerState = { attempts: {}, lastPollFinishedAt: null, lastPollSummary: null, limitedUntil: null, paused: false };
@@ -31,16 +31,19 @@ function poll(
     lockCommit: CommitLocker = takeAnyLock,
     recordPoll: PollServices["recordPoll"] = async () => succeed(undefined),
 ) {
-    return pollRepositories({
+    const polling = pollRepositories({
         clock: fixedClock,
         commitLockerFor: () => lockCommit,
         gatewayFor: () => world.gateway,
-        loadState: async () => succeed(state),
+        loadState: limitStateReads(async () => succeed({ ...state, limitedUntil: world.ledger.limitedUntil?.toISOString() ?? state.limitedUntil })),
         logger: world.logger,
         recordPoll,
         repositories: [REPOSITORY],
         reviewServicesFor: () => world.services,
+        // Each review here ends by itself, so no round has to start by time.
+        sleep: () => new Promise(() => undefined),
     });
+    return limitWait(polling);
 }
 
 test("a poll takes an open pull request from the same repo into develop or main", () => {
@@ -77,9 +80,9 @@ for (const [kind, overrides] of Object.entries({ draft: { isDraft: true }, fork:
 test("a paused reviewer polls nothing", async () => {
     const world = worldWith([aPullRequest()]);
 
-    const polled = await poll(world, { ...IDLE_STATE, paused: true });
+    const { summary } = await poll(world, { ...IDLE_STATE, paused: true });
 
-    assert.match(polled.isOk ? polled.value : "", /paused/);
+    assert.match(summary, /paused/);
     assert.equal(world.gateway.checks.length, 0);
 });
 
@@ -89,6 +92,14 @@ test("a poll waits while Claude's plan limit is in force", async () => {
     await poll(world, { ...IDLE_STATE, limitedUntil: "2026-12-25T13:00:00Z" });
 
     assert.equal(world.gateway.checks.length, 0);
+});
+
+test("a poll reviews again from the moment the plan limit ends", async () => {
+    const world = worldWith([aPullRequest()]);
+
+    await poll(world, { ...IDLE_STATE, limitedUntil: fixedClock.now().toISOString() });
+
+    assert.equal(world.gateway.postedReviews.length, 1);
 });
 
 test("a finished review is not repeated while the target branch stays put", async () => {
@@ -113,15 +124,6 @@ test("a poll reads the target branch's tip once for a pull request that needs no
     await poll(world);
 
     assert.equal(readCount, 1);
-});
-
-test("a poll stops early once Claude is overloaded", async () => {
-    const world = worldWith(FIRST_AND_SECOND);
-    world.claude.answer = fail("overloaded", "Claude Code ended with API status 529");
-
-    const polled = await poll(world);
-
-    assert.deepEqual([polled, world.claude.prompts.length], [succeed("stopped early: Claude is overloaded"), 1]);
 });
 
 test("a review is redone when the target branch moves later", async () => {
@@ -206,39 +208,23 @@ for (const [category, level] of [["held", "info"], ["unavailable", "error"]] as 
     });
 }
 
-test("a poll releases one head commit's lock before it takes the next one's", async () => {
-    const world = worldWith(FIRST_AND_SECOND);
-    const { events, lockCommit } = aRecordingLock();
-
-    await poll(world, IDLE_STATE, lockCommit);
-
-    assert.deepEqual(events, [`take ${HEAD_COMMIT}`, `release ${HEAD_COMMIT}`, `take ${NEW_HEAD_COMMIT}`, `release ${NEW_HEAD_COMMIT}`]);
-});
-
 test("a review that ends in an exception releases its head commit's lock", async () => {
     const world = worldWith([aPullRequest()]);
     world.claude.review = () => Promise.reject(new Error("a bug"));
     const { events, lockCommit } = aRecordingLock();
 
-    await assert.rejects(poll(world, IDLE_STATE, lockCommit), /a bug/);
+    await poll(world, IDLE_STATE, lockCommit);
 
     assert.deepEqual(events, [`take ${HEAD_COMMIT}`, `release ${HEAD_COMMIT}`]);
 });
 
-for (const [answer, summary] of [
-    [null, "polled every repo"],
-    [fail("plan-limit", "Claude Code reported a usage limit"), "stopped early: Claude's plan limit was reached"],
-] as const) {
-    test(`a poll that cannot be recorded is logged and ends as usual: ${summary}`, async () => {
-        const world = worldWith([aPullRequest()]);
-        world.claude.answer = answer ?? world.claude.answer;
+test("a round that cannot be recorded is logged", async () => {
+    const world = worldWith([aPullRequest()]);
 
-        const polled = await poll(world, IDLE_STATE, takeAnyLock, async () => fail("unavailable", "the state is locked"));
+    await poll(world, IDLE_STATE, takeAnyLock, async () => fail("unavailable", "the state is locked"));
 
-        assert.deepEqual(polled, succeed(summary));
-        assert.ok(world.logger.lines.includes("error could not record the poll: the state is locked"));
-    });
-}
+    assert.ok(world.logger.lines.includes("error could not record the round: the state is locked"));
+});
 
 test("a pull request that needs no review leaves no line in the log", async () => {
     const world = worldWith([aPullRequest()]);
@@ -278,12 +264,13 @@ test("a repo whose pull requests cannot be listed is logged", async () => {
     assert.deepEqual(world.logger.lines, ["error paramorph-core: GitHub is down"]);
 });
 
-// Only the first read fails, so a review that went on regardless would open a check.
-function failFirstCheckRead(world: FakeReviewWorld): void {
+// Only one read fails, so a review that went on regardless would open a check.
+function failCheckRead(world: FakeReviewWorld, failingRead: number): void {
     const readCheck = world.gateway.readLatestReviewerCheck.bind(world.gateway);
-    world.gateway.readLatestReviewerCheck = async () => {
-        world.gateway.readLatestReviewerCheck = readCheck;
-        return fail("unavailable", "GitHub is down");
+    let readCount = 0;
+    world.gateway.readLatestReviewerCheck = async (commitId) => {
+        readCount += 1;
+        return readCount === failingRead ? fail("unavailable", "GitHub is down") : readCheck(commitId);
     };
 }
 
@@ -293,7 +280,8 @@ function losePullRequestAfterList(world: FakeReviewWorld): void {
 
 for (const [reason, breakRead, message] of [
     ["the pull request cannot be read", losePullRequestAfterList, "not-found: no such pull request"],
-    ["its check cannot be read", failFirstCheckRead, "unavailable: GitHub is down"],
+    ["its check cannot be read before the lock", (world: FakeReviewWorld) => failCheckRead(world, 1), "unavailable: GitHub is down"],
+    ["its check cannot be read under the lock", (world: FakeReviewWorld) => failCheckRead(world, 2), "unavailable: GitHub is down"],
 ] as const) {
     test(`a review that cannot start because ${reason} is logged`, async () => {
         const world = worldWith([aPullRequest()]);
@@ -310,7 +298,8 @@ for (const [reason, breakRead, message] of [
 
         await poll(world);
 
-        assert.deepEqual(world.gateway.checks.map((check) => check.commitId), [NEW_HEAD_COMMIT]);
+        // A later round of the same poll can take the first one again.
+        assert.equal(world.gateway.checks[0]?.commitId, NEW_HEAD_COMMIT);
     });
 }
 
@@ -324,7 +313,17 @@ test("a poll skips a pull request and goes on to the next one when its head comm
     assert.deepEqual(world.gateway.checks.map((check) => check.commitId), [NEW_HEAD_COMMIT]);
 });
 
-test("a poll asks whether a review is needed only while it holds the head commit's lock", async () => {
+test("a poll takes no lock for a pull request that needs no review", async () => {
+    const world = worldWith([aPullRequest()]);
+    await poll(world);
+    const { events, lockCommit } = aRecordingLock();
+
+    await poll(world, IDLE_STATE, lockCommit);
+
+    assert.deepEqual(events, []);
+});
+
+test("a poll asks again under the head commit's lock whether a review is needed", async () => {
     const world = worldWith([aPullRequest()]);
     const { events, lockCommit } = aRecordingLock();
     const readCheck = world.gateway.readLatestReviewerCheck.bind(world.gateway);
@@ -335,7 +334,18 @@ test("a poll asks whether a review is needed only while it holds the head commit
 
     await poll(world, IDLE_STATE, lockCommit);
 
-    assert.deepEqual([events[0], events[1], events.at(-1)], [`take ${HEAD_COMMIT}`, "read the check", `release ${HEAD_COMMIT}`]);
+    assert.deepEqual([...events.slice(0, 3), events.at(-1)], ["read the check", `take ${HEAD_COMMIT}`, "read the check", `release ${HEAD_COMMIT}`]);
+});
+
+test("a commit the owner accepts just before a poll takes its lock is not reviewed", async () => {
+    const world = worldWith([aPullRequest()]);
+
+    await poll(world, IDLE_STATE, async () => {
+        await acceptHead(world, HEAD_COMMIT);
+        return takeAnyLock();
+    });
+
+    assert.equal(world.gateway.postedReviews.length, 0);
 });
 
 for (const [change, overrides] of Object.entries({ closed: { isOpen: false }, "made a draft": { isDraft: true }, retargeted: { baseBranch: "feature/other" } })) {
@@ -382,16 +392,16 @@ test("an owner's accept stands when the target branch moves", async () => {
     assert.equal(world.gateway.postedReviews.length, 0);
 });
 
-test("a poll stops early once Claude reports a plan limit", async () => {
-    const second = aPullRequest({ headCommitId: "f".repeat(40), number: 13 });
-    const world = worldWith([aPullRequest(), second]);
-    world.claude.answer = fail("plan-limit", "Claude Code reported a usage limit");
+for (const [category, resumeAt] of [["overloaded", "2026-12-25T12:10:00.000Z"], ["plan-limit", "2026-12-25T12:30:00.000Z"]] as const) {
+    test(`a poll whose review ended as ${category} says until when it waits`, async () => {
+        const world = worldWith([aPullRequest()]);
+        world.claude.answer = fail(category, "no answer");
 
-    const polled = await poll(world);
+        const { summary } = await poll(world);
 
-    assert.match(polled.isOk ? polled.value : "", /plan limit/);
-    assert.equal(world.claude.prompts.length, 1);
-});
+        assert.equal(summary, `started nothing more: waiting for Claude until ${resumeAt}; reviews running: 0`);
+    });
+}
 
 test("a pull request closed during its review is reviewed again once it is reopened", async () => {
     const world = worldWith([aPullRequest()]);

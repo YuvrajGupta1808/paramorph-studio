@@ -6,11 +6,11 @@ async function setPaused(context: CommandContext, paused: boolean): Promise<numb
         context.terminal.print(state.error.message);
         return EXIT_CODES.failure;
     }
-    context.terminal.print(paused ? "Paused: polls do nothing until resume. review and accept still work." : "Resumed: the next poll reviews as usual.");
+    context.terminal.print(paused ? "Paused: no new review starts until resume, and running reviews finish. review and accept still work." : "Resumed: the next poll reviews as usual.");
     return EXIT_CODES.success;
 }
 
-/** pause: polls stop reviewing until resume. */
+/** pause: polls start no review until resume. */
 export const pauseCommand: Command = {
     run: (_commandArguments, context) => setPaused(context, true),
     usage: "pause",

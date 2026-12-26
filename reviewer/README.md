@@ -8,7 +8,9 @@ It is TypeScript for Node 24 with no packages: Node runs the `.ts` files directl
 
 ## How it decides
 
-A LaunchAgent runs a poll every 2 minutes. A poll takes each open, non-draft pull request into `develop` or `main` whose branch is in the same repo. A pull request from a fork waits until the owner runs `review` on it.
+A LaunchAgent starts a poll every 2 minutes, unless one still runs. A poll takes each open, non-draft pull request into `develop` or `main` whose branch is in the same repo. A pull request from a fork waits until the owner runs `review` on it.
+
+A poll reviews up to 12 pull requests at the same time. It looks for new work in rounds, every 2 minutes and each time a review ends, so a long review does not hold up a new pull request while a place is free. Pull requests that this poll has not reviewed yet go first. The same poll does not take a pull request again until 2 minutes after its review ended. The poll ends when no review runs, so a busy one can run for hours. Where this page says "the next poll", the next round of a poll that still runs counts too.
 
 1. The poll creates the check on the head commit, in progress.
 2. The check stays in progress until `ci / passed` from GitHub Actions has finished on that commit.
@@ -34,7 +36,7 @@ The reviewer never uses the `neutral` or `skipped` results, because GitHub count
 - A poll does not start again when no review is needed any more, for example because the new head commit was accepted, or because the pull request became a draft or now targets a branch that polls do not review. The check it had opened then stays in progress, and never passes, until a review runs on that commit again.
 - A `review` by hand always starts once, also when the head commit already has a finished check or an accept, unless the pull request is closed or the lock of the head commit cannot be taken. A dry run reviews a closed pull request too.
 - A `review` by hand does not start again when the head commit got an accept or a finished review in the meantime. It says so.
-- Each start takes the lock of its head commit again, also when that commit is the same. When another run, for example an `accept`, holds it by then, the review ends there, and the check it had opened stays in progress as well.
+- Each start that still needs a review takes the lock of its head commit again, also when that commit is the same. When another run, for example an `accept`, holds it by then, the review ends there, and the check it had opened stays in progress as well.
 - When the target branch moves after a review, the next poll reviews the head again.
 - When `ci / passed` failed and CI runs again on the same commit, the next poll puts the check back in progress and reviews once CI passes.
 - An owner's accept stands until the head commit changes or somebody runs `review` on it by hand.
@@ -47,10 +49,11 @@ The reviewer never uses the `neutral` or `skipped` results, because GitHub count
 - An error or a timeout keeps the check in progress, and the next poll tries again. After the third failed attempt at the same head commit, the reviewer posts a review that comments, "The review could not finish", and fails the check. So does the first one when `state.json` cannot be changed, because it cannot be counted. If that review cannot be posted, the next poll tries again without starting Claude. A later poll does not start Claude for this commit again, also when the target branch moves. A new commit or `review` by hand does.
 - An attempt counts once the result of `ci / passed` could be read. Until then the check stays in progress and every poll tries again.
 - A review is sent to GitHub once. When the answer is lost, the reviewer reads the reviews of that commit and sends it again only when it did not arrive, at most 3 times in all.
+- A review that ends in an exception does not stop the others. The poll does not take that pull request again, and it exits with a failure at its end.
 - When a poll or a `review` by hand is stopped, by `setup`, a shutdown, Ctrl-C or a closed terminal, it ends every Claude session it started. After a forced kill (SIGKILL) it cannot, and a session then ends at its own turn limit.
-- A Claude plan limit keeps the check in progress and pauses every poll for 30 minutes. It does not count as an attempt. If the pause cannot be saved in `state.json`, the next poll asks Claude again.
-- When Claude is overloaded or limits requests for a moment, the check stays in progress and polls pause for 10 minutes. An overload does not count as a failed attempt. It has its own count per head commit, and the 12th one, after about two hours, ends the review of that commit the way a third failed attempt does. So does the first one when `state.json` cannot be changed, because it cannot be counted. The count goes on after the 12th: when a `review` by hand then meets one more overload on the same commit, the check fails again at once. A posted review clears the count.
-- When `state.json` cannot be read, a poll reviews nothing, logs an error and exits with a failure.
+- A Claude plan limit keeps the check in progress and starts no review for 30 minutes. Reviews that already run may finish. It does not count as an attempt. If the pause cannot be saved in `state.json`, the next review asks Claude again.
+- When Claude is overloaded or limits requests for a moment, the check stays in progress and no review starts for 10 minutes. Reviews that already run may finish here too. An overload does not count as a failed attempt. It has its own count per head commit, and the 12th one, after about two hours at the earliest, ends the review of that commit the way a third failed attempt does. So does the first one when `state.json` cannot be changed, because it cannot be counted. The count goes on after the 12th: when a `review` by hand then meets one more overload on the same commit, the check fails again at once. A posted review clears the count.
+- When `state.json` cannot be read, a poll starts no review and lets the running ones finish. If it still cannot be read then, the poll logs an error and exits with a failure.
 - When a poll cannot take `run.lock`, it reviews nothing and exits with a failure. It logs that as info while another poll runs, and as an error when the lock file cannot be used.
 - When the lock file of a head commit cannot be used, nothing is reviewed or accepted on that commit and no check changes. A poll logs an error and goes on with the next pull request, and `review` and `accept` say so and exit with a failure. The message names the disk's error code, for example `EACCES` for missing rights on `locks/` or `ENOSPC` for a full disk. Fix that cause, and the next poll tries again.
 - Claude's answer is rejected when it does not fit the schema, holds a verdict, or names a file that is not in the change.
@@ -100,7 +103,14 @@ Run every step from the repo's `reviewer/` folder with Node 24. Setup is the onl
    PARAMORPH_REVIEWER_APP_ID=<App ID> bash standards/scripts/configure-github.sh --claude-reviewer
    ```
 
-To update the installed copy after a change here, run step 3 again.
+### Update the installed copy
+
+`setup` stops the poll and every review in it, so let the reviews finish first:
+
+1. Run `pause`. Running reviews finish, and no new one starts.
+2. Run `status` until `Last poll` shows a time (in UTC) after your `pause` and ends with "reviews running: 0". This can take as long as the longest running review. A `review` that you started by hand is not counted there, nor in the limit of 12.
+3. Run step 3 above from an up-to-date `develop`.
+4. Run `resume`.
 
 ## Commands
 
@@ -109,12 +119,12 @@ Setup writes a launcher to `~/Library/Application Support/claude-reviewer/bin/cl
 | Command | What it does |
 | --- | --- |
 | `setup` | Creates or updates the settings, key, installed copy and LaunchAgent. Run it from the repo. |
-| `status` | Shows the App ID, whether the key is in the Keychain (never the key), the LaunchAgent, the installed copy, the log, whether polls are paused, the last poll, any wait for Claude, how many reviews have failed attempts and how many head commits met an overload. |
+| `status` | Shows the App ID, whether the key is in the Keychain (never the key), the LaunchAgent, the installed copy, the log, whether polls are paused, the last round of the poll with how many reviews run, any wait for Claude, how many reviews have failed attempts and how many head commits met an overload. |
 | `waiting` | Lists the open pull requests whose newest commit waits for the owner, and the approved ones that an open comment thread keeps from merging. |
 | `review <repo> <number> [--dry-run]` | Reviews one pull request now, a fork's or a draft included. With `--dry-run` it prints the result and posts nothing. It still counts as a run on that head commit: until it ends, `accept` refuses it and polls leave it out. |
 | `accept <repo> <number>` | In an interactive terminal only: says first when auto-merge is on, because accepting then merges the pull request; shows the change, asks for the pull request's number, then posts an approving review, "Accepted by the owner", and passes the check. |
-| `pause`, `resume` | Stops polls from reviewing, and starts them again. `review` and `accept` still work while paused. |
-| `poll` | One pass over every repo. The LaunchAgent runs it. |
+| `pause`, `resume` | Stops polls from starting reviews, and lets them start again. Running reviews finish. `review` and `accept` still work while paused. |
+| `poll` | Reviews what waits in every repo, until no review runs. The LaunchAgent starts it. |
 
 `<repo>` is a GitHub name such as `paramorph-core`, a folder name such as `core`, or `studio`. Only one poll runs at a time. `review` and `accept` work beside it, but never on a head commit that another run is working on. Each head commit has its own lock, because two pull requests with the same one share its check.
 
@@ -126,10 +136,10 @@ Setup writes a launcher to `~/Library/Application Support/claude-reviewer/bin/cl
 | `~/Library/Application Support/claude-reviewer/locks/` | One lock for each head commit at work, and those that stopped runs left behind |
 | `~/Library/Application Support/claude-reviewer/run.lock` | The lock of the poll |
 | `~/Library/Application Support/claude-reviewer/settings.json` | The App ID and the paths of Node, git and Claude Code |
-| `~/Library/Application Support/claude-reviewer/state.json` | Paused or not, the last poll, failed attempts and overloads, any wait for Claude |
+| `~/Library/Application Support/claude-reviewer/state.json` | Paused or not, the last round of the poll, failed attempts and overloads, any wait for Claude |
 | `~/Library/Application Support/claude-reviewer/state.lock` | The lock of `state.json` |
 | `~/Library/LaunchAgents/com.paramorph.claude-reviewer.plist` | The LaunchAgent |
-| `~/Library/Logs/claude-reviewer/poll.log` | One line per event, with IDs only. A line about a review starts with its pull request, for example `paramorph-core#12`. A lock that the disk does not release is logged under the name of its file, for example `state.lock` |
+| `~/Library/Logs/claude-reviewer/poll.log` | One line per event, with IDs only. The line about a review that ended in an exception also has the message and the place in the code. A line about a review starts with its pull request, for example `paramorph-core#12`. A lock that the disk does not release is logged under the name of its file, for example `state.lock` |
 | Keychain item `claude-reviewer` | The App key |
 
 ### When a lock stays
