@@ -79,6 +79,12 @@ test("the prompt asks for no link when a small fix, a chore or a docs change giv
     assert.match(prompt, /A small fix, a chore or a docs change whose description gives its reason needs no link to an issue or a plan, also when the Dev Bible does not say so yet\./);
 });
 
+test("the prompt judges the kind and the size of a change from the diff and not from its title or branch name", () => {
+    const prompt = promptWith("");
+
+    assert.match(prompt, /Judge the kind and the size of a change from the diff, never from the title or the branch name\./);
+});
+
 test("the prompt still reports a description with neither a link nor a reason", () => {
     const prompt = promptWith("");
 
