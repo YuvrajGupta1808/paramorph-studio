@@ -20,22 +20,22 @@ const commitIdOf = (number: number) => String(number).padStart(40, "0");
 
 /** A clock the test moves by hand. */
 class HandClock {
-    #milliseconds = Date.parse("2026-12-25T12:00:00Z");
+    #nowMilliseconds = Date.parse("2026-12-25T12:00:00Z");
     #timers: { endsAtMilliseconds: number; resolve: () => void; signal: AbortSignal }[] = [];
 
     get runningTimerCount(): number {
         return this.#timers.filter((timer) => !timer.signal.aborted).length;
     }
 
-    now = () => new Date(this.#milliseconds);
+    now = () => new Date(this.#nowMilliseconds);
 
     sleep = (milliseconds: number, signal: AbortSignal) =>
-        new Promise<void>((resolve) => this.#timers.push({ endsAtMilliseconds: this.#milliseconds + milliseconds, resolve, signal }));
+        new Promise<void>((resolve) => this.#timers.push({ endsAtMilliseconds: this.#nowMilliseconds + milliseconds, resolve, signal }));
 
     async advance(milliseconds: number): Promise<void> {
-        this.#milliseconds += milliseconds;
-        this.#timers.filter((timer) => timer.endsAtMilliseconds <= this.#milliseconds).forEach((timer) => timer.resolve());
-        this.#timers = this.#timers.filter((timer) => timer.endsAtMilliseconds > this.#milliseconds);
+        this.#nowMilliseconds += milliseconds;
+        this.#timers.filter((timer) => timer.endsAtMilliseconds <= this.#nowMilliseconds).forEach((timer) => timer.resolve());
+        this.#timers = this.#timers.filter((timer) => timer.endsAtMilliseconds > this.#nowMilliseconds);
         await letEverythingRun();
     }
 }
@@ -44,7 +44,7 @@ class HandClock {
 class HeldClaude extends FakeClaude {
     #reviews = new Map<number, PromiseWithResolvers<Result<ClaudeReview>>>();
 
-    get running(): number[] {
+    get runningNumbers(): number[] {
         return [...this.#reviews.keys()];
     }
 
@@ -63,7 +63,7 @@ class HeldClaude extends FakeClaude {
     }
 
     async endAll(): Promise<void> {
-        for (const number of this.running) {
+        for (const number of this.runningNumbers) {
             await this.end(number);
         }
     }
@@ -114,11 +114,11 @@ async function startPoll(numbers: number[], overrides: Partial<PollServices> = {
 test("with a limit of four, the fifth waiting pull request starts when a review ends", async () => {
     const { claude, start } = await startPoll([1, 2, 3, 4, 5]);
     await start();
-    const firstRunningNumbers = claude.running;
+    const firstRunningNumbers = claude.runningNumbers;
 
     await claude.end(2);
 
-    assert.deepEqual([firstRunningNumbers, claude.running], [[1, 2, 3, 4], [1, 3, 4, 5]]);
+    assert.deepEqual([firstRunningNumbers, claude.runningNumbers], [[1, 2, 3, 4], [1, 3, 4, 5]]);
 });
 
 test("without a limit of its own, a poll runs 12 of 13 waiting pull requests", async () => {
@@ -126,7 +126,7 @@ test("without a limit of its own, a poll runs 12 of 13 waiting pull requests", a
 
     await start();
 
-    assert.equal(claude.running.length, 12);
+    assert.equal(claude.runningNumbers.length, 12);
 });
 
 test("each round records how many reviews run", async () => {
@@ -198,7 +198,7 @@ test("two pull requests with one head commit never run together", async () => {
 
     await clock.advance(ROUND_INTERVAL_MILLISECONDS);
 
-    assert.deepEqual(claude.running, [1]);
+    assert.deepEqual(claude.runningNumbers, [1]);
 });
 
 test("the second of two pull requests with one head commit is reviewed once the first review ends", async () => {
@@ -206,7 +206,7 @@ test("the second of two pull requests with one head commit is reviewed once the 
 
     await claude.end(1);
 
-    assert.deepEqual(claude.running, [2]);
+    assert.deepEqual(claude.runningNumbers, [2]);
 });
 
 test("a pull request opened during a long review starts before one this poll already reviewed", async () => {
@@ -219,7 +219,7 @@ test("a pull request opened during a long review starts before one this poll alr
     open(5);
     await clock.advance(ROUND_INTERVAL_MILLISECONDS);
 
-    assert.deepEqual(claude.running, [2, 3, 4, 5]);
+    assert.deepEqual(claude.runningNumbers, [2, 3, 4, 5]);
 });
 
 test("of two pull requests this poll already reviewed, the one whose review ended first starts first", async () => {
@@ -234,7 +234,7 @@ test("of two pull requests this poll already reviewed, the one whose review ende
     gateway.branchHeads.set("main", NEW_BASE_COMMIT);
     await clock.advance(ROUND_INTERVAL_MILLISECONDS);
 
-    assert.deepEqual(claude.running, [3, 2, 1]);
+    assert.deepEqual(claude.runningNumbers, [3, 2, 1]);
 });
 
 test("a pull request that waits for CI is not started again within two minutes", async () => {
@@ -274,7 +274,7 @@ async function startPausedPoll() {
 test("a pause in the middle of a round starts nothing more", async () => {
     const { claude } = await startPausedPoll();
 
-    assert.deepEqual(claude.running, [1, 2]);
+    assert.deepEqual(claude.runningNumbers, [1, 2]);
 });
 
 test("reviews that run when the owner pauses finish", async () => {
@@ -298,8 +298,8 @@ test("a paused poll says why it started nothing more", async () => {
 /** @returns A poll over two pull requests whose state cannot be read once the first one is locked, and what changes that. */
 async function startPollThatLosesItsState() {
     let isReadable = true;
-    const setReadable = (value: boolean) => {
-        isReadable = value;
+    const setReadable = (isReadableNow: boolean) => {
+        isReadable = isReadableNow;
     };
     const world = await startPoll([1, 2], {
         commitLockerFor: () => async () => {
@@ -314,7 +314,7 @@ async function startPollThatLosesItsState() {
 test("a state that becomes unreadable in the middle of a round starts nothing more", async () => {
     const { claude } = await startPollThatLosesItsState();
 
-    assert.deepEqual(claude.running, [1]);
+    assert.deepEqual(claude.runningNumbers, [1]);
 });
 
 test("a round says when it started nothing more because of an unreadable state", async () => {
@@ -329,7 +329,7 @@ test("a poll goes on once its state is readable again", async () => {
 
     await claude.end(1);
 
-    assert.deepEqual(claude.running, [2]);
+    assert.deepEqual(claude.runningNumbers, [2]);
 });
 
 test("a poll fails when its state stays unreadable", async () => {
@@ -352,7 +352,7 @@ async function startLimitedPoll() {
 test("a plan limit starts nothing more", async () => {
     const { claude } = await startLimitedPoll();
 
-    assert.deepEqual(claude.running, [2, 3, 4]);
+    assert.deepEqual(claude.runningNumbers, [2, 3, 4]);
 });
 
 test("reviews that run when another one reaches the plan limit finish", async () => {
@@ -372,7 +372,7 @@ test("a review that ends in an exception stops neither the others nor new ones",
     open(4);
     await clock.advance(ROUND_INTERVAL_MILLISECONDS);
 
-    assert.deepEqual(claude.running, [2, 3, 4]);
+    assert.deepEqual(claude.runningNumbers, [2, 3, 4]);
 });
 
 test("a pull request whose review ended in an exception is not taken again", async () => {
@@ -382,7 +382,7 @@ test("a pull request whose review ended in an exception is not taken again", asy
     await claude.throwIn(1);
     await clock.advance(ROUND_INTERVAL_MILLISECONDS);
 
-    assert.deepEqual(claude.running, [2]);
+    assert.deepEqual(claude.runningNumbers, [2]);
 });
 
 test("a poll fails at its end when a review ended in an exception", async () => {
@@ -434,7 +434,7 @@ test("a review that ends while its round still starts others makes room at once,
     await letEverythingRun();
     await letEverythingRun();
 
-    assert.deepEqual(world.claude.running, [2, 3]);
+    assert.deepEqual(world.claude.runningNumbers, [2, 3]);
 });
 
 test("a review that ends while its round is recorded still gets a last round", async () => {
@@ -464,7 +464,7 @@ test("a repo that cannot be listed does not keep the poll from the next one", as
 
     await world.start();
 
-    assert.deepEqual(world.claude.running, [1]);
+    assert.deepEqual(world.claude.runningNumbers, [1]);
 });
 
 test("a round that cannot be recorded lets the running reviews finish", async () => {
@@ -478,10 +478,10 @@ test("a round that cannot be recorded lets the running reviews finish", async ()
 });
 
 test("two reviews that end together both clear their failed attempts in the real state", async (t) => {
-    const root = await mkdtemp(join(tmpdir(), "reviewer-pool-test-"));
-    t.after(() => rm(root, { force: true, recursive: true }));
+    const stateDirectory = await mkdtemp(join(tmpdir(), "reviewer-pool-test-"));
+    t.after(() => rm(stateDirectory, { force: true, recursive: true }));
     const { claude, services, start } = await startPoll([1, 2]);
-    const store = aStateStore(join(root, "state.json"), join(root, "state.lock"));
+    const store = aStateStore(join(stateDirectory, "state.json"), join(stateDirectory, "state.lock"));
     services.ledger = store;
     const { waitForEnd } = await start();
     for (const number of [1, 2]) {

@@ -62,7 +62,7 @@ type AttemptOutcome = Exclude<ReviewOutcome, { kind: "not-needed" }> | { kind: "
 const RESTART_LIMIT = 3;
 // After this many failed attempts at the same review the check fails, so it never hangs and never passes.
 const ATTEMPT_LIMIT = 3;
-// Claude's plan limits reset on a rolling window, so polls pause this long before trying again.
+// Claude's plan limits reset on a rolling window, so polls start no review for this long.
 const PLAN_LIMIT_WAIT_MILLISECONDS = 30 * 60 * 1000;
 const WAITING_OUTPUT = { summary: "The review starts once ci / passed from GitHub Actions is green on this commit.", title: "Waiting for ci / passed" };
 

@@ -143,9 +143,9 @@ function describeRound(stopReason: Result<string | null>, runningCount: number):
 }
 
 async function waitForNextRound(reviewEnd: Promise<void>, services: PollServices): Promise<void> {
-    const timer = new AbortController();
-    await Promise.race([reviewEnd, services.sleep(ROUND_INTERVAL_MILLISECONDS, timer.signal)]);
-    timer.abort();
+    const sleepController = new AbortController();
+    await Promise.race([reviewEnd, services.sleep(ROUND_INTERVAL_MILLISECONDS, sleepController.signal)]);
+    sleepController.abort();
 }
 
 /**

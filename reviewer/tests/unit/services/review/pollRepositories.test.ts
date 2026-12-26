@@ -264,12 +264,12 @@ test("a repo whose pull requests cannot be listed is logged", async () => {
 });
 
 // Only one read fails, so a review that went on regardless would open a check.
-function failCheckRead(world: FakeReviewWorld, failingRead: number): void {
+function failCheckRead(world: FakeReviewWorld, failingReadNumber: number): void {
     const readCheck = world.gateway.readLatestReviewerCheck.bind(world.gateway);
     let readCount = 0;
     world.gateway.readLatestReviewerCheck = async (commitId) => {
         readCount += 1;
-        return readCount === failingRead ? fail("unavailable", "GitHub is down") : readCheck(commitId);
+        return readCount === failingReadNumber ? fail("unavailable", "GitHub is down") : readCheck(commitId);
     };
 }
 
@@ -397,7 +397,8 @@ test("a poll says that it stopped early for a plan limit", async () => {
 
     const { summary } = await poll(world);
 
-    assert.match(summary, /plan limit/);
+    const limitedUntil = world.ledger.limitedUntil?.toISOString();
+    assert.equal(summary, `started nothing more: waiting for Claude's plan limit until ${limitedUntil}; reviews running: 0`);
 });
 
 test("a pull request closed during its review is reviewed again once it is reopened", async () => {
