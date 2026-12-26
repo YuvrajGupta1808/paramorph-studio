@@ -28,10 +28,14 @@ export interface ReviewRequest {
 
 /** How one review ended. */
 export type ReviewOutcome =
+    | { kind: "closed" }
     | { decision: ReviewDecision; kind: "decided"; report: ReviewReport; usage: ClaudeUsage | null }
     | { error: ReviewerError; hasGivenUp: boolean; kind: "failed" }
     | { kind: "kept-changing" }
     | { kind: "waiting-for-ci" };
+
+/** The check's title when the pull request was closed during its review. A poll reads it to review again if it is reopened. */
+export const CLOSED_TITLE = "The pull request was closed during its review";
 
 type AttemptOutcome = ReviewOutcome | { kind: "restart" };
 
@@ -107,6 +111,12 @@ async function publish(services: ReviewServices, snapshot: PullRequestSnapshot, 
     if (!current.isOk) {
         return handleFailure(services, snapshot, checkId, current.error);
     }
+    if (!current.value.pullRequest.isOpen) {
+        // It fails, because nothing was decided, and does not stay in progress for good.
+        const failed = await gateway.completeCheck(checkId, "failure", { summary: "No review was posted.", title: CLOSED_TITLE }, snapshot.pullRequest.url);
+        logIfFailed(services, failed, "fail the check of a closed pull request");
+        return { kind: "closed" };
+    }
     if (!isSameSnapshot(snapshot, current.value)) {
         services.logger.info(`#${snapshot.pullRequest.number} moved during the review; starting again`);
         return { kind: "restart" };
@@ -156,7 +166,8 @@ async function reviewSnapshot(request: ReviewRequest, services: ReviewServices, 
 
 /**
  * Reviews one pull request's head commit and, unless it is a dry run, posts the review and
- * completes the check. A move of the head or target branch before posting starts it again.
+ * completes the check. A move of the head or target branch before posting starts it again, and a
+ * pull request that is closed by then ends it.
  * An error, timeout or plan limit never passes the check.
  * @param request The pull request and whether to post.
  * @param services GitHub, the job folder opener, Claude, the ledger, the clock and the logger.

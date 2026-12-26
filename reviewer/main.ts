@@ -20,7 +20,7 @@ import { systemClock } from "./utils/clock.ts";
 import { createStandardErrorLogger } from "./utils/logger.ts";
 import { reviewerPathsFor } from "./utils/reviewerPaths.ts";
 import { type Result, succeed } from "./utils/result.ts";
-import { runProcess } from "./utils/runProcess.ts";
+import { killRunningProcessesOnExit, runProcess } from "./utils/runProcess.ts";
 import { processTerminal } from "./utils/terminal.ts";
 
 const API_ATTEMPT_LIMIT = 4;
@@ -97,4 +97,5 @@ const context: CommandContext = {
     terminal: processTerminal,
 };
 
+killRunningProcessesOnExit();
 process.exitCode = await runCommand(process.argv.slice(2), context);

@@ -256,6 +256,22 @@ test("a target branch that moves before posting starts the review again", async 
     assert.match(world.gateway.latestCheckOn(HEAD_COMMIT)?.externalId ?? "", new RegExp(NEW_BASE_COMMIT));
 });
 
+test("a pull request closed during its review ends it after one Claude run, with no review and a failed check", async () => {
+    const world = worldWith();
+    world.gateway.onReadPullRequest = (readCount) => {
+        if (readCount === 2) {
+            world.gateway.pullRequests.set(PULL_REQUEST_NUMBER, aPullRequest({ isOpen: false }));
+        }
+    };
+
+    const outcome = await review(world);
+
+    assert.equal(outcome.kind, "closed");
+    assert.equal(world.claude.prompts.length, 1);
+    assert.equal(world.gateway.postedReviews.length, 0);
+    assert.equal(world.gateway.latestCheckOn(HEAD_COMMIT)?.conclusion, "failure");
+});
+
 test("a pull request that keeps moving is never posted and its check stays in progress", async () => {
     const world = worldWith();
     world.gateway.onReadPullRequest = (readCount) => {

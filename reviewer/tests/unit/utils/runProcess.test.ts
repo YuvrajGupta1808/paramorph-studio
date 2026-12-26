@@ -1,5 +1,9 @@
 import assert from "node:assert/strict";
+import { spawn } from "node:child_process";
+import { once } from "node:events";
+import { join } from "node:path";
 import { test } from "node:test";
+import { setTimeout as sleep } from "node:timers/promises";
 import { runProcess } from "../../../utils/runProcess.ts";
 
 const BASE = { environment: { PATH: "/usr/bin:/bin" }, outputLimitBytes: 1024, timeoutMilliseconds: 5000, workingDirectory: "/" };
@@ -39,3 +43,45 @@ test("a command that cannot start is reported, not thrown", async () => {
 
     assert.notEqual(outcome.spawnError, null);
 });
+
+test("a process that ends in the moment its time limit fires is reported, not thrown", async (t) => {
+    // What macOS answers for a group whose processes have just ended.
+    t.mock.method(process, "kill", () => {
+        throw Object.assign(new Error("kill EPERM"), { code: "EPERM" });
+    });
+
+    const outcome = await runProcess({ ...BASE, arguments: ["0.3"], command: "/bin/sleep", timeoutMilliseconds: 50 });
+
+    assert.equal(outcome.isTimedOut, true);
+});
+
+function isRunning(processId: number): boolean {
+    try {
+        // Signal 0 only asks whether the process exists.
+        return process.kill(processId, 0);
+    } catch {
+        return false;
+    }
+}
+
+for (const howItStops of ["SIGTERM", "exception"]) {
+    test(`no session is left when a poll with running sessions stops by ${howItStops}`, async () => {
+        const standInPoll = spawn(process.execPath, [join(import.meta.dirname, "..", "..", "fakes", "standInPoll.ts")], { stdio: ["pipe", "pipe", "ignore"] });
+        const [firstLine] = (await once(standInPoll.stdout, "data")) as [Buffer];
+        const sessionIds = JSON.parse(firstLine.toString()) as number[];
+        const wereRunning = sessionIds.map(isRunning);
+
+        if (howItStops === "SIGTERM") {
+            standInPoll.kill("SIGTERM");
+        } else {
+            standInPoll.stdin.end("throw");
+        }
+        await once(standInPoll, "exit");
+        for (let check = 0; check < 100 && sessionIds.some(isRunning); check += 1) {
+            await sleep(20);
+        }
+
+        assert.deepEqual(wereRunning, [true, true, true, true]);
+        assert.deepEqual(sessionIds.filter(isRunning), []);
+    });
+}

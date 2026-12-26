@@ -24,7 +24,13 @@ export interface ProcessOutcome {
 /** Runs one process to completion. Passed in to services so tests can use a fake. */
 export type ProcessRunner = (request: ProcessRequest) => Promise<ProcessOutcome>;
 
+// macOS answers EPERM instead of ESRCH for a group whose processes have just ended.
+const GONE_ERROR_CODES: readonly (string | undefined)[] = ["EPERM", "ESRCH"];
 const KILL_SIGNAL = "SIGKILL";
+// What a shell reports for a program that SIGTERM ended: 128 plus the signal's number.
+const TERMINATED_EXIT_CODE = 143;
+
+const runningProcessIds = new Set<number>();
 
 /** Collects a stream up to a byte limit and keeps draining the rest, so the child never blocks on a full pipe. */
 class BoundedBuffer {
@@ -57,17 +63,23 @@ class BoundedBuffer {
 }
 
 // The child leads its own process group, so a timeout kills everything it started too.
-function killProcessGroup(processId: number | undefined): void {
-    if (processId === undefined) {
-        return;
-    }
+function killProcessGroup(processId: number): void {
     try {
         process.kill(-processId, KILL_SIGNAL);
     } catch (error) {
-        if ((error as NodeJS.ErrnoException).code !== "ESRCH") {
+        if (!GONE_ERROR_CODES.includes((error as NodeJS.ErrnoException).code)) {
             throw error;
         }
     }
+}
+
+/**
+ * Makes sure nothing runProcess started outlives this process when it exits or gets SIGTERM. Each
+ * command leads its own process group, so launchd does not stop it along with the reviewer.
+ */
+export function killRunningProcessesOnExit(): void {
+    process.once("SIGTERM", () => process.exit(TERMINATED_EXIT_CODE));
+    process.once("exit", () => runningProcessIds.forEach(killProcessGroup));
 }
 
 /**
@@ -87,10 +99,17 @@ export const runProcess: ProcessRunner = (request) =>
             env: { ...request.environment },
             stdio: ["pipe", "pipe", "pipe"],
         });
+        const processId = child.pid;
         const timer = setTimeout(() => {
             isTimedOut = true;
-            killProcessGroup(child.pid);
+            if (processId !== undefined) {
+                killProcessGroup(processId);
+            }
         }, request.timeoutMilliseconds);
+        if (processId !== undefined) {
+            runningProcessIds.add(processId);
+            child.on("close", () => runningProcessIds.delete(processId));
+        }
         child.stdout.on("data", (chunk: Buffer) => output.append(chunk));
         child.stderr.on("data", (chunk: Buffer) => errors.append(chunk));
         // A child that exits before reading its input breaks the pipe. The close event reports how it ended.

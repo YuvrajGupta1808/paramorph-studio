@@ -34,10 +34,12 @@ The reviewer never uses the `neutral` or `skipped` results, because GitHub count
 - When the target branch moves after a review, the next poll reviews the head again.
 - When `ci / passed` failed and CI runs again on the same commit, the next poll puts the check back in progress and reviews once CI passes.
 - An owner's accept stands until the head commit changes.
+- A pull request that is closed or merged during its review gets no review, and its check fails. If it is opened again, the next poll reviews it.
 
 ### Failures
 
 - An error or a timeout keeps the check in progress, and the next poll tries again. The third failed attempt at the same head and target fails the check and posts no review.
+- When a poll is stopped, by `setup` or a shutdown for example, it ends every Claude session it started. After a forced kill (SIGKILL) it cannot, and a session then ends at its own turn limit.
 - A Claude plan limit keeps the check in progress and pauses every poll for 30 minutes. It does not count as an attempt.
 - Claude's answer is rejected when it does not fit the schema, holds a verdict, or names a file that is not in the change.
 

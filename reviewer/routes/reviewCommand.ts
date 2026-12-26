@@ -9,6 +9,8 @@ const MILLISECONDS_PER_SECOND = 1000;
 
 function describeOutcome(outcome: ReviewOutcome): string {
     switch (outcome.kind) {
+        case "closed":
+            return "The pull request was closed or merged during the review. No review was posted and the check failed.";
         case "decided": {
             const usage = outcome.usage === null
                 ? "Claude was not needed."
