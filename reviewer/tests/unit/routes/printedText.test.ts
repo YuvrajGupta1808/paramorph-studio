@@ -31,7 +31,7 @@ test("review prints its report with control codes shown as plain marks", async (
     world.gateway.pullRequests.set(12, aPullRequest());
     world.gateway.branchHeads.set("develop", BASE_COMMIT);
     world.gateway.pipelineStates.set(HEAD_COMMIT, "passed");
-    world.services.claude = new FakeClaude({ findings: [aFinding({ evidence: `return 1;${HIDING_CODES}` })], notJudged: [] });
+    world.services.claude = new FakeClaude({ findings: [aFinding({ issue: `return 1;${HIDING_CODES}` })], notJudged: [] });
 
     await reviewCommand.run(["core", "12", "--dry-run"], context);
 

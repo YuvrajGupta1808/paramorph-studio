@@ -69,7 +69,7 @@ function maskValue(text: string, patterns: readonly RegExp[]): string {
 /**
  * Replaces anything that looks like a secret with a fixed mask, before text leaves the machine.
  * Call it on one value at a time, so that a key header in one value cannot hide the next.
- * @param text One value that may hold secrets, such as the evidence of one finding.
+ * @param text One value that may hold secrets, such as the title of one finding.
  * @returns The value with every secret-looking part masked. Commit IDs are kept.
  */
 export function maskSecrets(text: string): string {

@@ -1,9 +1,15 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import { FINDING_CATEGORIES } from "../../../../models/finding.ts";
 import { FINDINGS_JSON_SCHEMA, validateFindings } from "../../../../services/claude/findingsSchema.ts";
 import { aFinding } from "../../../fakes/builders.ts";
 
 const CHANGED = new Set(["src/volume.ts"]);
+
+function messageFor(fields: Record<string, unknown>): string {
+    const findings = validateFindings({ findings: [{ ...aFinding(), ...fields }], notJudged: [] }, CHANGED);
+    return findings.isOk ? "accepted" : findings.error.message;
+}
 
 test("a well-formed answer is accepted", () => {
     const answer = { findings: [aFinding()], notJudged: [{ file: null, reason: "Needs a run." }] };
@@ -47,13 +53,49 @@ test("the schema given to Claude allows the three severities and no other", () =
     assert.deepEqual(FINDINGS_JSON_SCHEMA.properties.findings.items.properties.severity.enum, ["critical", "suggestion", "warning"]);
 });
 
+test("a finding with each known category is accepted, and one with any other rejects the whole answer", () => {
+    const known = FINDING_CATEGORIES.map((category) => messageFor({ category }));
+    const unknown = ["Performance", "security", "", null].map((category) => messageFor({ category }));
+
+    assert.equal(known.length, 16);
+    assert.ok(known.every((message) => message === "accepted"));
+    assert.ok(unknown.every((message) => message === "a finding has an unknown category"));
+});
+
+test("the schema given to Claude allows the known categories and no other", () => {
+    assert.deepEqual(FINDINGS_JSON_SCHEMA.properties.findings.items.properties.category.enum, FINDING_CATEGORIES);
+});
+
+test("each text of a finding is accepted up to its limit, and rejected when empty or one past it", () => {
+    const limits = { fix: 1000, issue: 1500, rule: 500, title: 200 };
+    const texts = Object.entries(limits).flatMap(([field, limit]) => ["", " ", "x", "x".repeat(limit), "x".repeat(limit + 1)].map((text) => ({ [field]: text })));
+
+    const messages = texts.map(messageFor);
+
+    const proseMessage = "a finding has an empty or overlong title, issue or fix";
+    const expectedFor = (message: string) => [message, message, "accepted", "accepted", message];
+    assert.deepEqual(messages, [proseMessage, proseMessage, "a finding has an empty or overlong rule", proseMessage].flatMap(expectedFor));
+});
+
+test("the limits in the schema given to Claude are the limits of the check", () => {
+    const { fix, issue, rule, title } = FINDINGS_JSON_SCHEMA.properties.findings.items.properties;
+
+    assert.deepEqual([fix.maxLength, issue.maxLength, rule.maxLength, title.maxLength], [1000, 1500, 500, 200]);
+});
+
+test("a finding may have no rule, no line, or neither file nor line, but no line without a file", () => {
+    const messages = [{ rule: null }, { line: null }, { file: null, line: null }, { file: null, line: 1 }].map(messageFor);
+
+    assert.deepEqual(messages, ["accepted", "accepted", "accepted", "a finding has a line without a file"]);
+});
+
 test("a finding with a bad severity, line or extra field is rejected", () => {
     const answers = [
         { findings: [{ ...aFinding(), severity: "approve" }], notJudged: [] },
         { findings: [{ ...aFinding(), line: 0 }], notJudged: [] },
         { findings: [{ ...aFinding(), line: 2.5 }], notJudged: [] },
         { findings: [{ ...aFinding(), approved: true }], notJudged: [] },
-        { findings: [{ ...aFinding(), evidence: " " }], notJudged: [] },
+        { findings: [{ ...aFinding(), evidence: "return 1;" }], notJudged: [] },
     ];
 
     assert.deepEqual(answers.map((answer) => validateFindings(answer, CHANGED).isOk), [false, false, false, false, false]);

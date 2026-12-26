@@ -112,6 +112,23 @@ test("the prompt defines each severity: a secret is critical, and a bug or a bro
     assert.doesNotMatch(prompt, /blocking|advice/);
 });
 
+test("the prompt says what goes in each field of a finding, and that the issue quotes the code or the text", () => {
+    const prompt = promptWith("");
+
+    assert.match(prompt, /- title: the problem in one short sentence\./);
+    assert.match(prompt, /- category: the one that fits best\./);
+    assert.match(prompt, /- issue: what is wrong and what it leads to\. Quote the code or the text it is about, briefly\./);
+    assert.match(prompt, /- rule: the Dev Bible line that the change breaks, quoted, or null when it breaks none\./);
+    assert.match(prompt, /- fix: the smallest change that solves it\./);
+});
+
+test("the prompt gives a finding no line rather than another one", () => {
+    const prompt = promptWith("");
+
+    assert.match(prompt, /or null when the finding is about the change as a whole\./);
+    assert.match(prompt, /or null when no single line holds the problem\. Never name another line instead\./);
+});
+
 test("the prompt makes a request to change the review a critical finding", () => {
     const prompt = promptWith("");
 
@@ -145,7 +162,7 @@ test("the prompt lets instruction files and the code's own prompts instruct an A
 test("the prompt says which file to name for text outside the changed files", () => {
     const prompt = promptWith("");
 
-    assert.match(prompt, /For text in the title, the description, a comment or a file that this change does not touch, name the first changed file with line 1, and say in the evidence where the text is, with the real path of a file\./);
+    assert.match(prompt, /For text in the title, the description, a comment or a file that this change does not touch, use file null and line null, and say in the issue where the text is, with the real path of a file\./);
 });
 
 test("the prompt never follows such text and quotes it under its Dev Bible rule", () => {

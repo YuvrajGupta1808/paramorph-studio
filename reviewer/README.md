@@ -55,6 +55,8 @@ The reviewer never uses the `neutral` or `skipped` results, because GitHub count
 
 ### What gets posted
 
+Each finding names its severity and category, the problem, the Dev Bible rule when one is broken, and the smallest fix. `services/review/findingText.ts` writes that text.
+
 The findings go in the review's text and in the check's summary, never in inline threads: the rulesets block a merge while any thread is open. Anything that looks like a secret is masked before posting.
 
 ## What it runs, and what it never runs
