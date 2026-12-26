@@ -73,7 +73,7 @@ test("the prompt accepts a plan in paramorph-studio unread only from another rep
     assert.match(prompt, /When the repository is not paramorph-studio, a link may also name a plan in paramorph-studio, but only in the form paramorph-studio\/\.plans\/name-of-the-plan\.md, and so may a TODO, but only in the form TODO\(paramorph-studio\/name-of-the-plan\): accept it without reading it, and do not list it in notJudged\./);
 });
 
-test("the prompt asks for no link when a small change gives its reason, also under an older Dev Bible", () => {
+test("the prompt asks for no link when a small fix, a chore or a docs change gives its reason, also under an older Dev Bible", () => {
     const prompt = promptWith("");
 
     assert.match(prompt, /A small fix, a chore or a docs change whose description gives its reason needs no link to an issue or a plan, also when the Dev Bible does not say so yet\./);
@@ -85,7 +85,7 @@ test("the prompt still reports a description with neither a link nor a reason", 
     assert.match(prompt, /A description with neither a link nor a reason is still a finding\./);
 });
 
-test("the prompt still reports every change but a small one, a chore or a docs change without a link", () => {
+test("the prompt still reports every change but a small fix, a chore or a docs change without a link", () => {
     const prompt = promptWith("");
 
     assert.match(prompt, /So is a feature, a larger fix, a refactor or a test change without a link\./);
