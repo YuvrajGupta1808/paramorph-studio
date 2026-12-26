@@ -44,7 +44,9 @@ The reviewer never uses the `neutral` or `skipped` results, because GitHub count
 
 ### Failures
 
-- An error or a timeout keeps the check in progress, and the next poll tries again. The third failed attempt at the same head and target fails the check and posts no review. So does the first one when `state.json` cannot be changed, because it cannot be counted.
+- An error or a timeout keeps the check in progress, and the next poll tries again. After the third failed attempt at the same head commit, the reviewer posts a review that comments, "The review could not finish", and fails the check. So does the first one when `state.json` cannot be changed, because it cannot be counted. If that review cannot be posted, the next poll tries again without starting Claude. A later poll does not start Claude for this commit again, also when the target branch moves. A new commit or `review` by hand does.
+- An attempt counts once the result of `ci / passed` could be read. Until then the check stays in progress and every poll tries again.
+- A review is sent to GitHub once. When the answer is lost, the reviewer reads the reviews of that commit and sends it again only when it did not arrive, at most 3 times in all.
 - When a poll or a `review` by hand is stopped, by `setup`, a shutdown, Ctrl-C or a closed terminal, it ends every Claude session it started. After a forced kill (SIGKILL) it cannot, and a session then ends at its own turn limit.
 - A Claude plan limit keeps the check in progress and pauses every poll for 30 minutes. It does not count as an attempt. If the pause cannot be saved in `state.json`, the next poll asks Claude again.
 - When `state.json` cannot be read, a poll reviews nothing, logs an error and exits with a failure.

@@ -73,6 +73,10 @@ export class FakeLedger implements ReviewLedger {
         return succeed(undefined);
     }
 
+    async readAttemptCount(reviewKey: string): Promise<Result<number>> {
+        return succeed(this.attempts.get(reviewKey) ?? 0);
+    }
+
     async recordAttempt(reviewKey: string): Promise<Result<number>> {
         const count = (this.attempts.get(reviewKey) ?? 0) + 1;
         this.attempts.set(reviewKey, count);

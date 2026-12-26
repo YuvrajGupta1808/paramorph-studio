@@ -44,6 +44,14 @@ test("a network failure is retried a limited number of times, then reported", as
     assert.equal(calls.length, 3);
 });
 
+test("a call that is sent once is not retried after a server error", async () => {
+    const { calls, client } = clientWith([json({}, 502), json({ id: 7 })]);
+
+    const response = await client.request({ authorization: "Bearer x", isSentOnce: true, method: "POST", path: "/repos/a/b" });
+
+    assert.deepEqual([response.isOk, calls.length], [false, 1]);
+});
+
 test("a refusal is not retried, and its message holds no response body or token", async () => {
     const { calls, client } = clientWith([json({ message: "Bad credentials", token: "ghs_secret" }, 401)]);
 

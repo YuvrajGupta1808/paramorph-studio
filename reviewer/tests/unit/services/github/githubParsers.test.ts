@@ -46,11 +46,11 @@ test("only merged pull requests into the named branch count as sources of a comm
 });
 
 const APP_LOGIN = "test-reviewer[bot]";
-const aReview = (overrides: Record<string, unknown> = {}) => ({ body: "text", commit_id: HEAD_COMMIT, state: "APPROVED", user: { login: APP_LOGIN, type: "Bot" }, ...overrides });
+const aReview = (overrides: Record<string, unknown> = {}) => ({ body: "text", commit_id: HEAD_COMMIT, id: 31, state: "APPROVED", user: { login: APP_LOGIN, type: "Bot" }, ...overrides });
 
 for (const [event, state] of [["an approval", "APPROVED"], ["a request for changes", "CHANGES_REQUESTED"], ["a comment", "COMMENTED"]] as const) {
     test(`the App's review of the commit is read as ${event}`, () => {
-        assert.deepEqual(parseLatestReview([aReview({ state })], HEAD_COMMIT, APP_LOGIN), { body: "text", state });
+        assert.deepEqual(parseLatestReview([aReview({ state })], HEAD_COMMIT, APP_LOGIN), { body: "text", id: 31, state });
     });
 }
 

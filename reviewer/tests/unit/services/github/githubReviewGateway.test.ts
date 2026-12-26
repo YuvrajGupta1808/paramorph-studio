@@ -18,7 +18,7 @@ interface SentRequest {
     path: string;
 }
 
-/** A gateway over a fake GitHub that answers by method and path, and records every request. An answer whose path ends in "?page=2" is the second page. */
+/** A gateway over a fake GitHub that answers by method and path, and records every request. An answer whose path ends in "?page=2" is the second page. A function is called for each request, and can throw to lose the answer. */
 function gatewayWith(answers: Record<string, unknown> = {}) {
     const sent: SentRequest[] = [];
     const fetchFunction = async (url: string | URL | Request, init?: RequestInit) => {
@@ -32,14 +32,18 @@ function gatewayWith(answers: Record<string, unknown> = {}) {
         };
         const key = `${method} ${path.split("?")[0]}`;
         const secondPage = `${key}?page=2`;
-        const body = answers[`${method} ${path}`] ?? answers[key] ?? defaults[key] ?? {};
+        const answer = answers[`${method} ${path}`] ?? answers[key] ?? defaults[key] ?? {};
+        const body = typeof answer === "function" ? answer() : answer;
+        if (body instanceof Response) {
+            return body;
+        }
         const headers = new Headers({ "content-type": "application/json" });
         if (secondPage in answers && !path.endsWith("?page=2")) {
             headers.set("link", `<https://api.github.invalid${secondPage.replace(`${method} `, "")}>; rel="next"`);
         }
         return new Response(JSON.stringify(body), { headers, status: 200 });
     };
-    const api = new GitHubApiClient({ attemptLimit: 1, baseUrl: "https://api.github.invalid", fetchFunction, retryDelayMilliseconds: 1, sleep: async () => undefined, timeoutMilliseconds: 1000 });
+    const api = new GitHubApiClient({ attemptLimit: 2, baseUrl: "https://api.github.invalid", fetchFunction, retryDelayMilliseconds: 1, sleep: async () => undefined, timeoutMilliseconds: 1000 });
     const tokens = new InstallationTokens({ api, appId: APP_ID, clock: fixedClock, readPrivateKey: async () => succeed(TEST_PRIVATE_KEY_PEM) });
     return { gateway: new GitHubReviewGateway({ api, appId: APP_ID, clock: fixedClock, repository: aRepository({ owner: "example" }), tokens }), sent };
 }
@@ -57,7 +61,7 @@ test("a check is completed with the conclusion the decision gave, never another"
 });
 
 test("a review is posted with the event the decision gave, on the head commit, with no inline comments", async () => {
-    const { gateway, sent } = gatewayWith();
+    const { gateway, sent } = gatewayWith({ "GET /repos/example/paramorph-core/pulls/12/reviews": [] });
 
     await gateway.postReview(12, { body: "text", commitId: HEAD_COMMIT, event: "REQUEST_CHANGES" });
 
@@ -97,7 +101,7 @@ test("a release with 250 or more commits cannot be traced", async () => {
 
 const SOURCE_HEAD = "5".repeat(40);
 const REVIEWS_PATH = "/repos/example/paramorph-core/pulls/7/reviews";
-const aReview = (state: string, body = "") => ({ body, commit_id: SOURCE_HEAD, state, user: { login: APP_LOGIN, type: "Bot" } });
+const aReview = (state: string, body = "", id = 1) => ({ body, commit_id: SOURCE_HEAD, id, state, user: { login: APP_LOGIN, type: "Bot" } });
 
 for (const [description, reviews, isPassed] of [
     ["approved it", [aReview("APPROVED")], true],
@@ -123,7 +127,7 @@ test("the newest review is found on a later page", async () => {
 
     const latest = await gateway.readLatestReview(7, SOURCE_HEAD);
 
-    assert.deepEqual(latest, succeed({ body: "text", state: "CHANGES_REQUESTED" }));
+    assert.deepEqual(latest, succeed({ body: "text", id: 1, state: "CHANGES_REQUESTED" }));
 });
 
 test("the App's login is read once for all reviews", async () => {
@@ -143,3 +147,70 @@ test("no review counts while GitHub does not name the App", async () => {
 
     assert.deepEqual(latest, fail("invalid-output", "the App installation of paramorph-core names no App"));
 });
+
+/** A GitHub that holds these reviews, and that loses the answer to each of the first posts. "stored" means that the review arrived all the same. */
+function gatewayThatLosesAnswers(lostPosts: ("dropped" | "stored")[], reviews: ReturnType<typeof aReview>[] = []) {
+    const store = () => reviews.push(aReview("APPROVED", "", reviews.length + 1));
+    const answerPost = () => {
+        const lostPost = lostPosts.shift();
+        if (lostPost !== "dropped") {
+            store();
+        }
+        if (lostPost !== undefined) {
+            throw new TypeError("fetch failed");
+        }
+        return {};
+    };
+    return { ...gatewayWith({ [`GET ${REVIEWS_PATH}`]: () => reviews, [`POST ${REVIEWS_PATH}`]: answerPost }), reviews };
+}
+
+const REVIEW_TO_POST = { body: "text", commitId: SOURCE_HEAD, event: "APPROVE" } as const;
+
+for (const [situation, lostPosts, reviewsBefore, sentCount] of [
+    ["whose answer is lost arrived, so it is not sent again", ["stored"], [], 1],
+    ["whose answer is lost arrived beside an older review of the commit, so it is not sent again", ["stored"], [aReview("COMMENTED")], 1],
+    ["that did not arrive is sent again", ["dropped"], [], 2],
+    ["that did not arrive is sent again beside an older review of the commit", ["dropped"], [aReview("COMMENTED")], 2],
+    ["that arrived only the second time is not sent a third time", ["dropped", "stored"], [], 2],
+] as const) {
+    test(`a review ${situation}`, async () => {
+        const { gateway, reviews, sent } = gatewayThatLosesAnswers([...lostPosts], [...reviewsBefore]);
+
+        const posted = await gateway.postReview(7, REVIEW_TO_POST);
+
+        assert.deepEqual([posted.isOk, sentTo(sent, "POST", REVIEWS_PATH).length, reviews.length], [true, sentCount, reviewsBefore.length + 1]);
+    });
+}
+
+test("a review that never arrives is sent three times, then reported", async () => {
+    const { gateway, sent } = gatewayThatLosesAnswers(["dropped", "dropped", "dropped", "dropped"]);
+
+    const posted = await gateway.postReview(7, REVIEW_TO_POST);
+
+    assert.deepEqual([posted, sentTo(sent, "POST", REVIEWS_PATH).length], [fail("unavailable", `POST ${REVIEWS_PATH} failed: TypeError`), 3]);
+});
+
+test("a review that GitHub refuses is sent once", async () => {
+    const refuse = () => new Response("{}", { status: 422 });
+    const { gateway, sent } = gatewayWith({ [`GET ${REVIEWS_PATH}`]: [], [`POST ${REVIEWS_PATH}`]: refuse });
+
+    const posted = await gateway.postReview(7, REVIEW_TO_POST);
+
+    assert.deepEqual([posted, sentTo(sent, "POST", REVIEWS_PATH).length], [fail("rejected", `POST ${REVIEWS_PATH} returned 422`), 1]);
+});
+
+for (const [situation, readableCount, sentCount] of [["before it is sent, so it is not sent", 0, 0], ["after its answer was lost, so it is not sent again", 1, 1]] as const) {
+    test(`the reviews cannot be read ${situation}`, async () => {
+        let readCount = 0;
+        const readReviews = () => {
+            readCount += 1;
+            return readCount > readableCount ? new Response("{}", { status: 502 }) : [];
+        };
+        const loseAnswer = () => new Response("{}", { status: 502 });
+        const { gateway, sent } = gatewayWith({ [`GET ${REVIEWS_PATH}`]: readReviews, [`POST ${REVIEWS_PATH}`]: loseAnswer });
+
+        const posted = await gateway.postReview(7, REVIEW_TO_POST);
+
+        assert.deepEqual([posted.isOk, sentTo(sent, "POST", REVIEWS_PATH).length], [false, sentCount]);
+    });
+}

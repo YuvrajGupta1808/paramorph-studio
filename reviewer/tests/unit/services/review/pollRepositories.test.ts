@@ -413,3 +413,68 @@ test("a review is redone when CI passes on a commit whose CI had failed", async 
     assert.deepEqual(world.gateway.postedReviews.map((posted) => posted.review.event), ["REQUEST_CHANGES", "APPROVE"]);
     assert.equal(world.gateway.latestCheckOn(HEAD_COMMIT)?.conclusion, "success");
 });
+
+/** @returns A pull request that three polls failed to review, with the target branch moved after the second. */
+async function worldOutOfAttempts(): Promise<FakeReviewWorld> {
+    const world = worldWith([aPullRequest()]);
+    world.claude.answer = fail("timeout", "no answer");
+    await poll(world);
+    await poll(world);
+    world.gateway.branchHeads.set("develop", NEW_BASE_COMMIT);
+    await poll(world);
+    return world;
+}
+
+test("failed attempts count for the head commit, also when the target branch moves", async () => {
+    const world = await worldOutOfAttempts();
+
+    assert.deepEqual(world.gateway.postedReviews.map(({ review }) => review.event), ["COMMENT"]);
+    assert.equal(world.gateway.latestCheckOn(HEAD_COMMIT)?.conclusion, "failure");
+});
+
+test("polls start Claude no more after three failed attempts and say it once, also when the target branch moves again", async () => {
+    const world = await worldOutOfAttempts();
+    world.gateway.branchHeads.set("develop", BASE_COMMIT);
+
+    await poll(world);
+
+    assert.deepEqual([world.claude.prompts.length, world.gateway.postedReviews.length], [3, 1]);
+    assert.equal(world.gateway.latestCheckOn(HEAD_COMMIT)?.conclusion, "failure");
+});
+
+test("a new commit gets a review after three failed attempts at the old one", async () => {
+    const world = await worldOutOfAttempts();
+    world.gateway.pullRequests.set(12, aPullRequest({ headCommitId: NEW_HEAD_COMMIT }));
+    world.gateway.pipelineStates.set(NEW_HEAD_COMMIT, "passed");
+
+    await poll(world);
+
+    assert.equal(world.claude.prompts.length, 4);
+});
+
+test("when the review that could not finish cannot be posted, the next poll posts it without starting Claude", async () => {
+    const world = worldWith([aPullRequest()]);
+    world.claude.answer = fail("timeout", "no answer");
+    world.gateway.failures.set("postReview", { category: "unavailable", message: "GitHub is down" });
+    await poll(world);
+    await poll(world);
+    await poll(world);
+    const statusBefore = world.gateway.latestCheckOn(HEAD_COMMIT)?.status;
+    world.gateway.failures.clear();
+
+    await poll(world);
+
+    assert.equal(statusBefore, "in_progress");
+    assert.ok(world.logger.lines.includes("error paramorph-core#12: could not say that the review could not finish: GitHub is down"));
+    assert.deepEqual([world.claude.prompts.length, world.gateway.postedReviews.length, world.gateway.latestCheckOn(HEAD_COMMIT)?.conclusion], [3, 1, "failure"]);
+});
+
+test("a poll does not start Claude while the failed attempts cannot be read", async () => {
+    const world = worldWith([aPullRequest()]);
+    world.ledger.readAttemptCount = async () => fail("unavailable", "the state file cannot be used (EACCES)");
+
+    await poll(world);
+
+    assert.equal(world.claude.prompts.length, 0);
+    assert.ok(world.logger.lines.includes("error paramorph-core#12: review failed: unavailable: the state file cannot be used (EACCES)"));
+});

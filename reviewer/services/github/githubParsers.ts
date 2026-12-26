@@ -109,7 +109,7 @@ export function parseLatestReview(reviews: readonly unknown[], commitId: string,
     const isFromApp = (user: JsonRecord) => user.type === BOT_TYPE && user.login === appLogin;
     const latest = reviews.map(asRecord).findLast((review) => isFromApp(asRecord(review.user)) && review.commit_id === commitId);
     const state = POSTED_REVIEW_STATES.find((known) => known === latest?.state);
-    return state === undefined ? null : { body: asString(latest?.body), state };
+    return state === undefined ? null : { body: asString(latest?.body), id: asNumber(latest?.id), state };
 }
 
 /**

@@ -8,7 +8,7 @@ export interface ReviewerSettings {
 
 /** What the reviewer remembers between runs. */
 export interface ReviewerState {
-    /** Failed attempts per review, keyed by repo, number, head and base. */
+    /** Failed attempts per review, keyed by repo, number and head. */
     attempts: Record<string, number>;
     lastPollFinishedAt: string | null;
     lastPollSummary: string | null;

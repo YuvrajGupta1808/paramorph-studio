@@ -56,7 +56,7 @@ async function pollPullRequest(repository: RepositoryIdentity, pullRequestNumber
     // The list can be older than a push, a review or an accept by hand, so the review asks with the copy it reads itself.
     const isNeeded = async (snapshot: PullRequestSnapshot) => (isPolledPullRequest(snapshot.pullRequest, repository) ? needsReview(snapshot, gateway) : succeed(false));
     const lockCommit = services.commitLockerFor(repository);
-    const outcome = await reviewPullRequest({ isDryRun: false, isNeeded, lockCommit, pullRequestNumber }, services.reviewServicesFor(gateway));
+    const outcome = await reviewPullRequest({ isAttemptLimited: true, isDryRun: false, isNeeded, lockCommit, pullRequestNumber }, services.reviewServicesFor(gateway));
     logOutcome(withName(services.logger, pullRequestNameOf(repository, pullRequestNumber)), outcome);
     return outcome.kind !== "failed" || outcome.error.category !== "plan-limit";
 }

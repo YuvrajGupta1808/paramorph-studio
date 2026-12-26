@@ -327,9 +327,9 @@ test("a failed attempt that cannot be recorded fails the check, so the review do
 
     const check = world.gateway.latestCheckOn(HEAD_COMMIT);
     assert.ok(outcome.kind === "failed" && outcome.hasGivenUp);
-    assert.deepEqual([check?.conclusion, check?.output.title], ["failure", "The reviewer could not finish"]);
+    assert.deepEqual([check?.conclusion, check?.output.title], ["failure", "The review could not finish"]);
     assert.match(check?.output.summary ?? "", /^The review failed and its attempts cannot be counted \(timeout: Claude Code took too long\)/);
-    assert.equal(world.gateway.postedReviews.length, 0);
+    assert.deepEqual(world.gateway.postedReviews.map(({ review }) => review.event), ["COMMENT"]);
     assert.ok(world.logger.lines.includes("error paramorph-core#12: could not record the failed attempt: the state is locked"));
 });
 
@@ -522,7 +522,7 @@ test("an error keeps the check in progress and never approves", async () => {
     assert.equal(world.gateway.postedReviews.length, 0);
 });
 
-test("the third failed attempt fails the check without a review", async () => {
+test("the third failed attempt fails the check and says so in a review that comments", async () => {
     const world = worldWith();
     world.claude.answer = fail("timeout", "Claude Code ran past its time limit");
 
@@ -532,8 +532,64 @@ test("the third failed attempt fails the check without a review", async () => {
 
     assert.equal(world.gateway.latestCheckOn(HEAD_COMMIT)?.conclusion, "failure");
     assert.equal(world.gateway.checks.length, 1);
-    assert.equal(world.gateway.postedReviews.length, 0);
+    assert.deepEqual(world.gateway.postedReviews.map(({ review }) => [review.commitId, review.event]), [[HEAD_COMMIT, "COMMENT"]]);
+    assert.match(world.gateway.postedReviews[0]?.review.body ?? "", /^## Claude reviewer: The review could not finish\n\nNothing was decided/);
 });
+
+test("the review that could not finish names no error, because the page is public", async () => {
+    const world = worldWith();
+    world.claude.answer = fail("timeout", "an-internal-detail");
+
+    await review(world);
+    await review(world);
+    await review(world);
+
+    assert.doesNotMatch(world.gateway.postedReviews[0]?.review.body ?? "", /an-internal-detail/);
+});
+
+test("a review by hand starts Claude again after three failed attempts", async () => {
+    const world = worldWith();
+    const { answer } = world.claude;
+    world.claude.answer = fail("timeout", "no answer");
+    await review(world);
+    await review(world);
+    await review(world);
+    world.claude.answer = answer;
+
+    const outcome = await review(world);
+
+    assert.equal(outcome.kind, "decided");
+    assert.equal(world.gateway.latestCheckOn(HEAD_COMMIT)?.conclusion, "success");
+    assert.equal(world.ledger.attempts.size, 0);
+});
+
+test("a review by hand that fails again does not say a second time that it could not finish", async () => {
+    const world = worldWith();
+    world.claude.answer = fail("timeout", "no answer");
+    await review(world);
+    await review(world);
+    await review(world);
+
+    await review(world);
+
+    assert.equal(world.claude.prompts.length, 4);
+    assert.deepEqual([world.gateway.postedReviews.length, world.gateway.latestCheckOn(HEAD_COMMIT)?.conclusion], [1, "failure"]);
+});
+
+for (const method of ["postReview", "readLatestReview"]) {
+    test(`the check stays in progress when ${method} fails after the third failed attempt`, async () => {
+        const world = worldWith();
+        world.claude.answer = fail("timeout", "no answer");
+        world.gateway.failures.set(method, { category: "unavailable", message: "GitHub is down" });
+        await review(world);
+        await review(world);
+
+        const outcome = await review(world);
+
+        assert.deepEqual(outcome, { error: { category: "timeout", message: "no answer" }, hasGivenUp: false, kind: "failed" });
+        assert.equal(world.gateway.latestCheckOn(HEAD_COMMIT)?.status, "in_progress");
+    });
+}
 
 test("a plan limit keeps the check in progress, waits, and counts no attempt", async () => {
     const world = worldWith();
@@ -661,6 +717,15 @@ test("a CI result that cannot be read never passes", async () => {
     assert.equal(outcome.kind, "failed");
     assert.equal(world.gateway.latestCheckOn(HEAD_COMMIT)?.status, "in_progress");
     assert.equal(world.gateway.postedReviews.length, 0);
+});
+
+test("a CI result that cannot be read counts no attempt", async () => {
+    const world = worldWith();
+    world.gateway.failures.set("readPipelineState", { category: "unavailable", message: "GET /check-runs returned 502" });
+
+    await review(world);
+
+    assert.equal(world.ledger.attempts.size, 0);
 });
 
 test("a failure message that holds HTML cannot open it on the check", async () => {

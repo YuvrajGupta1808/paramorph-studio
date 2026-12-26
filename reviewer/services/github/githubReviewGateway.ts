@@ -13,7 +13,7 @@ import type {
 } from "../../models/reviewGateway.ts";
 import type { Clock } from "../../utils/clock.ts";
 import { isCommitId } from "../../utils/commitId.ts";
-import { fail, type Result, succeed } from "../../utils/result.ts";
+import { type ErrorCategory, fail, type Result, succeed } from "../../utils/result.ts";
 import type { ApiRequest, GitHubApiClient } from "./githubApiClient.ts";
 import {
     mergedHeadCommits,
@@ -51,7 +51,10 @@ const INTEGRATION_BRANCH = "develop";
 const PAGE_SIZE = 100;
 const PIPELINE_CHECK_NAME = "ci / passed";
 const RAW_MEDIA_TYPE = "application/vnd.github.raw+json";
+// With these the answer itself says that nothing was posted. Any other failure can hide a review that arrived.
+const REFUSED_CATEGORIES: readonly ErrorCategory[] = ["not-found", "rejected"];
 const REVIEW_PERMISSIONS: TokenPermissions = { checks: "write", contents: "read", pull_requests: "write" };
+const REVIEW_POST_LIMIT = 3;
 const REVIEWER_CHECK_NAME = "Claude reviewer";
 const STANDARDS_BRANCH = "main";
 const STANDARDS_PERMISSIONS: TokenPermissions = { contents: "read" };
@@ -183,8 +186,25 @@ export class GitHubReviewGateway implements ReviewGateway {
     }
 
     async postReview(pullRequestNumber: number, review: ReviewToPost): Promise<Result<void>> {
-        const body = { body: review.body, commit_id: review.commitId, event: review.event };
-        return this.#discard(this.#send({ body, method: "POST", path: `${this.#prefix}/pulls/${pullRequestNumber}/reviews` }));
+        const before = await this.readLatestReview(pullRequestNumber, review.commitId);
+        if (!before.isOk) {
+            return before;
+        }
+        let posted: Result<void> = fail("unavailable", "no review sent");
+        for (let attempt = 1; attempt <= REVIEW_POST_LIMIT; attempt += 1) {
+            posted = await this.#sendReview(pullRequestNumber, review);
+            if (posted.isOk || REFUSED_CATEGORIES.includes(posted.error.category)) {
+                return posted;
+            }
+            const after = await this.readLatestReview(pullRequestNumber, review.commitId);
+            if (!after.isOk) {
+                return posted;
+            }
+            if (after.value !== null && after.value.id > (before.value?.id ?? 0)) {
+                return succeed(undefined);
+            }
+        }
+        return posted;
     }
 
     async readBranchHead(branch: string): Promise<Result<string>> {
@@ -271,6 +291,11 @@ export class GitHubReviewGateway implements ReviewGateway {
         }
         const response = await this.#options.api.request({ ...request, authorization: authorization.value });
         return response.isOk ? succeed(response.value.body) : response;
+    }
+
+    async #sendReview(pullRequestNumber: number, review: ReviewToPost): Promise<Result<void>> {
+        const body = { body: review.body, commit_id: review.commitId, event: review.event };
+        return this.#discard(this.#send({ body, isSentOnce: true, method: "POST", path: `${this.#prefix}/pulls/${pullRequestNumber}/reviews` }));
     }
 
     async #sendAllPages(path: string): Promise<Result<unknown[]>> {

@@ -4,6 +4,8 @@ import { fail, type Result, succeed } from "../../utils/result.ts";
 export interface ApiRequest {
     accept?: string;
     body?: unknown;
+    /** True for a call that must not arrive twice. A failure can then mean that only the answer was lost. */
+    isSentOnce?: boolean;
     method: "GET" | "PATCH" | "POST" | "PUT";
     path: string;
     /** "Bearer <token>". Never logged. */
@@ -86,18 +88,19 @@ export class GitHubApiClient {
     }
 
     /**
-     * Sends one request, retrying network failures, timeouts, server errors and rate limits.
+     * Sends one request, retrying network failures, timeouts, server errors and rate limits unless it is sent once.
      * @param request The call.
      * @returns The response, or a failure that names the call and status but not its body.
      */
     async request(request: ApiRequest): Promise<Result<ApiResponse>> {
+        const attemptLimit = request.isSentOnce === true ? 1 : this.#options.attemptLimit;
         let outcome: AttemptOutcome = { isRetryable: true, result: fail("unavailable", "no attempt made") };
-        for (let attempt = 1; attempt <= this.#options.attemptLimit; attempt += 1) {
+        for (let attempt = 1; attempt <= attemptLimit; attempt += 1) {
             outcome = await this.#attempt(request);
             if (!outcome.isRetryable) {
                 return outcome.result;
             }
-            if (attempt < this.#options.attemptLimit) {
+            if (attempt < attemptLimit) {
                 await this.#options.sleep(this.#options.retryDelayMilliseconds * 2 ** (attempt - 1));
             }
         }

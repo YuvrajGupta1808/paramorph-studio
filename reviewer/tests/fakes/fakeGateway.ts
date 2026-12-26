@@ -114,8 +114,9 @@ export class FakeGateway implements ReviewGateway {
     }
 
     async readLatestReview(pullRequestNumber: number, commitId: string): Promise<Result<PostedReview | null>> {
-        const latest = this.postedReviews.findLast((posted) => posted.pullRequestNumber === pullRequestNumber && posted.review.commitId === commitId);
-        const review = latest === undefined ? null : { body: latest.review.body, state: STATE_BY_EVENT[latest.review.event] };
+        const index = this.postedReviews.findLastIndex((posted) => posted.pullRequestNumber === pullRequestNumber && posted.review.commitId === commitId);
+        const latest = this.postedReviews[index];
+        const review = latest === undefined ? null : { body: latest.review.body, id: index + 1, state: STATE_BY_EVENT[latest.review.event] };
         return this.#outcome("readLatestReview", review);
     }
 

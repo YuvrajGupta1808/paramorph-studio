@@ -9,6 +9,8 @@ export interface ReviewLedger {
     backOffUntil(until: Date): Promise<Result<void>>;
     /** Forgets the failed attempts at one review, once it is posted. */
     clearAttempts(reviewKey: string): Promise<Result<void>>;
+    /** Gives the number of failed attempts at one review. */
+    readAttemptCount(reviewKey: string): Promise<Result<number>>;
     /** Counts one more failed attempt and returns the new count. */
     recordAttempt(reviewKey: string): Promise<Result<number>>;
 }

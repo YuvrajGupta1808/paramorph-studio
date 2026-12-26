@@ -11,6 +11,7 @@ import { type Result, type ReviewerError, succeed } from "../../utils/result.ts"
 import type { WorkspaceOpener } from "../workspace/jobWorkspace.ts";
 import { type Assessment, type AssessmentServices, assessChange } from "./assessChange.ts";
 import { formatCheckMarker, parseCheckMarker } from "./checkMarker.ts";
+import { endUnfinishedReview } from "./endUnfinishedReview.ts";
 import { CLOSED_TITLE, needsReview } from "./needsReview.ts";
 import { isSameSnapshot, readSnapshot } from "./pullRequestSnapshot.ts";
 import type { ReviewLedger } from "./reviewLedger.ts";
@@ -32,6 +33,8 @@ export type CommitLocker = (commitId: string) => Promise<Result<ReleaseLock>>;
 
 /** Which pull request to review, and whether to post the result. */
 export interface ReviewRequest {
+    /** True for a poll: once the attempts at a head commit are used up, Claude does not start for it again. A review by hand always starts. */
+    isAttemptLimited?: boolean;
     isDryRun: boolean;
     /** Asked under the lock each time the review starts or starts again. Without it, the first start always reviews and a later one asks needsReview. */
     isNeeded?: (snapshot: PullRequestSnapshot) => Promise<Result<boolean>>;
@@ -58,7 +61,7 @@ type AttemptOutcome = Exclude<ReviewOutcome, { kind: "not-needed" }> | { kind: "
 // A review restarts when the head or target branch moves while it runs. This counts every start,
 // the first one too. Past it the check stays in progress and the next poll tries again.
 const RESTART_LIMIT = 3;
-// After this many failed attempts at the same review the check fails, so it never hangs and never passes.
+// After this many failed attempts at one head commit the reviewer gives up, so the check never hangs and never passes.
 const ATTEMPT_LIMIT = 3;
 // Claude's plan limits reset on a rolling window, so polls pause this long before trying again.
 const PLAN_LIMIT_WAIT_MILLISECONDS = 30 * 60 * 1000;
@@ -66,7 +69,7 @@ const WAITING_OUTPUT = { summary: "The review starts once ci / passed from GitHu
 
 function reviewKeyOf(services: ReviewServices, snapshot: PullRequestSnapshot): string {
     const { pullRequest } = snapshot;
-    return `${fullNameOf(services.gateway.repository)}#${pullRequest.number}@${pullRequest.headCommitId}:${snapshot.baseCommitId}`;
+    return `${fullNameOf(services.gateway.repository)}#${pullRequest.number}@${pullRequest.headCommitId}`;
 }
 
 // Reuses the check a waiting review opened for the same target commit; otherwise opens a new one.
@@ -117,9 +120,26 @@ async function handleFailure(services: ReviewServices, snapshot: PullRequestSnap
     // Attempts that cannot be counted could go on for ever, so the first one ends the review.
     const attemptPhrase = attemptCount.isOk ? `${attemptCount.value} times` : "and its attempts cannot be counted";
     const summary = `The review failed ${attemptPhrase} (${error.category}: ${message}). Run \`review\` on this pull request to try again.`;
-    const failed = await gateway.completeCheck(checkId, "failure", { summary, title: "The reviewer could not finish" }, snapshot.pullRequest.url);
-    logIfFailed(services.logger, failed, "fail the check");
-    return { error, hasGivenUp: true, kind: "failed" };
+    return giveUp(services, snapshot, checkId, { error, summary });
+}
+
+async function giveUp(services: ReviewServices, snapshot: PullRequestSnapshot, checkId: number, { error, summary }: { error: ReviewerError; summary: string }): Promise<ReviewOutcome> {
+    const ended = await endUnfinishedReview(services.gateway, snapshot.pullRequest, checkId, summary);
+    logIfFailed(services.logger, ended, "say that the review could not finish");
+    return { error, hasGivenUp: ended.isOk, kind: "failed" };
+}
+
+// A poll that finds the attempts used up only says so. It returns null while attempts are left.
+async function endWhenOutOfAttempts(services: ReviewServices, snapshot: PullRequestSnapshot, checkId: number): Promise<ReviewOutcome | null> {
+    const attemptCount = await services.ledger.readAttemptCount(reviewKeyOf(services, snapshot));
+    if (!attemptCount.isOk) {
+        return reportFailure(services, attemptCount.error);
+    }
+    if (attemptCount.value < ATTEMPT_LIMIT) {
+        return null;
+    }
+    const message = `the review failed ${attemptCount.value} times on this commit`;
+    return giveUp(services, snapshot, checkId, { error: { category: "rejected", message }, summary: `The review failed ${attemptCount.value} times. Run \`review\` on this pull request to try again.` });
 }
 
 // It fails, because nothing was decided, and does not stay in progress for good.
@@ -175,6 +195,16 @@ function logStartOnOpening({ logger, openWorkspace }: ReviewServices): Workspace
     };
 }
 
+async function endBeforeStart(request: ReviewRequest, services: ReviewServices, snapshot: PullRequestSnapshot, checkId: number): Promise<ReviewOutcome | null> {
+    const ended = request.isAttemptLimited === true ? await endWhenOutOfAttempts(services, snapshot, checkId) : null;
+    if (ended !== null) {
+        return ended;
+    }
+    // While GitHub does not give CI's result, no attempt counts: the review did not start.
+    const pipelineState = await services.gateway.readPipelineState(snapshot.pullRequest.headCommitId);
+    return pipelineState.isOk ? null : reportFailure(services, pipelineState.error);
+}
+
 async function reviewSnapshot(request: ReviewRequest, services: ReviewServices, snapshot: PullRequestSnapshot): Promise<AttemptOutcome> {
     let checkId: number | null = null;
     if (!request.isDryRun) {
@@ -183,6 +213,10 @@ async function reviewSnapshot(request: ReviewRequest, services: ReviewServices, 
             return handleFailure(services, snapshot, null, check.error);
         }
         checkId = check.value;
+        const ended = await endBeforeStart(request, services, snapshot, checkId);
+        if (ended !== null) {
+            return ended;
+        }
     }
     const assessment = await assessChange(snapshot, { ...services, openWorkspace: logStartOnOpening(services) });
     if (!assessment.isOk) {
@@ -234,9 +268,10 @@ async function attemptReview(request: ReviewRequest, services: ReviewServices): 
  * completes the check. A move of the head or target branch before posting starts it again, and a
  * pull request that is closed by then ends it. One that is closed already gets no new check, and
  * a check that an earlier review left unfinished on its head commit fails. A dry run reviews a
- * closed pull request too. An error, timeout or plan limit never passes the check. Each start
- * holds the lock of its own head commit, and one that cannot take it writes nothing. No later start
- * replaces an accepted check or repeats a finished review.
+ * closed pull request too. An error, timeout or plan limit never passes the check. After three
+ * failed attempts at a head commit, a review says that it could not finish, and polls stop there.
+ * Each start holds the lock of its own head commit, and one that cannot take it writes nothing. No
+ * later start replaces an accepted check or repeats a finished review.
  * @param request The pull request, whether to post, whether a review is needed at all, and the lock.
  * @param services GitHub, the job folder opener, Claude, the ledger, the clock and the logger.
  * @returns How the review ended.
