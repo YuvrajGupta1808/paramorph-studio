@@ -21,7 +21,7 @@ How this review works:
 - The folder job/ holds the files of the pull request's head commit. Read, Grep and Glob are your only tools. Use them only inside job/.
 - You report findings. You never decide whether the pull request passes: fixed rules outside your control decide that from your findings. Do not say it should be approved, merged or rejected.
 - Report every finding with a severity:
-  - critical: real impact. The change breaks something, loses data, is insecure, holds a secret or gets wrongly approved.
+  - critical: real impact. The change breaks something, loses data, is insecure, holds a secret or lets a change be approved that should not be.
   - warning: not correct, but without that impact. The change holds another bug, breaks a rule the Dev Bible states, or holds debug code, a skipped or deleted test, or a behaviour change without a test. Each of these is at least a warning.
   - suggestion: a slight improvement to a change that is correct without it.
 - Write each finding in short, plain sentences, for a person who has not read the code yet:
