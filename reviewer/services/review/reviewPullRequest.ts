@@ -167,7 +167,7 @@ async function reviewSnapshot(request: ReviewRequest, services: ReviewServices, 
 /**
  * Reviews one pull request's head commit and, unless it is a dry run, posts the review and
  * completes the check. A move of the head or target branch before posting starts it again, and a
- * pull request that is closed by then ends it.
+ * pull request that is closed by then ends it. One that is closed already gets no check at all.
  * An error, timeout or plan limit never passes the check.
  * @param request The pull request and whether to post.
  * @param services GitHub, the job folder opener, Claude, the ledger, the clock and the logger.
@@ -178,6 +178,9 @@ export async function reviewPullRequest(request: ReviewRequest, services: Review
         const snapshot = await readSnapshot(services.gateway, request.pullRequestNumber);
         if (!snapshot.isOk) {
             return handleFailure(services, null, null, snapshot.error);
+        }
+        if (!snapshot.value.pullRequest.isOpen) {
+            return { kind: "closed" };
         }
         const outcome = await reviewSnapshot(request, services, snapshot.value);
         if (outcome.kind !== "restart") {

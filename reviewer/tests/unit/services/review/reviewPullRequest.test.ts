@@ -272,6 +272,18 @@ test("a pull request closed during its review ends it after one Claude run, with
     assert.equal(world.gateway.latestCheckOn(HEAD_COMMIT)?.conclusion, "failure");
 });
 
+test("a pull request that is already closed gets no check, no Claude run and no review", async () => {
+    const world = worldWith();
+    world.gateway.pullRequests.set(PULL_REQUEST_NUMBER, aPullRequest({ isOpen: false }));
+
+    const outcome = await review(world);
+
+    assert.equal(outcome.kind, "closed");
+    assert.equal(world.gateway.checks.length, 0);
+    assert.equal(world.claude.prompts.length, 0);
+    assert.equal(world.gateway.postedReviews.length, 0);
+});
+
 test("a pull request that keeps moving is never posted and its check stays in progress", async () => {
     const world = worldWith();
     world.gateway.onReadPullRequest = (readCount) => {

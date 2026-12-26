@@ -64,24 +64,32 @@ function isRunning(processId: number): boolean {
     }
 }
 
-for (const howItStops of ["SIGTERM", "exception"]) {
+const STOPS = [
+    { exitCode: 1, howItStops: "exception" },
+    { exitCode: 129, howItStops: "SIGHUP" },
+    { exitCode: 130, howItStops: "SIGINT" },
+    { exitCode: 143, howItStops: "SIGTERM" },
+] as const;
+
+for (const { exitCode, howItStops } of STOPS) {
     test(`no session is left when a poll with running sessions stops by ${howItStops}`, async () => {
         const standInPoll = spawn(process.execPath, [join(import.meta.dirname, "..", "..", "fakes", "standInPoll.ts")], { stdio: ["pipe", "pipe", "ignore"] });
         const [firstLine] = (await once(standInPoll.stdout, "data")) as [Buffer];
         const sessionIds = JSON.parse(firstLine.toString()) as number[];
         const wereRunning = sessionIds.map(isRunning);
 
-        if (howItStops === "SIGTERM") {
-            standInPoll.kill("SIGTERM");
-        } else {
+        if (howItStops === "exception") {
             standInPoll.stdin.end("throw");
+        } else {
+            standInPoll.kill(howItStops);
         }
-        await once(standInPoll, "exit");
+        const [reportedExitCode] = await once(standInPoll, "exit");
         for (let check = 0; check < 100 && sessionIds.some(isRunning); check += 1) {
             await sleep(20);
         }
 
         assert.deepEqual(wereRunning, [true, true, true, true]);
         assert.deepEqual(sessionIds.filter(isRunning), []);
+        assert.equal(reportedExitCode, exitCode);
     });
 }

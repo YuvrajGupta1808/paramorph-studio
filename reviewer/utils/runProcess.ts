@@ -1,4 +1,5 @@
 import { spawn } from "node:child_process";
+import { constants } from "node:os";
 
 /** What to run. The command gets only the environment given here, never the reviewer's own. */
 export interface ProcessRequest {
@@ -27,8 +28,10 @@ export type ProcessRunner = (request: ProcessRequest) => Promise<ProcessOutcome>
 // macOS answers EPERM instead of ESRCH for a group whose processes have just ended.
 const GONE_ERROR_CODES: readonly (string | undefined)[] = ["EPERM", "ESRCH"];
 const KILL_SIGNAL = "SIGKILL";
-// What a shell reports for a program that SIGTERM ended: 128 plus the signal's number.
-const TERMINATED_EXIT_CODE = 143;
+// A shell reports a program that a signal ended as this plus the signal's number.
+const SIGNAL_EXIT_CODE_BASE = 128;
+// A closed terminal, Ctrl-C, and launchd or a shutdown. By default each ends Node without an exit event.
+const STOP_SIGNALS = ["SIGHUP", "SIGINT", "SIGTERM"] as const;
 
 const runningProcessIds = new Set<number>();
 
@@ -74,11 +77,14 @@ function killProcessGroup(processId: number): void {
 }
 
 /**
- * Makes sure nothing runProcess started outlives this process when it exits or gets SIGTERM. Each
- * command leads its own process group, so launchd does not stop it along with the reviewer.
+ * Makes sure nothing runProcess started outlives this process when it exits or a signal stops it.
+ * Each command leads its own process group, so neither launchd nor the terminal stops it along
+ * with the reviewer. SIGKILL cannot be handled.
  */
 export function killRunningProcessesOnExit(): void {
-    process.once("SIGTERM", () => process.exit(TERMINATED_EXIT_CODE));
+    for (const signal of STOP_SIGNALS) {
+        process.once(signal, () => process.exit(SIGNAL_EXIT_CODE_BASE + constants.signals[signal]));
+    }
     process.once("exit", () => runningProcessIds.forEach(killProcessGroup));
 }
 
