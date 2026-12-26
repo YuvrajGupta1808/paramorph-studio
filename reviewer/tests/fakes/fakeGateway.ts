@@ -78,7 +78,7 @@ export class FakeGateway implements ReviewGateway {
     }
 
     async listChangedFiles(pullRequestNumber: number): Promise<Result<PullRequestFile[]>> {
-        return succeed(this.changedFiles.get(pullRequestNumber) ?? []);
+        return this.#outcome("listChangedFiles", this.changedFiles.get(pullRequestNumber) ?? []);
     }
 
     async listComments(pullRequestNumber: number): Promise<Result<PullRequestComment[]>> {

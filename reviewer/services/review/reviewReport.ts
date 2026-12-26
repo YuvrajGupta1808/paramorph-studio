@@ -1,11 +1,12 @@
 import type { ClaudeUsage } from "../../models/claudeUsage.ts";
-import type { Finding, FindingSeverity, ReviewFindings } from "../../models/finding.ts";
+import type { Finding, FindingSeverity, UnjudgedArea } from "../../models/finding.ts";
 import type { ReviewDecision } from "../../models/reviewDecision.ts";
 import type { CheckOutput } from "../../models/reviewerCheck.ts";
 import { escapeHtml, toInlineCode } from "../../utils/markdownText.ts";
 import { maskSecrets, maskSecretsInName } from "../../utils/maskSecrets.ts";
 import { MILLISECONDS_PER_SECOND } from "../../utils/timeUnits.ts";
 import { quoteProse, writeFinding } from "./findingText.ts";
+import type { PlacedFindings } from "./placeFindings.ts";
 
 /** The text posted for one decision: the review body and the check's output carry the same report. */
 export interface ReviewReport {
@@ -18,8 +19,9 @@ export interface ReportInput {
     baseBranch: string;
     baseCommitId: string;
     decision: ReviewDecision;
-    findings: ReviewFindings | null;
     headCommitId: string;
+    notJudged: UnjudgedArea[];
+    placedFindings: PlacedFindings;
     usage: ClaudeUsage | null;
 }
 
@@ -33,6 +35,7 @@ const SEVERITY_HEADINGS: readonly (readonly [FindingSeverity, string])[] = [
 const SHORT_COMMIT_LENGTH = 7;
 // GitHub caps a check summary and a review body at 65,535 characters. The margin leaves room for the cut note.
 const TEXT_LIMIT = 65_000;
+const UNPLACED_LABEL = "Could not be placed on a line of the diff:";
 
 // Each name is masked on its own, so a key header in one cannot mask the rest of the report.
 function showName(text: string): string {
@@ -47,19 +50,24 @@ function describeFinding(finding: Finding): string {
     return `${showName(place)}\n\n${writeFinding(finding)}`;
 }
 
-function findingSections(findings: ReviewFindings): string[] {
+function findingSections({ inline, mainComment }: PlacedFindings): string[] {
     const sections: string[] = [];
     for (const [severity, heading] of SEVERITY_HEADINGS) {
-        const graded = findings.findings.filter((finding) => finding.severity === severity);
-        if (graded.length > 0) {
-            sections.push(`### ${heading}\n\n${graded.map(describeFinding).join("\n\n")}`);
+        const onLines = inline.filter(({ finding }) => finding.severity === severity).map(({ finding }) => describeFinding(finding));
+        const others = mainComment.filter((finding) => finding.severity === severity).map(describeFinding);
+        if (onLines.length + others.length > 0) {
+            sections.push(`### ${heading}`, ...onLines, ...(others.length > 0 ? [UNPLACED_LABEL, ...others] : []));
         }
     }
-    if (findings.notJudged.length > 0) {
-        const lines = findings.notJudged.map((area) => `- ${area.file === null ? "" : `${showName(area.file)}: `}${quoteProse(area.reason)}`);
-        sections.push(`### Not judged\n\n${lines.join("\n")}`);
-    }
     return sections;
+}
+
+function unjudgedSections(notJudged: UnjudgedArea[]): string[] {
+    if (notJudged.length === 0) {
+        return [];
+    }
+    const lines = notJudged.map((area) => `- ${area.file === null ? "" : `${showName(area.file)}: `}${quoteProse(area.reason)}`);
+    return [`### Not judged\n\n${lines.join("\n")}`];
 }
 
 function footer(input: ReportInput): string {
@@ -83,11 +91,13 @@ function limitLength(text: string): string {
  */
 export function buildReviewReport(input: ReportInput): ReviewReport {
     const reasons = input.decision.reasons.map((reason) => `- ${reason}`).join("\n");
-    const sections = [`## Claude reviewer: ${input.decision.headline}`, reasons];
-    if (input.findings !== null) {
-        sections.push(...findingSections(input.findings));
-    }
-    sections.push(footer(input));
+    const sections = [
+        `## Claude reviewer: ${input.decision.headline}`,
+        reasons,
+        ...findingSections(input.placedFindings),
+        ...unjudgedSections(input.notJudged),
+        footer(input),
+    ];
     // Every value from the pull request was masked on its own above, never the report as a whole.
     const body = limitLength(sections.join("\n\n"));
     return { body, checkOutput: { summary: body, title: maskSecrets(input.decision.headline) } };

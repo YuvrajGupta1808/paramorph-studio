@@ -7,12 +7,13 @@ import type { PipelineState } from "../../../../models/reviewDecision.ts";
 import { CLOSED_TITLE } from "../../../../services/review/needsReview.ts";
 import { type CommitLocker, reviewPullRequest } from "../../../../services/review/reviewPullRequest.ts";
 import { toInlineCode } from "../../../../utils/markdownText.ts";
-import { fail } from "../../../../utils/result.ts";
+import { fail, succeed } from "../../../../utils/result.ts";
 import {
     aChangedFile,
     aChangeSet,
     aFinding,
     aPullRequest,
+    aPullRequestFile,
     BASE_COMMIT,
     HEAD_COMMIT,
     MERGE_BASE_COMMIT,
@@ -574,6 +575,40 @@ test("findings go in the review body and never in inline comments", async () => 
     const posted = world.gateway.postedReviews[0]?.review;
     assert.ok((posted?.body ?? "").includes(toInlineCode("src/volume.ts:3")));
     assert.equal(posted?.comments, undefined);
+});
+
+test("a finding on a line of the diff is told apart from one GitHub would refuse there", async () => {
+    const world = worldWith();
+    world.gateway.changedFiles.set(PULL_REQUEST_NUMBER, [aPullRequestFile()]);
+    useClaude(world, new FakeClaude({ findings: [aFinding({ line: 90, title: "Far away" }), aFinding({ title: "On its line" })], notJudged: [] }));
+
+    await review(world);
+
+    assert.match(world.gateway.postedReviews[0]?.review.body ?? "", /On its line[\s\S]*Could not be placed on a line of the diff:[\s\S]*Far away/);
+});
+
+test("a review still posts every finding when GitHub's file list cannot be read", async () => {
+    const world = worldWith();
+    world.gateway.failures.set("listChangedFiles", { category: "unavailable", message: "GitHub is down" });
+    useClaude(world, new FakeClaude({ findings: [aFinding()], notJudged: [] }));
+
+    const outcome = await review(world);
+
+    assert.equal(outcome.kind, "decided");
+    assert.match(world.gateway.postedReviews[0]?.review.body ?? "", /Could not be placed on a line of the diff:[\s\S]*The new volume has no test/);
+});
+
+test("a review without findings does not ask for the file list", async () => {
+    const world = worldWith();
+    let isListRead = false;
+    world.gateway.listChangedFiles = async () => {
+        isListRead = true;
+        return succeed([]);
+    };
+
+    await review(world);
+
+    assert.equal(isListRead, false);
 });
 
 test("a secret quoted in a finding is masked before posting", async () => {

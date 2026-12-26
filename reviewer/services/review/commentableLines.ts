@@ -1,0 +1,51 @@
+/** The line numbers of one file that GitHub accepts a comment on. */
+export interface CommentableLines {
+    /** Removed lines, numbered as in the old file. */
+    left: ReadonlySet<number>;
+    /** Added and unchanged lines, numbered as in the new file. */
+    right: ReadonlySet<number>;
+}
+
+// Git leaves a count out when it is 1. Only where the hunk starts matters here.
+const HUNK_HEADER_PATTERN = /^@@ -(\d+)(?:,\d+)? \+(\d+)(?:,\d+)? @@/;
+const LINE_BREAK = "\n";
+
+/**
+ * Works out which lines a review comment can sit on.
+ * @param patch The patch of one file as GitHub's file list gives it: hunks only, without the file's header lines.
+ * @returns The lines inside the hunks. GitHub refuses a comment on any other line.
+ */
+export function readCommentableLines(patch: string): CommentableLines {
+    const left = new Set<number>();
+    const right = new Set<number>();
+    let oldLine = 0;
+    let newLine = 0;
+    for (const text of patch.split(LINE_BREAK)) {
+        const header = HUNK_HEADER_PATTERN.exec(text);
+        if (header !== null) {
+            oldLine = Number(header[1]);
+            newLine = Number(header[2]);
+            continue;
+        }
+        // The first character alone says what a line is: "+++ x" is an added line that holds "++ x".
+        switch (text[0]) {
+            case "+":
+                right.add(newLine);
+                newLine += 1;
+                break;
+            case "-":
+                left.add(oldLine);
+                oldLine += 1;
+                break;
+            case " ":
+                right.add(newLine);
+                oldLine += 1;
+                newLine += 1;
+                break;
+            default:
+                // "\ No newline at end of file" is a note from git and no line of the file.
+                break;
+        }
+    }
+    return { left, right };
+}
