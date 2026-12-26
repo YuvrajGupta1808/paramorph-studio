@@ -140,6 +140,17 @@ for (const [description, first, second] of [["earlier", "2026-12-25T12:30:00.000
     });
 }
 
+test("a saved wait whose date cannot be read is replaced by the next one", async () => {
+    await withStore(async (store) => {
+        await store.update((state) => ({ ...state, limitedUntil: "not a date" }));
+
+        await store.backOffUntil(new Date("2026-12-25T12:10:00.000Z"));
+
+        const state = await store.load();
+        assert.equal(state.isOk && state.value.limitedUntil, "2026-12-25T12:10:00.000Z");
+    });
+});
+
 test("a wait for the plan limit and a finished poll are both read back", async () => {
     await withStore(async (store) => {
         await store.backOffUntil(new Date("2026-12-25T12:30:00Z"));

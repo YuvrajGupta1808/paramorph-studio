@@ -1,6 +1,7 @@
 import type { ReviewerState } from "../../models/reviewerSettings.ts";
 import type { ReviewerPaths } from "../../utils/reviewerPaths.ts";
 import type { Result } from "../../utils/result.ts";
+import { isOverloadKey } from "../review/failureKeys.ts";
 import { loadSettings } from "../state/settingsStore.ts";
 import type { AppKeyStore } from "./keychain.ts";
 import type { LaunchAgentControl } from "./launchAgent.ts";
@@ -18,11 +19,14 @@ function describeState(state: Result<ReviewerState>): string[] {
         return [`State: ${state.error.message}`];
     }
     const { value } = state;
+    const failureKeys = Object.keys(value.attempts);
+    const overloadCount = failureKeys.filter(isOverloadKey).length;
     return [
         `Paused: ${value.paused ? "yes" : "no"}`,
         `Last poll: ${value.lastPollFinishedAt ?? "never"}${value.lastPollSummary === null ? "" : ` (${value.lastPollSummary})`}`,
         `Waiting for Claude until: ${value.limitedUntil ?? "not waiting"}`,
-        `Counts of failed attempts and overloads: ${Object.keys(value.attempts).length}`,
+        `Reviews with failed attempts: ${failureKeys.length - overloadCount}`,
+        `Head commits with overloads: ${overloadCount}`,
     ];
 }
 

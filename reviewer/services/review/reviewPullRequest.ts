@@ -1,7 +1,7 @@
 import type { ClaudeUsage } from "../../models/claudeUsage.ts";
 import type { PullRequestSnapshot } from "../../models/pullRequest.ts";
 import type { ReviewDecision } from "../../models/reviewDecision.ts";
-import { fullNameOf, pullRequestNameOf } from "../../models/repositoryIdentity.ts";
+import { pullRequestNameOf } from "../../models/repositoryIdentity.ts";
 import type { Clock } from "../../utils/clock.ts";
 import type { ReleaseLock } from "../../utils/fileLock.ts";
 import { type Logger, logIfFailed, withName } from "../../utils/logger.ts";
@@ -11,6 +11,7 @@ import { type Result, type ReviewerError, succeed } from "../../utils/result.ts"
 import type { WorkspaceOpener } from "../workspace/jobWorkspace.ts";
 import { type Assessment, type AssessmentServices, assessChange } from "./assessChange.ts";
 import { formatCheckMarker, parseCheckMarker } from "./checkMarker.ts";
+import { attemptKeyOf, overloadKeyOf } from "./failureKeys.ts";
 import { CLOSED_TITLE, needsReview } from "./needsReview.ts";
 import { isSameSnapshot, readSnapshot } from "./pullRequestSnapshot.ts";
 import type { ReviewLedger } from "./reviewLedger.ts";
@@ -75,15 +76,6 @@ const WAITS = {
 } as const;
 const WAITING_OUTPUT = { summary: "The review starts once ci / passed from GitHub Actions is green on this commit.", title: "Waiting for ci / passed" };
 
-function reviewKeyOf(services: ReviewServices, snapshot: PullRequestSnapshot): string {
-    const { pullRequest } = snapshot;
-    return `${fullNameOf(services.gateway.repository)}#${pullRequest.number}@${pullRequest.headCommitId}:${snapshot.baseCommitId}`;
-}
-
-function overloadKeyOf(services: ReviewServices, { pullRequest }: PullRequestSnapshot): string {
-    return `${fullNameOf(services.gateway.repository)}#${pullRequest.number}@${pullRequest.headCommitId}:overloaded`;
-}
-
 // Reuses the check a waiting review opened for the same target commit; otherwise opens a new one.
 async function prepareCheck(services: ReviewServices, snapshot: PullRequestSnapshot): Promise<Result<number>> {
     const { gateway } = services;
@@ -139,8 +131,9 @@ async function handleFailure(services: ReviewServices, snapshot: PullRequestSnap
 async function countFailure(services: ReviewServices, snapshot: PullRequestSnapshot, checkId: number, error: ReviewerError): Promise<ReviewOutcome> {
     const { gateway, ledger, logger } = services;
     const isOverloaded = error.category === "overloaded";
-    const attemptCount = await ledger.recordAttempt(isOverloaded ? overloadKeyOf(services, snapshot) : reviewKeyOf(services, snapshot));
-    logIfFailed(logger, attemptCount, "record the failed attempt");
+    const failureKey = isOverloaded ? overloadKeyOf(gateway.repository, snapshot) : attemptKeyOf(gateway.repository, snapshot);
+    const attemptCount = await ledger.recordAttempt(failureKey);
+    logIfFailed(logger, attemptCount, isOverloaded ? "count the overload" : "record the failed attempt");
     const hasAttemptsLeft = attemptCount.isOk && attemptCount.value < (isOverloaded ? OVERLOAD_LIMIT : ATTEMPT_LIMIT);
     if (hasAttemptsLeft && isOverloaded) {
         await showWaitForClaude(services, checkId, `Claude is overloaded or limits requests for a moment (${attemptCount.value} of ${OVERLOAD_LIMIT} times)`);
@@ -202,9 +195,8 @@ async function publish(services: ReviewServices, snapshot: PullRequestSnapshot, 
     if (!completed.isOk) {
         return handleFailure(services, snapshot, checkId, completed.error);
     }
-    for (const key of [reviewKeyOf(services, snapshot), overloadKeyOf(services, snapshot)]) {
-        logIfFailed(services.logger, await services.ledger.clearAttempts(key), "clear the failed attempts");
-    }
+    logIfFailed(services.logger, await services.ledger.clearAttempts(attemptKeyOf(gateway.repository, snapshot)), "clear the failed attempts");
+    logIfFailed(services.logger, await services.ledger.clearAttempts(overloadKeyOf(gateway.repository, snapshot)), "clear the overloads");
     return { decision: assessment.decision, kind: "decided", report, usage: assessment.usage };
 }
 
