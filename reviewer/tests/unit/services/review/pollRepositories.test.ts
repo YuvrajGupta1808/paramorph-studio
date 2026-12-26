@@ -197,7 +197,7 @@ for (const [answer, summary] of [
         const polled = await poll(world, IDLE_STATE, takeAnyLock, async () => fail("unavailable", "the state is locked"));
 
         assert.deepEqual(polled, succeed(summary));
-        assert.ok(world.logger.lines.includes("error the poll was not recorded: the state is locked"));
+        assert.ok(world.logger.lines.includes("error could not record the poll: the state is locked"));
     });
 }
 

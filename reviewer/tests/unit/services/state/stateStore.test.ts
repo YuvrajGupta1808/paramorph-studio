@@ -6,10 +6,12 @@ import { test } from "node:test";
 import type { StateStore } from "../../../../services/state/stateStore.ts";
 import { aStateStore, fixedClock, takeFileLock } from "../../../fakes/fakeServices.ts";
 
-async function withStore(body: (store: StateStore, stateFile: string) => Promise<void>): Promise<void> {
+async function withStore(body: (store: StateStore, stateFile: string, lockFile: string) => Promise<void>): Promise<void> {
     const root = await mkdtemp(join(tmpdir(), "reviewer-state-test-"));
     try {
-        await body(aStateStore(join(root, "state.json")), join(root, "state.json"));
+        const stateFile = join(root, "state.json");
+        const lockFile = join(root, "state.lock");
+        await body(aStateStore(stateFile, lockFile), stateFile, lockFile);
     } finally {
         await rm(root, { force: true, recursive: true });
     }
@@ -24,10 +26,10 @@ test("a missing state file reads as not paused, with no attempts", async () => {
 });
 
 test("attempts are counted, kept between runs and cleared", async () => {
-    await withStore(async (store, stateFile) => {
+    await withStore(async (store, stateFile, lockFile) => {
         await store.recordAttempt("core#12");
         const count = await store.recordAttempt("core#12");
-        const reopened = aStateStore(stateFile);
+        const reopened = aStateStore(stateFile, lockFile);
         await reopened.clearAttempts("core#12");
 
         const state = await reopened.load();
@@ -56,8 +58,8 @@ test("a damaged state file is reported and never overwritten", async () => {
 });
 
 test("twenty changes at once, from two runs, are all kept", async () => {
-    await withStore(async (store, stateFile) => {
-        const otherRun = aStateStore(stateFile);
+    await withStore(async (store, stateFile, lockFile) => {
+        const otherRun = aStateStore(stateFile, lockFile);
 
         await Promise.all(Array.from({ length: 20 }, (_, index) => (index % 2 === 0 ? store : otherRun).recordAttempt(`core#${index}`)));
 
@@ -67,10 +69,10 @@ test("twenty changes at once, from two runs, are all kept", async () => {
 });
 
 test("a change waits until another run releases the state", async () => {
-    await withStore(async (_store, stateFile) => {
-        const held = await takeFileLock(`${stateFile}.lock`);
+    await withStore(async (_store, stateFile, lockFile) => {
+        const held = await takeFileLock(lockFile);
         assert.ok(held.isOk);
-        const waitingStore = aStateStore(stateFile, fixedClock, held.value);
+        const waitingStore = aStateStore(stateFile, lockFile, held.value);
 
         const updated = await waitingStore.update((state) => ({ ...state, paused: true }));
 
@@ -79,10 +81,10 @@ test("a change waits until another run releases the state", async () => {
 });
 
 test("a change fails after ten seconds when another run keeps the state, and changes nothing", async () => {
-    await withStore(async (store, stateFile) => {
-        await takeFileLock(`${stateFile}.lock`);
+    await withStore(async (store, stateFile, lockFile) => {
+        await takeFileLock(lockFile);
         let waitedMilliseconds = 0;
-        const waitingStore = aStateStore(stateFile, fixedClock, async (milliseconds) => {
+        const waitingStore = aStateStore(stateFile, lockFile, async (milliseconds) => {
             waitedMilliseconds += milliseconds;
         });
 
@@ -94,8 +96,8 @@ test("a change fails after ten seconds when another run keeps the state, and cha
 });
 
 test("a state that stays taken is reported in the words the README tells the owner to look for", async () => {
-    await withStore(async (store, stateFile) => {
-        await takeFileLock(`${stateFile}.lock`);
+    await withStore(async (store, _stateFile, lockFile) => {
+        await takeFileLock(lockFile);
 
         const updated = await store.update((state) => state);
 
@@ -104,31 +106,47 @@ test("a state that stays taken is reported in the words the README tells the own
 });
 
 test("a change that ends in an exception throws it and gives the lock back", async () => {
-    await withStore(async (store, stateFile) => {
+    await withStore(async (store, _stateFile, lockFile) => {
         const change = store.update(() => {
             throw new Error("a bug");
         });
 
         await assert.rejects(change, /^Error: a bug$/);
-        const lock = await takeFileLock(`${stateFile}.lock`);
+        const lock = await takeFileLock(lockFile);
         assert.equal(lock.isOk, true);
     });
 });
 
 test("a change that finds a damaged file fails and gives the lock back", async () => {
-    await withStore(async (store, stateFile) => {
+    await withStore(async (store, stateFile, lockFile) => {
         await writeFile(stateFile, '{"paused":"maybe"}');
 
         const updated = await store.update((state) => state);
 
-        const lock = await takeFileLock(`${stateFile}.lock`);
+        const lock = await takeFileLock(lockFile);
         assert.deepEqual([updated.isOk, lock.isOk], [false, true]);
     });
 });
 
+test("a wait for the plan limit and a finished poll are both read back", async () => {
+    await withStore(async (store) => {
+        await store.backOffUntil(new Date("2026-12-25T12:30:00Z"));
+        await store.recordPoll("polled every repo");
+
+        const state = await store.load();
+        assert.deepEqual(state.isOk && state.value, {
+            attempts: {},
+            lastPollFinishedAt: "2026-12-25T12:00:00.000Z",
+            lastPollSummary: "polled every repo",
+            limitedUntil: "2026-12-25T12:30:00.000Z",
+            paused: false,
+        });
+    });
+});
+
 test("the ledger and the record of a poll report a state that stays taken, and never throw", async () => {
-    await withStore(async (store, stateFile) => {
-        await takeFileLock(`${stateFile}.lock`);
+    await withStore(async (store, _stateFile, lockFile) => {
+        await takeFileLock(lockFile);
 
         const results = [await store.backOffUntil(fixedClock.now()), await store.clearAttempts("core#12"), await store.recordAttempt("core#12"), await store.recordPoll("polled")];
 

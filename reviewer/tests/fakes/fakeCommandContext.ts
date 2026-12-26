@@ -36,7 +36,7 @@ export async function aCommandWorld(world: FakeReviewWorld = aReviewWorld()): Pr
         paths,
         runProcess,
         sourceDirectory: "/repo/reviewer",
-        stateStore: aStateStore(paths.stateFile),
+        stateStore: aStateStore(paths.stateFile, paths.stateLockFile),
         takeFileLock: createFileLocker(world.logger),
         terminal,
     };
