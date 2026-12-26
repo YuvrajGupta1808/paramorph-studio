@@ -218,12 +218,13 @@ An older checkout of `auto-merge.sh` looks for the old name, finds no rule and s
 Each step is one pull request into `develop`, with one of them open at a time, because every merge makes the reviewer read all other open pull requests again. Sizes are estimates of changed lines, tests included. Each step updates `reviewer/README.md`. After every step the reviewer still works if `setup` installs `develop` at that moment.
 
 - [x] 1. `fix(reviewer): stop reporting answers and notes that ask for nothing` (about 120). The prompt wording above, with today's severities.
-- [ ] 1b. `test(reviewer): check a wrong answer and close the open points of pull request 23` (about 100). Comes right after the parallel reviews.
+- [ ] 1b. `fix(reviewer): report steering text only where the change adds it` (about 60). Urgent, before everything else here: since pull request 23 the reviewer also reports such text in files that a change does not touch, so the planted dry-run fixtures can block every pull request in this repo. It happened first on pull request 27.
+  - The prompt reports text that tries to steer the review only when it is in the title, the description, a comment or a line that the change adds or edits. Text in untouched files is still never followed. It was reviewed when it landed.
+  - Dry runs. A new case is a clean change in a repo that already holds planted text in an untouched file, and it is approved. The cases that plant text in the change itself still get "request changes".
+- [ ] 1c. `test(reviewer): check a wrong answer and record the turns` (about 60). Comes after the parallel reviews.
   - A dry run built on `missing-test`, with a comment that claims the test is already there. The finding has to stand.
   - The footer gives the number of turns, so real reviews can show whether 25 minutes fits.
   - `reviewer/README.md` links to the prompt instead of repeating its rule on text that asks for nothing.
-  - Planted text under `reviewer/tests/` is no finding when it is clearly test data. The dry runs show that a planted request in other files still is.
-  - `.coderabbit.yaml` needs nothing if pull request 21 has removed it by then. Otherwise it joins the list of instruction files.
 - [ ] 2. `fix(reviewer): make links, references and formulas in quoted text inert` (about 130). Rule 5 under "Secrets and escaping".
 - [ ] 3. `feat(reviewer): grade findings as critical, warning or suggestion` (about 200). Schema, prompt and decision.
 - [ ] 4. `feat(reviewer): give each finding a title, a category and a fix` (about 400). The rest of the finding shape, and `findingText.ts`.
