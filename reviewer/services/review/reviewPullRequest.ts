@@ -45,10 +45,14 @@ export type ReviewOutcome =
     | { error: ReviewerError; hasGivenUp: boolean; kind: "failed" }
     | { kind: "kept-changing" }
     | { error: ReviewerError; kind: "locked" }
-    | { hasStarted: boolean; kind: "not-needed" }
+    | {
+          /** True when an earlier start of this review did its work. False when nothing was needed from the beginning. */
+          hasStarted: boolean;
+          kind: "not-needed";
+      }
     | { kind: "waiting-for-ci" };
 
-type AttemptOutcome = ReviewOutcome | { kind: "restart" };
+type AttemptOutcome = Exclude<ReviewOutcome, { kind: "not-needed" }> | { kind: "not-needed" } | { kind: "restart" };
 
 // A review restarts when the head or target branch moves while it runs. Past this the
 // check stays in progress and the next poll tries again.
@@ -201,7 +205,7 @@ async function reviewIfNeeded(request: ReviewRequest, services: ReviewServices, 
     if (!isNeeded.isOk) {
         return reportFailure(services, request.pullRequestNumber, isNeeded.error);
     }
-    return isNeeded.value ? reviewSnapshot(request, services, snapshot) : { hasStarted: false, kind: "not-needed" };
+    return isNeeded.value ? reviewSnapshot(request, services, snapshot) : { kind: "not-needed" };
 }
 
 async function attemptReview(request: ReviewRequest, services: ReviewServices): Promise<AttemptOutcome> {
@@ -234,7 +238,7 @@ export async function reviewPullRequest(request: ReviewRequest, services: Review
         const outcome = await attemptReview({ ...request, isNeeded }, services);
         if (outcome.kind === "not-needed") {
             // There is a later start only after one that reviewed.
-            return { ...outcome, hasStarted: attempt > 0 };
+            return { hasStarted: attempt > 0, kind: "not-needed" };
         }
         if (outcome.kind !== "restart") {
             return outcome;

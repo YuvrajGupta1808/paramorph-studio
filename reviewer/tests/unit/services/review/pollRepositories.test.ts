@@ -64,6 +64,16 @@ test("a poll reviews a new pull request and skips a fork", async () => {
     assert.deepEqual(world.gateway.postedReviews.map((posted) => posted.pullRequestNumber), [12]);
 });
 
+for (const [kind, overrides] of Object.entries({ draft: { isDraft: true }, fork: { headRepository: "stranger/paramorph-core" } })) {
+    test(`a poll does not even read a ${kind}`, async () => {
+        const world = worldWith([aPullRequest(overrides)]);
+
+        await poll(world);
+
+        assert.equal(world.gateway.readPullRequestCount, 0);
+    });
+}
+
 test("a paused reviewer polls nothing", async () => {
     const world = worldWith([aPullRequest()]);
 

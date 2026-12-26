@@ -132,15 +132,16 @@ test("a review by hand does not repeat the review that a poll finished on the ne
     assert.deepEqual(gateway.postedReviews.map(({ review }) => review.commitId), [NEW_HEAD_COMMIT]);
 });
 
-test("a review by hand that does not start again says why", async (t) => {
+test("a review by hand that does not start again exits well and says why", async (t) => {
     const { accept, claude, context, setPullRequest, terminal } = await aWorldToAccept(t);
     claude.onFirstReview = async () => {
         setPullRequest({ headCommitId: NEW_HEAD_COMMIT });
         await accept();
     };
 
-    await runReview(context);
+    const exitCode = await runReview(context);
 
+    assert.equal(exitCode, 0);
     assert.equal(terminal.printed.at(-1), "The pull request changed during the review, and its head commit already has a finished check. No review was posted.");
 });
 

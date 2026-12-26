@@ -30,7 +30,7 @@ The reviewer never uses the `neutral` or `skipped` results, because GitHub count
 
 ### What restarts or redoes a review
 
-- Just before posting, the reviewer reads the pull request again. If the head commit, the target branch or that branch's tip has moved, it starts again, with at most 3 starts in all. After that the check stays in progress for the next poll. A poll does not start again when no review is needed any more, for example because the pull request became a draft or now targets a branch that polls do not review. The check it had opened then stays in progress, and never passes, until a review runs on that commit again. A `review` by hand always runs once. It does not start again when the head commit got an accept or a finished review in the meantime, and it says so. No review starts again on a new head commit that another run holds: it ends there, and the check it had opened stays in progress as well.
+- Just before posting, the reviewer reads the pull request again. If the head commit, the target branch or that branch's tip has moved, it starts again, with at most 3 starts in all. After that the check stays in progress for the next poll. A poll does not start again when no review is needed any more, for example because the pull request became a draft or now targets a branch that polls do not review. The check it had opened then stays in progress, and never passes, until a review runs on that commit again. A `review` by hand always runs once. It does not start again when the head commit got an accept or a finished review in the meantime, and it says so. Each start takes the lock of its head commit again, also when that commit is the same. When another run, for example an `accept`, holds it by then, the review ends there, and the check it had opened stays in progress as well.
 - When the target branch moves after a review, the next poll reviews the head again.
 - When `ci / passed` failed and CI runs again on the same commit, the next poll puts the check back in progress and reviews once CI passes.
 - An owner's accept stands until the head commit changes or somebody runs `review` on it by hand.
@@ -44,6 +44,7 @@ The reviewer never uses the `neutral` or `skipped` results, because GitHub count
 - When a poll or a `review` by hand is stopped, by `setup`, a shutdown, Ctrl-C or a closed terminal, it ends every Claude session it started. After a forced kill (SIGKILL) it cannot, and a session then ends at its own turn limit.
 - A Claude plan limit keeps the check in progress and pauses every poll for 30 minutes. It does not count as an attempt. If the pause cannot be saved in `state.json`, the next poll asks Claude again.
 - When `state.json` cannot be read, a poll reviews nothing, logs an error and exits with a failure.
+- When the lock file of a head commit cannot be used, nothing is reviewed or accepted on that commit and no check changes. A poll logs an error and goes on with the next pull request, and `review` and `accept` say so and exit with a failure. The message names the disk's error code, for example `EACCES` for missing rights on `locks/` or `ENOSPC` for a full disk. Fix that cause, and the next poll tries again.
 - Claude's answer is rejected when it does not fit the schema, holds a verdict, or names a file that is not in the change.
 
 ### What gets posted
