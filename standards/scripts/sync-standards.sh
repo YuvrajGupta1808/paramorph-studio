@@ -24,7 +24,8 @@ readonly MOVED_FILES=("SECURITY.md")
 readonly NON_FORKS_DIRECTORY="${REPO_ROOT}/standards/sync-to-non-forks"
 # The parent calls the pipeline from its own checkout, so it keeps its own workflow files.
 readonly PARENT_SKIPPED_PREFIX=".github/workflows/"
-# Files that left the standard. The sync removes them from every repo.
+# Files that left the standard. The sync removes them from every repo, so only a file that every
+# repo got from the sync belongs here.
 readonly RETIRED_FILES=(".coderabbit.yaml")
 
 check_only=false
