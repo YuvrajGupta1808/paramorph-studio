@@ -34,9 +34,11 @@ export type CommitLocker = (commitId: string) => Promise<Result<ReleaseLock>>;
 /** Which pull request to review, and whether to post the result. */
 export interface ReviewRequest {
     isDryRun: boolean;
-    /** Asked under the lock each time the review starts or starts again. Without it, the first start always reviews and a later one asks needsReview. */
+    /** Asked before the lock and again under it, each time the review starts or starts again. Without it, the first start always reviews and a later one asks needsReview. */
     isNeeded?: (snapshot: PullRequestSnapshot) => Promise<Result<boolean>>;
     lockCommit: CommitLocker;
+    /** Called each time the review starts or starts again, once it is known to be needed. CI can still run then, so the log's "review started" comes later. */
+    onStart?: () => void;
     pullRequestNumber: number;
 }
 
@@ -63,7 +65,7 @@ const OVERLOAD_LIMIT = 12;
 // Shorter than the wait for a plan limit, because an overload usually passes in minutes. Not shorter
 // still, because each new review starts from the beginning and spends its tokens again.
 const OVERLOAD_WAIT_MILLISECONDS = 10 * 60 * 1000;
-// Claude's plan limits reset on a rolling window, so polls pause this long before trying again.
+// Claude's plan limits reset on a rolling window, so polls start no review for this long.
 const PLAN_LIMIT_WAIT_MILLISECONDS = 30 * 60 * 1000;
 // A review restarts when the head or target branch moves while it runs. This counts every start,
 // the first one too. Past it the check stays in progress and the next poll tries again.
@@ -97,7 +99,7 @@ function reportFailure(services: ReviewServices, error: ReviewerError): ReviewOu
     return { error, hasGivenUp: false, kind: "failed" };
 }
 
-// It pauses polls, because every review that starts now would meet the same limit.
+// It keeps polls from starting reviews, because every review that starts now would meet the same limit.
 async function pausePolls({ clock, ledger, logger }: ReviewServices, category: keyof typeof WAITS): Promise<void> {
     const { cause, milliseconds } = WAITS[category];
     const resumeAt = new Date(clock.now().getTime() + milliseconds);
@@ -236,16 +238,30 @@ async function reviewSnapshot(request: ReviewRequest, services: ReviewServices, 
     return publish(services, snapshot, checkId, assessment.value, report);
 }
 
-// Run it while holding the lock of the snapshot's head commit.
-async function reviewIfNeeded(request: ReviewRequest, services: ReviewServices, snapshot: PullRequestSnapshot): Promise<AttemptOutcome> {
-    if (!request.isDryRun && !snapshot.pullRequest.isOpen) {
-        return endClosedReview(services, snapshot);
+// Returns how the review ends when none is needed, or null when it may run. A closed pull request goes on, so that its check ends.
+async function endUnneededReview(request: ReviewRequest, services: ReviewServices, snapshot: PullRequestSnapshot): Promise<AttemptOutcome | null> {
+    if (request.isNeeded === undefined || !snapshot.pullRequest.isOpen) {
+        return null;
     }
-    const isNeeded = request.isNeeded === undefined ? succeed(true) : await request.isNeeded(snapshot);
+    const isNeeded = await request.isNeeded(snapshot);
     if (!isNeeded.isOk) {
         return reportFailure(services, isNeeded.error);
     }
-    return isNeeded.value ? reviewSnapshot(request, services, snapshot) : { kind: "not-needed" };
+    return isNeeded.value ? null : { kind: "not-needed" };
+}
+
+// Run it while holding the lock of the snapshot's head commit.
+async function reviewLocked(request: ReviewRequest, services: ReviewServices, snapshot: PullRequestSnapshot): Promise<AttemptOutcome> {
+    if (!request.isDryRun && !snapshot.pullRequest.isOpen) {
+        return endClosedReview(services, snapshot);
+    }
+    // Another run can have reviewed or accepted the commit just before the lock was taken.
+    const earlyEnd = await endUnneededReview(request, services, snapshot);
+    if (earlyEnd !== null) {
+        return earlyEnd;
+    }
+    request.onStart?.();
+    return reviewSnapshot(request, services, snapshot);
 }
 
 async function attemptReview(request: ReviewRequest, services: ReviewServices): Promise<AttemptOutcome> {
@@ -253,11 +269,16 @@ async function attemptReview(request: ReviewRequest, services: ReviewServices): 
     if (!snapshot.isOk) {
         return reportFailure(services, snapshot.error);
     }
+    // Most pull requests of a poll need no review, and this answers without the lock.
+    const earlyEnd = await endUnneededReview(request, services, snapshot.value);
+    if (earlyEnd !== null) {
+        return earlyEnd;
+    }
     const lock = await request.lockCommit(snapshot.value.pullRequest.headCommitId);
     if (!lock.isOk) {
         return { error: lock.error, kind: "locked" };
     }
-    return reviewIfNeeded(request, services, snapshot.value).finally(lock.value);
+    return reviewLocked(request, services, snapshot.value).finally(lock.value);
 }
 
 /**
@@ -265,9 +286,10 @@ async function attemptReview(request: ReviewRequest, services: ReviewServices): 
  * completes the check. A move of the head or target branch before posting starts it again, and a
  * pull request that is closed by then ends it. One that is closed already gets no new check, and
  * a check that an earlier review left unfinished on its head commit fails. A dry run reviews a
- * closed pull request too. An error, timeout, overload or plan limit never passes the check. Each start
- * holds the lock of its own head commit, and one that cannot take it writes nothing. No later start
- * replaces an accepted check or repeats a finished review.
+ * closed pull request too. An error, timeout, overload or plan limit never passes the check. A start
+ * that needs no review takes no lock. Every other one holds the lock of its own head commit, and
+ * writes nothing when it cannot take it. No later start replaces an accepted check or repeats a
+ * finished review.
  * @param request The pull request, whether to post, whether a review is needed at all, and the lock.
  * @param services GitHub, the job folder opener, Claude, the ledger, the clock and the logger.
  * @returns How the review ended.

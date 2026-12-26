@@ -73,6 +73,12 @@ test("the prompt accepts a plan in paramorph-studio unread only from another rep
     assert.match(prompt, /When the repository is not paramorph-studio, a link may also name a plan in paramorph-studio, but only in the form paramorph-studio\/\.plans\/name-of-the-plan\.md or paramorph-studio\/\.plans\/archive\/name-of-the-plan\.md, and so may a TODO, but only in the form TODO\(paramorph-studio\/name-of-the-plan\): accept it without reading it, and do not list it in notJudged\./);
 });
 
+test("the prompt does not accept a plan in another repo as the only link of a feature", () => {
+    const prompt = promptWith("");
+
+    assert.match(prompt, /and do not list it in notJudged\. A feature is the exception: when its only link is a plan in another repo, report that, because a feature has its plan in its own repo\./);
+});
+
 test("the prompt asks for no link when a small fix, a chore or a docs change gives its reason, also under an older Dev Bible", () => {
     const prompt = promptWith("");
 

@@ -588,14 +588,16 @@ test_version_step() {
 test_reviewer() {
     local node_command="${PARAMORPH_NODE_PATH:-node}"
     local log="${WORK_DIRECTORY}/reviewer-tests.log"
-    local major exit_code
+    local major exit_code node_directory
     major="$("${node_command}" --print 'process.versions.node.split(".")[0]' 2> /dev/null || echo 0)"
     if [ "${major}" -lt "${REVIEWER_NODE_MAJOR}" ]; then
         assert_equals "Node ${REVIEWER_NODE_MAJOR} or later runs the reviewer's tests (set PARAMORPH_NODE_PATH)" "${REVIEWER_NODE_MAJOR}" "${major}"
         return
     fi
     exit_code="${EXIT_PASS}"
-    (cd "${REVIEWER_DIRECTORY}" && "${node_command}" --test "tests/unit/**/*.test.ts") > "${log}" 2>&1 || exit_code="${EXIT_FAIL}"
+    # npm test holds the time limit of the tests, and npm runs the first node on the PATH.
+    node_directory="$(dirname "$(command -v "${node_command}")")"
+    (cd "${REVIEWER_DIRECTORY}" && PATH="${node_directory}:${PATH}" npm test) > "${log}" 2>&1 || exit_code="${EXIT_FAIL}"
     if [ "${exit_code}" != "${EXIT_PASS}" ]; then
         cat "${log}"
     fi
