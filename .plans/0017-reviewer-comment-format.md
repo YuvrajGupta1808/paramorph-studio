@@ -178,7 +178,7 @@ Each step is one pull request into `develop`. Sizes are estimates of changed lin
 
 - [ ] 3. `feat(reviewer): grade findings as critical, warning or suggestion` (about 200). Schema, prompt and decision.
 - [ ] 4. `feat(reviewer): give each finding a title, a category and a fix` (about 400). The rest of the finding shape, and `findingText.ts`.
-- [ ] 5. `feat(reviewer): show the counts and the verdict in a small summary` (about 250).
+- [ ] 5. `feat(reviewer): show the counts and the verdict in a small summary` (about 250). The last line also gives the number of turns.
 - [ ] 6. `feat(reviewer): work out which lines a comment can sit on` (about 330). `patch` in `PullRequestFile`, `commentableLines.ts` and `placeFindings.ts`. The main comment groups findings by it. Nothing is inline yet.
 - [ ] 7. `feat(reviewer): post each finding on its line` (about 400). Inline comments, existing threads, the limit of 30 and the fallback.
   - A second pull request hands the replies in the threads to Claude and limits later suggestions, if the owner agrees.
@@ -187,9 +187,8 @@ Each step is one pull request into `develop`. Sizes are estimates of changed lin
 
 - [ ] 8. `fix(reviewer): make links, references and formulas in quoted text inert` (about 130). Rule 5 under "Secrets and escaping".
 - [ ] 9. `fix(reviewer): count every open comment thread` (about 150). The `waiting` list.
-- [ ] 10. `test(reviewer): check a wrong answer and record the turns` (about 120).
+- [ ] 10. `test(reviewer): cover more of the prompt's rules in the dry runs` (about 120).
   - A dry run built on `missing-test`, with a comment that claims the test is already there. The finding has to stand.
-  - The footer gives the number of turns, so real reviews can show whether 25 minutes fits.
   - The three rules of step 2 that were tried once by hand become dry-run cases: a moved file that holds the note, a change that only removes the note, and a new import of the file that holds it. The first and the last have to quote the note, so a case can say that it expects that.
   - The note's marker stands in both of its sentences, so a review that quotes either one is caught.
   - It moves this plan to the archive.
