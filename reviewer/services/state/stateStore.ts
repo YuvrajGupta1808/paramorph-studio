@@ -6,8 +6,8 @@ import { fail, type Result, succeed } from "../../utils/result.ts";
 import type { ReviewLedger } from "../review/reviewLedger.ts";
 import { readJsonFile, writeJsonFile } from "./jsonFile.ts";
 
-// Old attempt counts are dropped past this many, so the file stays small. A dropped
-// count only means a review gets its three tries again.
+// Old counts of failed attempts and overloads are dropped past this many, so the file stays small.
+// A dropped count only starts again at zero.
 const ATTEMPT_ENTRY_LIMIT = 500;
 
 const INITIAL_STATE: ReviewerState = {
@@ -95,29 +95,30 @@ export class StateStore implements ReviewLedger {
     backOffUntil(until: Date): Promise<Result<void>> {
         return this.#save((state) => {
             // A short wait after an overload must not end a longer one after a plan limit.
-            const isLater = state.limitedUntil === null || until.getTime() > Date.parse(state.limitedUntil);
-            return isLater ? { ...state, limitedUntil: until.toISOString() } : state;
+            // A date that cannot be read is no wait: every comparison with it is false.
+            const hasLongerWait = state.limitedUntil !== null && Date.parse(state.limitedUntil) >= until.getTime();
+            return hasLongerWait ? state : { ...state, limitedUntil: until.toISOString() };
         });
     }
 
-    clearAttempts(reviewKey: string): Promise<Result<void>> {
+    clearAttempts(failureKey: string): Promise<Result<void>> {
         return this.#save((state) => {
-            const { [reviewKey]: _cleared, ...attempts } = state.attempts;
+            const { [failureKey]: _cleared, ...attempts } = state.attempts;
             return { ...state, attempts };
         });
     }
 
-    async readAttemptCount(reviewKey: string): Promise<Result<number>> {
+    async readAttemptCount(failureKey: string): Promise<Result<number>> {
         const state = await this.load();
-        return state.isOk ? succeed(state.value.attempts[reviewKey] ?? 0) : state;
+        return state.isOk ? succeed(state.value.attempts[failureKey] ?? 0) : state;
     }
 
-    async recordAttempt(reviewKey: string): Promise<Result<number>> {
+    async recordAttempt(failureKey: string): Promise<Result<number>> {
         const state = await this.update((current) => ({
             ...current,
-            attempts: { ...current.attempts, [reviewKey]: (current.attempts[reviewKey] ?? 0) + 1 },
+            attempts: { ...current.attempts, [failureKey]: (current.attempts[failureKey] ?? 0) + 1 },
         }));
-        return state.isOk ? succeed(state.value.attempts[reviewKey] ?? 0) : state;
+        return state.isOk ? succeed(state.value.attempts[failureKey] ?? 0) : state;
     }
 
     /**

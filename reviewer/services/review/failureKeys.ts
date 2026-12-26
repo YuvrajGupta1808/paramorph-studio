@@ -1,0 +1,33 @@
+import type { PullRequest } from "../../models/pullRequest.ts";
+import { fullNameOf, type RepositoryIdentity } from "../../models/repositoryIdentity.ts";
+
+const OVERLOAD_SUFFIX = ":overloaded";
+
+/**
+ * Names the count of failed attempts at one head commit. Only a new head commit starts a new count.
+ * @param repository The pull request's repo.
+ * @param pullRequest The pull request.
+ * @returns The key in the ledger.
+ */
+export function attemptKeyOf(repository: RepositoryIdentity, { headCommitId, number }: PullRequest): string {
+    return `${fullNameOf(repository)}#${number}@${headCommitId}`;
+}
+
+/**
+ * Names the count of overloads at one head commit.
+ * @param repository The pull request's repo.
+ * @param pullRequest The pull request.
+ * @returns The key in the ledger.
+ */
+export function overloadKeyOf(repository: RepositoryIdentity, pullRequest: PullRequest): string {
+    return `${attemptKeyOf(repository, pullRequest)}${OVERLOAD_SUFFIX}`;
+}
+
+/**
+ * Tells the two kinds of count apart.
+ * @param failureKey A key in the ledger.
+ * @returns True when it counts overloads, false when it counts failed attempts.
+ */
+export function isOverloadKey(failureKey: string): boolean {
+    return failureKey.endsWith(OVERLOAD_SUFFIX);
+}

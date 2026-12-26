@@ -1,5 +1,4 @@
 import type { PullRequest } from "../../models/pullRequest.ts";
-import { fullNameOf } from "../../models/repositoryIdentity.ts";
 import type { ReviewGateway } from "../../models/reviewGateway.ts";
 import type { Clock } from "../../utils/clock.ts";
 import { type Logger, logIfFailed } from "../../utils/logger.ts";
@@ -7,6 +6,7 @@ import { escapeHtml } from "../../utils/markdownText.ts";
 import { maskSecrets } from "../../utils/maskSecrets.ts";
 import type { ReviewerError } from "../../utils/result.ts";
 import { endUnfinishedReview } from "./endUnfinishedReview.ts";
+import { attemptKeyOf, overloadKeyOf } from "./failureKeys.ts";
 import type { ReviewLedger } from "./reviewLedger.ts";
 
 /** What the end of a failed review uses. */
@@ -26,8 +26,10 @@ export interface FailedReview {
 
 /** The count of one kind of failure at one head commit. */
 interface FailureCount {
-    key: string;
+    failureKey: string;
     limit: number;
+    /** What the log calls the count when it cannot be cleared. */
+    logName: string;
     /** What happened, up to the number of times. */
     phrase: string;
 }
@@ -48,11 +50,10 @@ const WAITS = {
 } as const;
 
 // An overload is not the review's fault, so it has a count of its own with a higher limit.
-function countsOf({ gateway }: FailedReviewServices, { headCommitId, number }: PullRequest): { attempts: FailureCount; overloads: FailureCount } {
-    const key = `${fullNameOf(gateway.repository)}#${number}@${headCommitId}`;
+function countsOf({ gateway }: FailedReviewServices, pullRequest: PullRequest): { attempts: FailureCount; overloads: FailureCount } {
     return {
-        attempts: { key, limit: ATTEMPT_LIMIT, phrase: "The review failed" },
-        overloads: { key: `${key}:overloaded`, limit: OVERLOAD_LIMIT, phrase: "Claude was overloaded" },
+        attempts: { failureKey: attemptKeyOf(gateway.repository, pullRequest), limit: ATTEMPT_LIMIT, logName: "failed attempts", phrase: "The review failed" },
+        overloads: { failureKey: overloadKeyOf(gateway.repository, pullRequest), limit: OVERLOAD_LIMIT, logName: "overloads", phrase: "Claude was overloaded" },
     };
 }
 
@@ -89,9 +90,9 @@ async function countFailure(services: FailedReviewServices, pullRequest: PullReq
     const { gateway, ledger, logger } = services;
     const isOverloaded = error.category === "overloaded";
     const counts = countsOf(services, pullRequest);
-    const { key, limit } = isOverloaded ? counts.overloads : counts.attempts;
-    const attemptCount = await ledger.recordAttempt(key);
-    logIfFailed(logger, attemptCount, "record the failed attempt");
+    const { failureKey, limit } = isOverloaded ? counts.overloads : counts.attempts;
+    const attemptCount = await ledger.recordAttempt(failureKey);
+    logIfFailed(logger, attemptCount, isOverloaded ? "count the overload" : "record the failed attempt");
     const hasAttemptsLeft = attemptCount.isOk && attemptCount.value < limit;
     if (hasAttemptsLeft && isOverloaded) {
         await showWaitForClaude(services, checkId, `Claude is overloaded or limits requests for a moment (${attemptCount.value} of ${limit} times)`);
@@ -143,8 +144,8 @@ export async function handleFailure(services: FailedReviewServices, pullRequest:
  */
 export async function endWhenOutOfAttempts(services: FailedReviewServices, pullRequest: PullRequest, checkId: number): Promise<FailedReview | null> {
     const { attempts, overloads } = countsOf(services, pullRequest);
-    for (const { key, limit, phrase } of [attempts, overloads]) {
-        const count = await services.ledger.readAttemptCount(key);
+    for (const { failureKey, limit, phrase } of [attempts, overloads]) {
+        const count = await services.ledger.readAttemptCount(failureKey);
         if (!count.isOk) {
             return reportFailure(services.logger, count.error);
         }
@@ -162,7 +163,7 @@ export async function endWhenOutOfAttempts(services: FailedReviewServices, pullR
  * @param pullRequest The pull request, with its head commit.
  */
 export async function clearFailureCounts(services: FailedReviewServices, pullRequest: PullRequest): Promise<void> {
-    for (const { key } of Object.values(countsOf(services, pullRequest))) {
-        logIfFailed(services.logger, await services.ledger.clearAttempts(key), "clear the failed attempts");
+    for (const { failureKey, logName } of Object.values(countsOf(services, pullRequest))) {
+        logIfFailed(services.logger, await services.ledger.clearAttempts(failureKey), `clear the ${logName}`);
     }
 }

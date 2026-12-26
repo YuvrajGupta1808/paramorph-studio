@@ -64,22 +64,23 @@ export class FakeLedger implements ReviewLedger {
     limitedUntil: Date | null = null;
 
     async backOffUntil(until: Date): Promise<Result<void>> {
-        this.limitedUntil = until;
+        const isLater = this.limitedUntil === null || until > this.limitedUntil;
+        this.limitedUntil = isLater ? until : this.limitedUntil;
         return succeed(undefined);
     }
 
-    async clearAttempts(reviewKey: string): Promise<Result<void>> {
-        this.attempts.delete(reviewKey);
+    async clearAttempts(failureKey: string): Promise<Result<void>> {
+        this.attempts.delete(failureKey);
         return succeed(undefined);
     }
 
-    async readAttemptCount(reviewKey: string): Promise<Result<number>> {
-        return succeed(this.attempts.get(reviewKey) ?? 0);
+    async readAttemptCount(failureKey: string): Promise<Result<number>> {
+        return succeed(this.attempts.get(failureKey) ?? 0);
     }
 
-    async recordAttempt(reviewKey: string): Promise<Result<number>> {
-        const count = (this.attempts.get(reviewKey) ?? 0) + 1;
-        this.attempts.set(reviewKey, count);
+    async recordAttempt(failureKey: string): Promise<Result<number>> {
+        const count = (this.attempts.get(failureKey) ?? 0) + 1;
+        this.attempts.set(failureKey, count);
         return succeed(count);
     }
 }
