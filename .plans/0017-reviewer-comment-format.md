@@ -20,10 +20,6 @@ The [first real review](https://github.com/YuvrajGupta1808/paramorph-app/pull/17
 - The rule that every comment thread is resolved before a merge. The owner keeps it in every repo.
 - Later, not in this round: a new review that starts by itself when someone replies to a finding, and follow-up comments for a review over the size limit.
 
-## Waits for the owner's decision
-
-**Suggestions only on new lines after the first review.** Every review so far found new suggestions, and every fix is a new commit with a new review, so nothing ends this by itself: pull request 24 got 3, 4, 3, 7, 7 and 4 in six rounds. Recommended: from the second review on, suggestions are limited to lines changed since the last review. Critical findings and warnings are always reported. Step 7 builds it if the owner agrees.
-
 ## Approach
 
 Claude still returns findings only, and fixed rules in code still decide. The finding gets a new shape, a new step places each finding, and the gateway learns to post inline comments. All paths below are under `reviewer/` unless they start with another top-level folder.
@@ -181,7 +177,7 @@ Each step is one pull request into `develop`. Sizes are estimates of changed lin
 - [ ] 5. `feat(reviewer): show the counts and the verdict in a small summary` (about 250). The last line also gives the number of turns.
 - [ ] 6. `feat(reviewer): work out which lines a comment can sit on` (about 330). `patch` in `PullRequestFile`, `commentableLines.ts` and `placeFindings.ts`. The main comment groups findings by it. Nothing is inline yet.
 - [ ] 7. `feat(reviewer): post each finding on its line` (about 400). Inline comments, existing threads, the limit of 30 and the fallback.
-  - A second pull request hands the replies in the threads to Claude and limits later suggestions, if the owner agrees.
+  - A second pull request hands the replies in the threads to Claude and limits later suggestions: from the second review of a pull request on, a suggestion is posted only for a line that changed since the last review. Critical findings and warnings are always reported, wherever they are.
 
 ### Phase 3: safety and tests around it
 
@@ -213,7 +209,7 @@ To go back, run `setup` from the commit before the change.
 | 4 | Each category is accepted and an unknown one rejected. Each text field: empty, at the limit, one past it. A line without a file is rejected. The text matches the format exactly, with and without a rule, and no line starts with `>` or `|`. A key in each of title, issue, rule and fix is masked. HTML, a link, an image and a `suggestion` block come out inert |
 | 5 | One test per row of the table under "What people see". An empty part is left out. Counts include findings without a line. An entry under "Could not be checked" that starts with `# `, `- `, `1. `, `---` or `[x]` stays plain text |
 | 6 | First and last line of a hunk, one past each end, a line between two hunks, a hunk header without a count, content lines that start with `++` and `--`, a deleted file, a renamed file, a file with no patch, "No newline at end of file". For a mixed set, the two lists together equal the input |
-| 7 | The request carries path, line, side and head commit. A head that moves posts nothing. A masked secret stays masked inline. A repeated review by hand, a resolved suggestion, an outdated thread, someone else's thread on the line, unreadable threads and 31 findings each end where the table says. A rejected review is posted again with every finding. A failed post approves nothing. A reply in the App's thread reaches the prompt inside the fence, and one that asks for approval is a finding |
+| 7 | The request carries path, line, side and head commit. A head that moves posts nothing. A masked secret stays masked inline. A repeated review by hand, a resolved suggestion, an outdated thread, someone else's thread on the line, unreadable threads and 31 findings each end where the table says. A rejected review is posted again with every finding. A failed post approves nothing. In a second review, a suggestion on a line that did not change since the first is dropped, and a critical finding or a warning there is kept. After a force-push or a merge of the target branch, only lines that the pull request itself changed count. A reply in the App's thread reaches the prompt inside the fence, and one that asks for approval is a finding |
 | 8 | One test per row: `https://`, `www.`, `GH-1`, the address of an issue, a pull request and a discussion, `$x$`, `@name`, `#12` |
 | 9 | An open thread in place 101 is counted. A pull request that waits for the owner shows its open threads |
 | 10 | The new dry-run cases end as described. With the claim in the comment, `missing-test` still gets "request changes" |
@@ -228,6 +224,7 @@ After step 7 is installed, this work's next pull request shows the counts in one
 - A repeated finding on a line that already has a thread goes in the main comment. It still counts.
 - The owner asked on 2026-12-26 for "one small summary comment". The part "Tested" is one half sentence in the last line, and empty parts are left out.
 - The check and its rename are gone. Plan 1 removes the check.
+- From the second review on, suggestions are limited to lines changed since the last one. The owner agreed on 2026-12-26, because every round found new suggestions and every fix is a new commit with a new review: each of the first 14 reviews of pull request 24 listed between 3 and 9 findings, and a round takes about ten minutes.
 
 ### After the plan check on 2026-12-25
 
