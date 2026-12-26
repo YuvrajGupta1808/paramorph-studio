@@ -15,7 +15,7 @@ The [first real review](https://github.com/YuvrajGupta1808/paramorph-app/pull/17
 
 - Hands-on testing in a sealed machine.
 - Reading only the changed lines in later rounds.
-- New Dev Bible rules. Plan 1 already writes its lines about the reviewer without severity names.
+- New Dev Bible rules. Plan 1 writes its lines about the reviewer, and the only severity they name is "suggestions".
 - Saving the bot's sessions.
 - The rule that every comment thread is resolved before a merge. The owner keeps it in every repo.
 - Later, not in this round: a new review that starts by itself when someone replies to a finding, and follow-up comments for a review over the size limit.
@@ -199,7 +199,7 @@ Steps 3, 7 and 10 may change protected files, such as `decideReview.ts` and `ass
 
 ### Phase 2: the owner's format
 
-- [ ] 3. `feat(reviewer): grade findings as critical, warning or suggestion` (about 200). Schema, prompt and decision.
+- [x] 3. `feat(reviewer): grade findings as critical, warning or suggestion` (about 200). Schema, prompt and decision.
 - [ ] 4. `feat(reviewer): give each finding a title, a category and a fix` (about 400). The rest of the finding shape, and `findingText.ts`.
 - [ ] 5. `feat(reviewer): show the counts and the verdict in a small summary` (about 250). The last line also gives the number of turns.
 - [ ] 6. `feat(reviewer): work out which lines a comment can sit on` (about 330). `patch` in `PullRequestFile`, `commentableLines.ts` and `placeFindings.ts`. The main comment groups findings by it. Nothing is inline yet.

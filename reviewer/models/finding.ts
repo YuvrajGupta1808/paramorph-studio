@@ -1,5 +1,8 @@
-/** How much a finding matters. Only plain code turns findings into a result. */
-export type FindingSeverity = "advice" | "blocking";
+/**
+ * How much a finding matters. Critical means real impact, warning means that the change is not
+ * correct, and suggestion means a slight improvement. Only plain code turns findings into a result.
+ */
+export type FindingSeverity = "critical" | "suggestion" | "warning";
 
 /** One problem Claude found in the change. */
 export interface Finding {

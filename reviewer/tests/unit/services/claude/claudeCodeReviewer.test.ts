@@ -89,7 +89,7 @@ test("a timeout, a plan limit and a failed run are failures, never findings", as
 });
 
 test("an answer that names a file outside the change is rejected", async () => {
-    const answer = { findings: [{ evidence: "x", file: "/etc/hosts", line: 1, rule: "r", severity: "blocking" }], notJudged: [] };
+    const answer = { findings: [{ evidence: "x", file: "/etc/hosts", line: 1, rule: "r", severity: "critical" }], notJudged: [] };
 
     const review = await reviewRun({ standardOutput: successOutput(answer) });
 
