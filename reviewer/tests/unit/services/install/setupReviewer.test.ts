@@ -4,8 +4,9 @@ import { setupReviewer } from "../../../../services/install/setupReviewer.ts";
 import { aRepository } from "../../../fakes/builders.ts";
 import { aCommandWorld } from "../../../fakes/fakeCommandContext.ts";
 
-test("setup without an App ID names the repos to install the App on", async () => {
+test("setup without an App ID names the repos to install the App on", async (t) => {
     const { context, remove, terminal, world } = await aCommandWorld();
+    t.after(remove);
 
     const outcome = await setupReviewer({
         appIdFromEnvironment: undefined,
@@ -24,5 +25,4 @@ test("setup without an App ID names the repos to install the App on", async () =
 
     assert.equal(outcome.isOk, false);
     assert.ok(terminal.printed.includes("  paramorph-core, paramorph-server\n"));
-    await remove();
 });

@@ -128,12 +128,14 @@ The settings and rulesets live in `standards/github-settings/`. The rulesets hav
 
 ### Adding a repo
 
-1. Create it on GitHub with a `main` branch, and add it here as a submodule.
-2. Create `develop` from `main` and push it.
-3. Run `bash scripts/configure-github.sh <path>` before the first pull request, because dependency review needs the dependency graph it turns on.
-4. Run `bash scripts/sync-standards.sh` and land the result through a pull request.
-5. Add the repo to the table above.
-6. The first project of a new stack brings its tooling in the same pull request: for .NET a solution file, `Directory.Build.props` with warnings as errors and a `nuget` Dependabot entry; for Node a lock file, `lint`, `test` and `build` scripts and an `npm` entry.
+1. Create it on GitHub with a `main` branch.
+2. Add it to `reviewer/models/paramorphRepositories.ts`, install the reviewer's App on it, and run the reviewer's setup again, as described in [reviewer/README.md](reviewer/README.md#set-it-up). This comes before the next step because a test fails for a submodule that is not on that list.
+3. Add it here as a submodule.
+4. Create `develop` from `main` and push it.
+5. Run `bash scripts/configure-github.sh <path>` before the first pull request, because dependency review needs the dependency graph it turns on.
+6. Run `bash scripts/sync-standards.sh` and land the result through a pull request.
+7. Add the repo to the table above.
+8. The first project of a new stack brings its tooling in the same pull request: for .NET a solution file, `Directory.Build.props` with warnings as errors and a `nuget` Dependabot entry; for Node a lock file, `lint`, `test` and `build` scripts and an `npm` entry.
 
 ## Claude reviewer
 

@@ -65,13 +65,13 @@ The findings go in the review's text and in the check's summary, never in inline
 
 Run every step from the repo's `reviewer/` folder with Node 24. Setup is the only command that installs or updates the LaunchAgent.
 
-1. Run setup without an App ID. It prints a link that opens GitHub's "new App" form already filled in: private, webhook off, write access to checks and pull requests, read access to contents.
+1. Run setup without an App ID. It prints a link that opens GitHub's "new App" form already filled in: private, webhook off, write access to checks and pull requests, read access to contents. It also prints the names of the repos to install the App on.
 
    ```bash
    /opt/homebrew/opt/node@24/bin/node main.ts setup
    ```
 
-2. Create the App, generate a private key on its page, and install it on every repo that `models/paramorphRepositories.ts` lists.
+2. Create the App, generate a private key on its page, and install it on the repos that step 1 printed.
 3. Run setup with the App's ID. It asks for the `.pem` file, stores the key in the Keychain, lists which repos the App can reach, copies the program to Application Support, loads the LaunchAgent, and offers Claude Code deny rules for `reviewer accept` and for reading the key.
 
    ```bash
