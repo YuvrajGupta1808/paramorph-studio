@@ -431,7 +431,7 @@ test_merge_approved() {
     assert_not_merged "another target branch" '.[$pull].base.ref = "feature/other"'
     assert_not_merged "a number that is not one" "." studio 12x
     assert_not_merged "a repo that does not exist" "." paramorph-unknown
-    assert_not_merged "a repo name with a path in it" "." "studio/../paramorph-studio"
+    assert_equals "a repo name with a path in it stops before the first call" "${EXIT_FAIL} 0" "$(merge_exit_code . "studio/../paramorph-core") $(gh_log_count 'CALL')"
     for status in in_progress queued; do
         assert_not_merged "a CI run that is ${status}" ".[\$runs].workflow_runs += [{ status: \"${status}\" }]"
     done
