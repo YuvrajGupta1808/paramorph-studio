@@ -1,0 +1,47 @@
+import type { ReviewerState } from "../../models/reviewerSettings.ts";
+import type { ReviewerPaths } from "../../utils/reviewerPaths.ts";
+import type { Result } from "../../utils/result.ts";
+import { loadSettings } from "../state/settingsStore.ts";
+import type { AppKeyStore } from "./keychain.ts";
+import type { LaunchAgentControl } from "./launchAgent.ts";
+
+/** What status reads. */
+export interface StatusSources {
+    keyStore: AppKeyStore;
+    launchAgent: LaunchAgentControl;
+    loadState: () => Promise<Result<ReviewerState>>;
+    paths: ReviewerPaths;
+}
+
+function describeState(state: Result<ReviewerState>): string[] {
+    if (!state.isOk) {
+        return [`State: ${state.error.message}`];
+    }
+    const { value } = state;
+    return [
+        `Paused: ${value.paused ? "yes" : "no"}`,
+        `Last poll: ${value.lastPollFinishedAt ?? "never"}${value.lastPollSummary === null ? "" : ` (${value.lastPollSummary})`}`,
+        `Waiting for Claude's plan limit until: ${value.limitedUntil ?? "not waiting"}`,
+        `Reviews with failed attempts: ${Object.keys(value.attempts).length}`,
+    ];
+}
+
+/**
+ * Reads how the reviewer stands: set up or not, the LaunchAgent, the key (present or not,
+ * never its value), and the last poll.
+ * @param sources The stores and launchctl.
+ * @returns One line per fact.
+ */
+export async function readStatus(sources: StatusSources): Promise<string[]> {
+    const settings = await loadSettings(sources.paths.settingsFile);
+    const isLoaded = await sources.launchAgent.isLoaded(sources.paths.launchAgentLabel);
+    const hasKey = await sources.keyStore.hasKey();
+    return [
+        settings.isOk ? `App ID: ${settings.value.appId}` : `Settings: ${settings.error.message}`,
+        `App key in the Keychain: ${hasKey ? "yes" : "no"}`,
+        `LaunchAgent: ${isLoaded ? "loaded" : "not loaded"} (${sources.paths.launchAgentFile})`,
+        `Installed copy: ${sources.paths.installDirectory}`,
+        `Log: ${sources.paths.logFile}`,
+        ...describeState(await sources.loadState()),
+    ];
+}

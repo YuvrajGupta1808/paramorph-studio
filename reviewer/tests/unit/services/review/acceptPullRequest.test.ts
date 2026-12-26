@@ -1,0 +1,112 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { acceptPullRequest } from "../../../../services/review/acceptPullRequest.ts";
+import { aPullRequest, BASE_COMMIT, HEAD_COMMIT, NEW_HEAD_COMMIT } from "../../../fakes/builders.ts";
+import { FakeGateway } from "../../../fakes/fakeGateway.ts";
+import { ScriptedTerminal } from "../../../fakes/fakeServices.ts";
+
+const PULL_REQUEST_NUMBER = 12;
+
+function gatewayWithPullRequest(): FakeGateway {
+    const gateway = new FakeGateway();
+    gateway.pullRequests.set(PULL_REQUEST_NUMBER, aPullRequest());
+    gateway.branchHeads.set("develop", BASE_COMMIT);
+    gateway.changedFiles.set(PULL_REQUEST_NUMBER, [{ additions: 4, deletions: 1, path: ".github/workflows/ci.yml", status: "modified" }]);
+    return gateway;
+}
+
+test("accept refuses to run outside an interactive terminal and asks nothing", async () => {
+    const gateway = gatewayWithPullRequest();
+    const terminal = new ScriptedTerminal(false, [String(PULL_REQUEST_NUMBER)]);
+
+    const accepted = await acceptPullRequest(PULL_REQUEST_NUMBER, gateway, terminal);
+
+    assert.equal(accepted.isOk, false);
+    assert.equal(terminal.questions.length, 0);
+    assert.equal(gateway.checks.length, 0);
+});
+
+test("accept shows the change before it asks", async () => {
+    const gateway = gatewayWithPullRequest();
+    const terminal = new ScriptedTerminal(true, [""]);
+
+    await acceptPullRequest(PULL_REQUEST_NUMBER, gateway, terminal);
+
+    assert.match(terminal.printed.join("\n"), /\.github\/workflows\/ci\.yml/);
+    assert.match(terminal.printed.join("\n"), new RegExp(HEAD_COMMIT));
+});
+
+test("accept does nothing when the typed number does not match", async () => {
+    const gateway = gatewayWithPullRequest();
+    const terminal = new ScriptedTerminal(true, ["13"]);
+
+    const accepted = await acceptPullRequest(PULL_REQUEST_NUMBER, gateway, terminal);
+
+    assert.equal(accepted.isOk, false);
+    assert.equal(gateway.checks.length, 0);
+    assert.equal(gateway.postedComments.length, 0);
+});
+
+test("accept passes the check as accepted by the owner and leaves a comment", async () => {
+    const gateway = gatewayWithPullRequest();
+    const terminal = new ScriptedTerminal(true, [String(PULL_REQUEST_NUMBER)]);
+
+    const accepted = await acceptPullRequest(PULL_REQUEST_NUMBER, gateway, terminal);
+
+    const check = gateway.latestCheckOn(HEAD_COMMIT);
+    assert.equal(accepted.isOk, true);
+    assert.equal(check?.conclusion, "success");
+    assert.equal(check?.output.title, "Accepted by the owner");
+    assert.match(check?.externalId ?? "", /;accepted$/);
+    assert.match(gateway.postedComments[0]?.body ?? "", /^Accepted by the owner/);
+});
+
+test("accept refuses when the head moved while the change was shown", async () => {
+    const gateway = gatewayWithPullRequest();
+    gateway.onReadPullRequest = (readCount) => {
+        if (readCount === 2) {
+            gateway.pullRequests.set(PULL_REQUEST_NUMBER, aPullRequest({ headCommitId: NEW_HEAD_COMMIT }));
+        }
+    };
+    const terminal = new ScriptedTerminal(true, [String(PULL_REQUEST_NUMBER)]);
+
+    const accepted = await acceptPullRequest(PULL_REQUEST_NUMBER, gateway, terminal);
+
+    assert.equal(accepted.isOk, false);
+    assert.equal(gateway.checks.length, 0);
+});
+
+test("accept says first that it will merge the pull request when auto-merge is on", async () => {
+    const gateway = gatewayWithPullRequest();
+    gateway.pullRequests.set(PULL_REQUEST_NUMBER, aPullRequest({ autoMergeMethod: "squash" }));
+    const terminal = new ScriptedTerminal(true, [""]);
+
+    await acceptPullRequest(PULL_REQUEST_NUMBER, gateway, terminal);
+
+    assert.match(terminal.printed[0] ?? "", /^Auto-merge is on \(squash\): accepting will merge this pull request/);
+});
+
+test("accept says nothing about merging when auto-merge is off", async () => {
+    const gateway = gatewayWithPullRequest();
+    const terminal = new ScriptedTerminal(true, [""]);
+
+    await acceptPullRequest(PULL_REQUEST_NUMBER, gateway, terminal);
+
+    assert.doesNotMatch(terminal.printed.join("\n"), /Auto-merge/);
+});
+
+test("accept shows terminal control codes in names and titles as plain marks, so nothing is hidden", async () => {
+    const gateway = gatewayWithPullRequest();
+    gateway.pullRequests.set(PULL_REQUEST_NUMBER, aPullRequest({ title: "fix: tidy\r\u001b[2K" }));
+    gateway.changedFiles.set(PULL_REQUEST_NUMBER, [
+        { additions: 1, deletions: 0, path: ".github/workflows/ci.yml", status: "modified" },
+        { additions: 1, deletions: 0, path: "src/a.ts\u001b[1A\u001b[2K", status: "modified" },
+    ]);
+    const terminal = new ScriptedTerminal(true, [""]);
+
+    await acceptPullRequest(PULL_REQUEST_NUMBER, gateway, terminal);
+
+    const shown = terminal.printed.join("\n");
+    assert.doesNotMatch(shown, /[\u001b\r]/);
+    assert.match(shown, /\.github\/workflows\/ci\.yml/);
+});

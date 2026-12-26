@@ -1,0 +1,151 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import type { PullRequest } from "../../../../models/pullRequest.ts";
+import type { ReviewerState } from "../../../../models/reviewerSettings.ts";
+import { formatCheckMarker } from "../../../../services/review/checkMarker.ts";
+import { isPolledPullRequest, pollRepositories } from "../../../../services/review/pollRepositories.ts";
+import { fail, succeed } from "../../../../utils/result.ts";
+import { aPullRequest, aRepository, BASE_COMMIT, HEAD_COMMIT, NEW_BASE_COMMIT } from "../../../fakes/builders.ts";
+import { FakeGateway } from "../../../fakes/fakeGateway.ts";
+import { aReviewWorld, fixedClock, type FakeReviewWorld, RecordingLogger } from "../../../fakes/fakeServices.ts";
+
+const REPOSITORY = aRepository();
+const IDLE_STATE: ReviewerState = { attempts: {}, lastPollFinishedAt: null, lastPollSummary: null, limitedUntil: null, paused: false };
+
+function worldWith(pullRequests: PullRequest[]): FakeReviewWorld {
+    const world = aReviewWorld(new FakeGateway(REPOSITORY));
+    for (const pullRequest of pullRequests) {
+        world.gateway.pullRequests.set(pullRequest.number, pullRequest);
+        world.gateway.pipelineStates.set(pullRequest.headCommitId, "passed");
+    }
+    world.gateway.branchHeads.set("develop", BASE_COMMIT);
+    world.gateway.branchHeads.set("main", BASE_COMMIT);
+    return world;
+}
+
+function poll(world: FakeReviewWorld, state: ReviewerState = IDLE_STATE) {
+    return pollRepositories({
+        clock: fixedClock,
+        gatewayFor: () => world.gateway,
+        loadState: async () => succeed(state),
+        logger: new RecordingLogger(),
+        recordPoll: async () => undefined,
+        repositories: [REPOSITORY],
+        reviewServicesFor: () => world.services,
+    });
+}
+
+test("a poll takes an open pull request from the same repo into develop or main", () => {
+    assert.equal(isPolledPullRequest(aPullRequest(), REPOSITORY), true);
+    assert.equal(isPolledPullRequest(aPullRequest({ baseBranch: "main" }), REPOSITORY), true);
+});
+
+test("a poll leaves forks, drafts and other target branches alone", () => {
+    assert.equal(isPolledPullRequest(aPullRequest({ headRepository: "stranger/paramorph-core" }), REPOSITORY), false);
+    assert.equal(isPolledPullRequest(aPullRequest({ headRepository: "" }), REPOSITORY), false);
+    assert.equal(isPolledPullRequest(aPullRequest({ isDraft: true }), REPOSITORY), false);
+    assert.equal(isPolledPullRequest(aPullRequest({ baseBranch: "feature/other" }), REPOSITORY), false);
+});
+
+test("a poll reviews a new pull request and skips a fork", async () => {
+    const fork = aPullRequest({ headCommitId: "f".repeat(40), headRepository: "stranger/paramorph-core", number: 13 });
+    const world = worldWith([aPullRequest(), fork]);
+
+    await poll(world);
+
+    assert.deepEqual(world.gateway.postedReviews.map((posted) => posted.pullRequestNumber), [12]);
+});
+
+test("a paused reviewer polls nothing", async () => {
+    const world = worldWith([aPullRequest()]);
+
+    const summary = await poll(world, { ...IDLE_STATE, paused: true });
+
+    assert.match(summary, /paused/);
+    assert.equal(world.gateway.checks.length, 0);
+});
+
+test("a poll waits while Claude's plan limit is in force", async () => {
+    const world = worldWith([aPullRequest()]);
+
+    await poll(world, { ...IDLE_STATE, limitedUntil: "2026-12-25T13:00:00Z" });
+
+    assert.equal(world.gateway.checks.length, 0);
+});
+
+test("a finished review is not repeated while the target branch stays put", async () => {
+    const world = worldWith([aPullRequest()]);
+
+    await poll(world);
+    await poll(world);
+
+    assert.equal(world.gateway.postedReviews.length, 1);
+});
+
+test("a review is redone when the target branch moves later", async () => {
+    const world = worldWith([aPullRequest()]);
+
+    await poll(world);
+    world.gateway.branchHeads.set("develop", NEW_BASE_COMMIT);
+    await poll(world);
+
+    assert.equal(world.gateway.postedReviews.length, 2);
+    assert.match(world.gateway.latestCheckOn(HEAD_COMMIT)?.externalId ?? "", new RegExp(NEW_BASE_COMMIT));
+});
+
+test("an owner's accept stands when the target branch moves", async () => {
+    const world = worldWith([aPullRequest()]);
+    await world.gateway.createFinishedCheck({
+        commitId: HEAD_COMMIT,
+        conclusion: "success",
+        detailsUrl: "https://github.invalid",
+        externalId: formatCheckMarker({ baseCommitId: BASE_COMMIT, isAccepted: true }),
+        output: { summary: "", title: "Accepted by the owner" },
+    });
+    world.gateway.branchHeads.set("develop", NEW_BASE_COMMIT);
+
+    await poll(world);
+
+    assert.equal(world.gateway.postedReviews.length, 0);
+});
+
+test("a poll stops early once Claude reports a plan limit", async () => {
+    const second = aPullRequest({ headCommitId: "f".repeat(40), number: 13 });
+    const world = worldWith([aPullRequest(), second]);
+    world.claude.answer = fail("plan-limit", "Claude Code reported a usage limit");
+
+    const summary = await poll(world);
+
+    assert.match(summary, /plan limit/);
+    assert.equal(world.claude.prompts.length, 1);
+});
+
+test("a pull request closed during its review is reviewed again once it is reopened", async () => {
+    const world = worldWith([aPullRequest()]);
+    world.gateway.onReadPullRequest = (readCount) => {
+        world.gateway.pullRequests.set(12, aPullRequest({ isOpen: readCount === 1 }));
+    };
+    await poll(world);
+    const reviewsWhileClosed = world.gateway.postedReviews.length;
+    world.gateway.onReadPullRequest = () => undefined;
+    world.gateway.pullRequests.set(12, aPullRequest());
+
+    await poll(world);
+
+    assert.equal(reviewsWhileClosed, 0);
+    assert.equal(world.gateway.postedReviews.length, 1);
+    assert.equal(world.gateway.latestCheckOn(HEAD_COMMIT)?.conclusion, "success");
+});
+
+test("a review is redone when CI passes on a commit whose CI had failed", async () => {
+    const world = worldWith([aPullRequest()]);
+    world.gateway.pipelineStates.set(HEAD_COMMIT, "failed");
+
+    await poll(world);
+    await poll(world);
+    world.gateway.pipelineStates.set(HEAD_COMMIT, "passed");
+    await poll(world);
+
+    assert.deepEqual(world.gateway.postedReviews.map((posted) => posted.review.event), ["REQUEST_CHANGES", "APPROVE"]);
+    assert.equal(world.gateway.latestCheckOn(HEAD_COMMIT)?.conclusion, "success");
+});

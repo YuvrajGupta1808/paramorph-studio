@@ -64,11 +64,17 @@ bash scripts/sync-standards.sh --check
 # Apply the GitHub settings and rulesets to every repo.
 bash scripts/configure-github.sh
 
+# Require the "Claude reviewer" check and allow auto-merge in every repo. Run once the App exists, and again for each new repo.
+PARAMORPH_REVIEWER_APP_ID=<App ID> bash scripts/configure-github.sh --claude-reviewer
+
+# Turn on auto-merge for one pull request, only where its target branch requires the "Claude reviewer" check.
+PARAMORPH_REVIEWER_APP_ID=<App ID> bash scripts/auto-merge.sh <repo> <number>
+
 # Delete the finished plans in every repo's .plans/archive/.
 bash scripts/clear-archived-plans.sh
 
-# Run the tests for the scripts.
-bash scripts/tests/run.sh
+# Run the tests for the scripts and for Claude reviewer. They need Node 24.
+PARAMORPH_NODE_PATH=/opt/homebrew/opt/node@24/bin/node bash scripts/tests/run.sh
 ```
 
 - Every script is safe to run again at any time.
@@ -85,8 +91,8 @@ bash scripts/tests/run.sh
 
 - Every repo's workflows call `.github/workflows/reusable-ci.yml` and `reusable-release.yml` here.
 - On a pull request: `policy` runs `scripts/check-pr-policy.sh`, and `dependency-review` blocks new high-severity vulnerabilities.
-- Per stack, when its files exist: `dotnet` (build with warnings as errors, format check, test), `node` (`npm ci`, then `lint`, `test`, `build`), and `scripts` (`scripts/tests/run.sh`).
-- `ci / passed` reports the combined result. It is the one check the rulesets require.
+- Per stack, when its files exist: `dotnet` (build with warnings as errors, format check, test), `node` (`npm ci`, then `lint`, `test`, `build`), and `scripts` (`scripts/tests/run.sh` on Node 24, which also runs Claude reviewer's unit tests).
+- `ci / passed` reports the combined result. The `develop` and `main` rulesets require it from GitHub Actions only.
 - A repo tunes the pipeline through GitHub Actions variables kept in `standards/ci-variables/<repo>.env`: `CI_DOTNET_VERSION` (default `10.0.x`), `CI_NODE_CHECKS` (default `lint,test,build`), `CI_NODE_VERSION` (default `lts/*`).
 
 ### GitHub settings
@@ -94,10 +100,14 @@ bash scripts/tests/run.sh
 `scripts/configure-github.sh` sets, in every repo:
 
 - default branch `main`, branches deleted after merge, rebase merges off,
-- ruleset `develop`: pull request, squash or merge commit, `ci / passed`, no force push or deletion,
-- ruleset `main`: pull request, merge commit only, `ci / passed`, no force push or deletion,
+- ruleset `develop`: pull request, squash or merge commit, `ci / passed` from GitHub Actions, no force push or deletion,
+- ruleset `main`: pull request, merge commit only, `ci / passed` from GitHub Actions, no force push or deletion,
 - ruleset `release-tags`: `v*` tags cannot move or be deleted,
 - secret scanning with push protection, Dependabot alerts, private vulnerability reporting, CodeQL, and a read-only workflow token.
+
+The default run leaves the repo's auto-merge setting alone.
+
+`--claude-reviewer` runs instead of the default steps. It applies ruleset `claude-reviewer` to `develop` and `main`, which requires the "Claude reviewer" check from the App whose ID is in `PARAMORPH_REVIEWER_APP_ID`. Once that ruleset is active, it allows auto-merge.
 
 The settings and rulesets live in `standards/github-settings/`. The rulesets have no bypass list, so they bind the owner too.
 
@@ -111,9 +121,16 @@ The settings and rulesets live in `standards/github-settings/`. The rulesets hav
 
 ### Adding a repo
 
-1. Create it on GitHub with a `main` branch, and add it here as a submodule.
-2. Create `develop` from `main` and push it.
-3. Run `bash scripts/configure-github.sh <path>` before the first pull request, because dependency review needs the dependency graph it turns on.
-4. Run `bash scripts/sync-standards.sh` and land the result through a pull request.
-5. Add the repo to the table above.
-6. The first project of a new stack brings its tooling in the same pull request: for .NET a solution file, `Directory.Build.props` with warnings as errors and a `nuget` Dependabot entry; for Node a lock file, `lint`, `test` and `build` scripts and an `npm` entry.
+1. Create it on GitHub with a `main` branch.
+2. Add it to `reviewer/models/paramorphRepositories.ts`, install the reviewer's App on it, and run the reviewer's setup again, as described in [reviewer/README.md](reviewer/README.md#set-it-up). This comes before the next step because a test fails for a submodule that is not on that list.
+3. Add it here as a submodule.
+4. Create `develop` from `main` and push it.
+5. Run `bash scripts/configure-github.sh <path>` before the first pull request, because dependency review needs the dependency graph it turns on.
+6. Run `PARAMORPH_REVIEWER_APP_ID=<App ID> bash scripts/configure-github.sh --claude-reviewer <path>` to require the "Claude reviewer" check and allow auto-merge.
+7. Run `bash scripts/sync-standards.sh` and land the result through a pull request.
+8. Add the repo to the table above.
+9. The first project of a new stack brings its tooling in the same pull request: for .NET a solution file, `Directory.Build.props` with warnings as errors and a `nuget` Dependabot entry; for Node a lock file, `lint`, `test` and `build` scripts and an `npm` entry.
+
+## Claude reviewer
+
+`reviewer/` holds Claude reviewer, which reviews pull requests in every repo from the owner's Mac. Setup, commands and the rules it decides by are in [reviewer/README.md](reviewer/README.md).
