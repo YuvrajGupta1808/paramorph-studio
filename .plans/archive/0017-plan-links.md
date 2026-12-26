@@ -42,8 +42,8 @@ So the prompt in `reviewer/services/claude/reviewPrompt.ts` gets a line under "H
 
 - where the Dev Bible asks for an issue, a written plan in `.plans/` counts too: as the link, in a `TODO`, and as a file name without a number,
 - a linked plan of this repo has to exist in the job folder and has to be about this change,
-- a plan named in a `TODO` has to be an active one, and need not be about this change,
-- a link from another repo to a plan in paramorph-studio is accepted without reading it, and is not a part that could not be judged.
+- a plan of this repo named in a `TODO` has to be an active one, and need not be about this change,
+- in another repo, a link or a `TODO` may also name a plan in paramorph-studio, which is accepted without reading it and is not a part that could not be judged.
 
 `reviewer/README.md` describes the same rule where it explains the prompt and the dry runs.
 
@@ -59,7 +59,7 @@ It comes after pull request 23 and after the change to the files that wait for t
 - A new dry-run case, a clean change whose description links its plan and names no issue, with a `TODO` that names the plan, is approved. An environment variable can replace the Dev Bible that the dry runs use. They pass with the new one and with the one on `main`, which is the case of a repo that is not synced yet.
 - A second new case, a clean change that links a plan that does not exist, gets "request changes".
 - The other dry-run cases keep their results.
-- `git grep -niwE "closes|issues?|todos?"` over `standards/`, `.github/`, `.plans/` and `CLAUDE.md` finds no text that allows only an issue. The line in `.coderabbit.yaml` goes with pull request 21.
+- `git grep -niwE "closes|issues?|todos?"` over `standards/`, `.github/`, `.plans/` and `CLAUDE.md` finds no text that allows only an issue, except `standards/sync-to-all-repos/.coderabbit.yaml`. That file and `.coderabbit.yaml` in the root go with pull request 21.
 - `bash scripts/sync-standards.sh --check` prints no `DRIFT ./` line. Only the nightly run checks that.
 
 ## Decisions
