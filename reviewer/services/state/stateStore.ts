@@ -4,6 +4,7 @@ import { failOnDiskError } from "../../utils/diskError.ts";
 import type { ReleaseLock } from "../../utils/fileLock.ts";
 import { fail, type Result, succeed } from "../../utils/result.ts";
 import type { ReviewLedger } from "../review/reviewLedger.ts";
+import { isWaitInForce } from "./isWaitInForce.ts";
 import { readJsonFile, writeJsonFile } from "./jsonFile.ts";
 
 // Old counts of failed attempts and overloads are dropped past this many, so the file stays small.
@@ -93,12 +94,8 @@ export class StateStore implements ReviewLedger {
     }
 
     backOffUntil(until: Date): Promise<Result<void>> {
-        return this.#save((state) => {
-            // A short wait after an overload must not end a longer one after a plan limit.
-            // A date that cannot be read is no wait: every comparison with it is false.
-            const hasLongerWait = state.limitedUntil !== null && Date.parse(state.limitedUntil) >= until.getTime();
-            return hasLongerWait ? state : { ...state, limitedUntil: until.toISOString() };
-        });
+        // A short wait after an overload must not end a longer one after a plan limit.
+        return this.#save((state) => (isWaitInForce(state.limitedUntil, until) ? state : { ...state, limitedUntil: until.toISOString() }));
     }
 
     clearAttempts(failureKey: string): Promise<Result<void>> {

@@ -284,17 +284,19 @@ test("a target branch that moves before posting starts the review again", async 
     assert.match(world.gateway.latestCheckOn(HEAD_COMMIT)?.externalId ?? "", new RegExp(NEW_BASE_COMMIT));
 });
 
-test("a plan limit whose wait cannot be recorded is logged and leaves the check waiting", async () => {
-    const world = worldWith();
-    world.claude.answer = fail("plan-limit", "Claude Code reported a usage limit");
-    world.ledger.backOffUntil = async () => fail("unavailable", "the state is locked");
+for (const [category, cause] of [["overloaded", "overload"], ["plan-limit", "plan limit"]] as const) {
+    test(`a wait for Claude's ${cause} that cannot be recorded is logged and leaves the check waiting`, async () => {
+        const world = worldWith();
+        world.claude.answer = fail(category, "no answer");
+        world.ledger.backOffUntil = async () => fail("unavailable", "the state is locked");
 
-    await review(world);
+        await review(world);
 
-    const check = world.gateway.latestCheckOn(HEAD_COMMIT);
-    assert.deepEqual([check?.status, check?.output.title], ["in_progress", "Waiting for Claude"]);
-    assert.ok(world.logger.lines.includes("error paramorph-core#12: could not record the wait for Claude's plan limit: the state is locked"));
-});
+        const check = world.gateway.latestCheckOn(HEAD_COMMIT);
+        assert.deepEqual([check?.status, check?.output.title], ["in_progress", "Waiting for Claude"]);
+        assert.ok(world.logger.lines.includes(`error paramorph-core#12: could not record the wait for Claude's ${cause}: the state is locked`));
+    });
+}
 
 for (const [category, action] of [["plan-limit", "mark the check as waiting for Claude"], ["timeout", "mark the check as retrying"]] as const) {
     test(`a check that cannot be changed after a ${category} is logged`, async () => {

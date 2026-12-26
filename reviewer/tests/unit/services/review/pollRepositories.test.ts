@@ -83,12 +83,12 @@ test("a paused reviewer polls nothing", async () => {
     assert.equal(world.gateway.checks.length, 0);
 });
 
-test("a poll waits while Claude's plan limit is in force", async () => {
+test("a poll reviews nothing while a wait for Claude is in force, and says until when", async () => {
     const world = worldWith([aPullRequest()]);
 
-    await poll(world, { ...IDLE_STATE, limitedUntil: "2026-12-25T13:00:00Z" });
+    const polled = await poll(world, { ...IDLE_STATE, limitedUntil: "2026-12-25T13:00:00Z" });
 
-    assert.equal(world.gateway.checks.length, 0);
+    assert.deepEqual([polled, world.gateway.checks], [succeed("not polled: waiting for Claude until 2026-12-25T13:00:00Z"), []]);
 });
 
 test("a finished review is not repeated while the target branch stays put", async () => {

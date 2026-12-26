@@ -31,9 +31,10 @@ So the merge script checks the approval, not GitHub. GitHub could check it only 
 - Pull request 26, the short protected list. Without it almost every change in this repo waits for the owner, and nearly nothing gets approved.
 - Pull request 36, which names the pull request in every log line. Merged.
 - Some of plan 2's steps before this plan's step 4. The start of "Steps" in [plan 2](0017-reviewer-comment-format.md) says which and why.
-- The rest of the parallel reviews before this plan's step 4: up to 12 reviews at once, together with the question before the lock, as one pull request. The owner asked for it early on 2026-12-26, so that reviews never become the bottleneck. The overload part came first, with pull request 39.
+- The rest of the parallel reviews before this plan's step 4: up to 12 reviews at once, together with the question before the lock, as one pull request. The owner asked for it early on 2026-12-26, so that reviews never become the bottleneck. The 12 is a constant and not a setting, because one Mac runs the reviewer.
+- Pull request 39, which tries a review again when Claude is overloaded. An overload does not count as a failed attempt. It has its own count for each head commit, with a limit of 12, so an overload that never ends does not start reviews for ever.
 
-Until `develop` has both the parallel reviews and step 4, the bot on the owner's Mac stays the build that reviews 12 at once and still posts the check. So there is never a version in use that reviews one pull request at a time. Every version installed after that is exactly `develop`.
+The bot on the owner's Mac gets the version on `develop` as soon as the parallel reviews are in it, and again after step 4. The owner decided that on 2026-12-26, so that reviews show the new severities early. There is never a version in use that reviews one pull request at a time. Every version installed is exactly `develop`.
 
 ## Approach
 
@@ -47,7 +48,7 @@ All paths are under `reviewer/` unless they start with another top-level folder.
 | Nothing blocks | An approving review |
 | Something blocks | A review that requests changes |
 | Only the owner can decide | A review that comments, headed "Waiting for the owner", with the reasons |
-| Three attempts failed | A review that comments, headed "The review could not finish". The log has the error |
+| Three attempts failed, or the 12th overload on one commit | A review that comments, headed "The review could not finish". The log has the error |
 | Claude's plan limit is reached, Claude is overloaded, or the pull request was closed meanwhile | Nothing. The log shows it |
 
 After a new push, GitHub goes on showing the old approval. It stands for the old commit only: the merge script and the release rule compare commits.
@@ -123,7 +124,7 @@ Each step is one pull request into `develop`. Sizes are estimates of changed lin
 
 ### Phase 2: DevOps, scripts and standards
 
-It is built beside step 1 and merged after it, because the merge script needs an approving review for a change that the owner accepted. The installed bot posts none on `accept` until the rollout, so until then the owner merges such a pull request by hand.
+It is built beside step 1 and merged after it, because the merge script needs an approving review for a change that the owner accepted. The installed bot posts one on `accept` once a version with step 1 is installed. Until then the owner merges such a pull request by hand.
 
 - [ ] 2. `feat(standards)!: merge once the reviewer has approved` (about 400).
   - `merge-approved.sh` in place of `auto-merge.sh`, and the ruleset and flag removed, with their script tests.
@@ -133,7 +134,7 @@ It is built beside step 1 and merged after it, because the merge script needs an
 
 ### Phase 3: backend, the check goes
 
-- [x] 3. `fix(reviewer): post a review once and give up after three attempts` (about 350). "Posting once, and giving up", still beside the check. Pull request 39 came first and recognises an overloaded Claude, so an overload does not count as a failed attempt. Without that, three overloads in a row would leave a commit without a review.
+- [x] 3. `fix(reviewer): post a review once and give up after three attempts` (about 350). "Posting once, and giving up", still beside the check.
 - [ ] 4. `feat(reviewer)!: review without a check` (probably over 600, most of it removed lines and tests).
   - `needsReview`, `reviewPullRequest` and `accept` use reviews only, with one lock for each pull request. A failed or running CI posts nothing, so that branch leaves `decideReview.ts`.
   - The check's functions and `checkMarker.ts` go. What reads `ci / passed` stays. The token and the form for a new App ask for `checks: read`.
@@ -157,7 +158,7 @@ The other repos get the new Dev Bible lines through the weekly merge and the syn
 | --- | --- |
 | 1 | A review by another account, by another bot, or of another commit does not count. The newest of several counts, also on a second page. A release counts a merged change with an approval, and not one whose newest review of that commit requests changes, comments or was dismissed. An accepted change counts and no longer waits |
 | 2 | `merge-approved.sh` stops for a closed pull request, a draft, another target branch, a CI run that is queued or running, no review, a review of an older commit, a request for changes on a later page than an approval, a dismissed approval and an approval by another account. It squashes into `develop`, makes a merge commit into `main`, stops for a fork, and in `develop` for `main` and for a work branch that brings `main` back, merges a hotfix into `main`, and always passes the head commit |
-| 3 | A lost answer posts no second review, and one that never arrived is posted without a second run of Claude. After three failures Claude does not start again. An overload is not counted |
+| 3 | A lost answer posts no second review, and one that never arrived is posted without a second run of Claude. After three failures, or 12 overloads, Claude does not start again on that commit |
 | 4 | A target other than `develop` or `main` gets no review, also by hand. One test per row of "What a pull request shows" and of "Where the state lives". No call creates a check. While CI is not green, no lock is taken |
 | 5 | `git grep -i "claude reviewer"` finds only `.plans/` |
 
