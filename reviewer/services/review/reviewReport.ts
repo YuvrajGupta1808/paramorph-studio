@@ -5,6 +5,7 @@ import type { CheckOutput } from "../../models/reviewerCheck.ts";
 import { escapeHtml, toInlineCode } from "../../utils/markdownText.ts";
 import { maskSecrets, maskSecretsInName } from "../../utils/maskSecrets.ts";
 import { MILLISECONDS_PER_SECOND } from "../../utils/timeUnits.ts";
+import { formatReviewHeading } from "./reviewHeading.ts";
 
 /** The text posted for one decision: the review body and the check's output carry the same report. */
 export interface ReviewReport {
@@ -83,7 +84,7 @@ function limitLength(text: string): string {
  */
 export function buildReviewReport(input: ReportInput): ReviewReport {
     const reasons = input.decision.reasons.map((reason) => `- ${reason}`).join("\n");
-    const sections = [`## Claude reviewer: ${input.decision.headline}`, reasons];
+    const sections = [formatReviewHeading(input.decision.headline), reasons];
     if (input.findings !== null) {
         sections.push(...findingSections(input.findings));
     }
