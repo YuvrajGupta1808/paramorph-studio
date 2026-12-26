@@ -37,8 +37,8 @@ export type ReviewOutcome =
     | { kind: "kept-changing" }
     | { kind: "waiting-for-ci" };
 
-/** The check's title when the pull request was closed before its review ended. A poll reads it to review again if it is reopened. */
-export const CLOSED_TITLE = "The pull request was closed before its review finished";
+/** The check's title when the pull request was closed during its review. A poll reads it to review again if it is reopened. */
+export const CLOSED_TITLE = "The pull request was closed during its review";
 
 type AttemptOutcome = ReviewOutcome | { kind: "restart" };
 
@@ -117,10 +117,9 @@ async function handleFailure(services: ReviewServices, snapshot: PullRequestSnap
 }
 
 // It fails, because nothing was decided, and does not stay in progress for good.
-async function failClosedCheck(services: ReviewServices, snapshot: PullRequestSnapshot, checkId: number): Promise<ReviewOutcome> {
-    const failed = await services.gateway.completeCheck(checkId, "failure", { summary: "No review was posted.", title: CLOSED_TITLE }, snapshot.pullRequest.url);
-    // No poll tries a closed pull request again, so this counts no attempt and is reported at once.
-    return failed.isOk ? { kind: "closed" } : handleFailure(services, snapshot, null, failed.error);
+async function failClosedCheck(services: ReviewServices, checkId: number, pullRequestUrl: string): Promise<void> {
+    const failed = await services.gateway.completeCheck(checkId, "failure", { summary: "No review was posted.", title: CLOSED_TITLE }, pullRequestUrl);
+    logIfFailed(services, failed, "fail the check of a closed pull request");
 }
 
 // An earlier review can have left its check waiting, and no poll lists a closed pull request.
@@ -130,7 +129,7 @@ async function endClosedReview(services: ReviewServices, snapshot: PullRequestSn
         return handleFailure(services, snapshot, null, latest.error);
     }
     if (latest.value !== null && !latest.value.isCompleted) {
-        return failClosedCheck(services, snapshot, latest.value.id);
+        await failClosedCheck(services, latest.value.id, snapshot.pullRequest.url);
     }
     return { kind: "closed" };
 }
@@ -142,7 +141,8 @@ async function publish(services: ReviewServices, snapshot: PullRequestSnapshot, 
         return handleFailure(services, snapshot, checkId, current.error);
     }
     if (!current.value.pullRequest.isOpen) {
-        return failClosedCheck(services, snapshot, checkId);
+        await failClosedCheck(services, checkId, snapshot.pullRequest.url);
+        return { kind: "closed" };
     }
     if (!isSameSnapshot(snapshot, current.value)) {
         services.logger.info(`#${snapshot.pullRequest.number} moved during the review; starting again`);
