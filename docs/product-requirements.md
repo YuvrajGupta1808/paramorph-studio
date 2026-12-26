@@ -35,7 +35,7 @@ The core handles imported parts only, runs locally, and needs no login. The test
 | Login, including Google sign-in | Paramorph | First public version | ACC-1 to ACC-5 |
 | Projects saved to an account | Paramorph | First public version | ACC-6 to ACC-8 |
 | Sketches with sizes and constraints | Chili3D | First public version | FORK-1, FORK-2 |
-| Solid modeling with an editable history | Chili3D | First public version | FORK-3 to FORK-7 |
+| Solid modeling with an editable history | Chili3D | First public version | FORK-3 to FORK-6 |
 | AI that builds and answers questions about parts | Chili3D | First public version | AI |
 | Safe saving, inches, 3MF, a cut-open view, and Paramorph’s own name | Paramorph | First public version | BASE |
 | The app online, hosted on Google | Paramorph | First public version | REL |
@@ -56,8 +56,9 @@ The core is stage 1, BASE-2 from stage 2, AI-7, and a small first slice of stage
 
 - **IDs** stay fixed, so other documents can point to them.
 - **Decided** marks what the owner decided. Every other row, stage and priority is a proposal.
-- **Must** means its version isn’t finished without it.
+- **Must** means its version isn’t finished without it. A version can be finished without its **Should** and **Could** rows.
 - **From Chili3D** means the code came with the fork. Paramorph hasn’t built any feature of its own yet.
+- **Partly** means the code that came with the fork does part of it.
 
 ## Login and accounts
 
