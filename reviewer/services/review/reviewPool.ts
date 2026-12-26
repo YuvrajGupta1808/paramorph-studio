@@ -14,10 +14,20 @@ const DEFAULT_REVIEW_LIMIT = 12;
  */
 export const ROUND_INTERVAL_MILLISECONDS = 120_000;
 
+// Such an exception is a bug, and the first stack frame says where it is. The log holds one line per event.
+function describeException(error: unknown): string {
+    if (!(error instanceof Error)) {
+        return "unknown";
+    }
+    const frame = error.stack?.split("\n").find((line) => line.startsWith("    at "))?.trim();
+    const description = frame === undefined ? error.message : `${error.message} (${frame})`;
+    return description.replaceAll(/\s*\n\s*/g, " ");
+}
+
 /** Holds the reviews that run at the same time in one poll. */
 export class ReviewPool {
     #clock: Clock;
-    #endedAt = new Map<string, number>();
+    #endedAtMilliseconds = new Map<string, number>();
     #failedNames = new Set<string>();
     #logger: Logger;
     #nextEnd = Promise.withResolvers<void>();
@@ -45,7 +55,7 @@ export class ReviewPool {
         return this.runningCount < this.#reviewLimit;
     }
 
-    /** Resolves when the next review ends. Read it before a round, so that an end during the round counts. */
+    /** Resolves when the next review that had started ends. Read it before a round, so that an end during the round counts. */
     get nextEnd(): Promise<void> {
         return this.#nextEnd.promise;
     }
@@ -62,18 +72,19 @@ export class ReviewPool {
      * has not reviewed come first, then the one whose review ended longest ago.
      */
     selectStartable<Candidate extends { name: string }>(candidates: readonly Candidate[]): Candidate[] {
-        const latestEnd = this.#clock.now().getTime() - ROUND_INTERVAL_MILLISECONDS;
-        const endOf = ({ name }: Candidate) => this.#endedAt.get(name) ?? 0;
+        const latestEndMilliseconds = this.#clock.now().getTime() - ROUND_INTERVAL_MILLISECONDS;
+        const endMillisecondsOf = ({ name }: Candidate) => this.#endedAtMilliseconds.get(name) ?? 0;
         return candidates
-            .filter((candidate) => !this.#runningNames.has(candidate.name) && !this.#failedNames.has(candidate.name) && endOf(candidate) <= latestEnd)
-            .toSorted((first, second) => endOf(first) - endOf(second));
+            .filter((candidate) => !this.#runningNames.has(candidate.name) && !this.#failedNames.has(candidate.name) && endMillisecondsOf(candidate) <= latestEndMilliseconds)
+            .toSorted((first, second) => endMillisecondsOf(first) - endMillisecondsOf(second));
     }
 
     /**
-     * Starts a review and leaves it running.
+     * Starts a review and leaves it running. A review that throws is logged and sets hasFailed.
      * @param name The pull request's name, for example paramorph-core#12.
      * @param review The review.
-     * @returns Once the review has started, or has ended because none was needed.
+     * @returns Once the review has started, or has ended without a start: none was needed, the pull
+     * request or its check could not be read, its lock was taken, it is closed, or the review threw. Never rejects.
      */
     start(name: string, review: PooledReview): Promise<void> {
         const started = Promise.withResolvers<void>();
@@ -91,11 +102,11 @@ export class ReviewPool {
             });
         } catch (error) {
             this.#failedNames.add(name);
-            this.#logger.error(`${name}: the review ended in an exception: ${error instanceof Error ? error.message : "unknown"}`);
+            this.#logger.error(`${name}: the review ended in an exception: ${describeException(error)}`);
         }
         this.#runningNames.delete(name);
         if (hasStarted) {
-            this.#endedAt.set(name, this.#clock.now().getTime());
+            this.#endedAtMilliseconds.set(name, this.#clock.now().getTime());
             this.#nextEnd.resolve();
             this.#nextEnd = Promise.withResolvers();
         }

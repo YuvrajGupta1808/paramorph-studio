@@ -10,7 +10,7 @@ It is TypeScript for Node 24 with no packages: Node runs the `.ts` files directl
 
 A LaunchAgent starts a poll every 2 minutes, unless one still runs. A poll takes each open, non-draft pull request into `develop` or `main` whose branch is in the same repo. A pull request from a fork waits until the owner runs `review` on it.
 
-A poll reviews up to 12 pull requests at the same time. It looks for new work in rounds, every 2 minutes and each time a review ends, so a long review does not hold up a new pull request while a place is free. Pull requests that this poll has not reviewed yet go first. A pull request is not taken again until 2 minutes after its review ended. The poll ends when no review runs, so a busy one can run for hours. Where this page says "the next poll", the next round of a poll that still runs counts too.
+A poll reviews up to 12 pull requests at the same time. It looks for new work in rounds, every 2 minutes and each time a review ends, so a long review does not hold up a new pull request while a place is free. Pull requests that this poll has not reviewed yet go first. The same poll does not take a pull request again until 2 minutes after its review ended. The poll ends when no review runs, so a busy one can run for hours. Where this page says "the next poll", the next round of a poll that still runs counts too.
 
 1. The poll creates the check on the head commit, in progress.
 2. The check stays in progress until `ci / passed` from GitHub Actions has finished on that commit.
@@ -136,7 +136,7 @@ Setup writes a launcher to `~/Library/Application Support/claude-reviewer/bin/cl
 | `~/Library/Application Support/claude-reviewer/state.json` | Paused or not, the last round of the poll, failed attempts, any plan-limit pause |
 | `~/Library/Application Support/claude-reviewer/state.lock` | The lock of `state.json` |
 | `~/Library/LaunchAgents/com.paramorph.claude-reviewer.plist` | The LaunchAgent |
-| `~/Library/Logs/claude-reviewer/poll.log` | One line per event, with IDs only. A line about a review starts with its pull request, for example `paramorph-core#12`. A lock that the disk does not release is logged under the name of its file, for example `state.lock` |
+| `~/Library/Logs/claude-reviewer/poll.log` | One line per event, with IDs only. The line about a review that ended in an exception also has the message and the place in the code. A line about a review starts with its pull request, for example `paramorph-core#12`. A lock that the disk does not release is logged under the name of its file, for example `state.lock` |
 | Keychain item `claude-reviewer` | The App key |
 
 ### When a lock stays
