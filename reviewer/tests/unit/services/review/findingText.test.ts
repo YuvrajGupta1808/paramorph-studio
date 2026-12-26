@@ -4,7 +4,7 @@ import type { Finding } from "../../../../models/finding.ts";
 import { quoteProse, writeFinding } from "../../../../services/review/findingText.ts";
 import { aFinding } from "../../../fakes/builders.ts";
 
-const PROSE_FIELDS = ["title", "issue", "rule", "fix"] as const;
+const PROSE_FIELDS = ["fix", "issue", "rule", "title"] as const;
 
 function writtenWithEachField(text: string): string[] {
     return PROSE_FIELDS.map((field) => writeFinding(aFinding({ [field]: text } as Partial<Finding>)));
