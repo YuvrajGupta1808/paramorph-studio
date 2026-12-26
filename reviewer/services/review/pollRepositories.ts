@@ -9,7 +9,7 @@ import { type Logger, logUntakenLock } from "../../utils/logger.ts";
 import { type Result, succeed } from "../../utils/result.ts";
 import { parseCheckMarker } from "./checkMarker.ts";
 import { PIPELINE_FAILED_HEADLINE } from "./decideReview.ts";
-import { reviewPullRequest, type ReviewServices } from "./reviewPullRequest.ts";
+import { CLOSED_TITLE, reviewPullRequest, type ReviewServices } from "./reviewPullRequest.ts";
 
 /** What one poll uses. */
 export interface PollServices {
@@ -46,8 +46,8 @@ export function isPolledPullRequest(pullRequest: PullRequest, repository: Reposi
 
 /**
  * Says whether a head commit needs a review now: it has no finished check for the target
- * branch's current tip, or its check failed on a CI run that has since been redone. A check the
- * owner accepted stands until the head moves.
+ * branch's current tip, its check failed on a CI run that has since been redone, or its pull
+ * request was closed during the last review. A check the owner accepted stands until the head moves.
  * @param pullRequest The pull request.
  * @param gateway GitHub.
  * @returns True to review it.
@@ -57,7 +57,7 @@ export async function needsReview(pullRequest: PullRequest, gateway: ReviewGatew
     if (!latest.isOk) {
         return latest;
     }
-    if (latest.value === null || !latest.value.isCompleted) {
+    if (latest.value === null || !latest.value.isCompleted || latest.value.title === CLOSED_TITLE) {
         return succeed(true);
     }
     const marker = parseCheckMarker(latest.value.externalId);

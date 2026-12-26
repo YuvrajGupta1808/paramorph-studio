@@ -10,6 +10,8 @@ const DRY_RUN_FLAG = "--dry-run";
 
 function describeOutcome(outcome: ReviewOutcome): string {
     switch (outcome.kind) {
+        case "closed":
+            return "The pull request is closed or merged. No review was posted.";
         case "commit-locked":
             return `No review was posted: ${outcome.error.message}.`;
         case "decided": {

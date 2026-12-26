@@ -291,6 +291,23 @@ test("a poll stops early once Claude reports a plan limit", async () => {
     assert.equal(world.claude.prompts.length, 1);
 });
 
+test("a pull request closed during its review is reviewed again once it is reopened", async () => {
+    const world = worldWith([aPullRequest()]);
+    world.gateway.onReadPullRequest = (readCount) => {
+        world.gateway.pullRequests.set(12, aPullRequest({ isOpen: readCount === 1 }));
+    };
+    await poll(world);
+    const reviewsWhileClosed = world.gateway.postedReviews.length;
+    world.gateway.onReadPullRequest = () => undefined;
+    world.gateway.pullRequests.set(12, aPullRequest());
+
+    await poll(world);
+
+    assert.equal(reviewsWhileClosed, 0);
+    assert.equal(world.gateway.postedReviews.length, 1);
+    assert.equal(world.gateway.latestCheckOn(HEAD_COMMIT)?.conclusion, "success");
+});
+
 test("a review is redone when CI passes on a commit whose CI had failed", async () => {
     const world = worldWith([aPullRequest()]);
     world.gateway.pipelineStates.set(HEAD_COMMIT, "failed");

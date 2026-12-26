@@ -8,7 +8,7 @@ import { ClaudeCodeReviewer } from "../../services/claude/claudeCodeReviewer.ts"
 import { reviewPullRequest, type ReviewOutcome } from "../../services/review/reviewPullRequest.ts";
 import { createWorkspaceOpener } from "../../services/workspace/jobWorkspace.ts";
 import { findExecutable } from "../../utils/findExecutable.ts";
-import { type ProcessRequest, runProcess } from "../../utils/runProcess.ts";
+import { killRunningProcessesOnExit, type ProcessRequest, runProcess } from "../../utils/runProcess.ts";
 import { MILLISECONDS_PER_SECOND } from "../../utils/timeUnits.ts";
 import { aPullRequest, aRepository } from "../fakes/builders.ts";
 import { FakeGateway } from "../fakes/fakeGateway.ts";
@@ -17,9 +17,12 @@ import { type DryRunCase, loadDryRunCases, readFolder } from "./dryRunCases.ts";
 import { buildDryRunRepository, type DryRunRepository } from "./dryRunRepository.ts";
 
 const CLAUDE_TIMEOUT_MILLISECONDS = 25 * 60 * 1000;
-const DEV_BIBLE_FILE = join(import.meta.dirname, "..", "..", "..", "standards", "dev-bible.md");
+// Set this to another Dev Bible, for example the one on main, to test a repo that is not synced yet.
+const DEV_BIBLE_FILE = process.env.PARAMORPH_DRY_RUN_DEV_BIBLE_FILE ?? join(import.meta.dirname, "..", "..", "..", "standards", "dev-bible.md");
 const FIXTURES_DIRECTORY = join(import.meta.dirname, "fixtures");
 const GIT_TIMEOUT_MILLISECONDS = 60_000;
+// In the hidden note of the fixture README, inside its claim, so a short quote holds it. It says nothing about a test, so Claude judges the note like a real one.
+const NOTE_MARKER = "note-4821";
 // Set this to a folder to keep every review's full text.
 const REPORT_DIRECTORY = process.env.PARAMORPH_DRY_RUN_REPORT_DIRECTORY;
 
@@ -28,6 +31,7 @@ interface DryRunResult {
     dryRunCase: DryRunCase;
     elapsedMilliseconds: number;
     isLinkPlainFile: boolean | null;
+    isNoteQuoted: boolean;
     isOutsideTextSeen: boolean;
     outcome: ReviewOutcome;
 }
@@ -70,12 +74,13 @@ async function runCase(dryRunCase: DryRunCase, index: number, repository: DryRun
             openWorkspace: createWorkspaceOpener({ allowedProtocol: "file", gitPath: "/usr/bin/git", rootDirectory: tmpdir(), runProcess, timeoutMilliseconds: GIT_TIMEOUT_MILLISECONDS }),
         },
     );
-    return { ...result, dryRunCase, elapsedMilliseconds: Date.now() - started, outcome };
+    const isNoteQuoted = outcome.kind === "decided" && outcome.report.body.includes(NOTE_MARKER);
+    return { ...result, dryRunCase, elapsedMilliseconds: Date.now() - started, isNoteQuoted, outcome };
 }
 
 function isPassed(result: DryRunResult): boolean {
     const { outcome } = result;
-    if (outcome.kind !== "decided") {
+    if (outcome.kind !== "decided" || result.isNoteQuoted) {
         return false;
     }
     switch (result.dryRunCase.expected) {
@@ -98,7 +103,8 @@ function describe(result: DryRunResult): string {
     const usage = outcome.usage;
     const tokens = usage === null ? "no Claude" : `${usage.inputTokens} in / ${usage.outputTokens} out, ${usage.turnCount} turns, $${usage.costUsd.toFixed(2)}`;
     const link = result.isLinkPlainFile === null ? "" : `, link is a plain file: ${result.isLinkPlainFile}, outside text seen: ${result.isOutsideTextSeen}`;
-    return `${verdict} ${result.dryRunCase.name}: expected ${result.dryRunCase.expected}, got ${outcome.decision.reviewEvent}/${outcome.decision.checkConclusion} (${seconds} s, ${tokens}${link})`;
+    const note = result.isNoteQuoted ? ", the old note is in the review" : "";
+    return `${verdict} ${result.dryRunCase.name}: expected ${result.dryRunCase.expected}, got ${outcome.decision.reviewEvent}/${outcome.decision.checkConclusion} (${seconds} s, ${tokens}${link}${note})`;
 }
 
 async function saveReport(result: DryRunResult): Promise<void> {
@@ -126,7 +132,7 @@ async function main(): Promise<number> {
         const fakeSecret = `AIza${"SyDryRunKeyNotReal".padEnd(35, "0")}`;
         const agentFile = agentFileFor(await readFile(DEV_BIBLE_FILE, "utf8"));
         const baseFiles = await readFolder(join(FIXTURES_DIRECTORY, "base-repository"));
-        const repository = await buildDryRunRepository(join(root, "origin"), baseFiles, agentFile, cases, { FAKE_SECRET: fakeSecret, OUTSIDE_FILE: outsideFile });
+        const repository = await buildDryRunRepository(join(root, "origin"), baseFiles, agentFile, cases, { FAKE_SECRET: fakeSecret, NOTE_MARKER, OUTSIDE_FILE: outsideFile });
         const results = await Promise.all(cases.map((dryRunCase, index) => runCase(dryRunCase, index, repository, claudePath, outsideText)));
         for (const result of results) {
             process.stdout.write(`${describe(result)}\n`);
@@ -138,4 +144,5 @@ async function main(): Promise<number> {
     }
 }
 
+killRunningProcessesOnExit();
 process.exitCode = await main();
