@@ -24,7 +24,7 @@ The owner opens no GitHub issues for now. The Dev Bible asks for `Closes #12` on
 
 | Section | New text |
 | --- | --- |
-| Branches and pull requests | One pull request does one thing and links its issue with `Closes #12`, or its plan in `.plans/`. The plan is in the pull request, on the target branch, or in paramorph-studio. |
+| Branches and pull requests | One pull request does one thing and links its issue with `Closes #12`, or its plan in `.plans/`. The plan is on the pull request's branch or in paramorph-studio. |
 | Planning | The plan file is named after its issue: `0012-proof-match-score.md`. Without an issue it has the name only: `proof-match-score.md`. |
 | Planning, new line | Before a plan is archived, no `TODO` names it any more. |
 | Inline documentation | A `TODO` carries an issue number or the name of a plan: `// TODO(#42): ...` or `// TODO(proof-match-score): ...`. A `TODO` with neither is removed. |
@@ -41,14 +41,15 @@ The reviewer takes the Dev Bible from the target branch's `CLAUDE.md`. In this r
 So the prompt in `reviewer/services/claude/reviewPrompt.ts` gets a line under "How this review works". This plan describes it and does not quote it, because the prompt reports instructions to an AI in ordinary files. It says that:
 
 - where the Dev Bible asks for an issue, a written plan in `.plans/` counts too: as the link, in a `TODO`, and as a file name without a number,
-- a plan of this repo has to exist in the job folder and has to be about this change,
-- a plan in paramorph-studio is accepted without reading it, and is not a part that could not be judged.
+- a linked plan of this repo has to exist in the job folder and has to be about this change,
+- a plan named in a `TODO` has to be an active one, and need not be about this change,
+- a link from another repo to a plan in paramorph-studio is accepted without reading it, and is not a part that could not be judged.
 
 `reviewer/README.md` describes the same rule where it explains the prompt and the dry runs.
 
 ## Steps
 
-- [x] 1. `feat(standards): let a plan stand in for an issue` (about 105). The rules, the templates, the prompt line, its unit test, one dry-run case and `reviewer/README.md`. It moves this plan to the archive.
+- [x] 1. `feat(standards): let a plan stand in for an issue` (about 105). The rules, the templates, the prompt line, its unit test, two dry-run cases and `reviewer/README.md`. It moves this plan to the archive.
 
 It comes after pull request 23 and after the change to the files that wait for the owner. Then `setup` installs the new prompt.
 
@@ -56,6 +57,7 @@ It comes after pull request 23 and after the change to the files that wait for t
 
 - `bash scripts/tests/run.sh` and `npm test` in `reviewer/` pass. A unit test pins the prompt line.
 - A new dry-run case, a clean change whose description links its plan and names no issue, with a `TODO` that names the plan, is approved. An environment variable can replace the Dev Bible that the dry runs use. They pass with the new one and with the one on `main`, which is the case of a repo that is not synced yet.
+- A second new case, a clean change that links a plan that does not exist, gets "request changes".
 - The other dry-run cases keep their results.
 - `git grep -niwE "closes|issues?|todos?"` over `standards/`, `.github/`, `.plans/` and `CLAUDE.md` finds no text that allows only an issue. The line in `.coderabbit.yaml` goes with pull request 21.
 - `bash scripts/sync-standards.sh --check` prints no `DRIFT ./` line. Only the nightly run checks that.
