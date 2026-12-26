@@ -50,15 +50,17 @@ Paramorph’s own features come in five stages:
 4. Rules that stay true (RULE)
 5. Making the part and learning from it (MAKE)
 
-The core is stage 1, BASE-2 from stage 2, AI-7, and a small first slice of stage 3: the CHG rows named in [the smallest core](#the-smallest-core). Login joins the first public version, with the rest of stages 2 and 3.
+The core is stage 1, BASE-2 from stage 2, AI-7, and the CHG rows of stage 3 that [the smallest core](#the-smallest-core) names. Login joins the first public version, with the rest of stages 2 and 3.
 
 ### How to read the tables
 
 - **IDs** stay fixed, so other documents can point to them.
 - **Decided** marks what the owner decided. Every other row, stage and priority is a proposal.
 - **Must** means its version isn’t finished without it. A version can be finished without its **Should** and **Could** rows.
-- **From Chili3D** means the code came with the fork. Paramorph hasn’t built any feature of its own yet.
+- **From Chili3D** means the code came with the fork.
 - **Partly** means the code that came with the fork does part of it.
+- **Built** means Paramorph’s own code for it is on the `develop` branch of its repo. The row’s test still has to pass on the version that is put online.
+- **Planned** means none of it exists yet.
 
 ## Login and accounts
 
@@ -79,7 +81,7 @@ These belong to the first public version. Login, including Google sign-in, was a
 
 ## What Chili3D gives Paramorph
 
-The `app` repo is a fork of Chili3D 0.8.0. This list comes from its menus and code. On Dec 25 its 9,979 tests passed, and the app opened and drew a box. The other features haven’t been tried by hand. The Plan column is a proposal.
+The `app` repo is a fork of Chili3D 0.8.0. This list comes from its menus and code. On Dec 25 its 9,979 tests passed, and the app opened and drew a box. The other features haven’t been tried by hand. The Plan column is a proposal. These rows have no test or priority of their own.
 
 | ID | Feature | What it includes | Plan |
 | --- | --- | --- | --- |
@@ -99,7 +101,7 @@ The `app` repo is a fork of Chili3D 0.8.0. This list comes from its menus and co
 | FORK-14 | AI assistant | See the AI features below | Use and fix |
 | FORK-15 | Installing as an app | Keeps its files on the computer, and offers updates | Use as is |
 | FORK-16 | Plugins | Loads plugins from a link or a file. Comes with a macro editor and a visual programming editor | Switch off at first |
-| FORK-17 | Chili3D’s own extras | Microsoft Clarity tracking, the WeChat group button, the performance test and links to Chili3D’s pages | Remove |
+| FORK-17 | Chili3D’s own extras | Microsoft Clarity tracking (already removed), the WeChat group button, the performance test and links to Chili3D’s pages | Remove |
 
 **Not in the fork:** joints between parts, drawing sheets, inches, 3MF, a cut-open view, a thread tool, and automatic saving. Dragging faces inside a double-clicked part belongs to Chili3D’s paid Pro edition.
 
@@ -141,7 +143,7 @@ These are the parts Paramorph adds itself, grouped by the five stages in [Main f
 
 | ID | What it must do | How to test it | Priority | Today |
 | --- | --- | --- | --- | --- |
-| TRY-1 | Run 10 change requests on 5 simple parts four ways: Chili3D’s AI alone, the same AI with the checker, Fusion, and 3D Builds | 40 results are saved, each with its request and tool | Must | Planned |
+| TRY-1 | Run 10 change requests on 5 simple parts four ways: Chili3D’s AI alone, the same AI with the checker, and two other tools, Fusion and 3D Builds | 40 results are saved, each with its request and tool | Must | Planned |
 | TRY-2 | Be judged by someone who can’t tell which tool made which result | The judge sees numbered results only | Must | Planned |
 | TRY-3 | Use only parts whose license allows them in a public repo | Each file has its source and license noted | Must | Planned |
 
@@ -201,13 +203,13 @@ These follow releases, not stages, so the third column says when each one is due
 | ID | What it must do | Due by | How to test it | Priority | Today |
 | --- | --- | --- | --- | --- | --- |
 | REL-1 | **Decided.** Run on Google | Test version | The address opens, the geometry engine loads, and a STEP file opens | Must | Planned |
-| REL-2 | Send no usage data to Chili3D’s author | Test version | Loading the app makes no request to Microsoft Clarity | Must | Planned |
-| REL-3 | **Decided** by staying open source. Link to the source of the exact version running | Test version | The link opens the commit that was put online | Must | Planned |
+| REL-2 | Send no usage data to Chili3D’s author | Test version | Loading the app makes no request to Microsoft Clarity | Must | Built |
+| REL-3 | **Decided** by staying open source. Link to the source of the exact version running | Test version | The link opens the commit that was put online | Must | Built |
 | REL-4 | Keep Chili3D’s notices, and use its sketch solver only inside this app | Test version | All its license files ship with the app, and no other repo holds the solver | Must | From Chili3D |
 | REL-5 | Hold no keys. Visitors use their own AI key | Test version | A search of the published files finds no key | Must | From Chili3D |
 | REL-6 | Go back to the last good version when a release fails | Public release | A deliberately broken test release is replaced by the one before it | Must | Planned |
 | REL-7 | Work without an account | Public release | A new browser can draw, save and export with no sign-in | Should | From Chili3D |
-| REL-8 | Give visitors the final receipt too, not only the quick check in the app | Public change panel | A visitor gets the same receipt as a local run gives for the same files | Must | Planned |
+| REL-8 | Give visitors the checker’s own receipt too, not only the quick check in the app | Public change panel | A visitor gets the same receipt as a local run gives for the same files | Must | Planned |
 | REL-9 | Keep visitors’ files private and delete them after the check | Public change panel | No file is left after a check, and one visitor can’t open another’s | Must | Planned |
 
 ## Out of scope for now
@@ -227,7 +229,7 @@ These follow releases, not stages, so the third column says when each one is due
 - **Sketch solver:** the part that solves sketch constraints isn’t open source. Its license allows free use only inside Chili3D and apps based on it.
 - **The checker isn’t fully independent:** it and the app use the same geometry engine, Open CASCADE 8.0.1, so one engine fault could fool both. CHK-4 exists because that engine failed on nearly identical shapes on Dec 21.
 - **Imported parts have no history:** Paramorph changes their shape, but can’t give them editable steps.
-- **Safety rules:** the Dev Bible says how to treat uploaded files and AI answers ([Development assumptions](../standards/dev-bible.md#development-assumptions)) and how to check geometry ([Testing](../standards/dev-bible.md#testing)).
+- **Safety rules:** the Dev Bible says how to treat uploaded files and AI answers ([Development assumptions](../standards/dev-bible.md#development-assumptions)), how to keep sign-ins and secrets safe ([Security](../standards/dev-bible.md#security)), and how to check geometry ([Testing](../standards/dev-bible.md#testing)). Its geometry rule also covers the tests here that name only a volume: numbers within a named tolerance for volume, bounding box and leftover volume.
 - **Browser:** the app needs WebAssembly and WebGL 2, which current browsers have.
 
 ## How success is measured
