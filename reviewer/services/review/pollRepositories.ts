@@ -4,6 +4,7 @@ import { fullNameOf } from "../../models/repositoryIdentity.ts";
 import type { ReviewerState } from "../../models/reviewerSettings.ts";
 import type { ReviewGateway } from "../../models/reviewGateway.ts";
 import type { Clock } from "../../utils/clock.ts";
+import type { ReleaseLock } from "../../utils/fileLock.ts";
 import type { Logger } from "../../utils/logger.ts";
 import { type Result, succeed } from "../../utils/result.ts";
 import { parseCheckMarker } from "./checkMarker.ts";
@@ -15,6 +16,8 @@ export interface PollServices {
     clock: Clock;
     gatewayFor: (repository: RepositoryIdentity) => ReviewGateway;
     loadState: () => Promise<Result<ReviewerState>>;
+    /** Takes the lock that keeps a poll, a review and an accept off the same pull request. */
+    lockPullRequest: (repository: RepositoryIdentity, pullRequestNumber: number) => Promise<Result<ReleaseLock>>;
     logger: Logger;
     recordPoll: (summary: string) => Promise<void>;
     repositories: readonly RepositoryIdentity[];
@@ -78,6 +81,28 @@ export async function needsReview(pullRequest: PullRequest, gateway: ReviewGatew
     return succeed(marker === null || marker.baseCommitId !== baseCommitId.value);
 }
 
+// Run it while holding the pull request's lock. Returns false when Claude's plan limit was reached.
+async function pollPullRequest(repository: RepositoryIdentity, pullRequestNumber: number, gateway: ReviewGateway, services: PollServices): Promise<boolean> {
+    const name = `${repository.name}#${pullRequestNumber}`;
+    // The list can be older than a push, a review or an accept by hand, so only this copy counts.
+    const pullRequest = await gateway.readPullRequest(pullRequestNumber);
+    if (!pullRequest.isOk) {
+        services.logger.error(`${name}: ${pullRequest.error.message}`);
+        return true;
+    }
+    const isNeeded = isPolledPullRequest(pullRequest.value, repository) ? await needsReview(pullRequest.value, gateway) : succeed(false);
+    if (!isNeeded.isOk) {
+        services.logger.error(`${name}: ${isNeeded.error.message}`);
+        return true;
+    }
+    if (!isNeeded.value) {
+        return true;
+    }
+    const outcome = await reviewPullRequest({ isDryRun: false, pullRequestNumber }, services.reviewServicesFor(gateway));
+    services.logger.info(`${name}: ${outcome.kind}`);
+    return outcome.kind !== "failed" || outcome.error.category !== "plan-limit";
+}
+
 // Returns false when Claude's plan limit was reached, so the poll stops early.
 async function pollRepository(repository: RepositoryIdentity, services: PollServices): Promise<boolean> {
     const gateway = services.gatewayFor(repository);
@@ -86,18 +111,14 @@ async function pollRepository(repository: RepositoryIdentity, services: PollServ
         services.logger.error(`${repository.name}: ${pullRequests.error.message}`);
         return true;
     }
-    for (const pullRequest of pullRequests.value.filter((pull) => isPolledPullRequest(pull, repository))) {
-        const isNeeded = await needsReview(pullRequest, gateway);
-        if (!isNeeded.isOk) {
-            services.logger.error(`${repository.name}#${pullRequest.number}: ${isNeeded.error.message}`);
+    for (const { number } of pullRequests.value.filter((pull) => isPolledPullRequest(pull, repository))) {
+        const lock = await services.lockPullRequest(repository, number);
+        if (!lock.isOk) {
+            services.logger.error(`${repository.name}#${number}: not polled: ${lock.error.message}`);
             continue;
         }
-        if (!isNeeded.value) {
-            continue;
-        }
-        const outcome = await reviewPullRequest({ isDryRun: false, pullRequestNumber: pullRequest.number }, services.reviewServicesFor(gateway));
-        services.logger.info(`${repository.name}#${pullRequest.number}: ${outcome.kind}`);
-        if (outcome.kind === "failed" && outcome.error.category === "plan-limit") {
+        const canContinue = await pollPullRequest(repository, number, gateway, services).finally(lock.value);
+        if (!canContinue) {
             return false;
         }
     }

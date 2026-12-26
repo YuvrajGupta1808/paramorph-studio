@@ -1,4 +1,5 @@
 import { join } from "node:path";
+import type { RepositoryIdentity } from "../models/repositoryIdentity.ts";
 
 const APPLICATION_FOLDER = "claude-reviewer";
 const LAUNCH_AGENT_LABEL = "com.paramorph.claude-reviewer";
@@ -10,7 +11,10 @@ export interface ReviewerPaths {
     launchAgentFile: string;
     launchAgentLabel: string;
     launcherFile: string;
+    /** Held by a poll, so only one runs at a time. */
     lockFile: string;
+    /** Holds one lock for each pull request at work. */
+    locksDirectory: string;
     logFile: string;
     settingsFile: string;
     stateFile: string;
@@ -31,8 +35,20 @@ export function reviewerPathsFor(homeDirectory: string): ReviewerPaths {
         launchAgentLabel: LAUNCH_AGENT_LABEL,
         launcherFile: join(applicationDirectory, "bin", APPLICATION_FOLDER),
         lockFile: join(applicationDirectory, "run.lock"),
+        locksDirectory: join(applicationDirectory, "locks"),
         logFile: join(library, "Logs", APPLICATION_FOLDER, "poll.log"),
         settingsFile: join(applicationDirectory, "settings.json"),
         stateFile: join(applicationDirectory, "state.json"),
     };
+}
+
+/**
+ * Works out where one pull request's lock lives. A poll, a review and an accept all take it.
+ * @param paths The reviewer's paths.
+ * @param repository The repo.
+ * @param pullRequestNumber The pull request.
+ * @returns The lock's path.
+ */
+export function pullRequestLockFileFor(paths: ReviewerPaths, repository: RepositoryIdentity, pullRequestNumber: number): string {
+    return join(paths.locksDirectory, `${repository.name}-${pullRequestNumber}.lock`);
 }

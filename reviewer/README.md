@@ -101,7 +101,7 @@ Setup writes a launcher to `~/Library/Application Support/claude-reviewer/bin/cl
 | `pause`, `resume` | Stops polls from reviewing, and starts them again. `review` and `accept` still work while paused. |
 | `poll` | One pass over every repo. The LaunchAgent runs it. |
 
-`<repo>` is a GitHub name such as `paramorph-core`, a folder name such as `core`, or `studio`. A poll, a review and an accept never overlap: they share one lock.
+`<repo>` is a GitHub name such as `paramorph-core`, a folder name such as `core`, or `studio`. Only one poll runs at a time. `review` and `accept` work beside it, but never on the pull request it is reviewing: each pull request has its own lock.
 
 ## Files on the Mac
 
@@ -110,6 +110,7 @@ Setup writes a launcher to `~/Library/Application Support/claude-reviewer/bin/cl
 | `~/Library/Application Support/claude-reviewer/app/` | The installed copy the LaunchAgent runs |
 | `~/Library/Application Support/claude-reviewer/settings.json` | The App ID and the paths of Node, git and Claude Code |
 | `~/Library/Application Support/claude-reviewer/state.json` | Paused or not, the last poll, failed attempts, any plan-limit pause |
+| `~/Library/Application Support/claude-reviewer/locks/` | One lock for each pull request at work. `run.lock` and `state.lock` beside it guard the poll and `state.json` |
 | `~/Library/LaunchAgents/com.paramorph.claude-reviewer.plist` | The LaunchAgent |
 | `~/Library/Logs/claude-reviewer/poll.log` | One line per event, with IDs only |
 | Keychain item `claude-reviewer` | The App key |

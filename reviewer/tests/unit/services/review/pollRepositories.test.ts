@@ -3,11 +3,11 @@ import { test } from "node:test";
 import type { PullRequest } from "../../../../models/pullRequest.ts";
 import type { ReviewerState } from "../../../../models/reviewerSettings.ts";
 import { formatCheckMarker } from "../../../../services/review/checkMarker.ts";
-import { isPolledPullRequest, pollRepositories } from "../../../../services/review/pollRepositories.ts";
+import { isPolledPullRequest, pollRepositories, type PollServices } from "../../../../services/review/pollRepositories.ts";
 import { fail, succeed } from "../../../../utils/result.ts";
-import { aPullRequest, aRepository, BASE_COMMIT, HEAD_COMMIT, NEW_BASE_COMMIT } from "../../../fakes/builders.ts";
+import { aPullRequest, aRepository, BASE_COMMIT, HEAD_COMMIT, NEW_BASE_COMMIT, NEW_HEAD_COMMIT } from "../../../fakes/builders.ts";
 import { FakeGateway } from "../../../fakes/fakeGateway.ts";
-import { aReviewWorld, fixedClock, type FakeReviewWorld, RecordingLogger } from "../../../fakes/fakeServices.ts";
+import { aReviewWorld, fixedClock, type FakeReviewWorld } from "../../../fakes/fakeServices.ts";
 
 const REPOSITORY = aRepository();
 const IDLE_STATE: ReviewerState = { attempts: {}, lastPollFinishedAt: null, lastPollSummary: null, limitedUntil: null, paused: false };
@@ -23,12 +23,15 @@ function worldWith(pullRequests: PullRequest[]): FakeReviewWorld {
     return world;
 }
 
-function poll(world: FakeReviewWorld, state: ReviewerState = IDLE_STATE) {
+const takeAnyLock: PollServices["lockPullRequest"] = async () => succeed(async () => undefined);
+
+function poll(world: FakeReviewWorld, state: ReviewerState = IDLE_STATE, lockPullRequest = takeAnyLock) {
     return pollRepositories({
         clock: fixedClock,
         gatewayFor: () => world.gateway,
         loadState: async () => succeed(state),
-        logger: new RecordingLogger(),
+        lockPullRequest,
+        logger: world.logger,
         recordPoll: async () => undefined,
         repositories: [REPOSITORY],
         reviewServicesFor: () => world.services,
@@ -93,15 +96,42 @@ test("a review is redone when the target branch moves later", async () => {
     assert.match(world.gateway.latestCheckOn(HEAD_COMMIT)?.externalId ?? "", new RegExp(NEW_BASE_COMMIT));
 });
 
-test("an owner's accept stands when the target branch moves", async () => {
-    const world = worldWith([aPullRequest()]);
+async function acceptHead(world: FakeReviewWorld, commitId: string): Promise<void> {
     await world.gateway.createFinishedCheck({
-        commitId: HEAD_COMMIT,
+        commitId,
         conclusion: "success",
         detailsUrl: "https://github.invalid",
         externalId: formatCheckMarker({ baseCommitId: BASE_COMMIT, isAccepted: true }),
         output: { summary: "", title: "Accepted by the owner" },
     });
+}
+
+test("a push and an accept between the list and the lock: the accept stands", async () => {
+    const world = worldWith([aPullRequest()]);
+
+    await poll(world, IDLE_STATE, async () => {
+        world.gateway.pullRequests.set(12, aPullRequest({ headCommitId: NEW_HEAD_COMMIT }));
+        world.gateway.pipelineStates.set(NEW_HEAD_COMMIT, "passed");
+        await acceptHead(world, NEW_HEAD_COMMIT);
+        return succeed(async () => undefined);
+    });
+
+    assert.equal(world.claude.prompts.length, 0);
+    assert.equal(world.gateway.latestCheckOn(NEW_HEAD_COMMIT)?.output.title, "Accepted by the owner");
+});
+
+test("a pull request whose lock cannot be taken is logged and left unreviewed, and the next one is reviewed", async () => {
+    const world = worldWith([aPullRequest(), aPullRequest({ headCommitId: NEW_HEAD_COMMIT, number: 13 })]);
+
+    await poll(world, IDLE_STATE, async (repository, number) => (number === 12 ? fail("unavailable", "its lock is held") : takeAnyLock(repository, number)));
+
+    assert.deepEqual(world.gateway.postedReviews.map((posted) => posted.pullRequestNumber), [13]);
+    assert.ok(world.logger.lines.includes("error paramorph-core#12: not polled: its lock is held"));
+});
+
+test("an owner's accept stands when the target branch moves", async () => {
+    const world = worldWith([aPullRequest()]);
+    await acceptHead(world, HEAD_COMMIT);
     world.gateway.branchHeads.set("develop", NEW_BASE_COMMIT);
 
     await poll(world);

@@ -1,9 +1,10 @@
 import assert from "node:assert/strict";
 import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { test } from "node:test";
 import { StateStore } from "../../../../services/state/stateStore.ts";
+import { acquireFileLock } from "../../../../utils/fileLock.ts";
 import { fixedClock } from "../../../fakes/fakeServices.ts";
 
 async function withStore(body: (store: StateStore, stateFile: string) => Promise<void>): Promise<void> {
@@ -52,5 +53,43 @@ test("a damaged state file is reported and never overwritten", async () => {
         const updated = await store.update((state) => ({ ...state, paused: false }));
 
         assert.equal(updated.isOk, false);
+    });
+});
+
+test("twenty changes at once, from two runs, are all kept", async () => {
+    await withStore(async (store, stateFile) => {
+        const otherRun = new StateStore(stateFile, fixedClock);
+
+        await Promise.all(Array.from({ length: 20 }, (_, index) => (index % 2 === 0 ? store : otherRun).recordAttempt(`core#${index}`)));
+
+        const state = await store.load();
+        assert.equal(state.isOk && Object.keys(state.value.attempts).length, 20);
+    });
+});
+
+test("a change waits until another run releases the state", async () => {
+    await withStore(async (_store, stateFile) => {
+        const held = await acquireFileLock(join(dirname(stateFile), "state.lock"));
+        assert.ok(held.isOk);
+        const waitingStore = new StateStore(stateFile, fixedClock, held.value);
+
+        const updated = await waitingStore.update((state) => ({ ...state, paused: true }));
+
+        assert.equal(updated.isOk && updated.value.paused, true);
+    });
+});
+
+test("a change fails after ten seconds when another run keeps the state, and changes nothing", async () => {
+    await withStore(async (store, stateFile) => {
+        await acquireFileLock(join(dirname(stateFile), "state.lock"));
+        let waitedMilliseconds = 0;
+        const waitingStore = new StateStore(stateFile, fixedClock, async (milliseconds) => {
+            waitedMilliseconds += milliseconds;
+        });
+
+        const updated = await waitingStore.update((state) => ({ ...state, paused: true }));
+
+        const state = await store.load();
+        assert.deepEqual([updated.isOk, waitedMilliseconds, state.isOk && state.value.paused], [false, 10_000, false]);
     });
 });

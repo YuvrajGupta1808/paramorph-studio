@@ -1,5 +1,8 @@
+import { dirname, join } from "node:path";
+import { setTimeout as pause } from "node:timers/promises";
 import type { ReviewerState } from "../../models/reviewerSettings.ts";
 import type { Clock } from "../../utils/clock.ts";
+import { type Sleep, waitForFileLock } from "../../utils/fileLock.ts";
 import { fail, type Result, succeed } from "../../utils/result.ts";
 import type { ReviewLedger } from "../review/reviewLedger.ts";
 import { readJsonFile, writeJsonFile } from "./jsonFile.ts";
@@ -15,6 +18,8 @@ const INITIAL_STATE: ReviewerState = {
     limitedUntil: null,
     paused: false,
 };
+
+const LOCK_FILE_NAME = "state.lock";
 
 function isNullableString(value: unknown): boolean {
     return value === null || typeof value === "string";
@@ -44,14 +49,17 @@ function trimAttempts(attempts: Record<string, number>): Record<string, number> 
 /** Keeps the reviewer's state in one JSON file under Application Support. */
 export class StateStore implements ReviewLedger {
     #clock: Clock;
+    #sleep: Sleep;
     #stateFile: string;
 
     /**
      * @param stateFile Where the state lives.
      * @param clock Tells the time for the last poll.
+     * @param sleep Waits while another run changes the state.
      */
-    constructor(stateFile: string, clock: Clock) {
+    constructor(stateFile: string, clock: Clock, sleep: Sleep = pause) {
         this.#clock = clock;
+        this.#sleep = sleep;
         this.#stateFile = stateFile;
     }
 
@@ -62,11 +70,16 @@ export class StateStore implements ReviewLedger {
     }
 
     /**
-     * Changes the state and saves it.
+     * Changes the state and saves it, one change at a time across every run of the reviewer.
      * @param change Builds the new state from the old one.
-     * @returns The new state, or a failure for a damaged file, which is left as it was.
+     * @returns The new state, or a failure for a damaged file or a lock that stays taken. Both leave the state as it was.
      */
     async update(change: (state: ReviewerState) => ReviewerState): Promise<Result<ReviewerState>> {
+        const lock = await waitForFileLock(join(dirname(this.#stateFile), LOCK_FILE_NAME), this.#sleep);
+        return lock.isOk ? this.#change(change).finally(lock.value) : fail("unavailable", `the state was not changed: ${lock.error.message}`);
+    }
+
+    async #change(change: (state: ReviewerState) => ReviewerState): Promise<Result<ReviewerState>> {
         const state = await this.load();
         if (!state.isOk) {
             return state;
@@ -103,7 +116,8 @@ export class StateStore implements ReviewLedger {
         await this.#updateOrThrow((state) => ({ ...state, lastPollFinishedAt: this.#clock.now().toISOString(), lastPollSummary: summary }));
     }
 
-    // A poll only runs after load() succeeded, so a damaged file here is a bug.
+    // A poll only runs after load() succeeded, so this is rare. It ends the run with an error: a
+    // check in progress stays unpassed, and the next poll tries again.
     async #updateOrThrow(change: (state: ReviewerState) => ReviewerState): Promise<ReviewerState> {
         const state = await this.update(change);
         if (!state.isOk) {
