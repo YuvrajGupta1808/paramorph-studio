@@ -25,14 +25,14 @@ function worldWith(pullRequests: PullRequest[]): FakeReviewWorld {
 
 const takeAnyLock: PollServices["lockPullRequest"] = async () => succeed(async () => undefined);
 
-function poll(world: FakeReviewWorld, state: ReviewerState = IDLE_STATE, lockPullRequest = takeAnyLock) {
+function poll(world: FakeReviewWorld, state: ReviewerState = IDLE_STATE, lockPullRequest = takeAnyLock, recordPoll: PollServices["recordPoll"] = async () => succeed(undefined)) {
     return pollRepositories({
         clock: fixedClock,
         gatewayFor: () => world.gateway,
         loadState: async () => succeed(state),
         lockPullRequest,
         logger: world.logger,
-        recordPoll: async () => undefined,
+        recordPoll,
         repositories: [REPOSITORY],
         reviewServicesFor: () => world.services,
     });
@@ -128,6 +128,42 @@ test("a pull request whose lock cannot be taken is logged and left unreviewed, a
     assert.deepEqual(world.gateway.postedReviews.map((posted) => posted.pullRequestNumber), [13]);
     assert.ok(world.logger.lines.includes("error paramorph-core#12: not polled: its lock is held"));
 });
+
+test("a poll that cannot be recorded is logged and ends as usual", async () => {
+    const world = worldWith([aPullRequest()]);
+
+    const summary = await poll(world, IDLE_STATE, takeAnyLock, async () => fail("unavailable", "the state is locked"));
+
+    assert.equal(summary, "polled every repo");
+    assert.ok(world.logger.lines.includes("error the poll was not recorded: the state is locked"));
+});
+
+test("a pull request that cannot be read under its lock is logged, and the next one is reviewed", async () => {
+    const world = worldWith([aPullRequest(), aPullRequest({ headCommitId: NEW_HEAD_COMMIT, number: 13 })]);
+
+    await poll(world, IDLE_STATE, async (repository, number) => {
+        world.gateway.pullRequests.delete(12);
+        return takeAnyLock(repository, number);
+    });
+
+    assert.deepEqual(world.gateway.postedReviews.map((posted) => posted.pullRequestNumber), [13]);
+    assert.ok(world.logger.lines.includes("error paramorph-core#12: no such pull request"));
+});
+
+for (const [change, overrides] of Object.entries({ closed: { isOpen: false }, "made a draft": { isDraft: true }, retargeted: { baseBranch: "feature/other" } })) {
+    test(`a pull request that is ${change} between the list and the lock is not reviewed`, async () => {
+        const world = worldWith([aPullRequest()]);
+        world.gateway.branchHeads.set("feature/other", BASE_COMMIT);
+
+        await poll(world, IDLE_STATE, async (repository, number) => {
+            world.gateway.pullRequests.set(12, aPullRequest(overrides));
+            return takeAnyLock(repository, number);
+        });
+
+        assert.equal(world.gateway.checks.length, 0);
+        assert.equal(world.claude.prompts.length, 0);
+    });
+}
 
 test("an owner's accept stands when the target branch moves", async () => {
     const world = worldWith([aPullRequest()]);

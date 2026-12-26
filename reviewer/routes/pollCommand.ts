@@ -3,7 +3,7 @@ import { pollRepositories } from "../services/review/pollRepositories.ts";
 import { acquireFileLock } from "../utils/fileLock.ts";
 import { pullRequestLockFileFor } from "../utils/reviewerPaths.ts";
 import { type Command, EXIT_CODES } from "./commandContext.ts";
-import { withRunLock } from "./withRunLock.ts";
+import { withFileLock } from "./withFileLock.ts";
 
 /** poll: one pass over every repo. The LaunchAgent runs this every 2 minutes. */
 export const pollCommand: Command = {
@@ -13,7 +13,7 @@ export const pollCommand: Command = {
             context.logger.error(`poll skipped: ${connected.error.message}`);
             return EXIT_CODES.failure;
         }
-        return withRunLock(context, context.paths.lockFile, async () => {
+        return withFileLock(context, context.paths.lockFile, async () => {
             const summary = await pollRepositories({
                 clock: context.clock,
                 gatewayFor: connected.value.gatewayFor,

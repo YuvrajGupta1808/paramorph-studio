@@ -8,7 +8,7 @@ import { type CommandContext, EXIT_CODES } from "./commandContext.ts";
  * @param body The work to do.
  * @returns The body's exit code, or failure when the lock cannot be taken.
  */
-export async function withRunLock(context: CommandContext, lockFile: string, body: () => Promise<number>): Promise<number> {
+export async function withFileLock(context: CommandContext, lockFile: string, body: () => Promise<number>): Promise<number> {
     const lock = await acquireFileLock(lockFile);
     if (!lock.isOk) {
         context.terminal.print(`Not started: ${lock.error.message}.`);

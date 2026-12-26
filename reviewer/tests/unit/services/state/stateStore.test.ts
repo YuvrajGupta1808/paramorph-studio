@@ -5,12 +5,12 @@ import { dirname, join } from "node:path";
 import { test } from "node:test";
 import { StateStore } from "../../../../services/state/stateStore.ts";
 import { acquireFileLock } from "../../../../utils/fileLock.ts";
-import { fixedClock } from "../../../fakes/fakeServices.ts";
+import { fixedClock, letOthersRun } from "../../../fakes/fakeServices.ts";
 
 async function withStore(body: (store: StateStore, stateFile: string) => Promise<void>): Promise<void> {
     const root = await mkdtemp(join(tmpdir(), "reviewer-state-test-"));
     try {
-        await body(new StateStore(join(root, "state.json"), fixedClock), join(root, "state.json"));
+        await body(new StateStore(join(root, "state.json"), fixedClock, letOthersRun), join(root, "state.json"));
     } finally {
         await rm(root, { force: true, recursive: true });
     }
@@ -28,11 +28,11 @@ test("attempts are counted, kept between runs and cleared", async () => {
     await withStore(async (store, stateFile) => {
         await store.recordAttempt("core#12");
         const count = await store.recordAttempt("core#12");
-        const reopened = new StateStore(stateFile, fixedClock);
+        const reopened = new StateStore(stateFile, fixedClock, letOthersRun);
         await reopened.clearAttempts("core#12");
 
         const state = await reopened.load();
-        assert.equal(count, 2);
+        assert.equal(count.isOk && count.value, 2);
         assert.deepEqual(state.isOk && state.value.attempts, {});
     });
 });
@@ -58,7 +58,7 @@ test("a damaged state file is reported and never overwritten", async () => {
 
 test("twenty changes at once, from two runs, are all kept", async () => {
     await withStore(async (store, stateFile) => {
-        const otherRun = new StateStore(stateFile, fixedClock);
+        const otherRun = new StateStore(stateFile, fixedClock, letOthersRun);
 
         await Promise.all(Array.from({ length: 20 }, (_, index) => (index % 2 === 0 ? store : otherRun).recordAttempt(`core#${index}`)));
 
@@ -91,5 +91,15 @@ test("a change fails after ten seconds when another run keeps the state, and cha
 
         const state = await store.load();
         assert.deepEqual([updated.isOk, waitedMilliseconds, state.isOk && state.value.paused], [false, 10_000, false]);
+    });
+});
+
+test("the ledger and the record of a poll report a state that stays taken, and never throw", async () => {
+    await withStore(async (store, stateFile) => {
+        await acquireFileLock(join(dirname(stateFile), "state.lock"));
+
+        const results = [await store.backOffUntil(fixedClock.now()), await store.clearAttempts("core#12"), await store.recordAttempt("core#12"), await store.recordPoll("polled")];
+
+        assert.deepEqual(results.map((result) => (result.isOk ? null : result.error.category)), Array(4).fill("unavailable"));
     });
 });

@@ -3,7 +3,7 @@ import { toPrintableText } from "../utils/printableText.ts";
 import { pullRequestLockFileFor } from "../utils/reviewerPaths.ts";
 import { type Command, EXIT_CODES } from "./commandContext.ts";
 import { parsePullRequestTarget } from "./parsePullRequestTarget.ts";
-import { withRunLock } from "./withRunLock.ts";
+import { withFileLock } from "./withFileLock.ts";
 
 const DRY_RUN_FLAG = "--dry-run";
 const MILLISECONDS_PER_SECOND = 1000;
@@ -40,7 +40,7 @@ export const reviewCommand: Command = {
             context.terminal.print(connected.error.message);
             return EXIT_CODES.failure;
         }
-        return withRunLock(context, pullRequestLockFileFor(context.paths, target.value.repository, target.value.pullRequestNumber), async () => {
+        return withFileLock(context, pullRequestLockFileFor(context.paths, target.value.repository, target.value.pullRequestNumber), async () => {
             const services = connected.value.reviewServicesFor(connected.value.gatewayFor(target.value.repository));
             const outcome = await reviewPullRequest({ isDryRun, pullRequestNumber: target.value.pullRequestNumber }, services);
             // The report quotes the change, so every line is cleaned before it is printed.

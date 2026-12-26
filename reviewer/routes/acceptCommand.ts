@@ -2,7 +2,7 @@ import { acceptPullRequest } from "../services/review/acceptPullRequest.ts";
 import { pullRequestLockFileFor } from "../utils/reviewerPaths.ts";
 import { type Command, EXIT_CODES } from "./commandContext.ts";
 import { parsePullRequestTarget } from "./parsePullRequestTarget.ts";
-import { withRunLock } from "./withRunLock.ts";
+import { withFileLock } from "./withFileLock.ts";
 
 /** accept <repo> <number>: the owner passes the check by hand, in an interactive terminal only. */
 export const acceptCommand: Command = {
@@ -21,7 +21,7 @@ export const acceptCommand: Command = {
             context.terminal.print(connected.error.message);
             return EXIT_CODES.failure;
         }
-        return withRunLock(context, pullRequestLockFileFor(context.paths, target.value.repository, target.value.pullRequestNumber), async () => {
+        return withFileLock(context, pullRequestLockFileFor(context.paths, target.value.repository, target.value.pullRequestNumber), async () => {
             const gateway = connected.value.gatewayFor(target.value.repository);
             const accepted = await acceptPullRequest(target.value.pullRequestNumber, gateway, context.terminal);
             context.terminal.print(accepted.isOk ? "Accepted by the owner: the check passed and a comment says so." : accepted.error.message);

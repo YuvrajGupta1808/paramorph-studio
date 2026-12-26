@@ -82,12 +82,19 @@ async function handleFailure(services: ReviewServices, snapshot: PullRequestSnap
     }
     const { gateway } = services;
     if (error.category === "plan-limit") {
-        await services.ledger.backOffUntil(new Date(services.clock.now().getTime() + PLAN_LIMIT_WAIT_MILLISECONDS));
+        const resumeAt = new Date(services.clock.now().getTime() + PLAN_LIMIT_WAIT_MILLISECONDS);
+        logIfFailed(services, await services.ledger.backOffUntil(resumeAt), "record the wait for Claude's plan limit");
         const waiting = { summary: "Claude's plan limit was reached. The review resumes later.", title: "Waiting for Claude" };
         logIfFailed(services, await gateway.updateCheck(checkId, waiting), "mark the check as waiting for Claude");
         return { error, hasGivenUp: false, kind: "failed" };
     }
-    const attemptCount = await services.ledger.recordAttempt(reviewKeyOf(services, snapshot));
+    const attempt = await services.ledger.recordAttempt(reviewKeyOf(services, snapshot));
+    if (!attempt.isOk) {
+        // The check stays in progress, which never passes, and the next poll tries again.
+        services.logger.error(`could not record the failed attempt: ${attempt.error.message}`);
+        return { error, hasGivenUp: false, kind: "failed" };
+    }
+    const attemptCount = attempt.value;
     // A message can name a branch, and git allows "<" in branch names, so HTML is escaped.
     const message = escapeHtml(maskSecrets(error.message));
     if (attemptCount < ATTEMPT_LIMIT) {
@@ -120,7 +127,7 @@ async function publish(services: ReviewServices, snapshot: PullRequestSnapshot, 
     if (!completed.isOk) {
         return handleFailure(services, snapshot, checkId, completed.error);
     }
-    await services.ledger.clearAttempts(reviewKeyOf(services, snapshot));
+    logIfFailed(services, await services.ledger.clearAttempts(reviewKeyOf(services, snapshot)), "clear the failed attempts");
     return { decision: assessment.decision, kind: "decided", report, usage: assessment.usage };
 }
 

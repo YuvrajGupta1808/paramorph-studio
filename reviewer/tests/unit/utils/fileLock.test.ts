@@ -1,12 +1,15 @@
 import assert from "node:assert/strict";
-import { mkdtemp, rm, utimes, writeFile } from "node:fs/promises";
+import { mkdtemp, readdir, rm, utimes, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { test, type TestContext } from "node:test";
 import { acquireFileLock } from "../../../utils/fileLock.ts";
+import { fixedClock } from "../../fakes/fakeServices.ts";
 
 // No process has this ID on macOS or Linux: the kernel caps IDs far below it.
 const DEAD_PROCESS_ID = 2 ** 30;
+// The fixed clock says 12:00, so the last start was at 11:00.
+const ONE_HOUR_SECONDS = 3600;
 
 test("a second run cannot take the lock while the first holds it", async () => {
     const root = await mkdtemp(join(tmpdir(), "reviewer-lock-test-"));
@@ -49,12 +52,33 @@ test("a lock whose owner is still being written is never taken over", async (t) 
 
 test("a lock from before the last start is taken over, even when a live process now has its ID", async (t) => {
     const lockFile = await aLockHolding(t, String(process.pid));
-    const beforeLastStart = new Date("2001-01-01T00:00:00Z");
-    await utimes(lockFile, beforeLastStart, beforeLastStart);
+    const pastTolerance = new Date("2026-12-25T10:59:57.999Z");
+    await utimes(lockFile, pastTolerance, pastTolerance);
 
-    const lock = await acquireFileLock(lockFile);
+    const lock = await acquireFileLock(lockFile, fixedClock, () => ONE_HOUR_SECONDS);
 
     assert.equal(lock.isOk, true);
+});
+
+test("a lock two seconds older than the last start is still held, because the start is not known exactly", async (t) => {
+    const lockFile = await aLockHolding(t, String(process.pid));
+    const atTolerance = new Date("2026-12-25T10:59:58Z");
+    await utimes(lockFile, atTolerance, atTolerance);
+
+    const lock = await acquireFileLock(lockFile, fixedClock, () => ONE_HOUR_SECONDS);
+
+    assert.equal(lock.isOk, false);
+});
+
+test("a takeover file left by a run that died is cleared, and the next try takes the lock", async (t) => {
+    const lockFile = await aLockHolding(t, String(DEAD_PROCESS_ID));
+    await writeFile(`${lockFile}.takeover`, String(DEAD_PROCESS_ID));
+
+    const first = await acquireFileLock(lockFile);
+    const second = await acquireFileLock(lockFile);
+
+    assert.deepEqual([first.isOk, second.isOk], [false, true]);
+    assert.deepEqual(await readdir(dirname(lockFile)), ["run.lock"]);
 });
 
 test("of many runs that find the same dead lock, exactly one takes it", async (t) => {

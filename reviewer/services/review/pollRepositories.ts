@@ -19,7 +19,7 @@ export interface PollServices {
     /** Takes the lock that keeps a poll, a review and an accept off the same pull request. */
     lockPullRequest: (repository: RepositoryIdentity, pullRequestNumber: number) => Promise<Result<ReleaseLock>>;
     logger: Logger;
-    recordPoll: (summary: string) => Promise<void>;
+    recordPoll: (summary: string) => Promise<Result<void>>;
     repositories: readonly RepositoryIdentity[];
     reviewServicesFor: (gateway: ReviewGateway) => ReviewServices;
 }
@@ -125,6 +125,13 @@ async function pollRepository(repository: RepositoryIdentity, services: PollServ
     return true;
 }
 
+async function recordPoll(services: PollServices, summary: string): Promise<void> {
+    const recorded = await services.recordPoll(summary);
+    if (!recorded.isOk) {
+        services.logger.error(`the poll was not recorded: ${recorded.error.message}`);
+    }
+}
+
 /**
  * Runs one poll over every repo, unless the reviewer is paused or waiting out a plan limit.
  * @param services GitHub per repo, the state, the clock and the logger.
@@ -144,10 +151,10 @@ export async function pollRepositories(services: PollServices): Promise<string> 
     }
     for (const repository of services.repositories) {
         if (!(await pollRepository(repository, services))) {
-            await services.recordPoll("stopped early: Claude's plan limit was reached");
+            await recordPoll(services, "stopped early: Claude's plan limit was reached");
             return "stopped early: Claude's plan limit was reached";
         }
     }
-    await services.recordPoll("polled every repo");
+    await recordPoll(services, "polled every repo");
     return "polled every repo";
 }

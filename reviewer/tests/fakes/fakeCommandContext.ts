@@ -8,7 +8,7 @@ import { StateStore } from "../../services/state/stateStore.ts";
 import { reviewerPathsFor } from "../../utils/reviewerPaths.ts";
 import { succeed } from "../../utils/result.ts";
 import { aProcessOutcome } from "./builders.ts";
-import { aReviewWorld, fixedClock, type FakeReviewWorld, RecordingLogger, ScriptedTerminal } from "./fakeServices.ts";
+import { aReviewWorld, fixedClock, type FakeReviewWorld, letOthersRun, RecordingLogger, ScriptedTerminal } from "./fakeServices.ts";
 
 /** A command context over a fake world, with its files in a new temporary home. */
 export interface FakeCommandWorld {
@@ -37,7 +37,7 @@ export async function aCommandWorld(world: FakeReviewWorld = aReviewWorld()): Pr
         paths,
         runProcess,
         sourceDirectory: "/repo/reviewer",
-        stateStore: new StateStore(paths.stateFile, fixedClock),
+        stateStore: new StateStore(paths.stateFile, fixedClock, letOthersRun),
         terminal,
     };
     return { context, remove: () => rm(homeDirectory, { force: true, recursive: true }), terminal, world };

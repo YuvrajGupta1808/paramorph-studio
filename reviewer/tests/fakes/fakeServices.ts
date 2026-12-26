@@ -1,3 +1,4 @@
+import { setImmediate } from "node:timers/promises";
 import type { ChangeSet } from "../../models/changeSet.ts";
 import type { ReviewFindings } from "../../models/finding.ts";
 import type { ClaudeReview, ClaudeReviewer } from "../../services/claude/claudeCodeReviewer.ts";
@@ -55,20 +56,25 @@ export class FakeLedger implements ReviewLedger {
     attempts = new Map<string, number>();
     limitedUntil: Date | null = null;
 
-    async backOffUntil(until: Date): Promise<void> {
+    async backOffUntil(until: Date): Promise<Result<void>> {
         this.limitedUntil = until;
+        return succeed(undefined);
     }
 
-    async clearAttempts(reviewKey: string): Promise<void> {
+    async clearAttempts(reviewKey: string): Promise<Result<void>> {
         this.attempts.delete(reviewKey);
+        return succeed(undefined);
     }
 
-    async recordAttempt(reviewKey: string): Promise<number> {
+    async recordAttempt(reviewKey: string): Promise<Result<number>> {
         const count = (this.attempts.get(reviewKey) ?? 0) + 1;
         this.attempts.set(reviewKey, count);
-        return count;
+        return succeed(count);
     }
 }
+
+/** A wait that uses no time: it only lets other work run first. */
+export const letOthersRun = () => setImmediate();
 
 /** A clock stopped at one moment. */
 export const fixedClock: Clock = { now: () => new Date("2026-12-25T12:00:00Z") };

@@ -89,40 +89,36 @@ export class StateStore implements ReviewLedger {
         return succeed(changed);
     }
 
-    async backOffUntil(until: Date): Promise<void> {
-        await this.#updateOrThrow((state) => ({ ...state, limitedUntil: until.toISOString() }));
+    backOffUntil(until: Date): Promise<Result<void>> {
+        return this.#save((state) => ({ ...state, limitedUntil: until.toISOString() }));
     }
 
-    async clearAttempts(reviewKey: string): Promise<void> {
-        await this.#updateOrThrow((state) => {
+    clearAttempts(reviewKey: string): Promise<Result<void>> {
+        return this.#save((state) => {
             const { [reviewKey]: _cleared, ...attempts } = state.attempts;
             return { ...state, attempts };
         });
     }
 
-    async recordAttempt(reviewKey: string): Promise<number> {
-        const state = await this.#updateOrThrow((current) => ({
+    async recordAttempt(reviewKey: string): Promise<Result<number>> {
+        const state = await this.update((current) => ({
             ...current,
             attempts: { ...current.attempts, [reviewKey]: (current.attempts[reviewKey] ?? 0) + 1 },
         }));
-        return state.attempts[reviewKey] ?? 0;
+        return state.isOk ? succeed(state.value.attempts[reviewKey] ?? 0) : state;
     }
 
     /**
      * Records that a poll finished.
      * @param summary One line on what the poll did.
+     * @returns Success, or update's failure.
      */
-    async recordPoll(summary: string): Promise<void> {
-        await this.#updateOrThrow((state) => ({ ...state, lastPollFinishedAt: this.#clock.now().toISOString(), lastPollSummary: summary }));
+    recordPoll(summary: string): Promise<Result<void>> {
+        return this.#save((state) => ({ ...state, lastPollFinishedAt: this.#clock.now().toISOString(), lastPollSummary: summary }));
     }
 
-    // A poll only runs after load() succeeded, so this is rare. It ends the run with an error: a
-    // check in progress stays unpassed, and the next poll tries again.
-    async #updateOrThrow(change: (state: ReviewerState) => ReviewerState): Promise<ReviewerState> {
+    async #save(change: (state: ReviewerState) => ReviewerState): Promise<Result<void>> {
         const state = await this.update(change);
-        if (!state.isOk) {
-            throw new Error(state.error.message);
-        }
-        return state.value;
+        return state.isOk ? succeed(undefined) : state;
     }
 }

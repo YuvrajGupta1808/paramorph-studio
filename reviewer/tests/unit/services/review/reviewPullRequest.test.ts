@@ -256,6 +256,29 @@ test("a target branch that moves before posting starts the review again", async 
     assert.match(world.gateway.latestCheckOn(HEAD_COMMIT)?.externalId ?? "", new RegExp(NEW_BASE_COMMIT));
 });
 
+test("a posted review stands when its failed attempts cannot be cleared", async () => {
+    const world = worldWith();
+    world.ledger.clearAttempts = async () => fail("unavailable", "the state is locked");
+
+    const outcome = await review(world);
+
+    assert.equal(outcome.kind, "decided");
+    assert.equal(world.gateway.latestCheckOn(HEAD_COMMIT)?.conclusion, "success");
+    assert.ok(world.logger.lines.includes("error could not clear the failed attempts: the state is locked"));
+});
+
+test("a failed attempt that cannot be recorded leaves the check in progress", async () => {
+    const world = worldWith();
+    world.claude.answer = fail("timeout", "Claude Code took too long");
+    world.ledger.recordAttempt = async () => fail("unavailable", "the state is locked");
+
+    const outcome = await review(world);
+
+    assert.ok(outcome.kind === "failed" && !outcome.hasGivenUp);
+    assert.equal(world.gateway.latestCheckOn(HEAD_COMMIT)?.status, "in_progress");
+    assert.equal(world.gateway.postedReviews.length, 0);
+});
+
 test("a pull request that keeps moving is never posted and its check stays in progress", async () => {
     const world = worldWith();
     world.gateway.onReadPullRequest = (readCount) => {
