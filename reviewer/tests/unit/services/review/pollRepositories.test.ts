@@ -116,7 +116,7 @@ test("a push and an accept between the list and the lock: the accept stands", as
         world.gateway.pullRequests.set(12, aPullRequest({ headCommitId: NEW_HEAD_COMMIT }));
         world.gateway.pipelineStates.set(NEW_HEAD_COMMIT, "passed");
         await acceptHead(world, NEW_HEAD_COMMIT);
-        return succeed(async () => undefined);
+        return takeAnyLock();
     });
 
     assert.equal(world.claude.prompts.length, 0);
@@ -153,11 +153,12 @@ for (const [category, level] of [["held", "info"], ["unavailable", "error"]] as 
         await poll(world, IDLE_STATE, async (_repository, number) => (number === 12 ? fail(category, "no lock") : takeAnyLock()));
 
         assert.deepEqual(world.gateway.postedReviews.map((posted) => posted.pullRequestNumber), [13]);
+        assert.equal(world.gateway.latestCheckOn(HEAD_COMMIT), undefined);
         assert.ok(world.logger.lines.includes(`${level} paramorph-core#12: not polled: no lock`));
     });
 }
 
-/** @returns A lock that writes down when it is taken and released, and what it wrote. */
+/** @returns A pull request lock that is always free, and a list of each take and release. */
 function aRecordingLock() {
     const events: string[] = [];
     const lockPullRequest: PollServices["lockPullRequest"] = async (_repository, number) => {

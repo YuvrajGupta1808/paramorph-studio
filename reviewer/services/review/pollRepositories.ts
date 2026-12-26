@@ -5,8 +5,8 @@ import type { ReviewerState } from "../../models/reviewerSettings.ts";
 import type { ReviewGateway } from "../../models/reviewGateway.ts";
 import type { Clock } from "../../utils/clock.ts";
 import type { ReleaseLock } from "../../utils/fileLock.ts";
-import { type Logger, logIfFailed, logUntakenLock } from "../../utils/logger.ts";
-import { type Result, succeed } from "../../utils/result.ts";
+import { type Logger, logIfFailed } from "../../utils/logger.ts";
+import { type Result, type ReviewerError, succeed } from "../../utils/result.ts";
 import { parseCheckMarker } from "./checkMarker.ts";
 import { PIPELINE_FAILED_HEADLINE } from "./decideReview.ts";
 import { CLOSED_TITLE, reviewPullRequest, type ReviewServices } from "./reviewPullRequest.ts";
@@ -83,14 +83,19 @@ export async function needsReview(pullRequest: PullRequest, gateway: ReviewGatew
 
 // Run it while holding the pull request's lock. Returns false when Claude's plan limit was reached.
 async function pollPullRequest(repository: RepositoryIdentity, pullRequestNumber: number, gateway: ReviewGateway, services: PollServices): Promise<boolean> {
-    const name = `${repository.name}#${pullRequestNumber}`;
     // The list can be older than a push, a review or an accept by hand, so only the copy read under the lock counts.
     const isNeeded = async (pullRequest: PullRequest) => (isPolledPullRequest(pullRequest, repository) ? needsReview(pullRequest, gateway) : succeed(false));
     const outcome = await reviewPullRequest({ isDryRun: false, isNeeded, pullRequestNumber }, services.reviewServicesFor(gateway));
     if (outcome.kind !== "not-needed") {
-        services.logger.info(`${name}: ${outcome.kind}`);
+        services.logger.info(`${repository.name}#${pullRequestNumber}: ${outcome.kind}`);
     }
     return outcome.kind !== "failed" || outcome.error.category !== "plan-limit";
+}
+
+// A lock that another run holds is no error, but one whose file cannot be used is.
+function logUntakenLock(logger: Logger, name: string, error: ReviewerError): void {
+    const level = error.category === "held" ? "info" : "error";
+    logger[level](`${name}: not polled: ${error.message}`);
 }
 
 // Returns false when Claude's plan limit was reached, so the poll stops early.
@@ -104,7 +109,7 @@ async function pollRepository(repository: RepositoryIdentity, services: PollServ
     for (const { number } of pullRequests.value.filter((pull) => isPolledPullRequest(pull, repository))) {
         const lock = await services.lockPullRequest(repository, number);
         if (!lock.isOk) {
-            logUntakenLock(services.logger, `${repository.name}#${number}: not polled`, lock.error);
+            logUntakenLock(services.logger, `${repository.name}#${number}`, lock.error);
             continue;
         }
         const canContinue = await pollPullRequest(repository, number, gateway, services).finally(lock.value);

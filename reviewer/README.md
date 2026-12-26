@@ -30,7 +30,7 @@ The reviewer never uses the `neutral` or `skipped` results, because GitHub count
 
 ### What restarts or redoes a review
 
-- Just before posting, the reviewer reads the pull request again. If the head commit, the target branch or that branch's tip has moved, it starts again, up to 3 times. After that the check stays in progress for the next poll.
+- Just before posting, the reviewer reads the pull request again. If the head commit, the target branch or that branch's tip has moved, it starts again, up to 3 times. After that the check stays in progress for the next poll. A poll does not start again when no review is needed any more, for example because the pull request became a draft or the owner accepted its new head.
 - When the target branch moves after a review, the next poll reviews the head again.
 - When `ci / passed` failed and CI runs again on the same commit, the next poll puts the check back in progress and reviews once CI passes.
 - An owner's accept stands until the head commit changes.

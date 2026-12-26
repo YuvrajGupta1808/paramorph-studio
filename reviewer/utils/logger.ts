@@ -1,4 +1,4 @@
-import type { Result, ReviewerError } from "./result.ts";
+import type { Result } from "./result.ts";
 
 /**
  * Writes one line per event. Callers pass IDs, never tokens, keys, request bodies,
@@ -34,16 +34,4 @@ export function logIfFailed(logger: Logger, result: Result<unknown>, action: str
     if (!result.isOk) {
         logger.error(`could not ${action}: ${result.error.message}`);
     }
-}
-
-/**
- * Logs a lock that was not taken: as info while another run holds it, which is no error, and as an
- * error when its file cannot be used.
- * @param logger Where the line goes.
- * @param consequence What is not done without the lock.
- * @param error Why the lock was not taken.
- */
-export function logUntakenLock(logger: Logger, consequence: string, error: ReviewerError): void {
-    const level = error.category === "held" ? "info" : "error";
-    logger[level](`${consequence}: ${error.message}`);
 }

@@ -33,7 +33,7 @@ async function aPollAtWork(t: TestContext) {
     const { context, remove, terminal, world } = await aCommandWorld();
     t.after(remove);
     const polled = aPullRequest({ baseRepository: REPOSITORY, headRepository: REPOSITORY });
-    // Pull request 13 is a draft, so the poll leaves it to the owner.
+    // Pull request 13 is a draft, so the poll leaves it to the owner. Its CI failed, so its review needs no Claude.
     world.gateway.pullRequests.set(12, polled).set(13, aPullRequest({ ...polled, headCommitId: NEW_HEAD_COMMIT, isDraft: true, number: 13 }));
     world.gateway.branchHeads.set("develop", BASE_COMMIT);
     world.gateway.pipelineStates.set(HEAD_COMMIT, "passed").set(NEW_HEAD_COMMIT, "failed");
