@@ -41,7 +41,7 @@ export type ReviewOutcome =
     | { error: ReviewerError; hasGivenUp: boolean; kind: "failed" }
     | { kind: "kept-changing" }
     | { error: ReviewerError; kind: "locked" }
-    | { kind: "not-needed" }
+    | { hasStarted: boolean; kind: "not-needed" }
     | { kind: "waiting-for-ci" };
 
 type AttemptOutcome = ReviewOutcome | { kind: "restart" };
@@ -197,7 +197,7 @@ async function reviewIfNeeded(request: ReviewRequest, services: ReviewServices, 
     if (!isNeeded.isOk) {
         return reportFailure(services, request.pullRequestNumber, isNeeded.error);
     }
-    return isNeeded.value ? reviewSnapshot(request, services, snapshot) : { kind: "not-needed" };
+    return isNeeded.value ? reviewSnapshot(request, services, snapshot) : { hasStarted: false, kind: "not-needed" };
 }
 
 async function attemptReview(request: ReviewRequest, services: ReviewServices): Promise<AttemptOutcome> {
@@ -228,6 +228,10 @@ export async function reviewPullRequest(request: ReviewRequest, services: Review
     let { isNeeded } = request;
     for (let attempt = 0; attempt < RESTART_LIMIT; attempt += 1) {
         const outcome = await attemptReview({ ...request, isNeeded }, services);
+        if (outcome.kind === "not-needed") {
+            // There is a later start only after one that reviewed.
+            return { ...outcome, hasStarted: attempt > 0 };
+        }
         if (outcome.kind !== "restart") {
             return outcome;
         }

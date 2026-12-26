@@ -46,7 +46,8 @@ function logOutcome(logger: Logger, name: string, outcome: ReviewOutcome): void 
         // A lock that another run holds is no error, but one whose file cannot be used is.
         const level = outcome.error.category === "held" ? "info" : "error";
         logger[level](`${name}: not reviewed: ${outcome.error.message}`);
-    } else if (outcome.kind !== "not-needed") {
+    } else if (outcome.kind !== "not-needed" || outcome.hasStarted) {
+        // Most pull requests of a poll need no review, and a line for each would hide the rest.
         logger.info(`${name}: ${outcome.kind}`);
     }
 }

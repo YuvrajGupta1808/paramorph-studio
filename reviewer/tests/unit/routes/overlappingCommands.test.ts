@@ -1,31 +1,13 @@
 import assert from "node:assert/strict";
 import { test, type TestContext } from "node:test";
 import { STANDARDS_REPOSITORY } from "../../../models/paramorphRepositories.ts";
-import { fullNameOf } from "../../../models/repositoryIdentity.ts";
 import { acceptCommand } from "../../../routes/acceptCommand.ts";
 import { pollCommand } from "../../../routes/pollCommand.ts";
 import { reviewCommand } from "../../../routes/reviewCommand.ts";
 import { commitLockFileFor } from "../../../utils/reviewerPaths.ts";
-import { aPullRequest, BASE_COMMIT, HEAD_COMMIT, NEW_HEAD_COMMIT } from "../../fakes/builders.ts";
+import { aPullRequest, aStudioPullRequest, BASE_COMMIT, HEAD_COMMIT, NEW_HEAD_COMMIT } from "../../fakes/builders.ts";
 import { aCommandWorld } from "../../fakes/fakeCommandContext.ts";
-import { FakeClaude, type ScriptedTerminal } from "../../fakes/fakeServices.ts";
-
-const REPOSITORY = fullNameOf(STANDARDS_REPOSITORY);
-
-/** A Claude whose first review ends only when the test says so. A later one ends at once, so a review that should not run fails its test and does not hang it. */
-class HeldClaude extends FakeClaude {
-    readonly finished = Promise.withResolvers<void>();
-    readonly started = Promise.withResolvers<void>();
-
-    override async review(prompt: string) {
-        const answer = await super.review(prompt);
-        if (this.prompts.length === 1) {
-            this.started.resolve();
-            await this.finished.promise;
-        }
-        return answer;
-    }
-}
+import type { ScriptedTerminal } from "../../fakes/fakeServices.ts";
 
 /**
  * Starts a poll that reviews pull request 12 until the test ends that review.
@@ -36,20 +18,24 @@ class HeldClaude extends FakeClaude {
 async function aPollAtWork(t: TestContext, otherHeadCommitId = NEW_HEAD_COMMIT) {
     const { context, remove, terminal, world } = await aCommandWorld();
     t.after(remove);
-    const polled = aPullRequest({ baseRepository: REPOSITORY, headRepository: REPOSITORY });
     // Pull request 13 is a draft, so the poll leaves it to the owner. Its CI failed, so its review needs no Claude.
-    world.gateway.pullRequests.set(12, polled).set(13, aPullRequest({ ...polled, headCommitId: otherHeadCommitId, isDraft: true, number: 13 }));
+    world.gateway.pullRequests.set(12, aStudioPullRequest()).set(13, aStudioPullRequest({ headCommitId: otherHeadCommitId, isDraft: true, number: 13 }));
     world.gateway.branchHeads.set("develop", BASE_COMMIT);
     world.gateway.pipelineStates.set(HEAD_COMMIT, "passed").set(NEW_HEAD_COMMIT, "failed");
-    const claude = new HeldClaude();
-    world.services.claude = claude;
+    const reviewStart = Promise.withResolvers<void>();
+    const reviewEnd = Promise.withResolvers<void>();
+    // Only the first review waits, so one that should not run fails its test and does not hang it.
+    world.claude.onFirstReview = () => {
+        reviewStart.resolve();
+        return reviewEnd.promise;
+    };
     const polling = pollCommand.run([], context);
-    await claude.started.promise;
+    await reviewStart.promise;
     const endPoll = () => {
-        claude.finished.resolve();
+        reviewEnd.resolve();
         return polling;
     };
-    return { claude, context, endPoll, gateway: world.gateway, terminal };
+    return { claude: world.claude, context, endPoll, gateway: world.gateway, terminal };
 }
 
 function countPrinted(terminal: ScriptedTerminal, text: string): number {

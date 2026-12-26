@@ -102,7 +102,7 @@ Setup writes a launcher to `~/Library/Application Support/claude-reviewer/bin/cl
 | `setup` | Creates or updates the settings, key, installed copy and LaunchAgent. Run it from the repo. |
 | `status` | Shows the App ID, whether the key is in the Keychain (never the key), the LaunchAgent, the last poll and any plan-limit pause. |
 | `waiting` | Lists the open pull requests whose check waits for the owner, and the approved ones that an open comment thread keeps from merging. |
-| `review <repo> <number> [--dry-run]` | Reviews one pull request now, a fork's or a draft included. With `--dry-run` it prints the result and posts nothing. |
+| `review <repo> <number> [--dry-run]` | Reviews one pull request now, a fork's or a draft included. With `--dry-run` it prints the result and posts nothing. It still counts as a run on that head commit: until it ends, `accept` refuses it and polls leave it out. |
 | `accept <repo> <number>` | In an interactive terminal only: says first when auto-merge is on, because accepting then merges the pull request; shows the change, asks for the pull request's number, then passes the check as "Accepted by the owner" and leaves a comment saying so. |
 | `pause`, `resume` | Stops polls from reviewing, and starts them again. `review` and `accept` still work while paused. |
 | `poll` | One pass over every repo. The LaunchAgent runs it. |

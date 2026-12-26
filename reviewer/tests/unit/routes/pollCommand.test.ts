@@ -2,13 +2,10 @@ import assert from "node:assert/strict";
 import { mkdir, rm } from "node:fs/promises";
 import { test, type TestContext } from "node:test";
 import { STANDARDS_REPOSITORY } from "../../../models/paramorphRepositories.ts";
-import { fullNameOf } from "../../../models/repositoryIdentity.ts";
 import { pollCommand } from "../../../routes/pollCommand.ts";
 import { commitLockFileFor } from "../../../utils/reviewerPaths.ts";
-import { aPullRequest, BASE_COMMIT, HEAD_COMMIT, NEW_HEAD_COMMIT } from "../../fakes/builders.ts";
+import { aStudioPullRequest, BASE_COMMIT, HEAD_COMMIT, NEW_HEAD_COMMIT } from "../../fakes/builders.ts";
 import { aCommandWorld } from "../../fakes/fakeCommandContext.ts";
-
-const REPOSITORY = fullNameOf(STANDARDS_REPOSITORY);
 
 /**
  * Runs a poll over two pull requests, and the disk does not release the first one's lock.
@@ -18,18 +15,14 @@ const REPOSITORY = fullNameOf(STANDARDS_REPOSITORY);
 async function pollWithStuckLock(t: TestContext) {
     const { context, remove, world } = await aCommandWorld();
     t.after(remove);
-    const first = aPullRequest({ baseRepository: REPOSITORY, headRepository: REPOSITORY });
-    world.gateway.pullRequests.set(12, first).set(13, aPullRequest({ ...first, headCommitId: NEW_HEAD_COMMIT, number: 13 }));
+    world.gateway.pullRequests.set(12, aStudioPullRequest()).set(13, aStudioPullRequest({ headCommitId: NEW_HEAD_COMMIT, number: 13 }));
     world.gateway.branchHeads.set("develop", BASE_COMMIT);
     world.gateway.pipelineStates.set(HEAD_COMMIT, "passed").set(NEW_HEAD_COMMIT, "passed");
     const lockFile = commitLockFileFor(context.paths, STANDARDS_REPOSITORY, HEAD_COMMIT);
-    const review = world.claude.review.bind(world.claude);
-    world.claude.review = async (prompt) => {
-        world.claude.review = review;
+    world.claude.onFirstReview = async () => {
         // A folder in place of the lock, so the disk refuses to read it.
         await rm(lockFile);
         await mkdir(lockFile);
-        return review(prompt);
     };
     await pollCommand.run([], context);
     return world;
@@ -71,7 +64,7 @@ test("a poll that ends in an exception gives the run lock back", async (t) => {
 test("a poll whose state cannot be read reviews nothing, logs an error and exits with a failure", async (t) => {
     const { context, remove, world } = await aCommandWorld();
     t.after(remove);
-    world.gateway.pullRequests.set(12, aPullRequest({ baseRepository: REPOSITORY, headRepository: REPOSITORY }));
+    world.gateway.pullRequests.set(12, aStudioPullRequest());
     world.gateway.branchHeads.set("develop", BASE_COMMIT);
     // A folder in place of the file, so the disk refuses to read it.
     await mkdir(context.paths.stateFile, { recursive: true });

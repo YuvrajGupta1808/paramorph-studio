@@ -259,6 +259,15 @@ test("a head that moves before posting starts the review again on the new head",
     assert.equal(world.gateway.latestCheckOn(NEW_HEAD_COMMIT)?.conclusion, "success");
 });
 
+test("a review that starts again says so in the log, with the repo and the number", async () => {
+    const world = worldWith();
+    moveHeadDuringReview(world);
+
+    await review(world);
+
+    assert.deepEqual(world.logger.lines, ["info paramorph-core#12 moved during the review; starting again"]);
+});
+
 test("a target branch that moves before posting starts the review again", async () => {
     const world = worldWith();
     world.gateway.onReadPullRequest = (readCount) => {
@@ -353,6 +362,16 @@ test("nothing is reviewed or written while another run holds the head commit's l
 
     assert.equal(outcome.kind, "locked");
     assert.deepEqual([world.claude.prompts.length, world.gateway.checks.length], [0, 0]);
+});
+
+test("a dry run does not start while another run holds the head commit's lock", async () => {
+    const world = worldWith();
+    const lockCommit = createLocks();
+    await lockCommit(HEAD_COMMIT);
+
+    const outcome = await review(world, true, lockCommit);
+
+    assert.deepEqual([outcome.kind, world.claude.prompts.length], ["locked", 0]);
 });
 
 test("a finished review gives its head commit's lock back", async () => {

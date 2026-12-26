@@ -10,8 +10,9 @@ import { aPullRequest, aRepository, BASE_COMMIT, HEAD_COMMIT, NEW_BASE_COMMIT, N
 import { FakeGateway } from "../../../fakes/fakeGateway.ts";
 import { aRecordingLock, aReviewWorld, createLocks, type FakeReviewWorld, fixedClock, takeAnyLock } from "../../../fakes/fakeServices.ts";
 
-const REPOSITORY = aRepository();
+const FIRST_AND_SECOND = [aPullRequest(), aPullRequest({ headCommitId: NEW_HEAD_COMMIT, number: 13 })];
 const IDLE_STATE: ReviewerState = { attempts: {}, lastPollFinishedAt: null, lastPollSummary: null, limitedUntil: null, paused: false };
+const REPOSITORY = aRepository();
 
 function worldWith(pullRequests: PullRequest[]): FakeReviewWorld {
     const world = aReviewWorld(new FakeGateway(REPOSITORY));
@@ -158,11 +159,7 @@ for (const [change, moveHead] of Object.entries<(world: FakeReviewWorld) => Prom
     test(`a pull request that moves and ${change} while Claude reviews gets nothing written`, async () => {
         const world = worldWith([aPullRequest()]);
         world.gateway.pipelineStates.set(NEW_HEAD_COMMIT, "passed");
-        const review = world.claude.review.bind(world.claude);
-        world.claude.review = async (prompt) => {
-            await moveHead(world);
-            return review(prompt);
-        };
+        world.claude.onFirstReview = () => moveHead(world);
 
         await poll(world);
 
@@ -170,6 +167,15 @@ for (const [change, moveHead] of Object.entries<(world: FakeReviewWorld) => Prom
         assert.deepEqual(world.gateway.checks.filter((check) => check.commitId === NEW_HEAD_COMMIT && check.output.title !== "Accepted by the owner"), []);
     });
 }
+
+test("a review that starts again and is not needed any more says so in the log", async () => {
+    const world = worldWith([aPullRequest()]);
+    world.claude.onFirstReview = async () => void world.gateway.pullRequests.set(12, aPullRequest({ headCommitId: NEW_HEAD_COMMIT, isDraft: true }));
+
+    await poll(world);
+
+    assert.equal(world.logger.lines.at(-1), "info paramorph-core#12: not-needed");
+});
 
 for (const [category, level] of [["held", "info"], ["unavailable", "error"]] as const) {
     test(`a head commit's lock that is ${category} is logged as ${level}`, async () => {
@@ -182,7 +188,7 @@ for (const [category, level] of [["held", "info"], ["unavailable", "error"]] as 
 }
 
 test("a poll releases one head commit's lock before it takes the next one's", async () => {
-    const world = worldWith([aPullRequest(), aPullRequest({ headCommitId: NEW_HEAD_COMMIT, number: 13 })]);
+    const world = worldWith(FIRST_AND_SECOND);
     const { events, lockCommit } = aRecordingLock();
 
     await poll(world, IDLE_STATE, lockCommit);
@@ -224,8 +230,6 @@ test("a pull request that needs no review leaves no line in the log", async () =
 
     assert.deepEqual(world.logger.lines, []);
 });
-
-const FIRST_AND_SECOND = [aPullRequest(), aPullRequest({ headCommitId: NEW_HEAD_COMMIT, number: 13 })];
 
 // Only the first read fails, so a review that went on regardless would open a check.
 function failFirstCheckRead(world: FakeReviewWorld): void {

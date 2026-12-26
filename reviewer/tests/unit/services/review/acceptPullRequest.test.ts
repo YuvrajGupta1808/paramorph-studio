@@ -141,6 +141,34 @@ function anAccept() {
     return { accept: () => acceptPullRequest(PULL_REQUEST_NUMBER, gateway, terminal, lockCommit), gateway, lockCommit, terminal };
 }
 
+test("accept holds the head commit's lock while it waits for the owner's answer", async () => {
+    const { accept, lockCommit, terminal } = anAccept();
+    const locksTaken: boolean[] = [];
+    const ask = terminal.ask.bind(terminal);
+    terminal.ask = async (question) => {
+        locksTaken.push((await lockCommit(HEAD_COMMIT)).isOk);
+        return ask(question);
+    };
+
+    await accept();
+
+    assert.deepEqual(locksTaken, [false]);
+});
+
+test("accept holds the head commit's lock while it writes the check", async () => {
+    const { accept, gateway, lockCommit } = anAccept();
+    const locksTaken: boolean[] = [];
+    const createFinishedCheck = gateway.createFinishedCheck.bind(gateway);
+    gateway.createFinishedCheck = async (check) => {
+        locksTaken.push((await lockCommit(HEAD_COMMIT)).isOk);
+        return createFinishedCheck(check);
+    };
+
+    await accept();
+
+    assert.deepEqual(locksTaken, [false]);
+});
+
 for (const [reason, breakGateway, failure] of [
     ["the change cannot be listed", (gateway: FakeGateway) => void (gateway.listChangedFiles = async () => fail("unavailable", "GitHub is down")), fail("unavailable", "GitHub is down")],
     [

@@ -17,6 +17,8 @@ import { FakeGateway } from "./fakeGateway.ts";
 /** A Claude that answers from a script and records every prompt. */
 export class FakeClaude implements ClaudeReviewer {
     answer: Result<ClaudeReview>;
+    /** Called once, while the first review runs, so a test can change something in the middle of it. */
+    onFirstReview: () => Promise<unknown> = async () => undefined;
     prompts: string[] = [];
 
     constructor(findings: ReviewFindings = { findings: [], notJudged: [] }) {
@@ -25,6 +27,9 @@ export class FakeClaude implements ClaudeReviewer {
 
     async review(prompt: string): Promise<Result<ClaudeReview>> {
         this.prompts.push(prompt);
+        if (this.prompts.length === 1) {
+            await this.onFirstReview();
+        }
         return this.answer;
     }
 }
