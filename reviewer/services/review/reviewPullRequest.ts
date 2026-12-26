@@ -3,7 +3,7 @@ import type { PullRequestSnapshot } from "../../models/pullRequest.ts";
 import type { ReviewDecision } from "../../models/reviewDecision.ts";
 import { fullNameOf } from "../../models/repositoryIdentity.ts";
 import type { Clock } from "../../utils/clock.ts";
-import { type Logger, logUntakenLock } from "../../utils/logger.ts";
+import { type Logger, logIfFailed, logUntakenLock } from "../../utils/logger.ts";
 import { escapeHtml } from "../../utils/markdownText.ts";
 import { maskSecrets } from "../../utils/maskSecrets.ts";
 import { type Result, type ReviewerError, succeed } from "../../utils/result.ts";
@@ -51,13 +51,6 @@ const ATTEMPT_LIMIT = 3;
 const PLAN_LIMIT_WAIT_MILLISECONDS = 30 * 60 * 1000;
 const WAITING_OUTPUT = { summary: "The review starts once ci / passed from GitHub Actions is green on this commit.", title: "Waiting for ci / passed" };
 
-// A check or a state that cannot be updated stays as it was, which never passes: the failure is logged, not hidden.
-function logIfFailed(services: ReviewServices, result: Result<unknown>, action: string): void {
-    if (!result.isOk) {
-        services.logger.error(`could not ${action}: ${result.error.message}`);
-    }
-}
-
 function reviewKeyOf(services: ReviewServices, snapshot: PullRequestSnapshot): string {
     const { pullRequest } = snapshot;
     return `${fullNameOf(services.gateway.repository)}#${pullRequest.number}@${pullRequest.headCommitId}:${snapshot.baseCommitId}`;
@@ -94,32 +87,32 @@ async function handleFailure(services: ReviewServices, snapshot: PullRequestSnap
     const { gateway } = services;
     if (error.category === "plan-limit") {
         const resumeAt = new Date(services.clock.now().getTime() + PLAN_LIMIT_WAIT_MILLISECONDS);
-        logIfFailed(services, await services.ledger.backOffUntil(resumeAt), "record the wait for Claude's plan limit");
+        logIfFailed(services.logger, await services.ledger.backOffUntil(resumeAt), "record the wait for Claude's plan limit");
         const waiting = { summary: "Claude's plan limit was reached. The review resumes later.", title: "Waiting for Claude" };
-        logIfFailed(services, await gateway.updateCheck(checkId, waiting), "mark the check as waiting for Claude");
+        logIfFailed(services.logger, await gateway.updateCheck(checkId, waiting), "mark the check as waiting for Claude");
         return { error, hasGivenUp: false, kind: "failed" };
     }
     const attempt = await services.ledger.recordAttempt(reviewKeyOf(services, snapshot));
-    logIfFailed(services, attempt, "record the failed attempt");
+    logIfFailed(services.logger, attempt, "record the failed attempt");
     // A message can name a branch, and git allows "<" in branch names, so HTML is escaped.
     const message = escapeHtml(maskSecrets(error.message));
     if (attempt.isOk && attempt.value < ATTEMPT_LIMIT) {
         const retrying = { summary: `Attempt ${attempt.value} failed (${error.category}: ${message}). The next poll tries again.`, title: "Retrying the review" };
-        logIfFailed(services, await gateway.updateCheck(checkId, retrying), "mark the check as retrying");
+        logIfFailed(services.logger, await gateway.updateCheck(checkId, retrying), "mark the check as retrying");
         return { error, hasGivenUp: false, kind: "failed" };
     }
     // Attempts that cannot be counted could go on for ever, so the first one ends the review.
     const attemptPhrase = attempt.isOk ? `${attempt.value} times` : "and its attempts cannot be counted";
     const summary = `The review failed ${attemptPhrase} (${error.category}: ${message}). Run \`review\` on this pull request to try again.`;
     const failed = await gateway.completeCheck(checkId, "failure", { summary, title: "The reviewer could not finish" }, snapshot.pullRequest.url);
-    logIfFailed(services, failed, "fail the check");
+    logIfFailed(services.logger, failed, "fail the check");
     return { error, hasGivenUp: true, kind: "failed" };
 }
 
 // It fails, because nothing was decided, and does not stay in progress for good.
 async function failClosedCheck(services: ReviewServices, checkId: number, pullRequestUrl: string): Promise<void> {
     const failed = await services.gateway.completeCheck(checkId, "failure", { summary: "No review was posted.", title: CLOSED_TITLE }, pullRequestUrl);
-    logIfFailed(services, failed, "fail the check of a closed pull request");
+    logIfFailed(services.logger, failed, "fail the check of a closed pull request");
 }
 
 // An earlier review can have left its check waiting, and no poll lists a closed pull request.
@@ -157,7 +150,7 @@ async function publish(services: ReviewServices, snapshot: PullRequestSnapshot, 
     if (!completed.isOk) {
         return handleFailure(services, snapshot, checkId, completed.error);
     }
-    logIfFailed(services, await services.ledger.clearAttempts(reviewKeyOf(services, snapshot)), "clear the failed attempts");
+    logIfFailed(services.logger, await services.ledger.clearAttempts(reviewKeyOf(services, snapshot)), "clear the failed attempts");
     return { decision: assessment.decision, kind: "decided", report, usage: assessment.usage };
 }
 

@@ -4,7 +4,7 @@ import { fullNameOf } from "../../models/repositoryIdentity.ts";
 import type { ReviewerState } from "../../models/reviewerSettings.ts";
 import type { ReviewGateway } from "../../models/reviewGateway.ts";
 import type { Clock } from "../../utils/clock.ts";
-import type { Logger } from "../../utils/logger.ts";
+import { type Logger, logIfFailed } from "../../utils/logger.ts";
 import { type Result, succeed } from "../../utils/result.ts";
 import { parseCheckMarker } from "./checkMarker.ts";
 import { PIPELINE_FAILED_HEADLINE } from "./decideReview.ts";
@@ -104,13 +104,6 @@ async function pollRepository(repository: RepositoryIdentity, services: PollServ
     return true;
 }
 
-async function recordPoll(services: PollServices, summary: string): Promise<void> {
-    const recorded = await services.recordPoll(summary);
-    if (!recorded.isOk) {
-        services.logger.error(`the poll was not recorded: ${recorded.error.message}`);
-    }
-}
-
 /**
  * Runs one poll over every repo, unless the reviewer is paused or waiting out a plan limit.
  * @param services GitHub per repo, the state, the clock and the logger.
@@ -130,10 +123,10 @@ export async function pollRepositories(services: PollServices): Promise<Result<s
     }
     for (const repository of services.repositories) {
         if (!(await pollRepository(repository, services))) {
-            await recordPoll(services, "stopped early: Claude's plan limit was reached");
+            logIfFailed(services.logger, await services.recordPoll("stopped early: Claude's plan limit was reached"), "record the poll");
             return succeed("stopped early: Claude's plan limit was reached");
         }
     }
-    await recordPoll(services, "polled every repo");
+    logIfFailed(services.logger, await services.recordPoll("polled every repo"), "record the poll");
     return succeed("polled every repo");
 }

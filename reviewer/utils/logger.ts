@@ -1,4 +1,4 @@
-import type { ReviewerError } from "./result.ts";
+import type { Result, ReviewerError } from "./result.ts";
 
 /**
  * Writes one line per event. Callers pass IDs, never tokens, keys, request bodies,
@@ -22,6 +22,18 @@ export function createStandardErrorLogger(now: () => Date): Logger {
         error: (message) => write("error", message),
         info: (message) => write("info", message),
     };
+}
+
+/**
+ * Logs an update that failed. What was not updated stays as it was, which never passes a check.
+ * @param logger Where the line goes.
+ * @param result How the update ended.
+ * @param action What was tried, for example "fail the check".
+ */
+export function logIfFailed(logger: Logger, result: Result<unknown>, action: string): void {
+    if (!result.isOk) {
+        logger.error(`could not ${action}: ${result.error.message}`);
+    }
 }
 
 /**
