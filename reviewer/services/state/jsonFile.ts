@@ -1,5 +1,6 @@
 import { mkdir, readFile, rename, writeFile } from "node:fs/promises";
 import { dirname } from "node:path";
+import { errorCodeOf } from "../../utils/diskError.ts";
 import { fail, type Result, succeed } from "../../utils/result.ts";
 
 // Read and write for the owner only: the state names private pull requests.
@@ -15,7 +16,7 @@ export async function readJsonFile(path: string): Promise<Result<unknown>> {
     try {
         text = await readFile(path, "utf8");
     } catch (error) {
-        if ((error as NodeJS.ErrnoException).code === "ENOENT") {
+        if (errorCodeOf(error) === "ENOENT") {
             return succeed(null);
         }
         throw error;

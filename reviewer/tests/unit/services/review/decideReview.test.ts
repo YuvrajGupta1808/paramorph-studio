@@ -20,7 +20,7 @@ test("a blocking finding requests changes before a protected file is weighed", (
 });
 
 test("an exemption passes a change that would otherwise wait", () => {
-    const decision = decideReview(inputWith({ changedLineCount: 9000, exemption: "release-of-passed-work", protectedPaths: ["scripts/next-version.sh"] }));
+    const decision = decideReview(inputWith({ changedLineCount: 9000, exemption: "release-of-passed-work", protectedPaths: ["standards/scripts/next-version.sh"] }));
 
     assert.deepEqual([decision.reviewEvent, decision.checkConclusion], ["APPROVE", "success"]);
 });

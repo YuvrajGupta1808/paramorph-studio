@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Applies the standard GitHub settings, security features, variables and rulesets.
-# See "Maintaining the repos" in README.md. Safe to run again at any time.
+# See "GitHub settings" in standards/README.md. Safe to run again at any time.
 #
 # Usage: configure-github.sh [--claude-reviewer] [target ...]
 #   --claude-reviewer   apply only the claude-reviewer ruleset, which requires the "Claude reviewer"
@@ -13,6 +13,7 @@ set -euo pipefail
 # shellcheck source=lib/repos.sh
 source "$(dirname "${BASH_SOURCE[0]}")/lib/repos.sh"
 
+# First because CLAUDE_REVIEWER_RULESET below is built from it.
 readonly GITHUB_DIRECTORY="${REPO_ROOT}/standards/github-settings"
 readonly APP_ID_PATTERN='^[0-9]+$'
 readonly CLAUDE_REVIEWER_FLAG="--claude-reviewer"

@@ -3,11 +3,11 @@ import { test } from "node:test";
 import type { PullRequest } from "../../../../models/pullRequest.ts";
 import type { ReviewerState } from "../../../../models/reviewerSettings.ts";
 import { formatCheckMarker } from "../../../../services/review/checkMarker.ts";
-import { isPolledPullRequest, pollRepositories } from "../../../../services/review/pollRepositories.ts";
+import { isPolledPullRequest, pollRepositories, type PollServices } from "../../../../services/review/pollRepositories.ts";
 import { fail, succeed } from "../../../../utils/result.ts";
 import { aPullRequest, aRepository, BASE_COMMIT, HEAD_COMMIT, NEW_BASE_COMMIT } from "../../../fakes/builders.ts";
 import { FakeGateway } from "../../../fakes/fakeGateway.ts";
-import { aReviewWorld, fixedClock, type FakeReviewWorld, RecordingLogger } from "../../../fakes/fakeServices.ts";
+import { aReviewWorld, fixedClock, type FakeReviewWorld } from "../../../fakes/fakeServices.ts";
 
 const REPOSITORY = aRepository();
 const IDLE_STATE: ReviewerState = { attempts: {}, lastPollFinishedAt: null, lastPollSummary: null, limitedUntil: null, paused: false };
@@ -23,13 +23,13 @@ function worldWith(pullRequests: PullRequest[]): FakeReviewWorld {
     return world;
 }
 
-function poll(world: FakeReviewWorld, state: ReviewerState = IDLE_STATE) {
+function poll(world: FakeReviewWorld, state: ReviewerState = IDLE_STATE, recordPoll: PollServices["recordPoll"] = async () => succeed(undefined)) {
     return pollRepositories({
         clock: fixedClock,
         gatewayFor: () => world.gateway,
         loadState: async () => succeed(state),
-        logger: new RecordingLogger(),
-        recordPoll: async () => undefined,
+        logger: world.logger,
+        recordPoll,
         repositories: [REPOSITORY],
         reviewServicesFor: () => world.services,
     });
@@ -59,9 +59,9 @@ test("a poll reviews a new pull request and skips a fork", async () => {
 test("a paused reviewer polls nothing", async () => {
     const world = worldWith([aPullRequest()]);
 
-    const summary = await poll(world, { ...IDLE_STATE, paused: true });
+    const polled = await poll(world, { ...IDLE_STATE, paused: true });
 
-    assert.match(summary, /paused/);
+    assert.match(polled.isOk ? polled.value : "", /paused/);
     assert.equal(world.gateway.checks.length, 0);
 });
 
@@ -93,6 +93,31 @@ test("a review is redone when the target branch moves later", async () => {
     assert.match(world.gateway.latestCheckOn(HEAD_COMMIT)?.externalId ?? "", new RegExp(NEW_BASE_COMMIT));
 });
 
+for (const [answer, summary] of [
+    [null, "polled every repo"],
+    [fail("plan-limit", "Claude Code reported a usage limit"), "stopped early: Claude's plan limit was reached"],
+] as const) {
+    test(`a poll that cannot be recorded is logged and ends as usual: ${summary}`, async () => {
+        const world = worldWith([aPullRequest()]);
+        world.claude.answer = answer ?? world.claude.answer;
+
+        const polled = await poll(world, IDLE_STATE, async () => fail("unavailable", "the state is locked"));
+
+        assert.deepEqual(polled, succeed(summary));
+        assert.ok(world.logger.lines.includes("error could not record the poll: the state is locked"));
+    });
+}
+
+test("a poll goes on to the next pull request when a posted review cannot be recorded", async () => {
+    const second = aPullRequest({ headCommitId: "f".repeat(40), number: 13 });
+    const world = worldWith([aPullRequest(), second]);
+    world.ledger.clearAttempts = async () => fail("unavailable", "the state is locked");
+
+    await poll(world);
+
+    assert.deepEqual(world.gateway.postedReviews.map((posted) => posted.pullRequestNumber), [12, 13]);
+});
+
 test("an owner's accept stands when the target branch moves", async () => {
     const world = worldWith([aPullRequest()]);
     await world.gateway.createFinishedCheck({
@@ -114,9 +139,9 @@ test("a poll stops early once Claude reports a plan limit", async () => {
     const world = worldWith([aPullRequest(), second]);
     world.claude.answer = fail("plan-limit", "Claude Code reported a usage limit");
 
-    const summary = await poll(world);
+    const polled = await poll(world);
 
-    assert.match(summary, /plan limit/);
+    assert.match(polled.isOk ? polled.value : "", /plan limit/);
     assert.equal(world.claude.prompts.length, 1);
 });
 
