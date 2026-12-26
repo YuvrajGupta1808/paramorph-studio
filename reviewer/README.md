@@ -34,7 +34,7 @@ The reviewer never uses the `neutral` or `skipped` results, because GitHub count
 - A poll does not start again when no review is needed any more, for example because the new head commit was accepted, or because the pull request became a draft or now targets a branch that polls do not review. The check it had opened then stays in progress, and never passes, until a review runs on that commit again.
 - A `review` by hand always starts once, also when the head commit already has a finished check or an accept, unless the pull request is closed or the lock of the head commit cannot be taken. A dry run reviews a closed pull request too.
 - A `review` by hand does not start again when the head commit got an accept or a finished review in the meantime. It says so.
-- Each start takes the lock of its head commit again, also when that commit is the same. When another run, for example an `accept`, holds it by then, the review ends there, and the check it had opened stays in progress as well.
+- Each start that still needs a review takes the lock of its head commit again, also when that commit is the same. When another run, for example an `accept`, holds it by then, the review ends there, and the check it had opened stays in progress as well.
 - When the target branch moves after a review, the next poll reviews the head again.
 - When `ci / passed` failed and CI runs again on the same commit, the next poll puts the check back in progress and reviews once CI passes.
 - An owner's accept stands until the head commit changes or somebody runs `review` on it by hand.
