@@ -57,7 +57,7 @@ Fix: say to commit and push first. Offer the variable only for builds without gi
 - Order: the first line, then `Issue:`, then `Rule:` only when a Dev Bible rule is broken, then `Fix:`. A blank line separates them.
 - No block quotes and no tables. A block quote (`>`) is what drew the "|" bar beside each finding on pull request 17.
 - The counts include findings that have no line.
-- A part with nothing to say is left out, so a clean change gets the heading, the counts and the last line.
+- A part with nothing to say is left out, so a clean change gets the heading, the counts, "No findings." and the last line.
 
 | Case | Heading | Text under the counts |
 | --- | --- | --- |
@@ -87,7 +87,7 @@ Fix: say to commit and push first. Offer the variable only for builds without gi
 The prompt defines severity as:
 
 - critical: real impact. The change breaks something, loses data, is insecure or gets wrongly approved.
-- warning: not correct, including a broken Dev Bible rule, debug code, a skipped or deleted test, or a behaviour change without a test. A secret is critical.
+- warning: the change is not correct, including a broken Dev Bible rule, debug code, a skipped or deleted test, or a behaviour change without a test. A secret is critical.
 - suggestion: a slight improvement.
 
 `services/review/decideReview.ts` treats critical and warning alike: the review requests changes. Suggestions alone never do.
@@ -140,7 +140,7 @@ GitHub answers a comment on a line outside its diff with a 422 ([example](https:
 2. If GitHub rejects it, the reviewer posts the review once more with every finding in the main comment and none inline.
 3. If that also fails, the existing failure path runs: nothing is approved and the next poll tries again.
 
-A lost answer is not a refusal. Plan 1 posts a review once and lets the next poll find out whether it arrived, so no comment appears twice.
+A lost answer is not a refusal. "Posting once, and giving up" in [plan 1](0017-review-without-check.md) covers it, so no comment appears twice.
 
 ### Threads and what holds a merge
 

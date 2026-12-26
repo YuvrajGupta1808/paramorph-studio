@@ -22,8 +22,8 @@ export const FINDING_CATEGORIES = [
 export type FindingCategory = (typeof FINDING_CATEGORIES)[number];
 
 /**
- * How much a finding matters: critical has real impact, warning is not correct, suggestion is a
- * slight improvement. Only plain code turns findings into a result.
+ * How much a finding matters. Critical means real impact, warning means that the change is not
+ * correct, and suggestion means a slight improvement. Only plain code turns findings into a result.
  */
 export type FindingSeverity = "critical" | "suggestion" | "warning";
 
