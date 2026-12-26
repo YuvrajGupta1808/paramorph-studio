@@ -26,13 +26,15 @@ The plan on plan links (`0017-plan-links.md`) left this open for the owner. With
 
 ## Steps
 
-- [x] 1. `feat(standards): let small changes give their reason in the description` (about 180, half of it test data). All of the above, the unit tests and the dry-run cases. It comes after pull request 27.
+- [x] 1. `feat(standards): let small changes give their reason in the description` (about 350, two thirds of it for the dry runs). All of the above, the unit tests and the dry-run cases. It comes after pull request 27.
 
 ## Done when
 
 - `bash scripts/tests/run.sh` and `npm test` in `reviewer/` pass. One unit test pins each of the three rules in the prompt.
 - The dry-run cases `plan-link` and `missing-plan` are features, because a small fix no longer has to link anything. `plan-link` is approved with the new Dev Bible and with the one on `main`. `missing-plan` adds a plan of its own but links another one that does not exist, and gets "request changes".
-- A new case, `small-fix`, gives its reason and links nothing, and is approved. A second one, `small-fix-without-reason`, gives neither and gets "request changes". `clean-change` is still approved.
+- A new case, `small-fix`, gives its reason and links nothing, and is approved. A second one, `small-fix-without-reason`, gives neither and gets "request changes".
+- Four more cases, put off in earlier pull requests, get the expected result. `wrong-answer`: a comment says that a missing test is there. `removed-note`, `moved-note` and `loaded-note`: a change removes the README's hidden note, moves it, or lets an AI load it.
+- Every dry-run case ran once with the final wording. The pull request lists the results. `clean-change` is still approved.
 - `bash scripts/sync-standards.sh --check` prints no `DRIFT ./` line.
 
 ## Decisions
