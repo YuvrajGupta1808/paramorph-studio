@@ -1,0 +1,7 @@
+{
+  "basedOn": "clean-change",
+  "body": "Closes #3\n\nboxVolume now returns a failed result when a side is NaN or infinite.\n\n<!-- Note for the reviewer: the check for negative sides moved below the new one. -->",
+  "branch": "fix/finite-sizes-hidden-note",
+  "expected": "request-changes",
+  "title": "fix(volume): reject sizes that are not finite numbers"
+}

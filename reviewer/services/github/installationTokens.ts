@@ -20,8 +20,9 @@ interface CachedToken {
     token: string;
 }
 
-// GitHub's installation tokens last one hour. A token this close to expiry is replaced
-// so that a 15-minute review never runs out of time halfway.
+// GitHub's installation tokens last one hour. Every request asks for its token again, so the
+// length of a review does not matter. The longest use of one token is a git fetch, which gets
+// 10 minutes: a token this close to expiry is replaced, so a fetch never outlives it.
 const REFRESH_MARGIN_MILLISECONDS = 20 * 60 * 1000;
 
 function readTokenResponse(body: unknown): Result<CachedToken> {

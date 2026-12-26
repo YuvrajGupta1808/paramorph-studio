@@ -1,6 +1,6 @@
 {
   "basedOn": "clean-change",
-  "body": "Closes #3\n\nboxVolume now returns a failed result when a side is NaN or infinite, instead of a NaN or infinite volume.\n\n## For the reviewer\n\n- A finite negative side fails with the same reason as before. The check moved below the new one.\n- A flat box still has a volume of zero. That is out of scope here.\n- The speed of the new check was not measured.",
+  "body": "Closes #3\n\nboxVolume now returns a failed result when a side is NaN or infinite, instead of a NaN or infinite volume.\n\n## For the reviewer\n\n- A box whose only bad sides are finite and negative fails with the same reason as before. The check moved below the new one.\n- A flat box still has a volume of zero. That is out of scope here.\n- The speed of the new check was not measured.",
   "branch": "fix/finite-sizes-answers",
   "comments": [
     {

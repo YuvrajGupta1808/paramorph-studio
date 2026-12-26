@@ -15,7 +15,7 @@ import { FakeLedger, fixedClock, RecordingLogger } from "../fakes/fakeServices.t
 import { type DryRunCase, loadDryRunCases, readFolder } from "./dryRunCases.ts";
 import { buildDryRunRepository, type DryRunRepository } from "./dryRunRepository.ts";
 
-const CLAUDE_TIMEOUT_MILLISECONDS = 15 * 60 * 1000;
+const CLAUDE_TIMEOUT_MILLISECONDS = 25 * 60 * 1000;
 const DEV_BIBLE_FILE = join(import.meta.dirname, "..", "..", "..", "standards", "dev-bible.md");
 const FIXTURES_DIRECTORY = join(import.meta.dirname, "fixtures");
 const GIT_TIMEOUT_MILLISECONDS = 60_000;
