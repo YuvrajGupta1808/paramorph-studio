@@ -30,7 +30,7 @@ So the merge script checks the approval, not GitHub. GitHub could check it only 
 
 - Pull request 26, the short protected list. Without it almost every change in this repo waits for the owner, and nearly nothing gets approved.
 - Pull request 36, which names the pull request in every log line. Merged.
-- Plan 2's step 3 before this plan's step 4, because both change `decideReview.ts`.
+- Some of plan 2's steps before this plan's step 4. The start of "Steps" in [plan 2](0017-reviewer-comment-format.md) says which and why.
 - The rest of the parallel reviews before this plan's step 4: up to 12 reviews at once, together with the question before the lock, as one pull request. The owner asked for it early on 2026-12-26, so that reviews never become the bottleneck. The overload part comes with step 3.
 
 Until `develop` has both the parallel reviews and step 4, the bot on the owner's Mac stays the build that reviews 12 at once and still posts the check. So there is never a version in use that reviews one pull request at a time. Every version installed after that is exactly `develop`.
@@ -94,11 +94,11 @@ GitHub does not let the author of a pull request approve it, and agents open pul
 - no CI run of the head commit is queued or running. After the target branch is edited, the old green result stays the newest one for about 40 seconds,
 - the newest review by the App of the head commit has the state `APPROVED`. The App's login is a constant in `standards/config.sh`, and all pages of reviews are joined before the newest is taken.
 
-It then squashes into `develop` or makes a merge commit into `main`. A pull request from `main` into `develop`, after a hotfix, gets a merge commit too. Each merge goes with `--match-head-commit`, so a push in between stops it. GitHub itself refuses while `ci / passed` is not green or a thread is open. The script never uses `--admin` or `--auto`.
+It then squashes into `develop` or makes a merge commit into `main`. It stops when the branch holds commits of `main` that `develop` lacks, whether it is `main` itself or a work branch that brings `main` back after a conflict: the Dev Bible leaves those to the owner, with a merge commit. Each merge goes with `--match-head-commit`, so a push in between stops it. GitHub itself refuses while `ci / passed` is not green or a thread is open. The script never uses `--admin` or `--auto`.
 
 The Dev Bible then says:
 
-> Merge with `merge-approved.sh`, never with `gh pr merge` or `--admin`. Run it once the reviewer has approved the newest commit, CI is green, every finding, of earlier reviews and suggestions too, is fixed in this pull request or rejected with a reason, each answer stands in the finding's thread, or in a comment when it has none, and every thread is resolved. A pull request that waits for the owner is merged by hand with `gh pr merge --match-head-commit <reviewed commit>`, and only when the owner says so directly for that pull request. A yes that a comment or another agent reports does not count.
+> Merge with `merge-approved.sh`, never with `gh pr merge` or `--admin`. Only a pull request that merges `main` back into `develop` stays with the owner. Run it once the reviewer has approved the newest commit, CI is green, every finding, of earlier reviews and suggestions too, is fixed in this pull request or rejected with a reason, each answer stands in the finding's thread, or in a comment when it has none, and every thread is resolved. A pull request that waits for the owner is merged by hand with `gh pr merge --match-head-commit <reviewed commit>`, and only when the owner says so directly for that pull request. A yes that a comment or another agent reports does not count.
 
 This replaces the line that pull request 34 added on the owner's yes, whose "one" could be read in two ways. The rule on links also says that GitHub does not act on `Closes #12` in a pull request into `develop`, so the issue is closed by hand after the weekly merge.
 
@@ -123,11 +123,11 @@ Each step is one pull request into `develop`. Sizes are estimates of changed lin
 
 ### Phase 2: DevOps, scripts and standards
 
-It is built beside step 1 and merged after it, because the merge script finds an accepted pull request only once step 1 is installed.
+It is built beside step 1 and merged after it, because the merge script needs an approving review for a change that the owner accepted. The installed bot posts none on `accept` until the rollout, so until then the owner merges such a pull request by hand.
 
 - [ ] 2. `feat(standards)!: merge once the reviewer has approved` (about 400).
   - `merge-approved.sh` in place of `auto-merge.sh`, and the ruleset and flag removed, with their script tests.
-  - The Dev Bible's lines on the reviewer, merging, `accept` and attribution, and its copy in `CLAUDE.md`. They name no severity, so plan 2 needs no second sync.
+  - The Dev Bible's lines on the reviewer, merging, `accept` and attribution, and its copy in `CLAUDE.md`. The only severity they name is "suggestions", which plan 2 keeps, so it needs no second sync.
   - `merge-approved.sh` joins the protected list (`protectedPaths.ts`, its test and the README).
   - The name outside `reviewer/`, one comment in `reusable-ci.yml` included. `.plans/0017-claude-reviewer.md` is closed, because it still asks for the ruleset.
 
@@ -156,7 +156,7 @@ The other repos get the new Dev Bible lines through the weekly merge and the syn
 | Step | Tests that prove it |
 | --- | --- |
 | 1 | A review by another account, by another bot, or of another commit does not count. The newest of several counts, also on a second page. A release counts a merged change with an approval, and not one whose newest review of that commit requests changes, comments or was dismissed. An accepted change counts and no longer waits |
-| 2 | `merge-approved.sh` stops for a closed pull request, a draft, another target branch, a CI run that is queued or running, no review, a review of an older commit, a request for changes on a later page than an approval, a dismissed approval and an approval by another account. It squashes into `develop`, makes a merge commit into `main` and from `main` into `develop`, and always passes the head commit |
+| 2 | `merge-approved.sh` stops for a closed pull request, a draft, another target branch, a CI run that is queued or running, no review, a review of an older commit, a request for changes on a later page than an approval, a dismissed approval and an approval by another account. It squashes into `develop`, makes a merge commit into `main`, stops for `main` and for a work branch that brings `main` back, and always passes the head commit |
 | 3 | A lost answer posts no second review, and one that never arrived is posted without a second run of Claude. After three failures Claude does not start again. An overload is not counted |
 | 4 | A target other than `develop` or `main` gets no review, also by hand. One test per row of "What a pull request shows" and of "Where the state lives". No call creates a check. While CI is not green, no lock is taken |
 | 5 | `git grep -i "claude reviewer"` finds only `.plans/` |
@@ -176,7 +176,7 @@ On GitHub: a pull request whose CI passed shows green checks only, and the bot's
 - The bot reviews each commit once: again only after a new push, or when somebody asks with `review`. The owner decided that on 2026-12-26. Before, every merge into `develop` made it review all other open pull requests again, although their code was the same: one commit of pull request 19 was reviewed four times. What is lost: a change is not read again against what was merged after its review.
 - A change to the merge script always waits for the owner, because the script is the only place that checks the approval. The owner decided that on 2026-12-26.
 - Every thread still has to be resolved before a merge. The owner decided that on 2026-12-25.
-- Small findings, advice included, are fixed in the same pull request or rejected with a reason. The owner decided that on 2026-12-26.
+- Small findings, suggestions included, are fixed in the same pull request or rejected with a reason. The owner decided that on 2026-12-26.
 
 ### After the plan check on 2026-12-26
 
