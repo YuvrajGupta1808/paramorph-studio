@@ -7,6 +7,7 @@ import type { Result } from "../../utils/result.ts";
 export interface ReviewLedger {
     /** Stops polls until this time, after Claude reported a plan limit. */
     backOffUntil(until: Date): Promise<Result<void>>;
+    /** Forgets the failed attempts at one review, once it is posted. */
     clearAttempts(reviewKey: string): Promise<Result<void>>;
     /** Counts one more failed attempt and returns the new count. */
     recordAttempt(reviewKey: string): Promise<Result<number>>;

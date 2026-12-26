@@ -23,7 +23,8 @@ export const acceptCommand: Command = {
         }
         return withFileLock(context, pullRequestLockFileFor(context.paths, target.value.repository, target.value.pullRequestNumber), async () => {
             const gateway = connected.value.gatewayFor(target.value.repository);
-            const accepted = await acceptPullRequest(target.value.pullRequestNumber, gateway, context.terminal);
+            const { lockCommit } = connected.value.reviewServicesFor(gateway);
+            const accepted = await acceptPullRequest(target.value.pullRequestNumber, gateway, context.terminal, lockCommit);
             context.terminal.print(accepted.isOk ? "Accepted by the owner: the check passed and a comment says so." : accepted.error.message);
             return accepted.isOk ? EXIT_CODES.success : EXIT_CODES.failure;
         });

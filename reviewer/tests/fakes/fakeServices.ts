@@ -6,8 +6,9 @@ import type { ReviewLedger } from "../../services/review/reviewLedger.ts";
 import type { ReviewServices } from "../../services/review/reviewPullRequest.ts";
 import type { JobWorkspace, WorkspaceOpener, WorkspaceRequest } from "../../services/workspace/jobWorkspace.ts";
 import type { Clock } from "../../utils/clock.ts";
+import type { ReleaseLock } from "../../utils/fileLock.ts";
 import type { Logger } from "../../utils/logger.ts";
-import { type Result, succeed } from "../../utils/result.ts";
+import { fail, type Result, succeed } from "../../utils/result.ts";
 import type { Terminal } from "../../utils/terminal.ts";
 import { aChangeSet, aUsage } from "./builders.ts";
 import { FakeGateway } from "./fakeGateway.ts";
@@ -79,6 +80,21 @@ export const letOthersRun = () => setImmediate();
 /** A clock stopped at one moment. */
 export const fixedClock: Clock = { now: () => new Date("2026-12-25T12:00:00Z") };
 
+/** A lock that is always free. */
+export const takeAnyLock = async (): Promise<Result<ReleaseLock>> => succeed(async () => undefined);
+
+/** @returns Locks kept in memory. A second take of the same one fails until the first is released. */
+export function createLocks(): (name: string) => Promise<Result<ReleaseLock>> {
+    const held = new Set<string>();
+    return async (name) => {
+        if (held.has(name)) {
+            return fail("held", "its lock is held");
+        }
+        held.add(name);
+        return succeed(async () => void held.delete(name));
+    };
+}
+
 /** A logger that keeps its lines. */
 export class RecordingLogger implements Logger {
     lines: string[] = [];
@@ -140,6 +156,7 @@ export function aReviewWorld(gateway: FakeGateway = new FakeGateway()): FakeRevi
         createFence: () => "FENCE0123",
         gateway,
         ledger,
+        lockCommit: createLocks(),
         logger,
         openWorkspace: workspaces.open,
     };

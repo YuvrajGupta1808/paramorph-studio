@@ -7,7 +7,7 @@ import { isPolledPullRequest, pollRepositories, type PollServices } from "../../
 import { fail, succeed } from "../../../../utils/result.ts";
 import { aPullRequest, aRepository, BASE_COMMIT, HEAD_COMMIT, NEW_BASE_COMMIT, NEW_HEAD_COMMIT } from "../../../fakes/builders.ts";
 import { FakeGateway } from "../../../fakes/fakeGateway.ts";
-import { aReviewWorld, fixedClock, type FakeReviewWorld } from "../../../fakes/fakeServices.ts";
+import { aReviewWorld, fixedClock, type FakeReviewWorld, takeAnyLock } from "../../../fakes/fakeServices.ts";
 
 const REPOSITORY = aRepository();
 const IDLE_STATE: ReviewerState = { attempts: {}, lastPollFinishedAt: null, lastPollSummary: null, limitedUntil: null, paused: false };
@@ -23,9 +23,12 @@ function worldWith(pullRequests: PullRequest[]): FakeReviewWorld {
     return world;
 }
 
-const takeAnyLock: PollServices["lockPullRequest"] = async () => succeed(async () => undefined);
-
-function poll(world: FakeReviewWorld, state: ReviewerState = IDLE_STATE, lockPullRequest = takeAnyLock, recordPoll: PollServices["recordPoll"] = async () => succeed(undefined)) {
+function poll(
+    world: FakeReviewWorld,
+    state: ReviewerState = IDLE_STATE,
+    lockPullRequest: PollServices["lockPullRequest"] = takeAnyLock,
+    recordPoll: PollServices["recordPoll"] = async () => succeed(undefined),
+) {
     return pollRepositories({
         clock: fixedClock,
         gatewayFor: () => world.gateway,
@@ -124,7 +127,7 @@ for (const [category, level] of [["held", "info"], ["unavailable", "error"]] as 
     test(`a pull request whose lock is ${category} is logged as ${level} and left unreviewed, and the next one is reviewed`, async () => {
         const world = worldWith([aPullRequest(), aPullRequest({ headCommitId: NEW_HEAD_COMMIT, number: 13 })]);
 
-        await poll(world, IDLE_STATE, async (repository, number) => (number === 12 ? fail(category, "no lock") : takeAnyLock(repository, number)));
+        await poll(world, IDLE_STATE, async (_repository, number) => (number === 12 ? fail(category, "no lock") : takeAnyLock()));
 
         assert.deepEqual(world.gateway.postedReviews.map((posted) => posted.pullRequestNumber), [13]);
         assert.ok(world.logger.lines.includes(`${level} paramorph-core#12: not polled: no lock`));
@@ -172,13 +175,29 @@ test("a poll that cannot be recorded is logged and ends as usual", async () => {
 test("a pull request that cannot be read under its lock is logged, and the next one is reviewed", async () => {
     const world = worldWith([aPullRequest(), aPullRequest({ headCommitId: NEW_HEAD_COMMIT, number: 13 })]);
 
-    await poll(world, IDLE_STATE, async (repository, number) => {
+    await poll(world, IDLE_STATE, async () => {
         world.gateway.pullRequests.delete(12);
-        return takeAnyLock(repository, number);
+        return takeAnyLock();
     });
 
     assert.deepEqual(world.gateway.postedReviews.map((posted) => posted.pullRequestNumber), [13]);
-    assert.ok(world.logger.lines.includes("error paramorph-core#12: no such pull request"));
+    assert.ok(world.logger.lines.includes("error review failed on #12: not-found: no such pull request"));
+});
+
+test("a poll asks whether a review is needed only while it holds the head commit's lock, and then frees it", async () => {
+    const world = worldWith([aPullRequest()]);
+    const readCheck = world.gateway.readLatestReviewerCheck.bind(world.gateway);
+    const wasFree: boolean[] = [];
+    world.gateway.readLatestReviewerCheck = async (commitId) => {
+        wasFree.push((await world.services.lockCommit(HEAD_COMMIT)).isOk);
+        return readCheck(commitId);
+    };
+
+    await poll(world);
+
+    const lockAfterwards = await world.services.lockCommit(HEAD_COMMIT);
+    assert.equal(wasFree[0], false);
+    assert.equal(lockAfterwards.isOk, true);
 });
 
 for (const [change, overrides] of Object.entries({ closed: { isOpen: false }, "made a draft": { isDraft: true }, retargeted: { baseBranch: "feature/other" } })) {
@@ -186,9 +205,9 @@ for (const [change, overrides] of Object.entries({ closed: { isOpen: false }, "m
         const world = worldWith([aPullRequest()]);
         world.gateway.branchHeads.set("feature/other", BASE_COMMIT);
 
-        await poll(world, IDLE_STATE, async (repository, number) => {
+        await poll(world, IDLE_STATE, async () => {
             world.gateway.pullRequests.set(12, aPullRequest(overrides));
-            return takeAnyLock(repository, number);
+            return takeAnyLock();
         });
 
         assert.equal(world.gateway.checks.length, 0);

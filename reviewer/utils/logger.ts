@@ -1,3 +1,5 @@
+import type { ReviewerError } from "./result.ts";
+
 /**
  * Writes one line per event. Callers pass IDs, never tokens, keys, request bodies,
  * file contents or review text.
@@ -20,4 +22,16 @@ export function createStandardErrorLogger(now: () => Date): Logger {
         error: (message) => write("error", message),
         info: (message) => write("info", message),
     };
+}
+
+/**
+ * Logs a lock that was not taken: as info while another run holds it, which is no error, and as an
+ * error when its file cannot be used.
+ * @param logger Where the line goes.
+ * @param consequence What is not done without the lock.
+ * @param error Why the lock was not taken.
+ */
+export function logUntakenLock(logger: Logger, consequence: string, error: ReviewerError): void {
+    const level = error.category === "held" ? "info" : "error";
+    logger[level](`${consequence}: ${error.message}`);
 }

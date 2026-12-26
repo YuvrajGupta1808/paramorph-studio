@@ -5,6 +5,8 @@ import { fullNameOf } from "../../../models/repositoryIdentity.ts";
 import { acceptCommand } from "../../../routes/acceptCommand.ts";
 import { pollCommand } from "../../../routes/pollCommand.ts";
 import { reviewCommand } from "../../../routes/reviewCommand.ts";
+import { acquireFileLock } from "../../../utils/fileLock.ts";
+import { commitLockFileFor } from "../../../utils/reviewerPaths.ts";
 import { aPullRequest, BASE_COMMIT, HEAD_COMMIT, NEW_HEAD_COMMIT } from "../../fakes/builders.ts";
 import { aCommandWorld } from "../../fakes/fakeCommandContext.ts";
 import { FakeClaude } from "../../fakes/fakeServices.ts";
@@ -46,5 +48,27 @@ test("review and accept work on one pull request while a poll reviews another, a
     assert.deepEqual([onOther, onSame, polledExitCode], [[0, 0], [1, 1, 1], 0]);
     assert.equal(terminal.printed.filter((text) => text.startsWith("Not started: another reviewer run")).length, 3);
     assert.equal(world.gateway.latestCheckOn(NEW_HEAD_COMMIT)?.output.title, "Accepted by the owner");
+    assert.equal(claude.prompts.length, 1);
+});
+
+test("review and accept refuse a pull request whose head commit the poll reviews through another one", async (t) => {
+    const { context, remove, terminal, world } = await aCommandWorld();
+    t.after(remove);
+    const polled = aPullRequest({ baseRepository: REPOSITORY, headRepository: REPOSITORY });
+    world.gateway.pullRequests.set(12, polled).set(13, aPullRequest({ ...polled, isDraft: true, number: 13 }));
+    world.gateway.branchHeads.set("develop", BASE_COMMIT);
+    world.gateway.pipelineStates.set(HEAD_COMMIT, "passed");
+    const claude = new HeldClaude();
+    Object.assign(world.services, { claude, lockCommit: (commitId: string) => acquireFileLock(commitLockFileFor(context.paths, STANDARDS_REPOSITORY, commitId)) });
+
+    const polling = pollCommand.run([], context);
+    await claude.started.promise;
+    const exitCodes = [await reviewCommand.run(["studio", "13"], context), await acceptCommand.run(["studio", "13"], context)];
+    claude.finished.resolve();
+    await polling;
+
+    assert.deepEqual(exitCodes, [1, 1]);
+    assert.equal(terminal.printed.filter((text) => /the head commit is locked: another reviewer run/i.test(text)).length, 2);
+    assert.equal(terminal.questions.length, 0);
     assert.equal(claude.prompts.length, 1);
 });

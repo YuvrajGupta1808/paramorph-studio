@@ -37,7 +37,7 @@ The reviewer never uses the `neutral` or `skipped` results, because GitHub count
 
 ### Failures
 
-- An error or a timeout keeps the check in progress, and the next poll tries again. The third failed attempt at the same head and target fails the check and posts no review.
+- An error or a timeout keeps the check in progress, and the next poll tries again. The third failed attempt at the same head and target fails the check and posts no review. So does the first one when `state.json` cannot be changed, because it cannot be counted.
 - A Claude plan limit keeps the check in progress and pauses every poll for 30 minutes. It does not count as an attempt.
 - Claude's answer is rejected when it does not fit the schema, holds a verdict, or names a file that is not in the change.
 
@@ -101,7 +101,7 @@ Setup writes a launcher to `~/Library/Application Support/claude-reviewer/bin/cl
 | `pause`, `resume` | Stops polls from reviewing, and starts them again. `review` and `accept` still work while paused. |
 | `poll` | One pass over every repo. The LaunchAgent runs it. |
 
-`<repo>` is a GitHub name such as `paramorph-core`, a folder name such as `core`, or `studio`. Only one poll runs at a time. `review` and `accept` work beside it, but never on the pull request it is reviewing: each pull request has its own lock.
+`<repo>` is a GitHub name such as `paramorph-core`, a folder name such as `core`, or `studio`. Only one poll runs at a time. `review` and `accept` work beside it, but never on the pull request it is reviewing: each pull request has its own lock. All three also lock the head commit, because two pull requests with the same head commit share its check.
 
 ## Files on the Mac
 
@@ -110,10 +110,19 @@ Setup writes a launcher to `~/Library/Application Support/claude-reviewer/bin/cl
 | `~/Library/Application Support/claude-reviewer/app/` | The installed copy the LaunchAgent runs |
 | `~/Library/Application Support/claude-reviewer/settings.json` | The App ID and the paths of Node, git and Claude Code |
 | `~/Library/Application Support/claude-reviewer/state.json` | Paused or not, the last poll, failed attempts, any plan-limit pause |
-| `~/Library/Application Support/claude-reviewer/locks/` | One lock for each pull request at work. If `review` or `accept` says that a run is in progress, run the command again first: a lock whose process has ended is taken over. If it still says so, read the process ID inside the pull request's lock here, for example `paramorph-core-12.lock`, and check it with `ps -p <process ID>`. Delete the lock only when that ID belongs to another program. `run.lock` and `state.lock` beside it guard the poll and `state.json` |
+| `~/Library/Application Support/claude-reviewer/locks/` | One lock for each pull request and one for each head commit at work |
+| `~/Library/Application Support/claude-reviewer/run.lock` and `state.lock` | The locks of the poll and of `state.json` |
 | `~/Library/LaunchAgents/com.paramorph.claude-reviewer.plist` | The LaunchAgent |
 | `~/Library/Logs/claude-reviewer/poll.log` | One line per event, with IDs only |
 | Keychain item `claude-reviewer` | The App key |
+
+### When a lock stays
+
+When a command or `poll.log` says that a run is in progress, run the command again or wait for the next poll first: a lock whose process has ended is taken over. If the message stays:
+
+1. Find the lock. `state.lock` when the message says that the state was not changed, `run.lock` when a poll did not start. In `locks/`, `paramorph-core-<commit>.lock` when it says that the head commit is locked, and otherwise the pull request's, for example `paramorph-core-12.lock`.
+2. Read the process ID inside the file and check it with `ps -p <process ID>`.
+3. Delete the lock only when that ID belongs to another program.
 
 ## Tests
 

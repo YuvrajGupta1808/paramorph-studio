@@ -279,15 +279,46 @@ test("a posted review stands when its failed attempts cannot be cleared", async 
     assert.ok(world.logger.lines.includes("error could not clear the failed attempts: the state is locked"));
 });
 
-test("a failed attempt that cannot be recorded leaves the check in progress", async () => {
+test("a failed attempt that cannot be recorded fails the check, so the review does not repeat for ever", async () => {
     const world = worldWith();
     world.claude.answer = fail("timeout", "Claude Code took too long");
     world.ledger.recordAttempt = async () => fail("unavailable", "the state is locked");
 
     const outcome = await review(world);
 
-    assert.ok(outcome.kind === "failed" && !outcome.hasGivenUp);
-    assert.equal(world.gateway.latestCheckOn(HEAD_COMMIT)?.status, "in_progress");
+    const check = world.gateway.latestCheckOn(HEAD_COMMIT);
+    assert.ok(outcome.kind === "failed" && outcome.hasGivenUp);
+    assert.deepEqual([check?.conclusion, check?.output.title], ["failure", "The reviewer could not finish"]);
+    assert.match(check?.output.summary ?? "", /^The review failed and its attempts cannot be counted \(timeout: Claude Code took too long\)/);
+    assert.equal(world.gateway.postedReviews.length, 0);
+});
+
+test("nothing is reviewed or posted while the head commit is under review through another pull request", async () => {
+    const world = worldWith();
+    const lock = await world.services.lockCommit(HEAD_COMMIT);
+    assert.ok(lock.isOk);
+
+    const whileLocked = await review(world);
+    const checkCount = world.gateway.checks.length;
+    await lock.value();
+    const afterwards = await review(world);
+
+    assert.deepEqual([whileLocked.kind, checkCount, afterwards.kind], ["commit-locked", 0, "decided"]);
+    assert.match(world.logger.lines[0] ?? "", /^info #12 not reviewed: its head commit is locked/);
+});
+
+test("a review that moves onto a commit under review elsewhere posts nothing", async () => {
+    const world = worldWith();
+    await world.services.lockCommit(NEW_HEAD_COMMIT);
+    world.gateway.onReadPullRequest = (readCount) => {
+        if (readCount === 2) {
+            world.gateway.pullRequests.set(PULL_REQUEST_NUMBER, aPullRequest({ headCommitId: NEW_HEAD_COMMIT }));
+        }
+    };
+
+    const outcome = await review(world);
+
+    assert.equal(outcome.kind, "commit-locked");
     assert.equal(world.gateway.postedReviews.length, 0);
 });
 
