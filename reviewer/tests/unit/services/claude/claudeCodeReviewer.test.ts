@@ -126,8 +126,8 @@ test("each of Claude Code's limit messages pauses the review instead of failing 
 });
 
 /** @returns How a failed Claude Code run is classed, and its message. */
-async function classifyFailure(result: string, apiStatus: number | null, standardError = "") {
-    const standardOutput = JSON.stringify({ api_error_status: apiStatus, is_error: true, result, subtype: "success", type: "result" });
+async function classifyFailure(result: string, apiStatus: number | null, standardError = "", subtype = "success") {
+    const standardOutput = JSON.stringify({ api_error_status: apiStatus, is_error: true, result, subtype, type: "result" });
     const reviewer = new ClaudeCodeReviewer({ claudePath: "/claude", parentEnvironment: {}, runProcess: async () => aProcessOutcome({ exitCode: 1, standardError, standardOutput }), timeoutMilliseconds: 1 });
     const review = await reviewer.review("", "/", CHANGED);
     return review.isOk ? { category: "ok", message: "" } : review.error;
@@ -174,6 +174,26 @@ test("a plan limit on standard error is classed as plan-limit", async () => {
     const error = await classifyFailure("", null, "Claude AI usage limit reached");
 
     assert.deepEqual(error, { category: "plan-limit", message: "Claude Code reported a usage limit" });
+});
+
+test("the wording of status 529 is classed as overloaded without the status itself", async () => {
+    const wording = "API Error: Repeated 529 Overloaded errors. The API is at capacity — this is usually temporary.";
+
+    const errors = [await classifyFailure(wording, null), await classifyFailure("", null, wording)];
+
+    assert.deepEqual(errors.map((error) => error.category), ["overloaded", "overloaded"]);
+});
+
+test("a plan limit in the answer wins over a short limit on standard error", async () => {
+    const error = await classifyFailure("You've hit your session limit · resets 3pm (America/New_York)", 429, SHORT_LIMIT);
+
+    assert.equal(error.category, "plan-limit");
+});
+
+test("a run that used all its turns is no overload, whatever standard error says", async () => {
+    const error = await classifyFailure("", null, SHORT_LIMIT, "error_max_turns");
+
+    assert.deepEqual(error, { category: "unavailable", message: "Claude Code ended with error_max_turns" });
 });
 
 test("an overload in the answer wins over a plan limit on standard error", async () => {

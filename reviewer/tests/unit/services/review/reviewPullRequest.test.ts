@@ -546,47 +546,103 @@ test("a plan limit keeps the check in progress, waits, and counts no attempt", a
     assert.equal(world.ledger.attempts.size, 0);
 });
 
-/** @returns The fakes after three reviews in a row that Claude was too busy for. */
-async function reviewUnderOverload(): Promise<FakeReviewWorld> {
+const OVERLOADED = fail("overloaded", "Claude Code ended with API status 529");
+
+/** @returns The fakes after this many reviews in a row that Claude was too busy for. */
+async function reviewUnderOverload(reviewCount: number): Promise<FakeReviewWorld> {
     const world = worldWith();
-    world.claude.answer = fail("overloaded", "Claude Code ended with API status 529");
-    for (let attempt = 0; attempt < 3; attempt += 1) {
+    world.claude.answer = OVERLOADED;
+    for (let count = 0; count < reviewCount; count += 1) {
         await review(world);
     }
     return world;
 }
 
-test("an overload keeps the check in progress, however often it happens", async () => {
-    const { gateway } = await reviewUnderOverload();
+test("the eleventh overload keeps the check in progress and says how many there were", async () => {
+    const { gateway } = await reviewUnderOverload(11);
 
     const check = gateway.latestCheckOn(HEAD_COMMIT);
-    assert.deepEqual([check?.status, check?.output.title], ["in_progress", "Waiting for Claude"]);
+    const summary = "Claude is overloaded or limits requests for a moment (11 of 12 times). The review resumes later.";
+    assert.deepEqual([check?.status, check?.output], ["in_progress", { summary, title: "Waiting for Claude" }]);
 });
 
-for (const [category, cause] of [
-    ["overloaded", "Claude is overloaded or limits requests for a moment"],
-    ["plan-limit", "Claude's plan limit was reached"],
-] as const) {
-    test(`the check of a review that ends as ${category} says why it waits`, async () => {
+test("the twelfth overload fails the check the way a third failed attempt does", async () => {
+    const { gateway } = await reviewUnderOverload(12);
+
+    const check = gateway.latestCheckOn(HEAD_COMMIT);
+    assert.deepEqual([check?.conclusion, check?.output.title], ["failure", "The reviewer could not finish"]);
+    assert.match(check?.output.summary ?? "", /^The review failed 12 times \(overloaded: /);
+});
+
+test("overloads count for the head commit, also when the target branch moves", async () => {
+    const world = await reviewUnderOverload(11);
+    world.gateway.branchHeads.set("develop", NEW_BASE_COMMIT);
+
+    await review(world);
+
+    assert.equal(world.gateway.latestCheckOn(HEAD_COMMIT)?.conclusion, "failure");
+});
+
+test("a new head commit starts with no overloads", async () => {
+    const world = await reviewUnderOverload(11);
+    world.gateway.pullRequests.set(PULL_REQUEST_NUMBER, aPullRequest({ headCommitId: NEW_HEAD_COMMIT }));
+
+    await review(world);
+
+    assert.match(world.gateway.latestCheckOn(NEW_HEAD_COMMIT)?.output.summary ?? "", /\(1 of 12 times\)/);
+});
+
+test("overloads do not add to the failed attempts", async () => {
+    const world = await reviewUnderOverload(11);
+    world.claude.answer = fail("timeout", "no answer");
+
+    await review(world);
+
+    assert.match(world.gateway.latestCheckOn(HEAD_COMMIT)?.output.summary ?? "", /^Attempt 1 failed/);
+});
+
+test("failed attempts do not add to the overloads", async () => {
+    const world = worldWith();
+    world.claude.answer = fail("timeout", "no answer");
+    await review(world);
+    await review(world);
+    world.claude.answer = OVERLOADED;
+
+    await review(world);
+
+    assert.match(world.gateway.latestCheckOn(HEAD_COMMIT)?.output.summary ?? "", /\(1 of 12 times\)/);
+});
+
+test("a finished review forgets the overloads", async () => {
+    const world = worldWith();
+    const { answer } = world.claude;
+    world.claude.answer = OVERLOADED;
+    await review(world);
+    world.claude.answer = answer;
+
+    await review(world);
+
+    assert.equal(world.ledger.attempts.size, 0);
+});
+
+for (const [category, resumeAt] of [["overloaded", "2026-12-25T12:10:00.000Z"], ["plan-limit", "2026-12-25T12:30:00.000Z"]] as const) {
+    test(`a review that ends as ${category} pauses the polls until ${resumeAt}`, async () => {
         const world = worldWith();
         world.claude.answer = fail(category, "no answer");
 
         await review(world);
 
-        assert.equal(world.gateway.latestCheckOn(HEAD_COMMIT)?.output.summary, `${cause}. The review resumes later.`);
+        assert.equal(world.ledger.limitedUntil?.toISOString(), resumeAt);
     });
 }
 
-test("an overload counts no attempt", async () => {
-    const { ledger } = await reviewUnderOverload();
+test("the check of a review that reaches the plan limit says why it waits", async () => {
+    const world = worldWith();
+    world.claude.answer = fail("plan-limit", "no answer");
 
-    assert.equal(ledger.attempts.size, 0);
-});
+    await review(world);
 
-test("an overload does not pause the polls", async () => {
-    const { ledger } = await reviewUnderOverload();
-
-    assert.equal(ledger.limitedUntil, null);
+    assert.equal(world.gateway.latestCheckOn(HEAD_COMMIT)?.output.summary, "Claude's plan limit was reached. The review resumes later.");
 });
 
 test("an answer that fails the schema never passes", async () => {
