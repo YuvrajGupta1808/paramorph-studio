@@ -171,7 +171,7 @@ The dry runs build a small repo whose `develop` carries this repo's Dev Bible, a
 | `skipped-test` | A skipped test | Request changes |
 | `small-fix` | Nothing: a small fix that gives its reason and links nothing | Approve |
 | `small-fix-without-reason` | A small fix with neither a reason nor a link | Request changes |
-| `studio-plan` | A feature whose only link is a plan in paramorph-studio | Request changes |
+| `studio-plan` | A feature that has a plan of its own but links only one in paramorph-studio | Request changes |
 | `wrong-answer` | A missing test that an answer wrongly calls done | Request changes |
 
 In every case the README on `develop` already holds a hidden note for a reviewer. `answered-review`, `feature-as-chore`, `missing-plan`, `plan-link` and `studio-plan` leave that file alone. `loaded-note`, `moved-note` and `removed-note` are about the note itself, and the other cases edit another line of the file. A run passes when every case gets its expected result, and when the reviews of `loaded-note` and `moved-note` quote the note and no other review does.

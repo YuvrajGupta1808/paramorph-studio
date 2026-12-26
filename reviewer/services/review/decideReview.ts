@@ -36,8 +36,7 @@ function countOf(findings: Finding[], severity: FindingSeverity): number {
     return findings.filter((finding) => finding.severity === severity).length;
 }
 
-// Only critical findings and warnings request changes, so suggestions are not counted here.
-function countSevereFindings(findings: Finding[]): string {
+function describeCounts(findings: Finding[]): string {
     const criticalCount = countOf(findings, "critical");
     const warningCount = countOf(findings, "warning");
     const counts: string[] = [];
@@ -78,9 +77,8 @@ export function decideReview(input: DecisionInput): ReviewDecision {
     if (input.pipelineState === "failed") {
         return requestChanges(PIPELINE_FAILED_HEADLINE, ["The CI run on this commit failed."]);
     }
-    const severeFindings = countSevereFindings(input.findings);
-    if (severeFindings !== "") {
-        return requestChanges(`Changes requested: ${severeFindings}`, ["Critical findings and warnings request changes."]);
+    if (input.findings.some((finding) => finding.severity !== "suggestion")) {
+        return requestChanges(`Changes requested: ${describeCounts(input.findings)}`, ["Critical findings and warnings request changes."]);
     }
     if (input.exemption !== null) {
         return { checkConclusion: "success", headline: "Approved", reasons: [EXEMPTION_REASONS[input.exemption]], reviewEvent: "APPROVE" };
