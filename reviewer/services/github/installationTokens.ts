@@ -20,8 +20,11 @@ interface CachedToken {
     token: string;
 }
 
-// GitHub's installation tokens last one hour. A token this close to expiry is replaced
-// so that a 15-minute review never runs out of time halfway.
+// GitHub's installation tokens last one hour, and one this close to expiry is replaced. Every
+// single request asks for its token again, so the length of a review does not matter. Two uses
+// hold one token for longer. A git fetch ends within GIT_TIMEOUT_MILLISECONDS in main.ts, which
+// this margin covers. A paged list uses one token for all its pages. With slow answers and
+// retries on many pages it can outlast the margin: the list then fails, and nothing passes.
 const REFRESH_MARGIN_MILLISECONDS = 20 * 60 * 1000;
 
 function readTokenResponse(body: unknown): Result<CachedToken> {
