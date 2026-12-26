@@ -4,7 +4,8 @@ const APP_SETTINGS = {
     checks: "read",
     contents: "read",
     description: "Reviews Paramorph pull requests with Claude Code. Runs on the owner's Mac.",
-    name: "Paramorph Claude reviewer",
+    // merge-approved.sh counts only reviews by the login that GitHub derives from this name.
+    name: "Paramorph Code Reviewer",
     public: "false",
     pull_requests: "write",
     url: "https://github.com/YuvrajGupta1808/paramorph-studio",

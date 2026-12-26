@@ -13,3 +13,9 @@ test("the App link fills in a private App with no webhook and only the rights th
     );
     assert.equal(settings.statuses, undefined);
 });
+
+test("the App link fills in the name whose reviews the merge script counts", () => {
+    const link = new URL(appRegistrationLink());
+
+    assert.equal(link.searchParams.get("name"), "Paramorph Code Reviewer");
+});

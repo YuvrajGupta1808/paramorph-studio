@@ -1,6 +1,7 @@
-// The files that decide whether a review passes, waits for the owner or is skipped, and the owner's
-// approval by hand. By name, so that the reviewer reviews its other code itself. In lower case, like
-// the path they are compared with.
+// The files that decide whether a review passes, waits for the owner or is skipped, the owner's
+// approval by hand, and the script that merges only what is approved: nothing else checks the
+// approval. By name, so that the reviewer reviews its other code itself. In lower case, like the
+// path they are compared with.
 const APPROVAL_RULE_FILES: readonly string[] = [
     "reviewer/services/review/acceptpullrequest.ts",
     "reviewer/services/review/assesschange.ts",
@@ -8,6 +9,7 @@ const APPROVAL_RULE_FILES: readonly string[] = [
     "reviewer/services/review/protectedpaths.ts",
     "reviewer/services/review/releaseexception.ts",
     "reviewer/services/review/standardscopy.ts",
+    "standards/scripts/merge-approved.sh",
 ];
 const LICENSE_PATTERN = /^(licen[cs]e|copying)([.-].*)?$/;
 // At any depth: the sync folders under standards/ hold the workflows of every other repo, and

@@ -54,6 +54,6 @@ git clone --recurse-submodules https://github.com/YuvrajGupta1808/paramorph-stud
 
 This repo and every linked repo carry the same shared files. They are written once in `standards/` and copied out by the scripts in `standards/scripts/`. What each folder holds, the commands, the pipeline, the GitHub settings, the weekly sync and adding a repo are in [standards/README.md](standards/README.md).
 
-## Claude reviewer
+## Paramorph Code Reviewer
 
-`reviewer/` holds Claude reviewer, which reviews pull requests in every repo from the owner's Mac. Setup, commands and the rules it decides by are in [reviewer/README.md](reviewer/README.md).
+`reviewer/` holds Paramorph Code Reviewer, which reviews pull requests in every repo from the owner's Mac. Setup, commands and the rules it decides by are in [reviewer/README.md](reviewer/README.md).

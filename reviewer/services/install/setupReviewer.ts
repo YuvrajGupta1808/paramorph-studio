@@ -3,8 +3,8 @@ import { dirname, join } from "node:path";
 import type { RepositoryIdentity } from "../../models/repositoryIdentity.ts";
 import type { ReviewerSettings } from "../../models/reviewerSettings.ts";
 import type { ReviewGateway } from "../../models/reviewGateway.ts";
-import type { ReviewerPaths } from "../../utils/reviewerPaths.ts";
 import { fail, type Result, succeed } from "../../utils/result.ts";
+import type { ReviewerPaths } from "../../utils/reviewerPaths.ts";
 import type { Terminal } from "../../utils/terminal.ts";
 import { readJsonFile, writeJsonFile } from "../state/jsonFile.ts";
 import { isAppId, loadSettings, saveSettings } from "../state/settingsStore.ts";
@@ -16,7 +16,7 @@ import type { LaunchAgentControl } from "./launchAgent.ts";
 
 /** What setup uses. */
 export interface SetupServices {
-    /** PARAMORPH_REVIEWER_APP_ID, the same variable configure-github.sh reads. */
+    /** PARAMORPH_REVIEWER_APP_ID. */
     appIdFromEnvironment: string | undefined;
     claudeSettingsFile: string;
     findCommand: (name: string) => Promise<string | null>;
