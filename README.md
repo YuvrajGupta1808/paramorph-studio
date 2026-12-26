@@ -6,7 +6,7 @@ A CAD app for single parts. People open or draw a part, say what to change in pl
 
 ## Status
 
-Planning stage. The repos and their shared engineering standards are set up, and no features are built yet.
+Planning stage. The repos and their shared engineering standards are set up. The Today columns in the [product requirements](docs/product-requirements.md) say what exists so far.
 
 ## How we work
 

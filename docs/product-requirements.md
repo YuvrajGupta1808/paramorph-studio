@@ -4,7 +4,7 @@ Paramorph Studio is an open-source CAD app for single parts. People draw the usu
 
 ## About this file
 
-This file is the source of Paramorph Studio's public product requirements. A requirement is changed here, through a pull request.
+This file is the source of Paramorph Studio’s public product requirements. A requirement is changed here, through a pull request.
 
 The repo is public, so this file leaves out:
 
@@ -64,7 +64,7 @@ The core is stage 1, BASE-2 from stage 2, AI-7, and the CHG rows of stage 3 that
 
 ## Login and accounts
 
-These belong to the first public version. Login, including Google sign-in, was asked for on Dec 25. Nothing exists yet: Chili3D has no accounts, and the `identity` and `server` repos hold no code.
+These belong to the first public version. Login, including Google sign-in, was asked for on Dec 25, 2026. Nothing exists yet: Chili3D has no accounts, and the `identity` and `server` repos hold no code.
 
 | ID | What it must do | How to test it | Priority | Today |
 | --- | --- | --- | --- | --- |
@@ -81,7 +81,7 @@ These belong to the first public version. Login, including Google sign-in, was a
 
 ## What Chili3D gives Paramorph
 
-The `app` repo is a fork of Chili3D 0.8.0. This list comes from its menus and code. On Dec 25 its 9,979 tests passed, and the app opened and drew a box. The other features haven’t been tried by hand. The Plan column is a proposal. These rows have no test or priority of their own.
+The `app` repo is a fork of Chili3D 0.8.0. This list comes from its menus and code. On Dec 25, 2026, its 9,979 tests passed, and the app opened and drew a box. The other features haven’t been tried by hand. The Plan column is a proposal. These rows have no test or priority of their own.
 
 | ID | Feature | What it includes | Plan |
 | --- | --- | --- | --- |
@@ -125,7 +125,7 @@ These belong to the first public version, except AI-7, which the core already ne
 
 ## Paramorph’s own features
 
-These are the parts Paramorph adds itself, grouped by the five stages in [Main features at a glance](#main-features-at-a-glance).
+These are the parts Paramorph adds or finishes itself, grouped by the five stages in [Main features at a glance](#main-features-at-a-glance). REL comes last, because it follows releases. The Today column says which rows start from Chili3D’s code.
 
 ### CHK: the checker, stage 1
 
@@ -198,7 +198,7 @@ These are the parts Paramorph adds itself, grouped by the five stages in [Main f
 
 ### REL: putting it online
 
-These follow releases, not stages, so the third column says when each one is due. All three due dates fall within the first public version, because that version needs every Must row here to pass.
+The third column says by which release each row is due. All three due dates fall within the first public version, because that version needs every Must row here to pass.
 
 | ID | What it must do | Due by | How to test it | Priority | Today |
 | --- | --- | --- | --- | --- | --- |
@@ -221,13 +221,13 @@ These follow releases, not stages, so the third column says when each one is due
 
 ## Limits to work within
 
-**.NET is the main language for what Paramorph builds.** Chili3D itself is TypeScript and C++, with no Python in it.
+**.NET is the main platform for what Paramorph builds.** Chili3D itself is TypeScript and C++, with no Python in it.
 
 **The Google setup is written as code.** Every server, database and setting on Google Cloud should come from files in a repo, so the whole setup can be rebuilt from them.
 
 - **Open source license:** Chili3D is under the [AGPL](https://choosealicense.com/licenses/agpl-3.0/), so anyone who uses a changed version online must be offered its source. This is a reading of the license, not legal advice. The `app`, [`checker`](https://github.com/YuvrajGupta1808/paramorph-checker) and [`infra`](https://github.com/YuvrajGupta1808/paramorph-infra) repos carry this license. The other repos, this one included, have no license file.
 - **Sketch solver:** the part that solves sketch constraints isn’t open source. Its license allows free use only inside Chili3D and apps based on it.
-- **The checker isn’t fully independent:** it and the app use the same geometry engine, Open CASCADE 8.0.1, so one engine fault could fool both. CHK-4 exists because that engine failed on nearly identical shapes on Dec 21.
+- **The checker isn’t fully independent:** it will use the same geometry engine as the app, Open CASCADE 8.0.1, so one engine fault could fool both. CHK-4 exists because that engine failed on nearly identical shapes on Dec 21, 2026.
 - **Imported parts have no history:** Paramorph changes their shape, but can’t give them editable steps.
 - **Safety rules:** the Dev Bible says how to treat uploaded files and AI answers ([Development assumptions](../standards/dev-bible.md#development-assumptions)), how to keep sign-ins and secrets safe ([Security](../standards/dev-bible.md#security)), and how to check geometry ([Testing](../standards/dev-bible.md#testing)). Its geometry rule also covers the tests here that name only a volume: numbers within a named tolerance for volume, bounding box and leftover volume.
 - **Browser:** the app needs WebAssembly and WebGL 2, which current browsers have.
