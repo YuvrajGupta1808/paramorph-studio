@@ -16,12 +16,7 @@ Today the bot posts a check, "Claude reviewer", beside its review. That check st
 - The look of the comments. That is plan 2.
 - Any change to a GitHub setting, ruleset or App permission.
 - What blocks and what waits for the owner. Those rules stay as they are.
-- A sign on the pull request that a review is running. `status` shows it.
-
-## Waits for the owner's decision
-
-1. **One review for each commit.** Today every merge into `develop` makes the bot review all other open pull requests again, although their code is the same. The repeat stops nothing, because no merge waits for it, and it finds new small points in unchanged code: one commit of pull request 19 was reviewed four times. This plan reviews a commit once. What is lost: a change is not read again against what was merged after its review. If the owner wants to keep the repeat, each review also records the target's commit, and the merge script compares it.
-2. **The merge script on the protected list.** It becomes the only place that checks the approval, so a change to it would wait for the owner. Recommended: yes.
+- A sign on the pull request that a review is running. The log shows it.
 
 ## What was tested first
 
@@ -34,7 +29,8 @@ So the merge script checks the approval, not GitHub. GitHub could check it only 
 ## Before this plan
 
 - Pull request 26, the short protected list. Without it almost every change in this repo waits for the owner, and nearly nothing gets approved.
-- Pull request 36, which names the pull request in every log line.
+- Pull request 36, which names the pull request in every log line. Merged.
+- Plan 2's step 3 before this plan's step 4, because both change `decideReview.ts`.
 
 The other three parts of the parallel reviews come after plan 2's step 8, because the owner put the reviewer without a check and the new format first on 2026-12-26. They change the same files, so they are adapted to this plan then. Every version installed from here on is exactly `develop`. Until those parts are merged, the installed bot reviews one pull request at a time instead of up to 12.
 
@@ -51,7 +47,7 @@ All paths are under `reviewer/` unless they start with another top-level folder.
 | Something blocks | A review that requests changes |
 | Only the owner can decide | A review that comments, headed "Waiting for the owner", with the reasons |
 | Three attempts failed | A review that comments, headed "The review could not finish". The log has the error |
-| Claude's plan limit is reached, Claude is overloaded, or the pull request was closed meanwhile | Nothing. `status` and the log show it |
+| Claude's plan limit is reached, Claude is overloaded, or the pull request was closed meanwhile | Nothing. The log shows it |
 
 After a new push, GitHub goes on showing the old approval. It stands for the old commit only: the merge script and the release rule compare commits.
 
@@ -68,7 +64,7 @@ The App's own reviews replace the check as the record. GitHub gives each review 
 | Does it wait for the owner? | The newest App review of its head has the state `COMMENTED`. `waiting` and `accept` print its heading, read from the text, so "The review could not finish" is told apart |
 | Did a merged pull request pass? | The newest App review of its last head commit has the state `APPROVED` |
 
-- `needsReview` reads CI first. While `ci / passed` is not green, it takes no lock and writes no log line. `review` by hand then says that CI is not green.
+- `needsReview` runs before the lock and reads CI first. While `ci / passed` is not green, it takes no lock and writes no log line. The saved branch `scratch/next-2b-ask` already asks before the lock, and step 4 takes that part over. `review` by hand then says that CI is not green.
 - The lock moves from the head commit to the pull request. Two pull requests with one head commit share a check today, but each has its own reviews.
 - A changed target branch, unlike a moved one, restarts a running review. For a finished review, CI runs again when the target is edited, and its policy step refuses a branch that does not fit the new target.
 - The reviewer posts nothing for a target other than `develop` or `main`, also when `review` is started by hand. CI does not run there, so an approval of a smaller difference could otherwise be carried back to `develop`.
@@ -115,37 +111,38 @@ The ruleset file `standards/github-settings/claude-reviewer/ruleset.json` and th
 
 ## Steps
 
-Each step is one pull request into `develop`. Sizes are estimates of changed lines with tests.
+Each step is one pull request into `develop`. Sizes are estimates of changed lines with tests. Steps 1, 2 and 4 change protected files, such as `acceptPullRequest.ts`, `releaseException.ts`, `protectedPaths.ts` and `decideReview.ts`, so they wait for the owner.
 
 ### Phase 1: backend, in `reviewer/`
 
-- [ ] 1. `feat(reviewer): read results from the reviews` (about 300).
+- [x] 1. `feat(reviewer): read results from the reviews` (about 300).
   - The App's login, and the newest App review of a commit in the gateway. `mergedHeadCommits` also returns the pull request's number.
   - The release rule and `waiting` read reviews instead of checks.
   - `accept` posts the approving review, beside the check.
 
 ### Phase 2: DevOps, scripts and standards
 
-It changes nothing in `reviewer/`'s code, so it runs beside step 1.
+It is built beside step 1 and merged after it, because the merge script finds an accepted pull request only once step 1 is installed.
 
-- [ ] 2. `feat(standards)!: merge once the reviewer has approved` (about 350).
+- [ ] 2. `feat(standards)!: merge once the reviewer has approved` (about 400).
   - `merge-approved.sh` in place of `auto-merge.sh`, and the ruleset and flag removed, with their script tests.
   - The Dev Bible's lines on the reviewer, merging, `accept` and attribution, and its copy in `CLAUDE.md`. They name no severity, so plan 2 needs no second sync.
-  - `merge-approved.sh` joins the protected list, if the owner agrees.
+  - `merge-approved.sh` joins the protected list (`protectedPaths.ts`, its test and the README).
   - The name outside `reviewer/`, one comment in `reusable-ci.yml` included. `.plans/0017-claude-reviewer.md` is closed, because it still asks for the ruleset.
 
 ### Phase 3: backend, the check goes
 
-- [ ] 3. `feat(reviewer)!: review without a check` (probably over 600, most of it removed lines and tests). It is split if a part can stand alone.
-  - `needsReview`, `reviewPullRequest` and `accept` use reviews only. A failed or running CI posts nothing, so that branch leaves `decideReview.ts`.
-  - Posting once, and giving up.
+- [ ] 3. `fix(reviewer): post a review once and give up after three attempts` (about 350). "Posting once, and giving up", still beside the check. It takes over the part of `scratch/next-2c-overload` that recognises an overloaded Claude, so an overload is tried again and does not count as an attempt. Without that, three overloads in a row would leave a commit without a review.
+- [ ] 4. `feat(reviewer)!: review without a check` (probably over 600, most of it removed lines and tests).
+  - `needsReview`, `reviewPullRequest` and `accept` use reviews only, with one lock for each pull request. A failed or running CI posts nothing, so that branch leaves `decideReview.ts`.
   - The check's functions and `checkMarker.ts` go. What reads `ci / passed` stays. The token and the form for a new App ask for `checks: read`.
   - `dryRuns.ts` and `reviewCommand.ts` print the decision without a check's result.
-  - The name and the new behaviour in `reviewer/`, its README included. It moves this plan to the archive.
+  - The new name in the review's heading, and the README's text on the check.
+- [ ] 5. `refactor(reviewer): use one name for the reviewer` (about 200). The new name in the rest of `reviewer/`, its README included. It moves this plan to the archive.
 
 ### Phase 4: rollout on the owner's Mac
 
-After step 3, while no review runs: pause, install `develop`, resume, and watch the first poll. Then merge `develop` into each open pull request once. The new commit has no old check, and gets its review.
+After step 4: pause, wait until the log says "not polled: the reviewer is paused", because a pause does not stop a poll that already runs, then install `develop`, resume, and watch the first poll. Then merge `develop` into each open pull request once. The new commit has no old check, and gets its review.
 
 To go back, install the version from before.
 
@@ -159,7 +156,9 @@ The other repos get the new Dev Bible lines through the weekly merge and the syn
 | --- | --- |
 | 1 | A review by another account, by another bot, or of another commit does not count. The newest of several counts, also on a second page. A release counts a merged change with an approval, and not one whose newest review of that commit requests changes, comments or was dismissed. An accepted change counts and no longer waits |
 | 2 | `merge-approved.sh` stops for a closed pull request, a draft, another target branch, a CI run that is queued or running, no review, a review of an older commit, a request for changes on a later page than an approval, a dismissed approval and an approval by another account. It squashes into `develop`, makes a merge commit into `main` and from `main` into `develop`, and always passes the head commit |
-| 3 | A target other than `develop` or `main` gets no review, also by hand. One test per row of "What a pull request shows" and of "Where the state lives". No call creates a check. A lost answer posts no second review, and one that never arrived is posted without a second run of Claude. After three failures Claude does not start again. `git grep -i "claude reviewer"` finds only `.plans/` |
+| 3 | A lost answer posts no second review, and one that never arrived is posted without a second run of Claude. After three failures Claude does not start again. An overload is not counted |
+| 4 | A target other than `develop` or `main` gets no review, also by hand. One test per row of "What a pull request shows" and of "Where the state lives". No call creates a check. While CI is not green, no lock is taken |
+| 5 | `git grep -i "claude reviewer"` finds only `.plans/` |
 
 On GitHub: a pull request whose CI passed shows green checks only, and the bot's verdict stands under "Reviewers".
 
@@ -173,6 +172,8 @@ On GitHub: a pull request whose CI passed shows green checks only, and the bot's
 ## Decisions
 
 - The owner decided on 2026-12-26 that the bot is a reviewer and not part of CI, and that its approval is what lets a change go forward. This replaces the planned name `ci / code review` for the check.
+- The bot reviews each commit once: again only after a new push, or when somebody asks with `review`. The owner decided that on 2026-12-26. Before, every merge into `develop` made it review all other open pull requests again, although their code was the same: one commit of pull request 19 was reviewed four times. What is lost: a change is not read again against what was merged after its review.
+- A change to the merge script always waits for the owner, because the script is the only place that checks the approval. The owner decided that on 2026-12-26.
 - Every thread still has to be resolved before a merge. The owner decided that on 2026-12-25.
 - Small findings, advice included, are fixed in the same pull request or rejected with a reason. The owner decided that on 2026-12-26.
 
