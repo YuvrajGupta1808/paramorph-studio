@@ -103,26 +103,28 @@ test("a state that stays taken is reported in the words the README tells the own
     });
 });
 
-for (const [failure, breakChange] of Object.entries<(store: StateStore, stateFile: string) => Promise<unknown>>({
-    "ends in an exception": (store) =>
-        store.update(() => {
+test("a change that ends in an exception throws it and gives the lock back", async () => {
+    await withStore(async (store, stateFile) => {
+        const change = store.update(() => {
             throw new Error("a bug");
-        }),
-    "finds a damaged file": async (store, stateFile) => {
-        await writeFile(stateFile, '{"paused":"maybe"}');
-        return store.update((state) => state);
-    },
-})) {
-    test(`a change that ${failure} gives the lock back`, async () => {
-        await withStore(async (store, stateFile) => {
-            await breakChange(store, stateFile).catch(() => null);
-
-            const lock = await takeFileLock(`${stateFile}.lock`);
-
-            assert.equal(lock.isOk, true);
         });
+
+        await assert.rejects(change, /^Error: a bug$/);
+        const lock = await takeFileLock(`${stateFile}.lock`);
+        assert.equal(lock.isOk, true);
     });
-}
+});
+
+test("a change that finds a damaged file fails and gives the lock back", async () => {
+    await withStore(async (store, stateFile) => {
+        await writeFile(stateFile, '{"paused":"maybe"}');
+
+        const updated = await store.update((state) => state);
+
+        const lock = await takeFileLock(`${stateFile}.lock`);
+        assert.deepEqual([updated.isOk, lock.isOk], [false, true]);
+    });
+});
 
 test("the ledger and the record of a poll report a state that stays taken, and never throw", async () => {
     await withStore(async (store, stateFile) => {

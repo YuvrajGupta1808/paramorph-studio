@@ -4,7 +4,7 @@ import { randomBytes } from "node:crypto";
 import { lstat, mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { CLAUDE_TIMEOUT_MILLISECONDS, ClaudeCodeReviewer } from "../../services/claude/claudeCodeReviewer.ts";
+import { ClaudeCodeReviewer } from "../../services/claude/claudeCodeReviewer.ts";
 import { reviewPullRequest, type ReviewOutcome } from "../../services/review/reviewPullRequest.ts";
 import { createWorkspaceOpener } from "../../services/workspace/jobWorkspace.ts";
 import { findExecutable } from "../../utils/findExecutable.ts";
@@ -16,6 +16,7 @@ import { FakeLedger, fixedClock, RecordingLogger, takeAnyLock } from "../fakes/f
 import { type DryRunCase, loadDryRunCases, readFolder } from "./dryRunCases.ts";
 import { buildDryRunRepository, type DryRunRepository } from "./dryRunRepository.ts";
 
+const CLAUDE_TIMEOUT_MILLISECONDS = 25 * 60 * 1000;
 // Set this to another Dev Bible, for example the one on main, to test a repo that is not synced yet.
 const DEV_BIBLE_FILE = process.env.PARAMORPH_DRY_RUN_DEV_BIBLE_FILE ?? join(import.meta.dirname, "..", "..", "..", "standards", "dev-bible.md");
 const FIXTURES_DIRECTORY = join(import.meta.dirname, "fixtures");
