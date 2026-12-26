@@ -15,17 +15,34 @@ export interface InstallationTokenOptions {
     readPrivateKey: () => Promise<Result<string>>;
 }
 
+interface Installation {
+    /** Null when GitHub's answer names none. */
+    appSlug: string | null;
+    id: number;
+}
+
 interface CachedToken {
     expiresAt: number;
     token: string;
 }
 
+// GitHub adds this to an App's slug where it shows the App as an author.
+const BOT_LOGIN_SUFFIX = "[bot]";
 // GitHub's installation tokens last one hour, and one this close to expiry is replaced. Every
 // single request asks for its token again, so the length of a review does not matter. Two uses
 // hold one token for longer. A git fetch ends within GIT_TIMEOUT_MILLISECONDS in main.ts, which
 // this margin covers. A paged list uses one token for all its pages. With slow answers and
 // retries on many pages it can outlast the margin: the list then fails, and nothing passes.
 const REFRESH_MARGIN_MILLISECONDS = 20 * 60 * 1000;
+
+function readInstallation(body: unknown): Installation | null {
+    const response = body as { app_slug?: unknown; id?: unknown } | null;
+    if (typeof response?.id !== "number") {
+        return null;
+    }
+    const appSlug = typeof response.app_slug === "string" && response.app_slug !== "" ? response.app_slug : null;
+    return { appSlug, id: response.id };
+}
 
 function readTokenResponse(body: unknown): Result<CachedToken> {
     const response = body as { expires_at?: unknown; token?: unknown } | null;
@@ -37,6 +54,7 @@ function readTokenResponse(body: unknown): Result<CachedToken> {
 
 /** Mints one-hour installation tokens, each limited to one repo and to the rights asked for. */
 export class InstallationTokens {
+    #appLogin: string | null = null;
     #cache = new Map<string, CachedToken>();
     #options: InstallationTokenOptions;
 
@@ -65,6 +83,30 @@ export class InstallationTokens {
         return succeed(minted.value.token);
     }
 
+    /**
+     * Gives the login that GitHub shows on what the App posts. It is the same in every repo, so it is read once.
+     * @param repository A repo the App is installed on.
+     * @returns The login, such as "paramorph-code-reviewer[bot]", or a failure when GitHub does not give it.
+     */
+    async readAppLogin(repository: RepositoryIdentity): Promise<Result<string>> {
+        if (this.#appLogin !== null) {
+            return succeed(this.#appLogin);
+        }
+        const authorization = await this.#appAuthorization();
+        if (!authorization.isOk) {
+            return authorization;
+        }
+        const installation = await this.#findInstallation(repository, authorization.value);
+        if (!installation.isOk) {
+            return installation;
+        }
+        if (installation.value.appSlug === null) {
+            return fail("invalid-output", `the App installation of ${repository.name} names no App`);
+        }
+        this.#appLogin = `${installation.value.appSlug}${BOT_LOGIN_SUFFIX}`;
+        return succeed(this.#appLogin);
+    }
+
     async #appAuthorization(): Promise<Result<string>> {
         const privateKey = await this.#options.readPrivateKey();
         if (!privateKey.isOk) {
@@ -77,28 +119,33 @@ export class InstallationTokens {
         }
     }
 
+    async #findInstallation(repository: RepositoryIdentity, authorization: string): Promise<Result<Installation>> {
+        const response = await this.#options.api.request({
+            authorization,
+            method: "GET",
+            path: `/repos/${repository.owner}/${repository.name}/installation`,
+        });
+        if (!response.isOk) {
+            return response;
+        }
+        const installation = readInstallation(response.value.body);
+        return installation === null ? fail("invalid-output", `no App installation found for ${repository.name}`) : succeed(installation);
+    }
+
     async #mint(repository: RepositoryIdentity, permissions: TokenPermissions): Promise<Result<CachedToken>> {
         const authorization = await this.#appAuthorization();
         if (!authorization.isOk) {
             return authorization;
         }
-        const installation = await this.#options.api.request({
-            authorization: authorization.value,
-            method: "GET",
-            path: `/repos/${repository.owner}/${repository.name}/installation`,
-        });
+        const installation = await this.#findInstallation(repository, authorization.value);
         if (!installation.isOk) {
             return installation;
-        }
-        const installationId = (installation.value.body as { id?: unknown } | null)?.id;
-        if (typeof installationId !== "number") {
-            return fail("invalid-output", `no App installation found for ${repository.name}`);
         }
         const response = await this.#options.api.request({
             authorization: authorization.value,
             body: { permissions, repositories: [repository.name] },
             method: "POST",
-            path: `/app/installations/${installationId}/access_tokens`,
+            path: `/app/installations/${installation.value.id}/access_tokens`,
         });
         return response.isOk ? readTokenResponse(response.value.body) : response;
     }

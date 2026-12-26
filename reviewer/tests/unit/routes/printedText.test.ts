@@ -2,7 +2,6 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { reviewCommand } from "../../../routes/reviewCommand.ts";
 import { waitingCommand } from "../../../routes/waitingCommand.ts";
-import { formatCheckMarker } from "../../../services/review/checkMarker.ts";
 import { aFinding, aPullRequest, BASE_COMMIT, HEAD_COMMIT } from "../../fakes/builders.ts";
 import { aCommandWorld } from "../../fakes/fakeCommandContext.ts";
 import { FakeClaude } from "../../fakes/fakeServices.ts";
@@ -15,8 +14,7 @@ test("waiting prints pull request titles with control codes shown as plain marks
     const { context, remove, terminal, world } = await aCommandWorld();
     t.after(remove);
     world.gateway.pullRequests.set(12, aPullRequest({ title: `fix: tidy${HIDING_CODES}` }));
-    const output = { summary: "", title: `Waiting for the owner\r` };
-    await world.gateway.createFinishedCheck({ commitId: HEAD_COMMIT, conclusion: "action_required", detailsUrl: "", externalId: formatCheckMarker({ baseCommitId: BASE_COMMIT, isAccepted: false }), output });
+    await world.gateway.postReview(12, { body: `## Claude reviewer: Waiting for the owner${HIDING_CODES}\n\n- A reason.`, commitId: HEAD_COMMIT, event: "COMMENT" });
 
     await waitingCommand.run([], context);
 

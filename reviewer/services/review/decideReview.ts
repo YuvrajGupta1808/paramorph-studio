@@ -24,7 +24,7 @@ export const CHANGED_LINES_LIMIT = 3000;
 export const PIPELINE_FAILED_HEADLINE = "Changes requested: ci / passed failed";
 
 const EXEMPTION_REASONS: Readonly<Record<ReviewExemption, string>> = {
-    "release-of-passed-work": "Every commit came from a pull request that passed this check.",
+    "release-of-passed-work": "Every commit came from a pull request that the reviewer approved.",
     "standards-copy": "Every changed file is an exact copy of the standards on paramorph-studio's main.",
 };
 
