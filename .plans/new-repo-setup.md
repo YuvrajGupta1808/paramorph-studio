@@ -67,7 +67,7 @@ Those pull requests are opened, reviewed and left for the owner. Nobody runs the
 - [ ] Step 3, one in each new repo, `develop` into `main`, titled `chore(release): weekly sync`. It holds only step 2's commit
 - [ ] Setup B again, which turns on CodeQL now that `main` has workflow files
 - [ ] Step 4, one in each new repo, `chore/dev-bible` (about 244 lines): `CLAUDE.md`. Waits for the owner
-- [ ] Step 5, paramorph-studio, `chore/link-new-repos` (about 40 lines): `.gitmodules`, two pins, two README rows, and a test that compares the reviewer's list with `.gitmodules`. Waits for step 4 and for the owner
+- [ ] Step 5, paramorph-studio, `chore/link-new-repos` (about 40 lines): `.gitmodules`, two pins, two README rows, and the reviewer's list test changed to compare both ways with `.gitmodules`. It also removes the note in `paramorphRepositories.ts` that the two repos are listed before they are linked. Waits for step 4 and for the owner
 - [ ] Step 6, paramorph-studio, `docs/adding-a-repo` (about 20 lines): "Adding a repo" gains the App, the reviewer's list and setup, and the order above. Waits for pull request 20
 
 The steps run in this order. Steps 2 to 4 run in both new repos at the same time.
@@ -143,7 +143,7 @@ The test goes in `reviewer/tests/unit/models/paramorphRepositories.test.ts`, whi
 
 ### Steps 5 and 6
 
-- `bash scripts/tests/run.sh` passes. The new test fails when an entry is removed from either the reviewer's list or `.gitmodules`.
+- `bash scripts/tests/run.sh` passes. After step 5, the list test fails when an entry is removed from either the reviewer's list or `.gitmodules`.
 - `git clone --recurse-submodules` of the branch checks out eight submodules, and each new pin is the tip of that repo's `main`.
 - After step 5 merges, the nightly drift job on `develop` reports nothing for `checker` or `infra` beyond the table above.
 - Every command and path in the new "Adding a repo" text has been run or opened.
@@ -159,7 +159,7 @@ The test goes in `reviewer/tests/unit/models/paramorphRepositories.test.ts`, whi
 
 - The reviewer's list changes before the repos are linked. The other order would leave the first pull requests in both repos without a review.
 - The comments and documents say "every repo" instead of "nine", so the next new repo does not make them wrong.
-- The test against `.gitmodules` arrives in step 5, because the two lists differ until then.
+- The list test checks one way until step 5: every repo in `.gitmodules` is on the reviewer's list. The two lists differ until then, so the other way starts in step 5.
 - `CLAUDE.md` is written from `develop`'s Dev Bible, because the drift check compares with `develop`.
 - This plan stays on its branch, because a chore needs no plan in the repo.
 
