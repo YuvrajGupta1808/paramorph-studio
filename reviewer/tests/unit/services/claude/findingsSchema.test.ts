@@ -26,6 +26,27 @@ test("a finding about a file outside the change is rejected", () => {
     assert.deepEqual([outside.isOk, unjudgedOutside.isOk], [false, false]);
 });
 
+test("a finding with each known severity is accepted as it is", () => {
+    const severities = ["critical", "warning", "suggestion"] as const;
+
+    const answers = severities.map((severity) => validateFindings({ findings: [aFinding({ severity })], notJudged: [] }, CHANGED));
+
+    assert.deepEqual(answers.map((findings) => findings.isOk && findings.value.findings[0]?.severity), severities);
+});
+
+test("one finding with an unknown severity, such as an earlier name, rejects the whole answer", () => {
+    const severities = ["advice", "blocking", "Critical", "info", "", null];
+
+    const answers = severities.map((severity) => validateFindings({ findings: [aFinding(), { ...aFinding(), severity }], notJudged: [] }, CHANGED));
+
+    const messages = answers.map((findings) => (findings.isOk ? "accepted" : findings.error.message));
+    assert.deepEqual(messages, severities.map(() => "a finding has a severity other than critical, suggestion or warning"));
+});
+
+test("the schema given to Claude allows the three severities and no other", () => {
+    assert.deepEqual(FINDINGS_JSON_SCHEMA.properties.findings.items.properties.severity.enum, ["critical", "suggestion", "warning"]);
+});
+
 test("a finding with a bad severity, line or extra field is rejected", () => {
     const answers = [
         { findings: [{ ...aFinding(), severity: "approve" }], notJudged: [] },

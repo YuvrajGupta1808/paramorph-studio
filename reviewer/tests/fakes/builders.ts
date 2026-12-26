@@ -65,9 +65,9 @@ export function aChangeSet(overrides: Partial<ChangeSet> = {}): ChangeSet {
     };
 }
 
-/** @returns A finding about src/volume.ts. */
+/** @returns A warning about src/volume.ts. */
 export function aFinding(overrides: Partial<Finding> = {}): Finding {
-    return { evidence: "return width * depth;", file: "src/volume.ts", line: 3, rule: "Every behaviour change ships with a test.", severity: "blocking", ...overrides };
+    return { evidence: "return width * depth;", file: "src/volume.ts", line: 3, rule: "Every behaviour change ships with a test.", severity: "warning", ...overrides };
 }
 
 /** @returns What one Claude review cost. */

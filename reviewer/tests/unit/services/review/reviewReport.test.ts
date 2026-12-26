@@ -6,15 +6,15 @@ import { toInlineCode } from "../../../../utils/markdownText.ts";
 import { aFinding, aUsage, BASE_COMMIT, HEAD_COMMIT, TEST_PRIVATE_KEY_PEM } from "../../../fakes/builders.ts";
 
 function reportWith(evidence: string) {
-    const findings = { findings: [aFinding({ evidence }), aFinding({ severity: "advice" })], notJudged: [{ file: "docs/logo.png", reason: "binary" }] };
+    const findings = { findings: [aFinding({ severity: "suggestion" }), aFinding({ evidence }), aFinding({ severity: "critical" })], notJudged: [{ file: "docs/logo.png", reason: "binary" }] };
     const decision = decideReview({ changedLineCount: 10, exemption: null, findings: findings.findings, notJudged: findings.notJudged, pipelineState: "passed", protectedPaths: [] });
     return buildReviewReport({ baseBranch: "develop", baseCommitId: BASE_COMMIT, decision, findings, headCommitId: HEAD_COMMIT, usage: aUsage() });
 }
 
-test("the report lists blocking findings, advice and what was not judged", () => {
+test("the report lists critical findings, warnings, suggestions and what was not judged, in that order", () => {
     const report = reportWith("return width * depth;");
 
-    assert.match(report.body, /### Blocking[\s\S]*### Advice[\s\S]*### Not judged/);
+    assert.match(report.body, /### Critical[\s\S]*### Warnings[\s\S]*### Suggestions[\s\S]*### Not judged/);
     assert.equal(report.checkOutput.summary, report.body);
 });
 
@@ -119,8 +119,8 @@ test("a key split over several findings shows no part of itself", () => {
 
 test("a long real file name shows in the report, as a finding's file and as a protected file", () => {
     const path = "packages/parametric/src/sketch/commands/sketchToggleConstruction.ts";
-    // Advice, so the decision still lists the protected files.
-    const findings = { findings: [{ ...findingAt(path, "evidence"), severity: "advice" as const }], notJudged: [] };
+    // A suggestion, so the decision still lists the protected files.
+    const findings = { findings: [{ ...findingAt(path, "evidence"), severity: "suggestion" as const }], notJudged: [] };
 
     const report = reportFor([`.github/workflows/${path}`], findings);
 

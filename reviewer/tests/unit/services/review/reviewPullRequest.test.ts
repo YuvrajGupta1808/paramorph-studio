@@ -62,7 +62,7 @@ test("a failed CI requests changes and fails the check without asking Claude", a
     assert.equal(world.claude.prompts.length, 0);
 });
 
-test("a blocking finding requests changes and fails the check", async () => {
+test("a warning requests changes and fails the check", async () => {
     const world = worldWith();
     useClaude(world, new FakeClaude({ findings: [aFinding()], notJudged: [] }));
 
@@ -72,7 +72,7 @@ test("a blocking finding requests changes and fails the check", async () => {
     assert.equal(world.gateway.latestCheckOn(HEAD_COMMIT)?.conclusion, "failure");
 });
 
-test("a blocking finding requests changes even when a protected file also changed", async () => {
+test("a warning requests changes even when a protected file also changed", async () => {
     const world = worldWith();
     world.workspaces.changeSet = aChangeSet({ changedFiles: [aChangedFile(), aChangedFile({ path: ".github/workflows/ci.yml" })] });
     useClaude(world, new FakeClaude({ findings: [aFinding()], notJudged: [] }));
@@ -92,9 +92,9 @@ test("a clean change is approved and passes the check", async () => {
     assert.equal(world.gateway.latestCheckOn(HEAD_COMMIT)?.conclusion, "success");
 });
 
-test("advice alone does not stop an approval", async () => {
+test("suggestions alone do not stop an approval", async () => {
     const world = worldWith();
-    useClaude(world, new FakeClaude({ findings: [aFinding({ severity: "advice" })], notJudged: [] }));
+    useClaude(world, new FakeClaude({ findings: [aFinding({ severity: "suggestion" })], notJudged: [] }));
 
     await review(world);
 
