@@ -28,7 +28,7 @@ function describeState(state: Result<ReviewerState>): string[] {
 
 /**
  * Reads how the reviewer stands: set up or not, the LaunchAgent, the key (present or not,
- * never its value), and the last poll.
+ * never its value), and the last round of the poll.
  * @param sources The stores and launchctl.
  * @returns One line per fact.
  */
