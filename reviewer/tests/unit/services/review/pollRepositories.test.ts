@@ -108,6 +108,16 @@ for (const [answer, summary] of [
     });
 }
 
+test("a poll goes on to the next pull request when a posted review cannot be recorded", async () => {
+    const second = aPullRequest({ headCommitId: "f".repeat(40), number: 13 });
+    const world = worldWith([aPullRequest(), second]);
+    world.ledger.clearAttempts = async () => fail("unavailable", "the state is locked");
+
+    await poll(world);
+
+    assert.deepEqual(world.gateway.postedReviews.map((posted) => posted.pullRequestNumber), [12, 13]);
+});
+
 test("an owner's accept stands when the target branch moves", async () => {
     const world = worldWith([aPullRequest()]);
     await world.gateway.createFinishedCheck({

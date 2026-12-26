@@ -124,11 +124,11 @@ Setup writes a launcher to `~/Library/Application Support/claude-reviewer/bin/cl
 
 ### When a lock stays
 
-When a command or `poll.log` says that a run is in progress, run the command again or wait for the next poll first: a lock whose process has ended is taken over. If the message stays:
+When a command or `poll.log` says that a run is in progress or that the lock was changing hands, run the command again or wait for the next poll first: a lock whose process has ended is taken over. If the message stays:
 
 1. Find the lock: `state.lock` when the message says that the state was not changed, and otherwise `run.lock`. When the message says that the lock was changing hands, the file to check is the one with `.takeover` at its end, for example `run.lock.takeover`.
 2. Read the process ID inside the file and check it with `ps -p <process ID>`. Delete the file only when that ID belongs to another program.
-3. When the file holds no process ID (the message says `process unknown`), delete it only when `pgrep -fl main.ts` lists no reviewer. Otherwise it stays until the Mac restarts.
+3. When the file holds no process ID, delete it only when `pgrep -fl main.ts` lists no reviewer. Otherwise it stays until the Mac restarts.
 
 ## Tests
 
