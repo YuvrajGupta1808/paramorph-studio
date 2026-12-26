@@ -105,5 +105,5 @@ The order matters. The new repo's first pull request needs a reviewer and the Gi
    2. Its `develop` into `main`, as in the weekly sync.
    3. `CLAUDE.md`, through a second pull request into `develop`. It waits for the owner, because the reviewer has no Dev Bible on the target branch to judge it against.
 7. Run step 4 again. CodeQL turns on only once `main` holds files it can scan.
-8. Point the submodule at the new `main` commit, add the repo to the table in the [main README](../README.md#repositories), and land both in paramorph-studio through one pull request.
+8. Point the submodule at the new `main` commit. In the table of the [main README](../README.md#repositories), add the repo, or remove "not linked yet" if it already has a row. Land both changes in paramorph-studio through one pull request.
 9. The first project of a new stack brings its tooling in the same pull request: for .NET a solution file, `Directory.Build.props` with warnings as errors and a `nuget` Dependabot entry; for Node a lock file, `lint`, `test` and `build` scripts and an `npm` entry.

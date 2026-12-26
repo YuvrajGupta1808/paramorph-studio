@@ -1,40 +1,35 @@
 # Paramorph Studio
 
-An AI CAD app that turns a text description or a frozen STEP file into an editable part, and proves the result is correct.
+A CAD app for single parts. People open or draw a part, say what to change in plain words, and see proof of what moved and what did not.
 
 > A paramorph is a crystal that keeps its outside shape while its inside structure changes.
-> Paramorph Studio does the same to a part: the shape stays identical, and a frozen solid becomes a list of editable steps.
 
 ## Status
 
-Planning stage. The repos and their shared engineering standards are set up, and no features are built yet.
+Planning stage. The repos and their shared engineering standards are set up. The Today columns in the [product requirements](docs/product-requirements.md) say what exists so far.
 
 ## How we work
 
-The [Dev Bible](standards/dev-bible.md) holds the rules every repo follows. The sync copies it into every repo's `CLAUDE.md`, so people and agents read the same text.
+The [Dev Bible](standards/dev-bible.md) holds the rules every repo follows. The sync copies it into the `CLAUDE.md` of this repo and every linked repo, so people and agents read the same text.
 
 ## Planned features
 
-| Feature | Input | Output |
-| --- | --- | --- |
-| Create | A text description | A new part made of editable steps |
-| Rebuild | A STEP file with no design steps | The same part as a list of editable steps |
-| Proof | Any result from the two features above | A match score, pass and fail checks, and any mismatch shown in red |
-
-The proof check is exact geometry, not a visual guess: the rebuilt shape is subtracted from the original, and the leftover volume has to be close to zero.
+The [product requirements](docs/product-requirements.md) say what the app must do, how each new requirement is tested, which version it belongs to, what comes from Chili3D, and what is out of scope for now.
 
 ## Repositories
 
-This repo is the parent. It holds this README and one folder per piece, and each folder is a link to its own repo.
+This repo is the parent. It holds the docs, the shared standards and the reviewer, plus one folder per piece, each a link to its own repo. A repo marked "not linked yet" has no folder here yet, and the sync and settings scripts skip it.
 
 | Folder | Repo | Role |
 | --- | --- | --- |
 | `app` | [paramorph-app](https://github.com/YuvrajGupta1808/paramorph-app) | The CAD app people see and use, a fork of Chili3D |
-| `core` | [paramorph-core](https://github.com/YuvrajGupta1808/paramorph-core) | Shared code: connection to the app, AI client, proof check, retry loop |
+| `core` | [paramorph-core](https://github.com/YuvrajGupta1808/paramorph-core) | Shared code: connection to the app, AI client, retry loop |
 | `server` | [paramorph-server](https://github.com/YuvrajGupta1808/paramorph-server) | The running backend: API, job runs, database, file storage |
 | `agent-create` | [paramorph-agent-create](https://github.com/YuvrajGupta1808/paramorph-agent-create) | AI agent for text → part |
-| `agent-rebuild` | [paramorph-agent-rebuild](https://github.com/YuvrajGupta1808/paramorph-agent-rebuild) | AI agent for STEP → editable steps |
+| `agent-rebuild` | [paramorph-agent-rebuild](https://github.com/YuvrajGupta1808/paramorph-agent-rebuild) | AI agent for STEP → editable steps, out of scope for now |
 | `identity` | [paramorph-identity](https://github.com/YuvrajGupta1808/paramorph-identity) | Sign-in and accounts |
+| `checker`, not linked yet | [paramorph-checker](https://github.com/YuvrajGupta1808/paramorph-checker) | The part checker: compares two STEP files and writes a receipt |
+| `infra`, not linked yet | [paramorph-infra](https://github.com/YuvrajGupta1808/paramorph-infra) | The Google Cloud setup, written as code |
 
 ## Getting the code
 
@@ -57,7 +52,7 @@ git clone --recurse-submodules https://github.com/YuvrajGupta1808/paramorph-stud
 
 ## Maintaining the repos
 
-Every repo carries the same shared files. They are written once in `standards/` and copied out by the scripts in `standards/scripts/`. What each folder holds, the commands, the pipeline, the GitHub settings, the weekly sync and adding a repo are in [standards/README.md](standards/README.md).
+This repo and every linked repo carry the same shared files. They are written once in `standards/` and copied out by the scripts in `standards/scripts/`. What each folder holds, the commands, the pipeline, the GitHub settings, the weekly sync and adding a repo are in [standards/README.md](standards/README.md).
 
 ## Claude reviewer
 
