@@ -40,7 +40,7 @@ The App's own reviews are the record of what is done. GitHub keeps the author, t
 
 ### Failures
 
-- After an error or a timeout nothing is posted, and the next poll tries again. After the third failed attempt at the same head commit, the reviewer posts a review that comments, "The review could not finish". So does the first one when `state.json` cannot be changed, because it cannot be counted. If that review cannot be posted, the next poll tries again without starting Claude. A later poll does not start Claude for this commit again, also when the target branch moves. A new commit or `review` by hand does.
+- After an error or a timeout nothing is posted, and the next poll tries again. After the third failed attempt at the same head commit, the reviewer posts a review that comments, "The review could not finish". So does the first one when `state.json` cannot be changed, because it cannot be counted. If that review cannot be posted, the next poll tries again without starting Claude. A later poll does not start Claude for this commit again, also when the target branch moves. A new commit or `review` by hand does. A `review` by hand that fails on a commit that already has a review is not tried again by a poll. Run it again by hand.
 - An attempt counts only once `ci / passed` was green. A result of CI, a review list or a pull request that cannot be read before that is logged, and every poll tries again.
 - A review is sent to GitHub once. When the answer is lost, the reviewer reads the reviews of that commit and sends it again only when it did not arrive, at most 3 times in all.
 - A review that ends in an exception does not stop the others. The poll does not take that pull request again, and it exits with a failure at its end.
