@@ -1,7 +1,7 @@
 # Claude reviewer
 
 - Issue: #17
-- Status: Active
+- Status: Closed on 2026-12-26, replaced by `0017-review-without-check.md`
 - Started: 2026-12-25
 
 ## Goal
@@ -27,8 +27,9 @@ Every pull request into `develop` or `main` in every repo that `reviewer/models/
 - [x] Unit tests with fakes for every decision
 - [x] Dry runs on local branches with planted mistakes
 - [x] Ruleset, `configure-github.sh` flag, CI on Node 24, Dev Bible and README changes
-- [ ] The owner creates the App, runs setup and `configure-github.sh --claude-reviewer`
-- [ ] Sync the Dev Bible into every linked repo
+- [x] The owner creates the App and runs setup
+- Dropped: `configure-github.sh --claude-reviewer`. No repo ever got the ruleset, and the plan that replaces this one removes it.
+- Moved to the plan that replaces this one: the Dev Bible in every linked repo
 
 ## Done when
 

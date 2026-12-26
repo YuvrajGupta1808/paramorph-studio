@@ -16,7 +16,7 @@ import type { LaunchAgentControl } from "./launchAgent.ts";
 
 /** What setup uses. */
 export interface SetupServices {
-    /** PARAMORPH_REVIEWER_APP_ID, the same variable configure-github.sh reads. */
+    /** PARAMORPH_REVIEWER_APP_ID. */
     appIdFromEnvironment: string | undefined;
     claudeSettingsFile: string;
     findCommand: (name: string) => Promise<string | null>;

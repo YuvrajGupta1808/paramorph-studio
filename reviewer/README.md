@@ -1,8 +1,8 @@
 # Claude reviewer
 
-Claude reviewer reviews pull requests from the owner's Mac, in every repo that `models/paramorphRepositories.ts` lists. Claude Code reads the change and reports findings. Fixed rules in code turn the findings into one check, "Claude reviewer", and one review, both posted by a private GitHub App. An approval lets GitHub's auto-merge merge the pull request.
+Claude reviewer reviews pull requests from the owner's Mac, in every repo that `models/paramorphRepositories.ts` lists. Claude Code reads the change and reports findings. Fixed rules in code turn the findings into one check, "Claude reviewer", and one review, both posted by a private GitHub App. A pull request is merged once the reviewer has approved its newest commit.
 
-`standards/scripts/auto-merge.sh` turns auto-merge on for one pull request, and stops unless the target branch's active rules require "Claude reviewer" from this App.
+`standards/scripts/merge-approved.sh` merges one pull request, and stops unless the App's newest review of the newest commit is an approval.
 
 It is TypeScript for Node 24 with no packages: Node runs the `.ts` files directly, and it uses Node's own `fetch`, `crypto` and test runner.
 
@@ -21,7 +21,7 @@ A LaunchAgent runs a poll every 2 minutes. A poll takes each open, non-draft pul
 | A protected file changed, more than 3,000 lines changed, or something was not judged | Comment | `action_required` |
 | Anything else | Approve | `success` |
 
-- Protected: the reviewer's approval rules (`acceptPullRequest.ts`, `assessChange.ts`, `decideReview.ts`, `protectedPaths.ts`, `releaseException.ts` and `standardsCopy.ts` in `reviewer/services/review/`), `standards/scripts/check-pr-policy.sh` and `standards/scripts/next-version.sh`, which the workflows run, the same two at their old paths in `scripts/` until `main` has the new ones, and at any depth `.github/workflows/`, `.github/actions/` and license files. The reviewer decides on every other file itself, its own prompt and code, the Dev Bible and agent files such as `CLAUDE.md` included. A merged `CLAUDE.md` rules every later review of its repo. The owner accepted that for a short list.
+- Protected: the reviewer's approval rules (`acceptPullRequest.ts`, `assessChange.ts`, `decideReview.ts`, `protectedPaths.ts`, `releaseException.ts` and `standardsCopy.ts` in `reviewer/services/review/`), `standards/scripts/merge-approved.sh`, which merges only what the reviewer approved, `standards/scripts/check-pr-policy.sh` and `standards/scripts/next-version.sh`, which the workflows run, the last two at their old paths in `scripts/` until `main` has the new ones, and at any depth `.github/workflows/`, `.github/actions/` and license files. The reviewer decides on every other file itself, its own prompt and code, the Dev Bible and agent files such as `CLAUDE.md` included. A merged `CLAUDE.md` rules every later review of its repo. The owner accepted that for a short list.
 - Not judged: anything Claude lists as not judged, every binary file, every changed submodule pin, a diff cut at the 600 KB prompt limit, and a target branch with no `CLAUDE.md`.
 - Exemption: every changed file is an exact copy of what `standards/scripts/sync-standards.sh` writes from paramorph-studio's `main`. Such a pull request passes without Claude. In a mixed change, the exact copies do not count as protected.
 - Exemption: a `develop` to `main` pull request in which every commit came from a merged pull request that passed this check. It passes without Claude.
@@ -58,7 +58,7 @@ The findings go in the review's text and in the check's summary, never in inline
 
 ## What it runs, and what it never runs
 
-- The App signs in with a one-hour installation token limited to the one repo in hand, with `checks: write`, `contents: read` and `pull_requests: write`. It has no write access to code, so only GitHub's auto-merge merges.
+- The App signs in with a one-hour installation token limited to the one repo in hand, with `checks: write`, `contents: read` and `pull_requests: write`. It has no write access to code, so it cannot merge.
 - The App key stays in the login Keychain. It is never printed, logged, written to a file or passed as an argument.
 - The change is fetched into a new, empty job folder: depth 1, links checked out as plain files, git hooks off, no submodules, and no user or system git settings. Nothing in it is installed, built or run.
 - Claude Code runs from a parent folder that holds only the job folder, with the prompt on standard input:
@@ -91,11 +91,6 @@ Run every step from the repo's `reviewer/` folder with Node 24. Setup is the onl
    ```
 
 4. Delete the `.pem` file.
-5. From the repo root, run the command below. It requires the check and allows auto-merge, but only in this repo and the repos in `.gitmodules`. `auto-merge.sh` reaches only those repos too. Run this step again whenever a repo is added to `.gitmodules`.
-
-   ```bash
-   PARAMORPH_REVIEWER_APP_ID=<App ID> bash standards/scripts/configure-github.sh --claude-reviewer
-   ```
 
 To update the installed copy after a change here, run step 3 again.
 
