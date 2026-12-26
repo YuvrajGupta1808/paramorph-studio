@@ -27,7 +27,7 @@ The owner opens no GitHub issues for now. The Dev Bible asks for `Closes #12` on
 | Branches and pull requests | One pull request does one thing and links its issue with `Closes #12`, or its plan in `.plans/`. The plan is on the pull request's branch or in paramorph-studio. |
 | Planning | The plan file is named after its issue: `0012-proof-match-score.md`. Without an issue it has the name only: `proof-match-score.md`. |
 | Planning, new line | Before a plan is archived, no `TODO` names it any more. |
-| Inline documentation | A `TODO` carries an issue number or the name of a plan: `// TODO(#42): ...` or `// TODO(proof-match-score): ...`. A `TODO` with neither is removed. |
+| Inline documentation | A `TODO` carries an issue number or the name of a plan: `// TODO(#42): ...` or `// TODO(proof-match-score): ...`. From another repo, a plan in paramorph-studio is written `// TODO(paramorph-studio/proof-match-score): ...`. A `TODO` with neither is removed. |
 | Before a pull request | Every `TODO` has an issue number or the name of a plan. |
 
 The new Planning line is needed because finished plans are deleted from `develop` each week. A `TODO` that names one would point nowhere.
@@ -42,8 +42,8 @@ So the prompt in `reviewer/services/claude/reviewPrompt.ts` gets a line under "H
 
 - where the Dev Bible asks for an issue, a written plan in `.plans/` counts too: as the link, in a `TODO`, and as a file name without a number,
 - a linked plan of this repo has to exist in the job folder and has to be about this change,
-- a plan of this repo named in a `TODO` has to be an active one, and need not be about this change,
-- in another repo, a link or a `TODO` may also name a plan in paramorph-studio, which is accepted without reading it and is not a part that could not be judged.
+- a plan named in a `TODO` has to be an active one of this repo, and need not be about this change,
+- when the repository is not paramorph-studio, a link may also name a plan in paramorph-studio, and so may a `TODO` in the form above. Both are accepted without reading the plan, which is not a part that could not be judged.
 
 `reviewer/README.md` describes the same rule where it explains the prompt and the dry runs.
 
@@ -56,7 +56,7 @@ It comes after pull request 23 and after the change to the files that wait for t
 ## Done when
 
 - `bash scripts/tests/run.sh` and `npm test` in `reviewer/` pass. A unit test pins the prompt line.
-- A new dry-run case, a clean change whose description links its plan and names no issue, with a `TODO` that names the plan, is approved. An environment variable can replace the Dev Bible that the dry runs use. They pass with the new one and with the one on `main`, which is the case of a repo that is not synced yet.
+- A new dry-run case, a clean change whose description links its plan and names no issue, with a `TODO` that names the plan, is approved. An environment variable can replace the Dev Bible that the dry runs use. The case, `plan-link`, passes with the new one and with the one on `main`, which is the case of a repo that is not synced yet. No other case was run with the one on `main`.
 - A second new case, a clean change that links a plan that does not exist, gets "request changes".
 - The other dry-run cases keep their results.
 - `git grep -niwE "closes|issues?|todos?"` over `standards/`, `.github/`, `.plans/` and `CLAUDE.md` finds no text that allows only an issue, except `standards/sync-to-all-repos/.coderabbit.yaml`. That file and `.coderabbit.yaml` in the root go with pull request 21.
@@ -65,4 +65,4 @@ It comes after pull request 23 and after the change to the files that wait for t
 ## Decisions
 
 - The prompt line has no end date. It repeats the Dev Bible once every repo is synced, and does no harm then.
-- A `TODO` names the plan without folder and ending, to keep it short.
+- A `TODO` names the plan without folder and ending, to keep it short. A plan in paramorph-studio gets the repo's name in front, because a bare name could not be told from a missing plan of the same repo.

@@ -152,7 +152,7 @@ bool isProofPassed = CheckProof(uploadedStepFile, rebuiltPart);
 - Every public type and method gets a doc comment: what it is for, its parameters, what it returns, and which failures it reports.
 - A comment that explains a number names its source or reason.
 - No commented-out code. Git keeps the history.
-- A `TODO` carries an issue number or the name of a plan: `// TODO(#42): ...` or `// TODO(proof-match-score): ...`. A `TODO` with neither is removed.
+- A `TODO` carries an issue number or the name of a plan: `// TODO(#42): ...` or `// TODO(proof-match-score): ...`. From another repo, a plan in paramorph-studio is written `// TODO(paramorph-studio/proof-match-score): ...`. A `TODO` with neither is removed.
 
 ```csharp
 /// <summary>Checks whether a rebuilt part has the same shape as the original.</summary>

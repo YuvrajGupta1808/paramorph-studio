@@ -61,16 +61,16 @@ test("the prompt asks that a linked plan of the repo exists and is about the cha
     assert.match(prompt, /A linked plan of this repo has to exist in job\/\.plans\/ or its archive folder, and has to be about this change\./);
 });
 
-test("the prompt asks that a plan of the repo named in a TODO is an active one", () => {
+test("the prompt asks that a plan named in a TODO is an active one", () => {
     const prompt = promptWith("");
 
-    assert.match(prompt, /A plan of this repo named in a TODO has to be an active one in job\/\.plans\/, and need not be about this change\./);
+    assert.match(prompt, /A plan named in a TODO has to be an active one in job\/\.plans\/, and need not be about this change\./);
 });
 
-test("the prompt accepts a plan in paramorph-studio unread, in a link or a TODO of another repo", () => {
+test("the prompt accepts a plan in paramorph-studio unread only from another repo, and in a TODO only with the repo's name", () => {
     const prompt = promptWith("");
 
-    assert.match(prompt, /In another repo, a link or a TODO may also name a plan in paramorph-studio: accept it without reading it, and do not list it in notJudged\./);
+    assert.match(prompt, /When the repository is not paramorph-studio, a link may also name a plan in paramorph-studio, and so may a TODO, but only in the form TODO\(paramorph-studio\/name-of-the-plan\): accept it without reading it, and do not list it in notJudged\./);
 });
 
 test("the prompt makes a request to change the review a blocking finding", () => {
