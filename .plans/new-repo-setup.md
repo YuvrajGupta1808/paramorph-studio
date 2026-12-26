@@ -68,7 +68,7 @@ Those pull requests are opened, reviewed and left for the owner. Nobody runs the
 - [ ] Setup B again, which turns on CodeQL now that `main` has workflow files
 - [ ] Step 4, one in each new repo, `chore/dev-bible` (about 244 lines): `CLAUDE.md`. Waits for the owner
 - [ ] Step 5, paramorph-studio, `chore/link-new-repos` (about 40 lines): `.gitmodules`, two pins, two README rows, and the reviewer's list test changed to compare both ways with `.gitmodules`. Waits for step 4 and for the owner
-- [ ] Step 6, paramorph-studio, `docs/adding-a-repo` (about 20 lines): "Adding a repo" gains the App, the reviewer's list and setup, and the order above. Waits for pull request 20 Pull request 22 already added the steps for the reviewer to `README.md`. When pull request 20 moves that section to `standards/README.md`, it has to carry them along.
+- [ ] Step 6, paramorph-studio, `docs/adding-a-repo` (about 20 lines): "Adding a repo" gains the App, the reviewer's list and setup, and the order above. Waits for pull request 20. It also says that the pull request with the submodule entry lands only after the sync, because the nightly drift check fails until then. Pull request 22 already added the steps for the reviewer to `README.md`. When pull request 20 moves that section to `standards/README.md`, it has to carry them along.
 
 The steps run in this order. Steps 2 to 4 run in both new repos at the same time.
 
