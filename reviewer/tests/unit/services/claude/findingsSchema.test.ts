@@ -6,7 +6,7 @@ import { aFinding } from "../../../fakes/builders.ts";
 
 const CHANGED = new Set(["src/volume.ts"]);
 
-function messageFor(fields: Record<string, unknown>): string {
+function readMessage(fields: Record<string, unknown>): string {
     const findings = validateFindings({ findings: [{ ...aFinding(), ...fields }], notJudged: [] }, CHANGED);
     return findings.isOk ? "accepted" : findings.error.message;
 }
@@ -54,8 +54,8 @@ test("the schema given to Claude allows the three severities and no other", () =
 });
 
 test("a finding with each known category is accepted, and one with any other rejects the whole answer", () => {
-    const knownMessages = FINDING_CATEGORIES.map((category) => messageFor({ category }));
-    const unknownMessages = ["Performance", "security", "", null].map((category) => messageFor({ category }));
+    const knownMessages = FINDING_CATEGORIES.map((category) => readMessage({ category }));
+    const unknownMessages = ["Performance", "security", "", null].map((category) => readMessage({ category }));
 
     assert.equal(knownMessages.length, 16);
     assert.ok(knownMessages.every((message) => message === "accepted"));
@@ -68,13 +68,13 @@ test("the schema given to Claude allows the known categories and no other", () =
 
 test("each text of a finding is accepted up to its limit, and rejected when empty or one past it", () => {
     const limits = { fix: 1000, issue: 1500, rule: 500, title: 200 };
-    const texts = Object.entries(limits).flatMap(([field, limit]) => ["", " ", "x", "x".repeat(limit), "x".repeat(limit + 1)].map((text) => ({ [field]: text })));
+    const fieldChanges = Object.entries(limits).flatMap(([field, limit]) => ["", " ", "x", "x".repeat(limit), "x".repeat(limit + 1)].map((text) => ({ [field]: text })));
 
-    const messages = texts.map(messageFor);
+    const messages = fieldChanges.map(readMessage);
 
     const proseMessage = "a finding has an empty or overlong title, issue or fix";
-    const expectedFor = (message: string) => [message, message, "accepted", "accepted", message];
-    assert.deepEqual(messages, [proseMessage, proseMessage, "a finding has an empty or overlong rule", proseMessage].flatMap(expectedFor));
+    const listMessages = (message: string) => [message, message, "accepted", "accepted", message];
+    assert.deepEqual(messages, [proseMessage, proseMessage, "a finding has an empty or overlong rule", proseMessage].flatMap(listMessages));
 });
 
 test("the limits in the schema given to Claude are the limits of the check", () => {
@@ -90,7 +90,7 @@ test("the schema given to Claude lets only the file, the line and the rule be nu
 });
 
 test("a finding may have no rule, no line, or neither file nor line, but no line without a file", () => {
-    const messages = [{ rule: null }, { line: null }, { file: null, line: null }, { file: null, line: 1 }].map(messageFor);
+    const messages = [{ rule: null }, { line: null }, { file: null, line: null }, { file: null, line: 1 }].map(readMessage);
 
     assert.deepEqual(messages, ["accepted", "accepted", "accepted", "a finding has a line without a file"]);
 });

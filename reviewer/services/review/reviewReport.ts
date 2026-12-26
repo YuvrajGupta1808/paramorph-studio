@@ -57,7 +57,8 @@ function findingSections(findings: ReviewFindings): string[] {
         }
     }
     if (findings.notJudged.length > 0) {
-        const lines = findings.notJudged.map((area) => `- ${area.file === null ? "" : `${showName(area.file)}: `}${quoteProse(area.reason)}`);
+        // Each line starts with words of its own, so that a reason cannot open a heading or a list.
+        const lines = findings.notJudged.map((area) => `- ${area.file === null ? "The change" : showName(area.file)}: ${quoteProse(area.reason)}`);
         sections.push(`### Not judged\n\n${lines.join("\n")}`);
     }
     return sections;

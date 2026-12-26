@@ -51,7 +51,7 @@ The reviewer never uses the `neutral` or `skipped` results, because GitHub count
 - When `state.json` cannot be read, a poll reviews nothing, logs an error and exits with a failure.
 - When a poll cannot take `run.lock`, it reviews nothing and exits with a failure. It logs that as info while another poll runs, and as an error when the lock file cannot be used.
 - When the lock file of a head commit cannot be used, nothing is reviewed or accepted on that commit and no check changes. A poll logs an error and goes on with the next pull request, and `review` and `accept` say so and exit with a failure. The message names the disk's error code, for example `EACCES` for missing rights on `locks/` or `ENOSPC` for a full disk. Fix that cause, and the next poll tries again.
-- Claude's answer is rejected when it does not fit the schema, holds a verdict, or names a file that is not in the change.
+- Claude's answer is rejected when it does not fit the schema, holds a verdict, names a file that is not in the change, or gives a finding a line without a file.
 
 ### What gets posted
 
