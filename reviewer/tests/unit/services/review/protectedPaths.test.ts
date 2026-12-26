@@ -17,14 +17,14 @@ test("the approval rules, the scripts of the workflows, workflows and licenses a
         ".github/actions/setup/action.yml",
         ".github/workflows",
         ".github/workflows/ci.yml",
-        "packages/part/LICENCE",
-        "standards/sync-to-all-repos/.github/workflows/ci.yml",
-        "standards/sync-to-non-forks/.github/workflows/release.yml",
-        "vendor/library/.github/actions/build/index.js",
         "COPYING",
         "LICENSE",
         "LICENSE-MIT",
         "LICENSE.md",
+        "packages/part/LICENCE",
+        "standards/sync-to-all-repos/.github/workflows/ci.yml",
+        "standards/sync-to-non-forks/.github/workflows/release.yml",
+        "vendor/library/.github/actions/build/index.js",
     ];
 
     const unprotected = [...paths, ...paths.map((path) => path.toLowerCase()), ...paths.map((path) => path.toUpperCase())].filter((path) => !isProtectedPath(path));
@@ -43,6 +43,9 @@ test("the rest of the reviewer, the other scripts, the standards, agent files an
         ".github/workflows-guide.md",
         ".gitmodules",
         ".mcp.json",
+        "AGENTS.md",
+        "CLAUDE.md",
+        "README.md",
         "docs/github/workflows/guide.md",
         "docs/scripts/guide.md",
         "reviewer/main.ts",
@@ -58,9 +61,6 @@ test("the rest of the reviewer, the other scripts, the standards, agent files an
         "standards/dev-bible.md",
         "tests/volume.test.ts",
         "tools/scripts/next-version.sh",
-        "AGENTS.md",
-        "CLAUDE.md",
-        "README.md",
     ];
 
     assert.deepEqual(paths.filter(isProtectedPath), []);

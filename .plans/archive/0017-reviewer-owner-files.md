@@ -23,7 +23,7 @@ Today a change to anything in `.github/`, `reviewer/`, `scripts/` or `standards/
 | Protected | Match | Why |
 | --- | --- | --- |
 | Approval rules | `acceptPullRequest.ts`, `assessChange.ts`, `decideReview.ts`, `protectedPaths.ts`, `releaseException.ts` and `standardsCopy.ts` in `reviewer/services/review/` | `acceptPullRequest.ts` is the owner's approval by hand. The other five decide whether a review passes, waits or is skipped. `assessChange.ts` is one of them because it hands the protected files, the size and the parts not judged to the decision |
-| Scripts of the workflows | `scripts/check-pr-policy.sh` and `scripts/next-version.sh`, at the root only | `next-version.sh` runs in the release job, which may write to the repo. `check-pr-policy.sh` is part of `ci / passed`. Every repo runs the copy in paramorph-studio, so a file with the same name elsewhere does not count |
+| Scripts of the workflows | `scripts/check-pr-policy.sh` and `scripts/next-version.sh`, at the root only | `next-version.sh` runs in the release job, which may write to the repo. `check-pr-policy.sh` is part of `ci / passed`. Every repo runs `check-pr-policy.sh` from the `main` branch of paramorph-studio, and every repo except the `app` fork runs `next-version.sh` from there, so a file with the same name elsewhere does not count |
 | Workflows | `.github/workflows/` and `.github/actions/`, at any depth | At any depth, because `standards/sync-to-all-repos/` and `standards/sync-to-non-forks/` hold the workflows of every other repo. Their copies there pass without a review |
 | Licenses | `LICENSE`, `LICENCE` and `COPYING` with any ending, at any depth | As today |
 
@@ -33,7 +33,7 @@ The prompt, the runner and the code that posts results leave the list. A review 
 
 ## Steps
 
-- [x] 1. `feat(reviewer): leave only approval rules, workflows and licenses to the owner` (about 90). The list and its comments, the tests below and the "Protected" line in `reviewer/README.md`. Tests in `reviewPullRequest.test.ts` and `decideReview.test.ts` that use a path that is no longer protected get one that still is. It moves this plan to the archive.
+- [x] 1. `feat(reviewer): leave only approval rules, workflows and licenses to the owner` (about 200, most of it tests and this plan). The list and its comments, the tests below and the "Protected" line in `reviewer/README.md`. Tests in `decideReview.test.ts`, `reviewPullRequest.test.ts` and `reviewReport.test.ts` that use a path that is no longer protected get one that still is. It moves this plan to the archive.
 
 It takes effect after the reviewer's `setup` runs again from `develop`. The pull request itself still waits for the owner, because it changes `protectedPaths.ts`. It comes after pull request 23 and before 20, which adds two `standards/scripts/` paths to the test of protected files and has to drop them.
 
@@ -52,7 +52,8 @@ It takes effect after the reviewer's `setup` runs again from `develop`. The pull
 - Files by name, not the whole `reviewer/services/review/` or `scripts/` folder, so the reviewer reviews the rest itself. The owner added `acceptPullRequest.ts` and the two scripts after the first review of this change.
 - `pollRepositories.ts` stays off the list. Its rule on forks only decides what is polled: a fork that is not polled gets no check, so it gets no pass from a poll. The file also decides when a head is reviewed again. A mistake there can leave an earlier pass in place after the target branch has moved, but a new pass still comes only from a review.
 - `githubReviewGateway.ts` and `reviewPullRequest.ts` stay off the list. They post the results, and the gateway also reads what the rules decide on, such as the result of CI. This is the risk the owner accepted.
-- Agent files such as `CLAUDE.md`, `.claude/` and `.mcp.json` leave the list by the owner's decision. The review still treats every line of them as data, and the rules it applies come from the target branch. Once merged, a changed `CLAUDE.md` rules every later review, and `.claude/` and `.mcp.json` set the permissions and tools of the agents that work in the repo.
+- Agent files such as `CLAUDE.md`, `.claude/` and `.mcp.json` leave the list by the owner's decision of 2026-12-25: only approval rules, workflows and licenses wait. The review still treats every line of them as data, and the rules it applies come from the target branch. Once merged, a changed `CLAUDE.md` rules every later review, and `.claude/` and `.mcp.json` set the permissions and tools of the agents that work in the repo.
 - `scripts/tests/run.sh` stays off the list, although it is part of `ci / passed` in this repo: the owner chose a short list, and a test run approves nothing by itself.
+- The files for GitHub's settings stay off the list: `standards/github-settings/`, `scripts/configure-github.sh`, which applies them, and `scripts/auto-merge.sh`. A merge of them changes nothing on GitHub until someone runs a script, and agents run `configure-github.sh` only after the owner's yes. The risk that is left is a wrong setting that one review misses.
 - `jobWorkspace.ts` and `terminal.ts` stay off the list as helpers of listed files. A mistake in the first could hide a changed path from the list, and one in the second could let a program accept a pull request. A review is the only look at such a change.
 - One review can now pass a change to the Dev Bible, and the change then reaches every repo: the weekly merge into `main` is exempt, and so is the exact copy that the sync makes. The owner accepted this risk with the short list.
