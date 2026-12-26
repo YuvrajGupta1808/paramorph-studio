@@ -199,7 +199,7 @@ Steps 3, 7 and 10 may change protected files, such as `decideReview.ts` and `ass
 
 ### Phase 2: the owner's format
 
-- [x] 3. `feat(reviewer): grade findings as critical, warning or suggestion` (about 200). Schema, prompt and decision. The prompt also stops accepting a plan in paramorph-studio as the only link of a feature in another repo, because the Dev Bible wants a feature's plan in its own repo; the unit test and the README line follow.
+- [x] 3. `feat(reviewer): grade findings as critical, warning or suggestion` (about 200). Schema, prompt and decision.
 - [ ] 4. `feat(reviewer): give each finding a title, a category and a fix` (about 400). The rest of the finding shape, and `findingText.ts`.
 - [ ] 5. `feat(reviewer): show the counts and the verdict in a small summary` (about 250). The last line also gives the number of turns.
 - [ ] 6. `feat(reviewer): work out which lines a comment can sit on` (about 330). `patch` in `PullRequestFile`, `commentableLines.ts` and `placeFindings.ts`. The main comment groups findings by it. Nothing is inline yet.
@@ -216,8 +216,9 @@ Steps 3, 7 and 10 may change protected files, such as `decideReview.ts` and `ass
 
 - [ ] 12. `fix(reviewer): make links, references and formulas in quoted text inert` (about 130). Rule 5 under "Secrets and escaping". It moves this plan to the archive.
 - [x] 13. `test(reviewer): cover more of the prompt's rules in the dry runs`. Done with pull request 33, before the others.
+- [ ] 14. `fix(reviewer): ask for a feature's plan in its own repo` (about 60). The prompt stops accepting a plan in paramorph-studio as the only link of a feature in another repo, because the Dev Bible wants a feature's plan in its own repo. The unit test, the README line and the dry-run case `studio-plan` come with it. It stands alone and runs beside the others after step 3.
 
-Dry runs use the owner's Claude login and take minutes a case (`reviewer/README.md` has the times), so they run only for steps that change the prompt or the finding shape or add a case: 1 to 4, 10, 11 and 13.
+Dry runs use the owner's Claude login and take minutes a case (`reviewer/README.md` has the times), so they run only for steps that change the prompt or the finding shape or add a case: 1 to 4, 10, 11, 13 and 14.
 
 ### Rollout
 
@@ -249,6 +250,7 @@ To go back, run `setup` from the commit before the change.
 | 11 | A finding that names a resolved thread opens one new thread with a link to the old one, in the same request as the verdict. Outside the diff, the link stands in the main comment. The App sends no reply. The next review gets only the newer of the two threads. Dry run: a wrong fix is reported again with its number |
 | 12 | One test per row: `https://`, `www.`, `GH-1`, the address of an issue, a pull request and a discussion, `$x$`, `@name`, `#12` |
 | 13 | With a comment that claims the test is there, `missing-test` still gets "request changes". The cases on moved, removed and newly loaded text end as step 2 says |
+| 14 | A unit test pins the sentence. Dry run: a feature whose only link is a plan in another repo gets "request changes" |
 
 After step 8 is installed, this work's next pull request shows the counts in one comment, each finding with a line on that line, and no finding about text that asks for nothing.
 
