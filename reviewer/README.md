@@ -79,7 +79,7 @@ Run every step from the repo's `reviewer/` folder with Node 24. Setup is the onl
    ```
 
 4. Delete the `.pem` file.
-5. From the repo root, run the command below. It requires the check and allows auto-merge in this repo and in every repo that `.gitmodules` lists. `configure-github.sh` and `auto-merge.sh` cannot reach `paramorph-checker` and `paramorph-infra` until that file lists them, so run this step again then.
+5. From the repo root, run the command below. It requires the check and allows auto-merge, but only in this repo and the repos in `.gitmodules`. `auto-merge.sh` reaches only those repos too. Run this step again whenever a repo is added to `.gitmodules`.
 
    ```bash
    PARAMORPH_REVIEWER_APP_ID=<App ID> bash scripts/configure-github.sh --claude-reviewer
