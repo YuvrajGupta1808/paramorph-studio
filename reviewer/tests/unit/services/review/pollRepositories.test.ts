@@ -59,9 +59,9 @@ test("a poll reviews a new pull request and skips a fork", async () => {
 test("a paused reviewer polls nothing", async () => {
     const world = worldWith([aPullRequest()]);
 
-    const summary = await poll(world, { ...IDLE_STATE, paused: true });
+    const polled = await poll(world, { ...IDLE_STATE, paused: true });
 
-    assert.match(summary, /paused/);
+    assert.match(polled.isOk ? polled.value : "", /paused/);
     assert.equal(world.gateway.checks.length, 0);
 });
 
@@ -103,7 +103,7 @@ for (const [answer, summary] of [
 
         const polled = await poll(world, IDLE_STATE, async () => fail("unavailable", "the state is locked"));
 
-        assert.equal(polled, summary);
+        assert.deepEqual(polled, succeed(summary));
         assert.ok(world.logger.lines.includes("error the poll was not recorded: the state is locked"));
     });
 }
@@ -129,9 +129,9 @@ test("a poll stops early once Claude reports a plan limit", async () => {
     const world = worldWith([aPullRequest(), second]);
     world.claude.answer = fail("plan-limit", "Claude Code reported a usage limit");
 
-    const summary = await poll(world);
+    const polled = await poll(world);
 
-    assert.match(summary, /plan limit/);
+    assert.match(polled.isOk ? polled.value : "", /plan limit/);
     assert.equal(world.claude.prompts.length, 1);
 });
 
