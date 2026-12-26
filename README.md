@@ -14,7 +14,7 @@ The [Dev Bible](standards/dev-bible.md) holds the rules every repo follows. The 
 
 ## Planned features
 
-The [product requirements](docs/product-requirements.md) say what the app must do, how each requirement is tested, which version it belongs to, and what is out of scope for now.
+The [product requirements](docs/product-requirements.md) say what the app must do, how each new requirement is tested, which version it belongs to, what comes from Chili3D, and what is out of scope for now.
 
 ## Repositories
 
