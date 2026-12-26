@@ -2,18 +2,16 @@
 
 Paramorph Studio is an open-source CAD app for single parts. People draw the usual way, or open a part from anywhere, say what to change, and see proof of what moved and what didn’t.
 
-## Source of this copy
+## About this file
 
-This file is a copy of the Paramorph Studio product requirements document (PRD), revision 16, dated 2026-12-25. Changes start in that document, which is kept outside this repo, and the copy is refreshed from it.
+This file is the source of Paramorph Studio's public product requirements. A requirement is changed here, through a pull request.
 
-This repo is public, so a refresh must leave out:
+The repo is public, so this file leaves out:
 
 - costs, credits and spending limits,
 - open decisions,
 - personal details,
 - research and competitor notes.
-
-The rows AI-7, REL-1 and REL-8 are shorter here than in the document for that reason. Some wording here is newer than revision 16. It has to reach the document before the next refresh, or the refresh undoes it.
 
 ## The smallest core
 
