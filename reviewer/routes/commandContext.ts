@@ -6,6 +6,7 @@ import type { LaunchAgentControl } from "../services/install/launchAgent.ts";
 import type { ReviewServices } from "../services/review/reviewPullRequest.ts";
 import type { StateStore } from "../services/state/stateStore.ts";
 import type { Clock } from "../utils/clock.ts";
+import type { FileLocker } from "../utils/fileLock.ts";
 import type { Logger } from "../utils/logger.ts";
 import type { ReviewerPaths } from "../utils/reviewerPaths.ts";
 import type { Result } from "../utils/result.ts";
@@ -34,6 +35,7 @@ export interface CommandContext {
     /** The folder main.ts runs from: the repo's reviewer/ for setup, the installed copy otherwise. */
     sourceDirectory: string;
     stateStore: StateStore;
+    takeFileLock: FileLocker;
     terminal: Terminal;
 }
 

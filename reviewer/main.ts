@@ -1,6 +1,6 @@
 // Claude reviewer's entry point. It only wires the parts together; see README.md.
 import { randomBytes } from "node:crypto";
-import { homedir, tmpdir } from "node:os";
+import { homedir, tmpdir, uptime } from "node:os";
 import type { RepositoryIdentity } from "./models/repositoryIdentity.ts";
 import type { ReviewerSettings } from "./models/reviewerSettings.ts";
 import type { ReviewGateway } from "./models/reviewGateway.ts";
@@ -17,6 +17,7 @@ import { loadSettings } from "./services/state/settingsStore.ts";
 import { StateStore } from "./services/state/stateStore.ts";
 import { createWorkspaceOpener } from "./services/workspace/jobWorkspace.ts";
 import { systemClock } from "./utils/clock.ts";
+import { acquireFileLock, calculateLastStartMilliseconds, type FileLocker } from "./utils/fileLock.ts";
 import { createStandardErrorLogger } from "./utils/logger.ts";
 import { reviewerPathsFor } from "./utils/reviewerPaths.ts";
 import { type Result, succeed } from "./utils/result.ts";
@@ -42,6 +43,7 @@ if (userId === undefined) {
 }
 const paths = reviewerPathsFor(homedir());
 const logger = createStandardErrorLogger(() => systemClock.now());
+const takeFileLock: FileLocker = (lockFile) => acquireFileLock(lockFile, calculateLastStartMilliseconds(systemClock.now(), uptime()), logger);
 const stateStore = new StateStore(paths.stateFile, systemClock);
 const keyStore = new AppKeyStore(
     runProcess,
@@ -95,6 +97,7 @@ const context: CommandContext = {
     runProcess,
     sourceDirectory: import.meta.dirname,
     stateStore,
+    takeFileLock,
     terminal: processTerminal,
 };
 

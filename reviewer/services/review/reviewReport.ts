@@ -4,6 +4,7 @@ import type { ReviewDecision } from "../../models/reviewDecision.ts";
 import type { CheckOutput } from "../../models/reviewerCheck.ts";
 import { escapeHtml, toInlineCode } from "../../utils/markdownText.ts";
 import { maskSecrets, maskSecretsInName } from "../../utils/maskSecrets.ts";
+import { MILLISECONDS_PER_SECOND } from "../../utils/timeUnits.ts";
 
 /** The text posted for one decision: the review body and the check's output carry the same report. */
 export interface ReviewReport {
@@ -25,7 +26,6 @@ export interface ReportInput {
 const TEXT_LIMIT = 65_000;
 const SHORT_COMMIT_LENGTH = 7;
 const CUT_NOTE = "\n\n(The report was cut at GitHub's size limit.)";
-const MILLISECONDS_PER_SECOND = 1000;
 
 // Claude quotes the pull request, so its prose is masked on its own, kept to one line, and has its HTML escaped.
 function quoteInline(text: string): string {
