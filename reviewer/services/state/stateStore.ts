@@ -1,8 +1,7 @@
-import { dirname, join } from "node:path";
-import { setTimeout as pause } from "node:timers/promises";
 import type { ReviewerState } from "../../models/reviewerSettings.ts";
 import type { Clock } from "../../utils/clock.ts";
-import { type Sleep, waitForFileLock } from "../../utils/fileLock.ts";
+import { failOnDiskError } from "../../utils/diskError.ts";
+import type { ReleaseLock } from "../../utils/fileLock.ts";
 import { fail, type Result, succeed } from "../../utils/result.ts";
 import type { ReviewLedger } from "../review/reviewLedger.ts";
 import { readJsonFile, writeJsonFile } from "./jsonFile.ts";
@@ -19,7 +18,7 @@ const INITIAL_STATE: ReviewerState = {
     paused: false,
 };
 
-const LOCK_FILE_NAME = "state.lock";
+const STATE_FILE_SUBJECT = "the state file";
 
 function isNullableString(value: unknown): boolean {
     return value === null || typeof value === "string";
@@ -49,33 +48,35 @@ function trimAttempts(attempts: Record<string, number>): Record<string, number> 
 /** Keeps the reviewer's state in one JSON file under Application Support. */
 export class StateStore implements ReviewLedger {
     #clock: Clock;
-    #sleep: Sleep;
+    #lockState: () => Promise<Result<ReleaseLock>>;
     #stateFile: string;
 
     /**
      * @param stateFile Where the state lives.
      * @param clock Tells the time for the last poll.
-     * @param sleep Waits while another run changes the state.
+     * @param lockState Takes the lock that keeps two runs from changing the state at once, and waits for it.
      */
-    constructor(stateFile: string, clock: Clock, sleep: Sleep = pause) {
+    constructor(stateFile: string, clock: Clock, lockState: () => Promise<Result<ReleaseLock>>) {
         this.#clock = clock;
-        this.#sleep = sleep;
+        this.#lockState = lockState;
         this.#stateFile = stateFile;
     }
 
-    /** @returns The state, the initial state when there is no file, or a failure for a damaged file. */
-    async load(): Promise<Result<ReviewerState>> {
-        const value = await readJsonFile(this.#stateFile);
-        return value.isOk ? readState(value.value) : value;
+    /** @returns The state, the initial state when there is no file, or a failure for a file that is damaged or cannot be read. */
+    load(): Promise<Result<ReviewerState>> {
+        return failOnDiskError(async () => {
+            const value = await readJsonFile(this.#stateFile);
+            return value.isOk ? readState(value.value) : value;
+        }, STATE_FILE_SUBJECT);
     }
 
     /**
      * Changes the state and saves it, one change at a time across every run of the reviewer.
      * @param change Builds the new state from the old one.
-     * @returns The new state, or a failure for a damaged file or a lock that stays taken. Both leave the state as it was.
+     * @returns The new state, or a failure for a file that is damaged or cannot be used, or a lock that stays taken. Each leaves the state as it was.
      */
     async update(change: (state: ReviewerState) => ReviewerState): Promise<Result<ReviewerState>> {
-        const lock = await waitForFileLock(join(dirname(this.#stateFile), LOCK_FILE_NAME), this.#sleep);
+        const lock = await this.#lockState();
         return lock.isOk ? this.#change(change).finally(lock.value) : fail("unavailable", `the state was not changed: ${lock.error.message}`);
     }
 
@@ -85,8 +86,10 @@ export class StateStore implements ReviewLedger {
             return state;
         }
         const changed = change(state.value);
-        await writeJsonFile(this.#stateFile, { ...changed, attempts: trimAttempts(changed.attempts) });
-        return succeed(changed);
+        return failOnDiskError(async () => {
+            await writeJsonFile(this.#stateFile, { ...changed, attempts: trimAttempts(changed.attempts) });
+            return succeed(changed);
+        }, STATE_FILE_SUBJECT);
     }
 
     backOffUntil(until: Date): Promise<Result<void>> {

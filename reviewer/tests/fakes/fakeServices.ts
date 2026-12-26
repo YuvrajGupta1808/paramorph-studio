@@ -4,9 +4,10 @@ import type { ReviewFindings } from "../../models/finding.ts";
 import type { ClaudeReview, ClaudeReviewer } from "../../services/claude/claudeCodeReviewer.ts";
 import type { ReviewLedger } from "../../services/review/reviewLedger.ts";
 import type { ReviewServices } from "../../services/review/reviewPullRequest.ts";
+import { StateStore } from "../../services/state/stateStore.ts";
 import type { JobWorkspace, WorkspaceOpener, WorkspaceRequest } from "../../services/workspace/jobWorkspace.ts";
 import type { Clock } from "../../utils/clock.ts";
-import type { ReleaseLock } from "../../utils/fileLock.ts";
+import { acquireFileLock, type FileLocker, type ReleaseLock, type Sleep, waitForFileLock } from "../../utils/fileLock.ts";
 import type { Logger } from "../../utils/logger.ts";
 import { fail, type Result, succeed } from "../../utils/result.ts";
 import type { Terminal } from "../../utils/terminal.ts";
@@ -79,6 +80,17 @@ export const letOthersRun = () => setImmediate();
 
 /** A clock stopped at one moment. */
 export const fixedClock: Clock = { now: () => new Date("2026-12-25T12:00:00Z") };
+
+// Long before any file a test writes, so only a test that sets a file's time has an older one.
+const LAST_START_MILLISECONDS = Date.parse("2020-01-01T11:00:00Z");
+
+/** Takes a real lock file on a machine that last started at 11:00 on 2020-01-01. */
+export const takeFileLock: FileLocker = (lockFile) => acquireFileLock(lockFile, LAST_START_MILLISECONDS);
+
+/** @returns A store on a real file, whose lock is the same path with .lock at its end. */
+export function aStateStore(stateFile: string, clock: Clock = fixedClock, sleep: Sleep = letOthersRun): StateStore {
+    return new StateStore(stateFile, clock, () => waitForFileLock(() => takeFileLock(`${stateFile}.lock`), sleep));
+}
 
 /** A lock that is always free. */
 export const takeAnyLock = async (): Promise<Result<ReleaseLock>> => succeed(async () => undefined);

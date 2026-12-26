@@ -18,6 +18,8 @@ export interface ReviewerPaths {
     logFile: string;
     settingsFile: string;
     stateFile: string;
+    /** Held for a moment by each change of the state. */
+    stateLockFile: string;
 }
 
 /**
@@ -39,6 +41,7 @@ export function reviewerPathsFor(homeDirectory: string): ReviewerPaths {
         logFile: join(library, "Logs", APPLICATION_FOLDER, "poll.log"),
         settingsFile: join(applicationDirectory, "settings.json"),
         stateFile: join(applicationDirectory, "state.json"),
+        stateLockFile: join(applicationDirectory, "state.lock"),
     };
 }
 

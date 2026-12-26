@@ -1,10 +1,10 @@
 import type { PullRequestFile, PullRequestSnapshot } from "../../models/pullRequest.ts";
 import type { ReviewGateway } from "../../models/reviewGateway.ts";
-import type { ReleaseLock } from "../../utils/fileLock.ts";
 import { toPrintableLine } from "../../utils/printableText.ts";
 import type { Terminal } from "../../utils/terminal.ts";
 import { fail, type Result, succeed } from "../../utils/result.ts";
 import { formatCheckMarker } from "./checkMarker.ts";
+import { type CommitLocker, lockHeadCommit } from "./lockHeadCommit.ts";
 import { isSameSnapshot, readSnapshot } from "./pullRequestSnapshot.ts";
 
 const ACCEPTED_TITLE = "Accepted by the owner";
@@ -64,18 +64,17 @@ async function passCheck(gateway: ReviewGateway, snapshot: PullRequestSnapshot):
     return gateway.postComment(pullRequest.number, `${ACCEPTED_TITLE} at head ${shortCommit}. The "Claude reviewer" check passes for this commit only.`);
 }
 
-// Run it while holding the head commit's lock.
-async function askAndPass(gateway: ReviewGateway, terminal: Terminal, shown: PullRequestSnapshot): Promise<Result<void>> {
+async function confirmAccept(gateway: ReviewGateway, terminal: Terminal, shown: PullRequestSnapshot): Promise<Result<void>> {
     const isShown = await showChange(gateway, terminal, shown);
     if (!isShown.isOk) {
         return isShown;
     }
-    const pullRequestNumber = shown.pullRequest.number;
     const answer = await terminal.ask("\nType the pull request's number to accept it: ");
-    if (answer !== String(pullRequestNumber)) {
-        return fail("rejected", "not accepted: the number did not match");
-    }
-    const current = await readSnapshot(gateway, pullRequestNumber);
+    return answer === String(shown.pullRequest.number) ? succeed(undefined) : fail("rejected", "not accepted: the number did not match");
+}
+
+async function passIfUnchanged(gateway: ReviewGateway, shown: PullRequestSnapshot): Promise<Result<void>> {
+    const current = await readSnapshot(gateway, shown.pullRequest.number);
     if (!current.isOk) {
         return current;
     }
@@ -95,12 +94,7 @@ async function askAndPass(gateway: ReviewGateway, terminal: Terminal, shown: Pul
  * @param lockCommit Takes the lock of the head commit, so no review through another pull request replaces its check.
  * @returns Success once the check passed and the comment was posted, or a failure that says why not.
  */
-export async function acceptPullRequest(
-    pullRequestNumber: number,
-    gateway: ReviewGateway,
-    terminal: Terminal,
-    lockCommit: (commitId: string) => Promise<Result<ReleaseLock>>,
-): Promise<Result<void>> {
+export async function acceptPullRequest(pullRequestNumber: number, gateway: ReviewGateway, terminal: Terminal, lockCommit: CommitLocker): Promise<Result<void>> {
     if (!terminal.isInteractive()) {
         return fail("rejected", "accept works only in an interactive terminal");
     }
@@ -108,9 +102,14 @@ export async function acceptPullRequest(
     if (!shown.isOk) {
         return shown;
     }
-    const commitLock = await lockCommit(shown.value.pullRequest.headCommitId);
+    const commitLock = await lockHeadCommit(lockCommit, gateway.repository, shown.value.pullRequest.headCommitId);
     if (!commitLock.isOk) {
-        return fail(commitLock.error.category, `not accepted: the head commit is locked: ${commitLock.error.message}`);
+        return fail(commitLock.error.category, `not accepted: ${commitLock.error.message}`);
     }
-    return askAndPass(gateway, terminal, shown.value).finally(commitLock.value);
+    try {
+        const confirmed = await confirmAccept(gateway, terminal, shown.value);
+        return confirmed.isOk ? await passIfUnchanged(gateway, shown.value) : confirmed;
+    } finally {
+        await commitLock.value();
+    }
 }

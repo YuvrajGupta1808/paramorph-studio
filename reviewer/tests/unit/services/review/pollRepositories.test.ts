@@ -184,6 +184,22 @@ test("a pull request that cannot be read under its lock is logged, and the next 
     assert.ok(world.logger.lines.includes("error review failed on #12: not-found: no such pull request"));
 });
 
+test("a pull request whose check cannot be read gets no check and no review, and the next one is reviewed", async () => {
+    const world = worldWith([aPullRequest(), aPullRequest({ headCommitId: NEW_HEAD_COMMIT, number: 13 })]);
+    const readCheck = world.gateway.readLatestReviewerCheck.bind(world.gateway);
+    // Only the first read fails, so a review that went on regardless would open a check.
+    world.gateway.readLatestReviewerCheck = async () => {
+        world.gateway.readLatestReviewerCheck = readCheck;
+        return fail("unavailable", "GitHub is down");
+    };
+
+    await poll(world);
+
+    assert.deepEqual(world.gateway.checks.map((check) => check.commitId), [NEW_HEAD_COMMIT]);
+    assert.deepEqual(world.gateway.postedReviews.map((posted) => posted.pullRequestNumber), [13]);
+    assert.ok(world.logger.lines.includes("error review failed on #12: unavailable: GitHub is down"));
+});
+
 test("a poll asks whether a review is needed only while it holds the head commit's lock, and then frees it", async () => {
     const world = worldWith([aPullRequest()]);
     const readCheck = world.gateway.readLatestReviewerCheck.bind(world.gateway);

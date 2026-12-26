@@ -1,6 +1,5 @@
 import { PARAMORPH_REPOSITORIES } from "../models/paramorphRepositories.ts";
 import { pollRepositories } from "../services/review/pollRepositories.ts";
-import { acquireFileLock } from "../utils/fileLock.ts";
 import { pullRequestLockFileFor } from "../utils/reviewerPaths.ts";
 import { type Command, EXIT_CODES } from "./commandContext.ts";
 import { withFileLock } from "./withFileLock.ts";
@@ -18,7 +17,7 @@ export const pollCommand: Command = {
                 clock: context.clock,
                 gatewayFor: connected.value.gatewayFor,
                 loadState: () => context.stateStore.load(),
-                lockPullRequest: (repository, number) => acquireFileLock(pullRequestLockFileFor(context.paths, repository, number)),
+                lockPullRequest: (repository, number) => context.takeFileLock(pullRequestLockFileFor(context.paths, repository, number)),
                 logger: context.logger,
                 recordPoll: (text) => context.stateStore.recordPoll(text),
                 repositories: PARAMORPH_REPOSITORIES,

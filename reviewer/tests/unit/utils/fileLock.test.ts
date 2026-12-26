@@ -4,18 +4,10 @@ import { mkdtemp, readdir, readFile, rm, utimes, writeFile } from "node:fs/promi
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { test, type TestContext } from "node:test";
-import { acquireFileLock, type ReleaseLock } from "../../../utils/fileLock.ts";
-import type { Result } from "../../../utils/result.ts";
+import { takeFileLock as acquire } from "../../fakes/fakeServices.ts";
 
 // No process has this ID on macOS or Linux: the kernel caps IDs far below it.
 const DEAD_PROCESS_ID = 2 ** 30;
-// Long before any file a test writes, so only a test that sets a file's time has an older one.
-const LAST_START_MILLISECONDS = Date.parse("2020-01-01T11:00:00Z");
-
-/** @returns What acquireFileLock returns on a machine with a fixed last start. */
-function acquire(lockFile: string): Promise<Result<ReleaseLock>> {
-    return acquireFileLock(lockFile, LAST_START_MILLISECONDS);
-}
 
 test("a second run cannot take the lock while the first holds it", async () => {
     const root = await mkdtemp(join(tmpdir(), "reviewer-lock-test-"));

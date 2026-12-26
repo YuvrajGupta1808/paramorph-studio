@@ -3,10 +3,14 @@ import { link, mkdir, readFile, rm, stat, writeFile } from "node:fs/promises";
 import { uptime } from "node:os";
 import { dirname } from "node:path";
 import { systemClock } from "./clock.ts";
+import { errorCodeOf, failOnDiskError } from "./diskError.ts";
 import { fail, type Result, succeed } from "./result.ts";
 
 /** Releases a lock taken with acquireFileLock. */
 export type ReleaseLock = () => Promise<void>;
+
+/** Takes the lock at a path, or fails the way acquireFileLock does. */
+export type FileLocker = (lockFile: string) => Promise<Result<ReleaseLock>>;
 
 /** Waits. Passed in so a test does not have to. */
 export type Sleep = (milliseconds: number) => Promise<unknown>;
@@ -25,10 +29,6 @@ const RETRY_LIMIT = 200;
 // The uptime comes in whole seconds on macOS, so the last start is known only to about a second.
 const START_TOLERANCE_MILLISECONDS = 2000;
 const TAKEOVER_SUFFIX = ".takeover";
-
-function errorCodeOf(error: unknown): string | undefined {
-    return (error as NodeJS.ErrnoException).code;
-}
 
 function isProcessAlive(processId: number): boolean {
     try {
@@ -116,11 +116,12 @@ function describeHolder(holder: LockHolder | null): string {
     return `another reviewer run (process ${holder.processId ?? "unknown"}) is in progress`;
 }
 
-function readLastStartMilliseconds(): number {
+/** @returns When the Mac last started, worked out from the clock and the uptime. */
+export function readLastStartMilliseconds(): number {
     return systemClock.now().getTime() - uptime() * MILLISECONDS_PER_SECOND;
 }
 
-async function takeLock(lockFile: string, lastStartMilliseconds: number): Promise<Result<ReleaseLock>> {
+async function takeOrTakeOver(lockFile: string, lastStartMilliseconds: number): Promise<Result<ReleaseLock>> {
     await mkdir(dirname(lockFile), { recursive: true });
     const release = await tryTake(lockFile, lastStartMilliseconds);
     if (release !== null) {
@@ -142,32 +143,24 @@ async function takeLock(lockFile: string, lastStartMilliseconds: number): Promis
  * Takes a lock that keeps reviewer runs from overlapping. A lock left by a process that has died,
  * or from before the Mac's last start, is taken over.
  * @param lockFile Where the lock lives.
- * @param lastStartMilliseconds When the Mac last started. The default works it out from the clock and the uptime.
+ * @param lastStartMilliseconds When the Mac last started.
  * @returns A function that releases the lock, "held" while another run holds it, or "unavailable" when the file cannot be used.
  */
-export async function acquireFileLock(lockFile: string, lastStartMilliseconds: number = readLastStartMilliseconds()): Promise<Result<ReleaseLock>> {
-    try {
-        return await takeLock(lockFile, lastStartMilliseconds);
-    } catch (error) {
-        const code = errorCodeOf(error);
-        if (code === undefined) {
-            throw error;
-        }
-        return fail("unavailable", `its lock file cannot be used (${code})`);
-    }
+export function acquireFileLock(lockFile: string, lastStartMilliseconds: number): Promise<Result<ReleaseLock>> {
+    return failOnDiskError(() => takeOrTakeOver(lockFile, lastStartMilliseconds), "its lock file");
 }
 
 /**
  * Takes a lock that others hold only for a moment, trying for up to 10 seconds.
- * @param lockFile Where the lock lives.
+ * @param takeLock Tries once to take the lock.
  * @param sleep Waits between two tries.
  * @returns A function that releases the lock, or the last try's failure.
  */
-export async function waitForFileLock(lockFile: string, sleep: Sleep): Promise<Result<ReleaseLock>> {
-    let lock = await acquireFileLock(lockFile);
+export async function waitForFileLock(takeLock: () => Promise<Result<ReleaseLock>>, sleep: Sleep): Promise<Result<ReleaseLock>> {
+    let lock = await takeLock();
     for (let retry = 0; !lock.isOk && retry < RETRY_LIMIT; retry += 1) {
         await sleep(RETRY_DELAY_MILLISECONDS);
-        lock = await acquireFileLock(lockFile);
+        lock = await takeLock();
     }
     return lock;
 }

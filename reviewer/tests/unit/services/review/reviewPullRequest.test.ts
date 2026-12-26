@@ -1,4 +1,7 @@
 import assert from "node:assert/strict";
+import { mkdtemp, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { test } from "node:test";
 import type { PipelineState } from "../../../../models/reviewDecision.ts";
 import { reviewPullRequest } from "../../../../services/review/reviewPullRequest.ts";
@@ -15,7 +18,7 @@ import {
     NEW_BASE_COMMIT,
     NEW_HEAD_COMMIT,
 } from "../../../fakes/builders.ts";
-import { aReviewWorld, FakeClaude, type FakeReviewWorld } from "../../../fakes/fakeServices.ts";
+import { aReviewWorld, aStateStore, FakeClaude, type FakeReviewWorld } from "../../../fakes/fakeServices.ts";
 
 const PULL_REQUEST_NUMBER = 12;
 
@@ -293,6 +296,19 @@ test("a failed attempt that cannot be recorded fails the check, so the review do
     assert.equal(world.gateway.postedReviews.length, 0);
 });
 
+test("a state file that the disk refuses fails the check of a failed review", async (t) => {
+    const stateDirectory = await mkdtemp(join(tmpdir(), "reviewer-state-test-"));
+    t.after(() => rm(stateDirectory, { force: true, recursive: true }));
+    const world = worldWith();
+    world.claude.answer = fail("timeout", "Claude Code took too long");
+    // A folder in place of the file, so the disk refuses to read it.
+    world.services.ledger = aStateStore(stateDirectory);
+
+    await review(world);
+
+    assert.equal(world.gateway.latestCheckOn(HEAD_COMMIT)?.conclusion, "failure");
+});
+
 test("nothing is reviewed or posted while the head commit is under review through another pull request", async () => {
     const world = worldWith();
     const lock = await world.services.lockCommit(HEAD_COMMIT);
@@ -304,7 +320,7 @@ test("nothing is reviewed or posted while the head commit is under review throug
     const afterwards = await review(world);
 
     assert.deepEqual([whileLocked.kind, checkCount, afterwards.kind], ["commit-locked", 0, "decided"]);
-    assert.match(world.logger.lines[0] ?? "", /^info #12 not reviewed: its head commit is locked/);
+    assert.match(world.logger.lines[0] ?? "", new RegExp(`^info #12 not reviewed: head commit ${HEAD_COMMIT} of paramorph-core is locked: `));
 });
 
 test("a review that moves onto a commit under review elsewhere posts nothing", async () => {

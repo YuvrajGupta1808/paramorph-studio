@@ -11,7 +11,7 @@ const MILLISECONDS_PER_SECOND = 1000;
 function describeOutcome(outcome: ReviewOutcome): string {
     switch (outcome.kind) {
         case "commit-locked":
-            return `No review was posted. The head commit is locked: ${outcome.error.message}.`;
+            return `No review was posted: ${outcome.error.message}.`;
         case "decided": {
             const usage = outcome.usage === null
                 ? "Claude was not needed."

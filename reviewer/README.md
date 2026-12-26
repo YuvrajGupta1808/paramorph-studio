@@ -120,7 +120,7 @@ Setup writes a launcher to `~/Library/Application Support/claude-reviewer/bin/cl
 
 When a command or `poll.log` says that a run is in progress, run the command again or wait for the next poll first: a lock whose process has ended is taken over. If the message stays:
 
-1. Find the lock. `state.lock` when the message says that the state was not changed, `run.lock` when a poll did not start. In `locks/`, `paramorph-core-<commit>.lock` when it says that the head commit is locked, and otherwise the pull request's, for example `paramorph-core-12.lock`.
+1. Find the lock. `state.lock` when the message says that the state was not changed, `run.lock` when a poll did not start. In `locks/`, `paramorph-core-<commit>.lock` when it names a head commit, and otherwise the pull request's, for example `paramorph-core-12.lock`.
 2. Read the process ID inside the file and check it with `ps -p <process ID>`.
 3. Delete the lock only when that ID belongs to another program.
 

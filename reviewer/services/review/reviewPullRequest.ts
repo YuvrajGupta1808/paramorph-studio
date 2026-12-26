@@ -3,13 +3,13 @@ import type { PullRequest, PullRequestSnapshot } from "../../models/pullRequest.
 import type { ReviewDecision } from "../../models/reviewDecision.ts";
 import { fullNameOf } from "../../models/repositoryIdentity.ts";
 import type { Clock } from "../../utils/clock.ts";
-import type { ReleaseLock } from "../../utils/fileLock.ts";
 import { type Logger, logUntakenLock } from "../../utils/logger.ts";
 import { escapeHtml } from "../../utils/markdownText.ts";
 import { maskSecrets } from "../../utils/maskSecrets.ts";
 import { type Result, type ReviewerError, succeed } from "../../utils/result.ts";
 import { type Assessment, type AssessmentServices, assessChange } from "./assessChange.ts";
 import { formatCheckMarker, parseCheckMarker } from "./checkMarker.ts";
+import { type CommitLocker, lockHeadCommit } from "./lockHeadCommit.ts";
 import { isSameSnapshot, readSnapshot } from "./pullRequestSnapshot.ts";
 import type { ReviewLedger } from "./reviewLedger.ts";
 import { buildReviewReport, type ReviewReport } from "./reviewReport.ts";
@@ -18,8 +18,7 @@ import { buildReviewReport, type ReviewReport } from "./reviewReport.ts";
 export interface ReviewServices extends AssessmentServices {
     clock: Clock;
     ledger: ReviewLedger;
-    /** Takes the lock of a head commit: two pull requests with the same one share its check. */
-    lockCommit: (commitId: string) => Promise<Result<ReleaseLock>>;
+    lockCommit: CommitLocker;
     logger: Logger;
 }
 
@@ -111,8 +110,8 @@ async function handleFailure(services: ReviewServices, snapshot: PullRequestSnap
         return { error, hasGivenUp: false, kind: "failed" };
     }
     // Attempts that cannot be counted could go on for ever, so the first one ends the review.
-    const count = attempt.isOk ? `${attempt.value} times` : "and its attempts cannot be counted";
-    const summary = `The review failed ${count} (${error.category}: ${message}). Run \`review\` on this pull request to try again.`;
+    const attemptPhrase = attempt.isOk ? `${attempt.value} times` : "and its attempts cannot be counted";
+    const summary = `The review failed ${attemptPhrase} (${error.category}: ${message}). Run \`review\` on this pull request to try again.`;
     const failed = await gateway.completeCheck(checkId, "failure", { summary, title: "The reviewer could not finish" }, snapshot.pullRequest.url);
     logIfFailed(services, failed, "fail the check");
     return { error, hasGivenUp: true, kind: "failed" };
@@ -184,9 +183,9 @@ async function attemptReview(request: ReviewRequest, services: ReviewServices): 
     if (!snapshot.isOk) {
         return failBeforeCheck(services, request.pullRequestNumber, snapshot.error);
     }
-    const commitLock = await services.lockCommit(snapshot.value.pullRequest.headCommitId);
+    const commitLock = await lockHeadCommit(services.lockCommit, services.gateway.repository, snapshot.value.pullRequest.headCommitId);
     if (!commitLock.isOk) {
-        logUntakenLock(services.logger, `#${request.pullRequestNumber} not reviewed: its head commit is locked`, commitLock.error);
+        logUntakenLock(services.logger, `#${request.pullRequestNumber} not reviewed`, commitLock.error);
         return { error: commitLock.error, kind: "commit-locked" };
     }
     return startReview(request, services, snapshot.value).finally(commitLock.value);

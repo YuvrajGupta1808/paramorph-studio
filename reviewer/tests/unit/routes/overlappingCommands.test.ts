@@ -5,7 +5,6 @@ import { fullNameOf } from "../../../models/repositoryIdentity.ts";
 import { acceptCommand } from "../../../routes/acceptCommand.ts";
 import { pollCommand } from "../../../routes/pollCommand.ts";
 import { reviewCommand } from "../../../routes/reviewCommand.ts";
-import { acquireFileLock } from "../../../utils/fileLock.ts";
 import { commitLockFileFor } from "../../../utils/reviewerPaths.ts";
 import { aPullRequest, BASE_COMMIT, HEAD_COMMIT, NEW_HEAD_COMMIT } from "../../fakes/builders.ts";
 import { aCommandWorld } from "../../fakes/fakeCommandContext.ts";
@@ -59,7 +58,7 @@ test("review and accept refuse a pull request whose head commit the poll reviews
     world.gateway.branchHeads.set("develop", BASE_COMMIT);
     world.gateway.pipelineStates.set(HEAD_COMMIT, "passed");
     const claude = new HeldClaude();
-    Object.assign(world.services, { claude, lockCommit: (commitId: string) => acquireFileLock(commitLockFileFor(context.paths, STANDARDS_REPOSITORY, commitId)) });
+    Object.assign(world.services, { claude, lockCommit: (commitId: string) => context.takeFileLock(commitLockFileFor(context.paths, STANDARDS_REPOSITORY, commitId)) });
 
     const polling = pollCommand.run([], context);
     await claude.started.promise;
@@ -68,7 +67,7 @@ test("review and accept refuse a pull request whose head commit the poll reviews
     await polling;
 
     assert.deepEqual(exitCodes, [1, 1]);
-    assert.equal(terminal.printed.filter((text) => /the head commit is locked: another reviewer run/i.test(text)).length, 2);
+    assert.equal(terminal.printed.filter((text) => text.includes(`head commit ${HEAD_COMMIT} of paramorph-core is locked: another reviewer run`)).length, 2);
     assert.equal(terminal.questions.length, 0);
     assert.equal(claude.prompts.length, 1);
 });

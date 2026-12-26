@@ -1,16 +1,15 @@
 import assert from "node:assert/strict";
-import { mkdtemp, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { dirname, join } from "node:path";
+import { join } from "node:path";
 import { test } from "node:test";
-import { StateStore } from "../../../../services/state/stateStore.ts";
-import { acquireFileLock } from "../../../../utils/fileLock.ts";
-import { fixedClock, letOthersRun } from "../../../fakes/fakeServices.ts";
+import type { StateStore } from "../../../../services/state/stateStore.ts";
+import { aStateStore, fixedClock, takeFileLock } from "../../../fakes/fakeServices.ts";
 
 async function withStore(body: (store: StateStore, stateFile: string) => Promise<void>): Promise<void> {
     const root = await mkdtemp(join(tmpdir(), "reviewer-state-test-"));
     try {
-        await body(new StateStore(join(root, "state.json"), fixedClock, letOthersRun), join(root, "state.json"));
+        await body(aStateStore(join(root, "state.json")), join(root, "state.json"));
     } finally {
         await rm(root, { force: true, recursive: true });
     }
@@ -28,7 +27,7 @@ test("attempts are counted, kept between runs and cleared", async () => {
     await withStore(async (store, stateFile) => {
         await store.recordAttempt("core#12");
         const count = await store.recordAttempt("core#12");
-        const reopened = new StateStore(stateFile, fixedClock, letOthersRun);
+        const reopened = aStateStore(stateFile);
         await reopened.clearAttempts("core#12");
 
         const state = await reopened.load();
@@ -58,7 +57,7 @@ test("a damaged state file is reported and never overwritten", async () => {
 
 test("twenty changes at once, from two runs, are all kept", async () => {
     await withStore(async (store, stateFile) => {
-        const otherRun = new StateStore(stateFile, fixedClock, letOthersRun);
+        const otherRun = aStateStore(stateFile);
 
         await Promise.all(Array.from({ length: 20 }, (_, index) => (index % 2 === 0 ? store : otherRun).recordAttempt(`core#${index}`)));
 
@@ -69,9 +68,9 @@ test("twenty changes at once, from two runs, are all kept", async () => {
 
 test("a change waits until another run releases the state", async () => {
     await withStore(async (_store, stateFile) => {
-        const held = await acquireFileLock(join(dirname(stateFile), "state.lock"));
+        const held = await takeFileLock(`${stateFile}.lock`);
         assert.ok(held.isOk);
-        const waitingStore = new StateStore(stateFile, fixedClock, held.value);
+        const waitingStore = aStateStore(stateFile, fixedClock, held.value);
 
         const updated = await waitingStore.update((state) => ({ ...state, paused: true }));
 
@@ -81,9 +80,9 @@ test("a change waits until another run releases the state", async () => {
 
 test("a change fails after ten seconds when another run keeps the state, and changes nothing", async () => {
     await withStore(async (store, stateFile) => {
-        await acquireFileLock(join(dirname(stateFile), "state.lock"));
+        await takeFileLock(`${stateFile}.lock`);
         let waitedMilliseconds = 0;
-        const waitingStore = new StateStore(stateFile, fixedClock, async (milliseconds) => {
+        const waitingStore = aStateStore(stateFile, fixedClock, async (milliseconds) => {
             waitedMilliseconds += milliseconds;
         });
 
@@ -96,10 +95,22 @@ test("a change fails after ten seconds when another run keeps the state, and cha
 
 test("the ledger and the record of a poll report a state that stays taken, and never throw", async () => {
     await withStore(async (store, stateFile) => {
-        await acquireFileLock(join(dirname(stateFile), "state.lock"));
+        await takeFileLock(`${stateFile}.lock`);
 
         const results = [await store.backOffUntil(fixedClock.now()), await store.clearAttempts("core#12"), await store.recordAttempt("core#12"), await store.recordPoll("polled")];
 
         assert.deepEqual(results.map((result) => (result.isOk ? null : result.error.category)), Array(4).fill("unavailable"));
     });
 });
+
+for (const [access, blockedSuffix] of [["read", ""], ["written", `.${process.pid}.partial`]] as const) {
+    test(`a state file that cannot be ${access} is a failure and changes nothing`, async () => {
+        await withStore(async (store, stateFile) => {
+            await mkdir(`${stateFile}${blockedSuffix}`);
+
+            const count = await store.recordAttempt("core#12");
+
+            assert.deepEqual(count, { error: { category: "unavailable", message: "the state file cannot be used (EISDIR)" }, isOk: false });
+        });
+    });
+}
