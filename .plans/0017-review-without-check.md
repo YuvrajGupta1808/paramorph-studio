@@ -95,7 +95,7 @@ GitHub does not let the author of a pull request approve it, and agents open pul
 - no CI run of the head commit is queued or running. After the target branch is edited, the old green result stays the newest one for about 40 seconds,
 - the newest review by the App of the head commit has the state `APPROVED`. The App's login is a constant in `standards/config.sh`, and all pages of reviews are joined before the newest is taken.
 
-It then squashes into `develop` or makes a merge commit into `main`, with `--match-head-commit`, so a push in between stops it. GitHub itself refuses while `ci / passed` is not green or a thread is open. The script never uses `--admin` or `--auto`.
+It then squashes into `develop` or makes a merge commit into `main`. A pull request from `main` into `develop`, after a hotfix, gets a merge commit too. Each merge goes with `--match-head-commit`, so a push in between stops it. GitHub itself refuses while `ci / passed` is not green or a thread is open. The script never uses `--admin` or `--auto`.
 
 The Dev Bible then says:
 
@@ -154,7 +154,7 @@ The other repos get the new Dev Bible lines through the weekly merge and the syn
 | Step | Tests that prove it |
 | --- | --- |
 | 1 | A review by another account, by another bot, or of another commit does not count. The newest of several counts, also on a second page. A release counts a merged change with an approval, and not one whose newest review of that commit requests changes, comments or was dismissed. An accepted change counts and no longer waits |
-| 2 | `merge-approved.sh` stops for a closed pull request, a draft, another target branch, a CI run that is queued or running, no review, a review of an older commit, a request for changes on a later page than an approval, a dismissed approval and an approval by another account. It squashes into `develop`, makes a merge commit into `main`, and always passes the head commit |
+| 2 | `merge-approved.sh` stops for a closed pull request, a draft, another target branch, a CI run that is queued or running, no review, a review of an older commit, a request for changes on a later page than an approval, a dismissed approval and an approval by another account. It squashes into `develop`, makes a merge commit into `main` and from `main` into `develop`, and always passes the head commit |
 | 3 | A target other than `develop` or `main` gets no review, also by hand. One test per row of "What a pull request shows" and of "Where the state lives". No call creates a check. A lost answer posts no second review, and one that never arrived is posted without a second run of Claude. After three failures Claude does not start again. `git grep -i "claude reviewer"` finds only `.plans/` |
 
 On GitHub: a pull request whose CI passed shows green checks only, and the bot's verdict stands under "Reviewers".
