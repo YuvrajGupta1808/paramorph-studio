@@ -72,7 +72,7 @@ These belong to the first public version. Login, including Google sign-in, was a
 | ACC-2 | Log in with an email address, for people without Google | The same test passes with an email address | Should | Planned |
 | ACC-3 | Sign out, on this device or everywhere | After signing out everywhere, a second open browser has to sign in again | Must | Planned |
 | ACC-4 | Keep sign-ins safe | A session expires, gets a new ID at each sign-in, and can’t be read by scripts on the page. No readable password is stored | Must | Planned |
-| ACC-5 | Show people only their own projects | Signed in as a second person, the first person’s project address is refused | Must | Planned |
+| ACC-5 | Show people only their own projects | The first person’s project address is refused to a second signed-in person, and to a visitor who isn’t signed in | Must | Planned |
 | ACC-6 | Save projects to the account | Save on one computer, open on another, and the part has the same volume | Must | Planned |
 | ACC-7 | Keep work that was started before signing in | Draw first, then sign in: the part is still there and can be saved | Should | Planned |
 | ACC-8 | Let people download their projects and delete their account | A downloaded project opens with the same volume. After deleting, no profile, project or file of theirs is left | Must | Planned |
@@ -168,7 +168,7 @@ These are the parts Paramorph adds or finishes itself, grouped by the five stage
 | ID | What it must do | How to test it | Priority | Today |
 | --- | --- | --- | --- | --- |
 | CHG-1 | Change a single part by saying what to change, whether it was drawn here or in another CAD app | “Fit the larger motor, keep the four base holes” works on one drawn and one imported part | Must | Partly |
-| CHG-2 | Handle holes, thickness and length first | At least one accepted change of each kind, on drawn and imported parts | Must | Planned |
+| CHG-2 | Handle holes, thickness and length first | At least one accepted change of each kind, on drawn and imported parts | Must | Partly |
 | CHG-3 | Show the new shape over the old one, with changed faces colored | The part in the file stays the same until Accept is pressed | Must | Planned |
 | CHG-4 | Show the receipt beside it: what was asked for, what was kept, and what else moved | It agrees with the checker’s own receipt | Must | Planned |
 | CHG-5 | Offer Accept, Adjust and Reject, with one undo for the whole change | After Reject or undo, the checker finds no difference from the original | Must | Partly |
@@ -203,7 +203,7 @@ The third column says by which release each row is due. All three due dates fall
 | ID | What it must do | Due by | How to test it | Priority | Today |
 | --- | --- | --- | --- | --- | --- |
 | REL-1 | **Decided.** Run on Google | Test version | The address opens, the geometry engine loads, and a STEP file opens | Must | Planned |
-| REL-2 | Send no usage data to Chili3D’s author | Test version | Loading the app makes no request to Microsoft Clarity | Must | Built |
+| REL-2 | Send no usage data to Chili3D’s author | Test version | Loading the app makes no request to Microsoft Clarity or to a server of Chili3D’s author | Must | Built |
 | REL-3 | **Decided** by staying open source. Link to the source of the exact version running | Test version | The link opens the commit that was put online | Must | Built |
 | REL-4 | Keep Chili3D’s notices, and use its sketch solver only inside this app | Test version | All its license files ship with the app, and no other repo holds the solver | Must | From Chili3D |
 | REL-5 | Hold no keys. Visitors use their own AI key | Test version | A search of the published files finds no key | Must | From Chili3D |
@@ -229,7 +229,7 @@ The third column says by which release each row is due. All three due dates fall
 - **Sketch solver:** the part that solves sketch constraints isn’t open source. Its license allows free use only inside Chili3D and apps based on it.
 - **The checker isn’t fully independent:** it will use the same geometry engine as the app, Open CASCADE 8.0.1, so one engine fault could fool both. CHK-4 exists because that engine failed on nearly identical shapes on Dec 21, 2026.
 - **Imported parts have no history:** Paramorph changes their shape, but can’t give them editable steps.
-- **Safety rules:** the Dev Bible says how to treat uploaded files and AI answers ([Development assumptions](../standards/dev-bible.md#development-assumptions)), how to keep sign-ins and secrets safe ([Security](../standards/dev-bible.md#security)), and how to check geometry ([Testing](../standards/dev-bible.md#testing)). Its geometry rule also covers the tests here that name only a volume: numbers within a named tolerance for volume, bounding box and leftover volume.
+- **Safety rules:** the Dev Bible says how to treat uploaded files and AI answers ([Development assumptions](../standards/dev-bible.md#development-assumptions)), how to keep sign-ins and secrets safe ([Security](../standards/dev-bible.md#security)), and how to check geometry ([Testing](../standards/dev-bible.md#testing)). Its geometry rule covers every test here that checks a shape: volume, bounding box and leftover volume are checked against a named tolerance. Leftover volume is what remains when each shape is subtracted from the other.
 - **Browser:** the app needs WebAssembly and WebGL 2, which current browsers have.
 
 ## How success is measured

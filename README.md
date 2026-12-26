@@ -10,7 +10,7 @@ Planning stage. The repos and their shared engineering standards are set up. The
 
 ## How we work
 
-The [Dev Bible](standards/dev-bible.md) holds the rules every repo follows. The sync copies it into every repo's `CLAUDE.md`, so people and agents read the same text.
+The [Dev Bible](standards/dev-bible.md) holds the rules every repo follows. The sync copies it into the `CLAUDE.md` of this repo and every linked repo, so people and agents read the same text.
 
 ## Planned features
 
@@ -18,7 +18,7 @@ The [product requirements](docs/product-requirements.md) say what the app must d
 
 ## Repositories
 
-This repo is the parent. It holds this README and one folder per piece, and each folder is a link to its own repo. A repo marked "not linked yet" has no folder here yet.
+This repo is the parent. It holds this README and one folder per piece, and each folder is a link to its own repo. A repo marked "not linked yet" has no folder here yet, and the sync and settings scripts skip it.
 
 | Folder | Repo | Role |
 | --- | --- | --- |
@@ -52,7 +52,7 @@ git clone --recurse-submodules https://github.com/YuvrajGupta1808/paramorph-stud
 
 ## Maintaining the repos
 
-Every repo carries the same shared files. They are written once in `standards/` and copied out by the scripts in `standards/scripts/`. What each folder holds, the commands, the pipeline, the GitHub settings, the weekly sync and adding a repo are in [standards/README.md](standards/README.md).
+This repo and every linked repo carry the same shared files. They are written once in `standards/` and copied out by the scripts in `standards/scripts/`. What each folder holds, the commands, the pipeline, the GitHub settings, the weekly sync and adding a repo are in [standards/README.md](standards/README.md).
 
 ## Claude reviewer
 
