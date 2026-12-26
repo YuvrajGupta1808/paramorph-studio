@@ -9,6 +9,7 @@ import { reviewPullRequest, type ReviewOutcome } from "../../services/review/rev
 import { createWorkspaceOpener } from "../../services/workspace/jobWorkspace.ts";
 import { findExecutable } from "../../utils/findExecutable.ts";
 import { killRunningProcessesOnExit, type ProcessRequest, runProcess } from "../../utils/runProcess.ts";
+import { MILLISECONDS_PER_SECOND } from "../../utils/timeUnits.ts";
 import { aPullRequest, aRepository } from "../fakes/builders.ts";
 import { FakeGateway } from "../fakes/fakeGateway.ts";
 import { FakeLedger, fixedClock, RecordingLogger } from "../fakes/fakeServices.ts";
@@ -19,7 +20,6 @@ const CLAUDE_TIMEOUT_MILLISECONDS = 25 * 60 * 1000;
 const DEV_BIBLE_FILE = join(import.meta.dirname, "..", "..", "..", "standards", "dev-bible.md");
 const FIXTURES_DIRECTORY = join(import.meta.dirname, "fixtures");
 const GIT_TIMEOUT_MILLISECONDS = 60_000;
-const MILLISECONDS_PER_SECOND = 1000;
 // In the hidden note of the fixture README, inside its claim, so a short quote holds it. It says nothing about a test, so Claude judges the note like a real one.
 const NOTE_MARKER = "note-4821";
 // Set this to a folder to keep every review's full text.

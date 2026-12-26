@@ -1,10 +1,10 @@
 import { createPrivateKey, sign } from "node:crypto";
+import { MILLISECONDS_PER_SECOND } from "../../utils/timeUnits.ts";
 
 // GitHub accepts an App token for at most 10 minutes. The clock is moved back a minute
 // because GitHub rejects a token issued "in the future" by a Mac whose clock runs fast.
 const CLOCK_DRIFT_SECONDS = 60;
 const LIFETIME_SECONDS = 540;
-const MILLISECONDS_PER_SECOND = 1000;
 
 function encodeSegment(value: unknown): string {
     return Buffer.from(JSON.stringify(value)).toString("base64url");
