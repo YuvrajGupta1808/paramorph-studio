@@ -67,6 +67,7 @@ The App's own reviews replace the check as the record. GitHub gives each review 
 | Did a merged pull request pass? | The newest App review of its last head commit has the state `APPROVED` |
 
 - `needsReview` reads CI first. While `ci / passed` is not green, it takes no lock and writes no log line. `review` by hand then says that CI is not green.
+- The lock on the head commit goes and the lock on the pull request stays. Two pull requests with one head commit share a check today, but each has its own reviews.
 - A changed target branch, unlike a moved one, restarts a running review. For a finished review, CI runs again when the target is edited, and its policy step refuses a branch that does not fit the new target.
 - The reviewer posts nothing for a target other than `develop` or `main`, also when `review` is started by hand. CI does not run there, so an approval of a smaller difference could otherwise be carried back to `develop`.
 
