@@ -18,4 +18,4 @@
 - [ ] Lists with no natural order are alphabetical
 - [ ] Names say what a value is and what a function does, and no debug code is left
 - [ ] No secrets, keys or tokens anywhere in the change
-- [ ] If this finishes a feature, its plan moved to `.plans/archive/`
+- [ ] If this finishes a plan, the plan moved to `.plans/archive/`

@@ -51,7 +51,7 @@ How every Paramorph repo is built. It binds every person and every coding agent.
 - The plan file is named after its issue: `0012-proof-match-score.md`. Without an issue it has the name only: `proof-match-score.md`.
 - A plan states the goal, what is out of scope, the approach, the steps, how "done" is checked, and the decisions made on the way.
 - When the approach changes, the plan changes in the same pull request.
-- The last pull request of the feature moves the plan to `.plans/archive/`. An archived plan is never edited.
+- The last pull request of a plan moves it to `.plans/archive/`. An archived plan is never edited.
 - Before a plan is archived, no `TODO` names it any more.
 - The archive is emptied on `develop` before each weekly merge into `main`, so finished plans never reach `main`. Git history keeps them.
 - Chores, docs changes and small fixes need no plan. A larger fix, a refactor or a test change needs one only when it links no issue.

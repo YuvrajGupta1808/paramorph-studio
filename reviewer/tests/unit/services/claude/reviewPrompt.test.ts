@@ -70,7 +70,7 @@ test("the prompt asks that a plan named in a TODO is an active one", () => {
 test("the prompt accepts a plan in paramorph-studio unread only from another repo, and only with the repo's name", () => {
     const prompt = promptWith("");
 
-    assert.match(prompt, /When the repository is not paramorph-studio, a link may also name a plan in paramorph-studio, but only in the form paramorph-studio\/\.plans\/name-of-the-plan\.md, and so may a TODO, but only in the form TODO\(paramorph-studio\/name-of-the-plan\): accept it without reading it, and do not list it in notJudged\./);
+    assert.match(prompt, /When the repository is not paramorph-studio, a link may also name a plan in paramorph-studio, but only in the form paramorph-studio\/\.plans\/name-of-the-plan\.md or paramorph-studio\/\.plans\/archive\/name-of-the-plan\.md, and so may a TODO, but only in the form TODO\(paramorph-studio\/name-of-the-plan\): accept it without reading it, and do not list it in notJudged\./);
 });
 
 test("the prompt asks for no link when a small fix, a chore or a docs change gives its reason, also under an older Dev Bible", () => {
