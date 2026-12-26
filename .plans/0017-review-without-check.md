@@ -18,11 +18,6 @@ Today the bot posts a check, "Claude reviewer", beside its review. That check st
 - What blocks and what waits for the owner. Those rules stay as they are.
 - A sign on the pull request that a review is running. The log shows it.
 
-## Waits for the owner's decision
-
-1. **One review for each commit.** Today every merge into `develop` makes the bot review all other open pull requests again, although their code is the same. The repeat stops nothing, because no merge waits for it, and it finds new small points in unchanged code: one commit of pull request 19 was reviewed four times. This plan reviews a commit once. What is lost: a change is not read again against what was merged after its review. If the owner wants to keep the repeat, each review also records the target's commit, and the merge script compares it.
-2. **The merge script on the protected list.** It becomes the only place that checks the approval, so a change to it would wait for the owner. Recommended: yes.
-
 ## What was tested first
 
 GitHub does not count the App's approval as a required one. On 2026-12-26, GraphQL gave `authorCanPushToRepository: false` for the App's reviews, and `latestOpinionatedReviews(writersOnly: true)` was empty on pull requests that the App had reviewed. GitHub counts reviews only from accounts that can write to the repo.
@@ -132,7 +127,7 @@ It is built beside step 1 and merged after it, because the merge script finds an
 - [ ] 2. `feat(standards)!: merge once the reviewer has approved` (about 400).
   - `merge-approved.sh` in place of `auto-merge.sh`, and the ruleset and flag removed, with their script tests.
   - The Dev Bible's lines on the reviewer, merging, `accept` and attribution, and its copy in `CLAUDE.md`. They name no severity, so plan 2 needs no second sync.
-  - `merge-approved.sh` joins the protected list (`protectedPaths.ts`, its test and the README), if the owner agrees.
+  - `merge-approved.sh` joins the protected list (`protectedPaths.ts`, its test and the README).
   - The name outside `reviewer/`, one comment in `reusable-ci.yml` included. `.plans/0017-claude-reviewer.md` is closed, because it still asks for the ruleset.
 
 ### Phase 3: backend, the check goes
@@ -177,6 +172,8 @@ On GitHub: a pull request whose CI passed shows green checks only, and the bot's
 ## Decisions
 
 - The owner decided on 2026-12-26 that the bot is a reviewer and not part of CI, and that its approval is what lets a change go forward. This replaces the planned name `ci / code review` for the check.
+- The bot reviews each commit once: again only after a new push, or when somebody asks with `review`. The owner decided that on 2026-12-26. Before, every merge into `develop` made it review all other open pull requests again, although their code was the same: one commit of pull request 19 was reviewed four times. What is lost: a change is not read again against what was merged after its review.
+- A change to the merge script always waits for the owner, because the script is the only place that checks the approval. The owner decided that on 2026-12-26.
 - Every thread still has to be resolved before a merge. The owner decided that on 2026-12-25.
 - Small findings, advice included, are fixed in the same pull request or rejected with a reason. The owner decided that on 2026-12-26.
 
