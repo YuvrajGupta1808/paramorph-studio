@@ -5,18 +5,6 @@ import { fail } from "../../../utils/result.ts";
 import { aPullRequest, BASE_COMMIT, HEAD_COMMIT } from "../../fakes/builders.ts";
 import { aCommandWorld } from "../../fakes/fakeCommandContext.ts";
 
-test("review says that nothing was posted when the pull request is closed", async (t) => {
-    const { context, remove, terminal, world } = await aCommandWorld();
-    t.after(remove);
-    world.gateway.pullRequests.set(12, aPullRequest({ isOpen: false }));
-    world.gateway.branchHeads.set("develop", BASE_COMMIT);
-
-    const exitCode = await reviewCommand.run(["core", "12"], context);
-
-    assert.equal(exitCode, 0);
-    assert.deepEqual(terminal.printed, ["The pull request is closed or merged. No review was posted."]);
-});
-
 /**
  * Opens pull request 12, whose CI passed.
  * @param t The test, which removes the files at its end.
@@ -38,6 +26,16 @@ test("review works on the repo it is given", async (t) => {
     await review();
 
     assert.deepEqual(openedRepositories, ["paramorph-core"]);
+});
+
+test("review says that nothing was posted when the pull request is closed", async (t) => {
+    const { gateway, review, terminal } = await aWorldToReview(t);
+    gateway.pullRequests.set(12, aPullRequest({ isOpen: false }));
+
+    const exitCode = await review();
+
+    assert.equal(exitCode, 0);
+    assert.deepEqual(terminal.printed, ["The pull request is closed or merged. No review was posted."]);
 });
 
 test("review says why nothing was posted when the head commit's lock cannot be taken", async (t) => {
