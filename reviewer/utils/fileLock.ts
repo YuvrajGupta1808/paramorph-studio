@@ -155,7 +155,7 @@ async function releaseOrLog(release: ReleaseLock, lockFile: string, logger: Logg
 }
 
 /**
- * Takes a lock that keeps reviewer runs from overlapping. A lock left by a process that has died,
+ * Takes a lock that only one reviewer run can hold at a time. A lock left by a process that has died,
  * or from before the Mac's last start, is taken over.
  * @param lockFile Where the lock lives.
  * @param lastStartMilliseconds When the Mac last started.
