@@ -6,7 +6,7 @@ const FINDING_COUNT_LIMIT = 200;
 const LINE_LIMIT = 10_000_000;
 const REASON_LENGTH_LIMIT = 1000;
 const RULE_LENGTH_LIMIT = 500;
-const SEVERITIES: readonly string[] = ["advice", "blocking"];
+const SEVERITIES: readonly string[] = ["critical", "suggestion", "warning"];
 const UNJUDGED_COUNT_LIMIT = 100;
 
 const FINDING_KEYS = ["evidence", "file", "line", "rule", "severity"];
@@ -79,7 +79,7 @@ function readFinding(value: unknown, changedPaths: ReadonlySet<string>): Result<
         return fail("invalid-output", "a finding has a line that is not a positive whole number");
     }
     if (typeof severity !== "string" || !SEVERITIES.includes(severity)) {
-        return fail("invalid-output", "a finding has a severity other than blocking or advice");
+        return fail("invalid-output", "a finding has a severity other than critical, suggestion or warning");
     }
     if (!isBoundedText(rule, RULE_LENGTH_LIMIT) || !isBoundedText(evidence, EVIDENCE_LENGTH_LIMIT)) {
         return fail("invalid-output", "a finding has an empty or overlong rule or evidence");

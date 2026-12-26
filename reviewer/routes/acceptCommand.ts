@@ -3,7 +3,7 @@ import { type Command, EXIT_CODES } from "./commandContext.ts";
 import { commitLockerFor } from "./commitLocker.ts";
 import { parsePullRequestTarget } from "./parsePullRequestTarget.ts";
 
-/** accept <repo> <number>: the owner passes the check by hand, in an interactive terminal only. */
+/** accept <repo> <number>: the owner approves a pull request by hand, in an interactive terminal only. */
 export const acceptCommand: Command = {
     run: async (commandArguments, context) => {
         if (!context.terminal.isInteractive()) {
@@ -22,7 +22,7 @@ export const acceptCommand: Command = {
         }
         const { pullRequestNumber, repository } = target.value;
         const accepted = await acceptPullRequest(pullRequestNumber, connected.value.gatewayFor(repository), context.terminal, commitLockerFor(context, repository));
-        context.terminal.print(accepted.isOk ? "Accepted by the owner: the check passed and a comment says so." : accepted.error.message);
+        context.terminal.print(accepted.isOk ? "Accepted by the owner: the review is posted and the check passed." : accepted.error.message);
         return accepted.isOk ? EXIT_CODES.success : EXIT_CODES.failure;
     },
     usage: "accept <repo> <number>",
