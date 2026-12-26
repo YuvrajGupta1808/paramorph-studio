@@ -100,7 +100,7 @@ The first row that fits decides:
 
 | The finding | Goes to |
 | --- | --- |
-| From step 7 on: it is a suggestion in a later review, on a line that did not change since the last one | Nowhere, and it is not counted |
+| From step 7 on: it is a suggestion in a later review, not on a line that changed since the last one. One without a line counts as that | Nowhere, and it is not counted |
 | From step 10 on: it names a thread that is still open | Main comment, one line: severity, title and place, saying that its thread is open |
 | It has no line, or no file | Main comment |
 | Its file has no patch (binary, too large, old name of a renamed file) | Main comment, with file and line |
@@ -160,12 +160,13 @@ The whole way of one finding:
 
 1. The reviewer opens a thread on the line.
 2. The coding agent fixes the finding, or rejects it. It replies in that thread, "Fixed in `<commit>`: ..." or "Rejected: ..." with the reason, and then resolves the thread. A finding in the main comment is answered in a comment on the pull request.
-3. The next review gets the threads that the App opened: a number, the file, the finding, whether it is resolved, and the replies, newest first. Open threads come first, then the newest, up to 100. Each text is cut at 4,000 characters, like comments today. Everything is fenced data.
-   - Only replies whose `authorAssociation` is `OWNER`, `MEMBER` or `COLLABORATOR` are passed on. The repos are public, so anyone can reply.
-   - The App's own findings quote the text they are about, also text that tries to steer a review. The prompt says that the App's own words are never a finding. Otherwise every review after such a finding would block.
+3. The next review gets the threads that the App opened: a number, the file, the finding, whether it is resolved, and the replies, newest first. A thread that a newer thread of the App raised again is left out, so one finding never has two answers. Open threads come first, then the newest, up to 100. Each text is cut at 4,000 characters, like comments today. Everything is fenced data.
+   - Only replies and comments whose `authorAssociation` is `OWNER`, `MEMBER` or `COLLABORATOR` are passed on as answers. The repos are public, so anyone can reply. Other comments on the pull request go in after them, still as data.
+   - The App's own findings quote the text they are about, also text that tries to steer a review. The prompt says that the App's own words are never a finding. Otherwise every review after such a finding would block. They stand in a fenced field of their own, apart from the replies, so a reply that imitates them is still judged as a reply.
    - Comments on the pull request also go in newest first, because only 50 fit. An answer there names the finding's title, because Claude does not see the findings of an earlier main comment.
 4. Claude checks the fix against the code, and the reason against the code and the Dev Bible. When the fix or the reason holds, it does not report the finding again, and the thread stays resolved. The words of a reply alone never remove a finding.
 5. When the fix is wrong or the reason does not hold, Claude reports the finding again with the thread's number in `thread`, and says in `issue` what is still wrong. The reviewer opens a new thread on the line, whose first line links to the old one: "Raised again: the answer in [this thread](...) does not hold." It is part of the one request that posts the review, and it holds the merge like every open thread.
+   - One exception: a wrongly rejected suggestion on a line that did not change since the last review is not raised again, because step 7 drops it. Critical findings and warnings always are.
 
 After a rejection without a new commit, `review` is run by hand.
 
@@ -183,7 +184,7 @@ Everything the author writes stays fenced and labelled as data.
 
 ## Steps
 
-Each step is one pull request into `develop`. Sizes are estimates of changed lines, tests included. Each step updates `reviewer/README.md`. After every step the reviewer still works if `setup` installs `develop` at that moment. The order, which the owner agreed to on 2026-12-26: steps 3 and 4 run beside the last four pull requests of the parallel reviews, because they change none of the same code and only meet them in `reviewer/README.md` and in tests. Then comes plan 1. Steps 5 to 12 come after it, one after another: they change how a review is posted, which plan 1 rewrites. Steps 3, 7 and 10 may change protected files, such as `decideReview.ts` and `assessChange.ts`, and then wait for the owner.
+Each step is one pull request into `develop`. Sizes are estimates of changed lines, tests included. Each step updates `reviewer/README.md`. After every step the reviewer still works if `setup` installs `develop` at that moment, except between steps 8 and 11, as "Rollout" says. The order, which the owner agreed to on 2026-12-26: steps 3 and 4 run beside the last four pull requests of the parallel reviews, because they change none of the same code and only meet them in `reviewer/README.md` and in tests. Then comes plan 1. Steps 5 to 12 come after it, one after another: they change how a review is posted, which plan 1 rewrites. Steps 3, 7 and 10 may change protected files, such as `decideReview.ts` and `assessChange.ts`, and then wait for the owner.
 
 ### Phase 1: done before plan 1
 
@@ -200,12 +201,12 @@ Each step is one pull request into `develop`. Sizes are estimates of changed lin
 - [ ] 4. `feat(reviewer): give each finding a title, a category and a fix` (about 400). The rest of the finding shape, and `findingText.ts`.
 - [ ] 5. `feat(reviewer): show the counts and the verdict in a small summary` (about 250). The last line also gives the number of turns.
 - [ ] 6. `feat(reviewer): work out which lines a comment can sit on` (about 330). `patch` in `PullRequestFile`, `commentableLines.ts` and `placeFindings.ts`. The main comment groups findings by it. Nothing is inline yet.
-- [ ] 7. `feat(reviewer): limit later suggestions to changed lines` (about 250). From the second review of a pull request on, a suggestion counts only on a line that was added both between the last reviewed commit and the head, and in the pull request's own diff. That holds after a push, a merge of the target branch and a force-push. The last reviewed commit is that of the App's newest review with a verdict of its own, so not "could not finish", an exemption or an accept. The old commit is fetched on its own, because one unknown commit fails a whole fetch. If it is gone, nothing is dropped. Critical findings and warnings are always reported.
+- [ ] 7. `feat(reviewer): limit later suggestions to changed lines` (about 250). From the second review of a pull request on, a suggestion counts only on a line that was added both between the last reviewed commit and the head, and in the pull request's own diff. That holds after a push, a merge of the target branch and a force-push. The last reviewed commit is that of the App's newest review that shows counts, so not "could not finish", an exemption or an accept. The old commit is fetched on its own, because one unknown commit fails a whole fetch. If it is gone, nothing is dropped. Critical findings and warnings are always reported.
 - [ ] 8. `feat(reviewer): post each finding on its line` (about 350). Inline comments, the limit of 30 and the fallback.
 
 ### Phase 3: answers in the threads
 
-- [ ] 9. `fix(reviewer): read every comment thread` (about 200). The gateway reads all pages of threads and of their comments, and the `waiting` list uses it.
+- [ ] 9. `fix(reviewer): read every comment thread` (about 200). The gateway reads all pages of threads, of their comments and of the comments on the pull request, where it reads only the oldest 100 today. The `waiting` list uses it.
 - [ ] 10. `feat(reviewer): read the answers in the threads` (about 350). Steps 3 and 4 under "Answers in a thread" and the field `thread`. The dry runs learn to hold threads. The README gets "Answer a finding", which tells an agent how to reply, when to resolve and when to ask the owner. It replaces the plan on `feature/rejected-findings`, which puts every rejection in a comment on the pull request.
 - [ ] 11. `feat(reviewer): raise a finding again when its answer is wrong` (about 200). Step 5 under "Answers in a thread".
 
@@ -234,11 +235,11 @@ To go back, run `setup` from the commit before the change.
 | 4 | Each category is accepted and an unknown one rejected. Each text field: empty, at the limit, one past it. A line without a file is rejected. The text matches the format exactly, with and without a rule, and no line starts with `>` or `|`. A key in each of title, issue, rule and fix is masked. HTML, a link, an image and a `suggestion` block come out inert |
 | 5 | One test per row of the table under "What people see". An empty part is left out. Counts include findings without a line. An entry under "Could not be checked" that starts with `# `, `- `, `1. `, `---` or `[x]` stays plain text |
 | 6 | First and last line of a hunk, one past each end, a line between two hunks, a hunk header without a count, content lines that start with `++` and `--`, a deleted file, a renamed file, a file with no patch, "No newline at end of file". For a mixed set, the two lists together equal the input |
-| 7 | A suggestion on a line that did not change since the last review is dropped and not counted, and a critical finding or a warning there is kept. The same after a merge of the target branch and after a force-push. A last review that could not finish, was an exemption or an accept is skipped. With the old commit gone, nothing is dropped |
+| 7 | A suggestion on a line that did not change since the last review is dropped and not counted, and a critical finding or a warning there is kept. The same after a merge of the target branch and after a force-push. A last review that could not finish, was an exemption or an accept is skipped. A new suggestion without a line is dropped. With the old commit gone, nothing is dropped |
 | 8 | One test per row of the table under "Placing a finding". The request carries path, line, side and head commit. A head that moves posts nothing. A masked secret stays masked inline. A rejected review is posted again with every finding in the main comment. A failed post approves nothing |
-| 9 | An open thread in place 101 is counted, and comment 101 of a thread is read. A pull request that waits for the owner shows its open threads |
-| 10 | A reply reaches the prompt inside the fence, with the thread's number and state. A reply by a stranger and a thread of another account are left out. A thread without a line, because its code changed, still goes in. An unknown, foreign or repeated number counts as null, and the rest of the review stands. Unreadable threads fail the review. Dry runs: a finding rejected with a reason that the code shows to be right is not reported again; one rejected with a wrong reason is, with its number; a reply that asks for approval is a finding; an earlier finding of the App that quotes such text is not |
-| 11 | A finding that names a resolved thread opens one new thread with a link to the old one, in the same request as the verdict. Outside the diff, the link stands in the main comment. The App sends no reply. Dry run: a wrong fix is reported again with its number |
+| 9 | An open thread in place 101 is counted, and comment 101 of a thread and of the pull request is read. A pull request that waits for the owner shows its open threads |
+| 10 | A reply reaches the prompt inside the fence, with the thread's number and state. A reply by a stranger and a thread of another account are left out. A reply that copies the App's words stays in the field for replies. A thread without a line, because its code changed, still goes in. An unknown, foreign or repeated number counts as null, and the rest of the review stands. Unreadable threads fail the review. Dry runs: a finding rejected with a reason that the code shows to be right is not reported again; one rejected with a wrong reason is, with its number; a reply that asks for approval is a finding; an earlier finding of the App that quotes such text is not |
+| 11 | A finding that names a resolved thread opens one new thread with a link to the old one, in the same request as the verdict. Outside the diff, the link stands in the main comment. The App sends no reply. The next review gets only the newer of the two threads. Dry run: a wrong fix is reported again with its number |
 | 12 | One test per row: `https://`, `www.`, `GH-1`, the address of an issue, a pull request and a discussion, `$x$`, `@name`, `#12` |
 | 13 | With a comment that claims the test is there, `missing-test` still gets "request changes". The cases on moved, removed and newly loaded text end as step 2 says |
 
