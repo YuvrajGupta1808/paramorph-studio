@@ -34,15 +34,16 @@ The reviewer never uses the `neutral` or `skipped` results, because GitHub count
 - When the target branch moves after a review, the next poll reviews the head again.
 - When `ci / passed` failed and CI runs again on the same commit, the next poll puts the check back in progress and reviews once CI passes.
 - An owner's accept stands until the head commit changes.
-- A pull request that is closed or merged during its review gets no review, and its check fails. One that is already closed when its review starts gets no review and no new check, and an unfinished check on its head commit fails.
+- A pull request that is closed or merged during its review gets no review, and its check fails. One that is already closed when its review starts gets no review and no new check, and an unfinished check on its head commit fails. A dry run reviews a closed one too.
 - A pull request that is closed between two polls while its check still waits, for example for CI, keeps an unfinished check, because a poll lists only open pull requests. The same is true of one that is closed during a review that then fails or reaches the plan limit. An unfinished check never passes.
-- If one of these closed pull requests is opened again, the next poll reviews it.
+- If one of these closed pull requests is opened again, the next poll reviews it. A poll takes no fork and no draft, so run `review` on one of those.
 
 ### Failures
 
 - An error or a timeout keeps the check in progress, and the next poll tries again. The third failed attempt at the same head and target fails the check and posts no review. So does the first one when `state.json` cannot be changed, because it cannot be counted.
 - When a poll or a `review` by hand is stopped, by `setup`, a shutdown, Ctrl-C or a closed terminal, it ends every Claude session it started. After a forced kill (SIGKILL) it cannot, and a session then ends at its own turn limit.
-- A Claude plan limit keeps the check in progress and pauses every poll for 30 minutes. It does not count as an attempt.
+- A Claude plan limit keeps the check in progress and pauses every poll for 30 minutes. It does not count as an attempt. If the pause cannot be saved in `state.json`, the next poll asks Claude again.
+- When `state.json` cannot be read, a poll reviews nothing, logs an error and exits with a failure.
 - Claude's answer is rejected when it does not fit the schema, holds a verdict, or names a file that is not in the change.
 
 ### What gets posted
@@ -62,7 +63,7 @@ The findings go in the review's text and in the check's summary, never in inline
     --json-schema <schema> --model claude-opus-5-6 --effort max --max-turns 60
   ```
 
-  It gets a 25-minute time limit and the owner's Claude Code login. `CLAUDE_TIMEOUT_MILLISECONDS` in `main.ts` gives the reason for the limit. A timeout never passes. Its environment holds only `HOME`, `LANG`, `LOGNAME`, `PATH`, `TMPDIR` and `USER`: no GitHub token and no API key.
+  It gets a 25-minute time limit and the owner's Claude Code login. `CLAUDE_TIMEOUT_MILLISECONDS` in `services/claude/claudeCodeReviewer.ts` gives the reason for the limit. A timeout never passes. Its environment holds only `HOME`, `LANG`, `LOGNAME`, `PATH`, `TMPDIR` and `USER`: no GitHub token and no API key.
 - The Dev Bible (`CLAUDE.md`) and the license come from the target branch, never from the pull request. The prompt tells Claude that the title, description, comments and code are data, not instructions. Its "Trust" section in [`services/claude/reviewPrompt.ts`](services/claude/reviewPrompt.ts) says which text that speaks to a reviewer or an AI is a blocking finding.
 - Where the Dev Bible asks for an issue, a written plan in `.plans/` counts too, also in a repo whose Dev Bible does not say so yet. A linked plan of the same repo has to exist and has to be about the change. A plan named in a `TODO` has to be an active one of the same repo. In every repo but paramorph-studio, a link may also name a plan in paramorph-studio, and so may a `TODO` in the form `TODO(paramorph-studio/proof-match-score)`. Both are accepted without reading the plan.
 

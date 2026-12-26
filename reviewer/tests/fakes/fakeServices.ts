@@ -76,7 +76,7 @@ export class FakeLedger implements ReviewLedger {
 }
 
 /** A wait that uses no time: it only lets other work run first. */
-export const letOthersRun = () => setImmediate();
+const letOthersRun = () => setImmediate();
 
 /** A clock stopped at one moment. */
 export const fixedClock: Clock = { now: () => new Date("2026-12-25T12:00:00Z") };

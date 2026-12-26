@@ -63,7 +63,7 @@ function footer(input: ReportInput): string {
     const usage =
         input.usage === null
             ? ""
-            : ` Review took ${Math.round(input.usage.durationMilliseconds / MILLISECONDS_PER_SECOND)} s and ${input.usage.inputTokens + input.usage.outputTokens} tokens.`;
+            : ` Review took ${Math.round(input.usage.durationMilliseconds / MILLISECONDS_PER_SECOND)} s, ${input.usage.turnCount} turns and ${input.usage.inputTokens + input.usage.outputTokens} tokens.`;
     return `<sub>${commits}${usage} Findings come from Claude Code; the result comes from fixed rules.</sub>`;
 }
 

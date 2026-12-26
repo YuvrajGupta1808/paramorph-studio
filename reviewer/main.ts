@@ -1,13 +1,13 @@
 // Claude reviewer's entry point. It only wires the parts together; see README.md.
 import { randomBytes } from "node:crypto";
 import { homedir, tmpdir, uptime } from "node:os";
-import { setTimeout as pause } from "node:timers/promises";
+import { setTimeout as sleep } from "node:timers/promises";
 import type { RepositoryIdentity } from "./models/repositoryIdentity.ts";
 import type { ReviewerSettings } from "./models/reviewerSettings.ts";
 import type { ReviewGateway } from "./models/reviewGateway.ts";
 import type { CommandContext, ConnectedServices } from "./routes/commandContext.ts";
 import { runCommand } from "./routes/commandTable.ts";
-import { ClaudeCodeReviewer } from "./services/claude/claudeCodeReviewer.ts";
+import { CLAUDE_TIMEOUT_MILLISECONDS, ClaudeCodeReviewer } from "./services/claude/claudeCodeReviewer.ts";
 import { GitHubApiClient } from "./services/github/githubApiClient.ts";
 import { GitHubReviewGateway } from "./services/github/githubReviewGateway.ts";
 import { InstallationTokens } from "./services/github/installationTokens.ts";
@@ -29,10 +29,6 @@ const API_ATTEMPT_LIMIT = 4;
 const API_BASE_URL = "https://api.github.com";
 const API_RETRY_DELAY_MILLISECONDS = 2000;
 const API_TIMEOUT_MILLISECONDS = 30_000;
-// Dry runs at max effort took up to 21 seconds a turn. The 60-turn limit at that pace is 21
-// minutes, so the timeout stops a run only after the turn limit would have. The longest review
-// of a real pull request took 801 seconds, measured under the old limit of 15 minutes.
-const CLAUDE_TIMEOUT_MILLISECONDS = 25 * 60 * 1000;
 const FENCE_BYTES = 12;
 const GIT_TIMEOUT_MILLISECONDS = 10 * 60 * 1000;
 // security needs these to find the login Keychain.
@@ -45,7 +41,7 @@ if (userId === undefined) {
 const paths = reviewerPathsFor(homedir());
 const logger = createStandardErrorLogger(() => systemClock.now());
 const takeFileLock: FileLocker = (lockFile) => acquireFileLock(lockFile, calculateLastStartMilliseconds(systemClock.now(), uptime()), logger);
-const stateStore = new StateStore(paths.stateFile, systemClock, () => waitForFileLock(() => takeFileLock(paths.stateLockFile), pause));
+const stateStore = new StateStore(paths.stateFile, systemClock, () => waitForFileLock(() => takeFileLock(paths.stateLockFile), sleep));
 const keyStore = new AppKeyStore(
     runProcess,
     Object.fromEntries(KEYCHAIN_ENVIRONMENT_NAMES.flatMap((name) => (process.env[name] === undefined ? [] : [[name, process.env[name]]]))),
@@ -55,7 +51,7 @@ const api = new GitHubApiClient({
     baseUrl: API_BASE_URL,
     fetchFunction: fetch,
     retryDelayMilliseconds: API_RETRY_DELAY_MILLISECONDS,
-    sleep: (milliseconds) => new Promise((resolve) => setTimeout(resolve, milliseconds)),
+    sleep,
     timeoutMilliseconds: API_TIMEOUT_MILLISECONDS,
 });
 
