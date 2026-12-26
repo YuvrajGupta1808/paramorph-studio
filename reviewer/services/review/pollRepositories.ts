@@ -80,7 +80,7 @@ async function pollRepository(repository: RepositoryIdentity, services: PollServ
 
 /**
  * Runs one poll over every repo, unless the reviewer is paused or waiting out a plan limit.
- * @param services GitHub per repo, the state, the clock and the logger.
+ * @param services GitHub per repo, the state, the lock of each head commit, the clock and the logger.
  * @returns A one-line summary of what the poll did, or a failure when the state cannot be read. Then it reviewed nothing.
  */
 export async function pollRepositories(services: PollServices): Promise<Result<string>> {

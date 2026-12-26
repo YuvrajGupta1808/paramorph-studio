@@ -86,7 +86,7 @@ async function acceptShown(gateway: ReviewGateway, terminal: Terminal, shown: Pu
 /**
  * Lets the owner pass the check by hand. It works only in an interactive terminal, shows the
  * change, says first when auto-merge would then merge it, and asks for the pull request's number
- * before it does anything.
+ * before it changes anything on GitHub.
  * @param pullRequestNumber The pull request.
  * @param gateway GitHub.
  * @param terminal The person at the keyboard.

@@ -54,8 +54,8 @@ export type ReviewOutcome =
 
 type AttemptOutcome = Exclude<ReviewOutcome, { kind: "not-needed" }> | { kind: "not-needed" } | { kind: "restart" };
 
-// A review restarts when the head or target branch moves while it runs. Past this the
-// check stays in progress and the next poll tries again.
+// A review restarts when the head or target branch moves while it runs. This counts every start,
+// the first one too. Past it the check stays in progress and the next poll tries again.
 const RESTART_LIMIT = 3;
 // After this many failed attempts at the same review the check fails, so it never hangs and never passes.
 const ATTEMPT_LIMIT = 3;
@@ -243,7 +243,8 @@ export async function reviewPullRequest(request: ReviewRequest, services: Review
         if (outcome.kind !== "restart") {
             return outcome;
         }
-        // While the review ran without the new head's lock, the owner can have accepted that commit, or a poll reviewed it.
+        // The head commit's lock is free between two starts, and a new head's was never held, so the
+        // owner can have accepted the commit, or a poll reviewed it.
         isNeeded ??= (snapshot) => needsReview(snapshot, services.gateway);
     }
     return { kind: "kept-changing" };

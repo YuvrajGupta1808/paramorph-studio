@@ -3,6 +3,7 @@ import { mkdir, rm } from "node:fs/promises";
 import { test, type TestContext } from "node:test";
 import { STANDARDS_REPOSITORY } from "../../../models/paramorphRepositories.ts";
 import { pollCommand } from "../../../routes/pollCommand.ts";
+import { fail } from "../../../utils/result.ts";
 import { commitLockFileFor } from "../../../utils/reviewerPaths.ts";
 import { aStudioPullRequest, BASE_COMMIT, HEAD_COMMIT, NEW_HEAD_COMMIT } from "../../fakes/builders.ts";
 import { aCommandWorld } from "../../fakes/fakeCommandContext.ts";
@@ -74,4 +75,26 @@ test("a poll whose state cannot be read reviews nothing, logs an error and exits
     assert.equal(exitCode, 1);
     assert.deepEqual(world.logger.lines, ["error not polled: the state file cannot be used (EISDIR)"]);
     assert.equal(world.gateway.checks.length, 0);
+});
+
+test("a poll that cannot connect fails and logs why", async (t) => {
+    const { context, remove, world } = await aCommandWorld();
+    t.after(remove);
+    context.connect = async () => fail("unavailable", "the Keychain has no key");
+
+    const exitCode = await pollCommand.run([], context);
+
+    assert.equal(exitCode, 1);
+    assert.deepEqual(world.logger.lines, ["error poll skipped: the Keychain has no key"]);
+});
+
+test("a poll logs and records what it did", async (t) => {
+    const { context, remove, world } = await aCommandWorld();
+    t.after(remove);
+
+    await pollCommand.run([], context);
+
+    const state = await context.stateStore.load();
+    assert.equal(state.isOk && state.value.lastPollSummary, "polled every repo");
+    assert.deepEqual(world.logger.lines, ["info polled every repo"]);
 });

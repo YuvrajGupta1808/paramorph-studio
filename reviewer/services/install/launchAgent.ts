@@ -14,7 +14,7 @@ export interface LaunchAgentDefinition {
 }
 
 // Two minutes between polls. launchd never starts a job while its last run is still going,
-// and the reviewer's own lock covers manual runs.
+// and run.lock keeps a poll started by hand from running beside it.
 const POLL_INTERVAL_SECONDS = 120;
 const LAUNCHCTL_PATH = "/bin/launchctl";
 const OUTPUT_LIMIT_BYTES = 64 * 1024;
