@@ -2,10 +2,10 @@ import { toPrintableLine } from "./printableText.ts";
 
 const HTML_ENTITIES: Readonly<Record<string, string>> = { "&": "&amp;", "<": "&lt;", ">": "&gt;" };
 const HTML_PATTERN = /[&<>]/g;
-// CommonMark lets a backslash make any ASCII punctuation literal; HTML's own three use entities instead.
-const MARKDOWN_PUNCTUATION_PATTERN = /[!"#$%'()*+,\-./:;=?@[\\\]^_`{|}~]/g;
 // What draws links, images, emphasis, strikethrough and tables inside a line. Prose keeps its other punctuation readable.
 const MARKDOWN_INLINE_PATTERN = /[!*[\\\]_|~]/g;
+// CommonMark lets a backslash make any ASCII punctuation literal; HTML's own three use entities instead.
+const MARKDOWN_PUNCTUATION_PATTERN = /[!"#$%'()*+,\-./:;=?@[\\\]^_`{|}~]/g;
 
 /**
  * Shows untrusted text, such as a file name, as code that GitHub reads as neither HTML nor

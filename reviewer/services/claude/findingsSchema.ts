@@ -1,7 +1,8 @@
-import { FINDING_CATEGORIES, type Finding, type FindingCategory, type FindingSeverity, type ReviewFindings, type UnjudgedArea } from "../../models/finding.ts";
+import { type Finding, FINDING_CATEGORIES, type FindingCategory, type FindingSeverity, type ReviewFindings, type UnjudgedArea } from "../../models/finding.ts";
 import { fail, type Result, succeed } from "../../utils/result.ts";
 
 const FINDING_COUNT_LIMIT = 200;
+const FINDING_KEYS = ["category", "file", "fix", "issue", "line", "rule", "severity", "title"];
 const FIX_LENGTH_LIMIT = 1000;
 const ISSUE_LENGTH_LIMIT = 1500;
 const LINE_LIMIT = 10_000_000;
@@ -9,10 +10,8 @@ const REASON_LENGTH_LIMIT = 1000;
 const RULE_LENGTH_LIMIT = 500;
 const SEVERITIES: readonly FindingSeverity[] = ["critical", "suggestion", "warning"];
 const TITLE_LENGTH_LIMIT = 200;
-const UNJUDGED_COUNT_LIMIT = 100;
-
-const FINDING_KEYS = ["category", "file", "fix", "issue", "line", "rule", "severity", "title"];
 const TOP_LEVEL_KEYS = ["findings", "notJudged"];
+const UNJUDGED_COUNT_LIMIT = 100;
 const UNJUDGED_KEYS = ["file", "reason"];
 
 /**
