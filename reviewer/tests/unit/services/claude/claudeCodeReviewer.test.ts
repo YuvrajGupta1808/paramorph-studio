@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { ClaudeCodeReviewer, claudeArguments, claudeEnvironment, parseClaudeOutput } from "../../../../services/claude/claudeCodeReviewer.ts";
-import type { ProcessRequest } from "../../../../utils/runProcess.ts";
+import { ClaudeCodeReviewer, claudeArguments, claudeEnvironment } from "../../../../services/claude/claudeCodeReviewer.ts";
+import type { ProcessOutcome, ProcessRequest } from "../../../../utils/runProcess.ts";
 import { aProcessOutcome } from "../../../fakes/builders.ts";
 
 const CHANGED = new Set(["src/volume.ts"]);
@@ -17,6 +17,12 @@ function successOutput(structuredOutput: unknown): string {
         total_cost_usd: 0.25,
         type: "result",
     });
+}
+
+/** @returns The review of a Claude Code run that ended this way. */
+function reviewRun(outcome: Partial<ProcessOutcome>) {
+    const reviewer = new ClaudeCodeReviewer({ claudePath: "/claude", parentEnvironment: {}, runProcess: async () => aProcessOutcome(outcome), timeoutMilliseconds: 1 });
+    return reviewer.review("", "/", CHANGED);
 }
 
 test("Claude Code runs restricted, in safe mode, read-only, with no MCP servers and no saved session", () => {
@@ -58,8 +64,8 @@ test("the prompt goes on standard input and Claude runs in the job's parent fold
     assert.ok(!requests[0]?.arguments.includes("the prompt"));
 });
 
-test("usage adds up every model's tokens", () => {
-    const review = parseClaudeOutput(successOutput({ findings: [], notJudged: [] }), CHANGED);
+test("usage adds up every model's tokens", async () => {
+    const review = await reviewRun({ standardOutput: successOutput({ findings: [], notJudged: [] }) });
 
     assert.deepEqual(review.isOk && review.value.usage, { costUsd: 0.25, durationMilliseconds: 1500, inputTokens: 35, outputTokens: 7, turnCount: 3 });
 });
@@ -82,10 +88,10 @@ test("a timeout, a plan limit and a failed run are failures, never findings", as
     assert.deepEqual(categories, ["timeout", "plan-limit", "unavailable", "invalid-output"]);
 });
 
-test("an answer that names a file outside the change is rejected", () => {
+test("an answer that names a file outside the change is rejected", async () => {
     const answer = { findings: [{ evidence: "x", file: "/etc/hosts", line: 1, rule: "r", severity: "blocking" }], notJudged: [] };
 
-    const review = parseClaudeOutput(successOutput(answer), CHANGED);
+    const review = await reviewRun({ standardOutput: successOutput(answer) });
 
     assert.equal(review.isOk, false);
 });
@@ -128,8 +134,7 @@ test("each of Claude Code's limit messages pauses the review instead of failing 
 /** @returns How a failed Claude Code run is classed, and its message. */
 async function classifyFailure(result: string, apiStatus: number | null, standardError = "", subtype = "success") {
     const standardOutput = JSON.stringify({ api_error_status: apiStatus, is_error: true, result, subtype, type: "result" });
-    const reviewer = new ClaudeCodeReviewer({ claudePath: "/claude", parentEnvironment: {}, runProcess: async () => aProcessOutcome({ exitCode: 1, standardError, standardOutput }), timeoutMilliseconds: 1 });
-    const review = await reviewer.review("", "/", CHANGED);
+    const review = await reviewRun({ exitCode: 1, standardError, standardOutput });
     return review.isOk ? { category: "ok", message: "" } : review.error;
 }
 
@@ -158,8 +163,8 @@ test("a failed run names its API status", async () => {
     assert.equal(error.message, "Claude Code ended with API status 500");
 });
 
-test("a failed run without an API status names its subtype", () => {
-    const review = parseClaudeOutput(JSON.stringify({ is_error: true, result: "", subtype: "error_max_turns", type: "result" }), CHANGED);
+test("a failed run without an API status names its subtype", async () => {
+    const review = await reviewRun({ standardOutput: JSON.stringify({ is_error: true, result: "", subtype: "error_max_turns", type: "result" }) });
 
     assert.equal(review.isOk || review.error.message, "Claude Code ended with error_max_turns");
 });
@@ -189,6 +194,14 @@ test("a plan limit in the answer wins over a short limit on standard error", asy
 
     assert.equal(error.category, "plan-limit");
 });
+
+for (const [status, category] of [[401, "unavailable"], [429, "overloaded"], [500, "unavailable"]] as const) {
+    test(`status ${status} without a known text and a short limit on standard error is classed as ${category}`, async () => {
+        const error = await classifyFailure("API Error", status, SHORT_LIMIT);
+
+        assert.equal(error.category, category);
+    });
+}
 
 test("a run that used all its turns is no overload, whatever standard error says", async () => {
     const error = await classifyFailure("", null, SHORT_LIMIT, "error_max_turns");

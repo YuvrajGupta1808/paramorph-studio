@@ -333,6 +333,26 @@ test("a failed attempt that cannot be recorded fails the check, so the review do
     assert.ok(world.logger.lines.includes("error paramorph-core#12: could not record the failed attempt: the state is locked"));
 });
 
+test("an overload that cannot be counted fails the check", async () => {
+    const world = worldWith();
+    world.claude.answer = OVERLOADED;
+    world.ledger.recordAttempt = async () => fail("unavailable", "the state is locked");
+
+    await review(world);
+
+    assert.equal(world.gateway.latestCheckOn(HEAD_COMMIT)?.conclusion, "failure");
+    assert.ok(world.logger.lines.includes("error paramorph-core#12: could not count the overload: the state is locked"));
+});
+
+test("a posted review whose overloads cannot be cleared says so in the log", async () => {
+    const world = worldWith();
+    world.ledger.clearAttempts = async () => fail("unavailable", "the state is locked");
+
+    await review(world);
+
+    assert.ok(world.logger.lines.includes("error paramorph-core#12: could not clear the overloads: the state is locked"));
+});
+
 test("a state file that the disk refuses fails the check of a failed review", async (t) => {
     const stateDirectory = await mkdtemp(join(tmpdir(), "reviewer-state-test-"));
     t.after(() => rm(stateDirectory, { force: true, recursive: true }));
