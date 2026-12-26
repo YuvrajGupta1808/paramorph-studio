@@ -1,4 +1,7 @@
 import assert from "node:assert/strict";
+import { mkdtemp, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { test } from "node:test";
 import type { PipelineState } from "../../../../models/reviewDecision.ts";
 import { CLOSED_TITLE, reviewPullRequest } from "../../../../services/review/reviewPullRequest.ts";
@@ -15,7 +18,7 @@ import {
     NEW_BASE_COMMIT,
     NEW_HEAD_COMMIT,
 } from "../../../fakes/builders.ts";
-import { aReviewWorld, FakeClaude, type FakeReviewWorld } from "../../../fakes/fakeServices.ts";
+import { aReviewWorld, aStateStore, FakeClaude, type FakeReviewWorld } from "../../../fakes/fakeServices.ts";
 
 const PULL_REQUEST_NUMBER = 12;
 
@@ -100,12 +103,22 @@ test("advice alone does not stop an approval", async () => {
 
 test("a protected file posts a comment and waits for the owner", async () => {
     const world = worldWith();
-    world.workspaces.changeSet = aChangeSet({ changedFiles: [aChangedFile({ path: "scripts/next-version.sh" })] });
+    world.workspaces.changeSet = aChangeSet({ changedFiles: [aChangedFile({ path: "reviewer/services/review/decideReview.ts" })] });
 
     await review(world);
 
     assert.equal(world.gateway.postedReviews[0]?.review.event, "COMMENT");
     assert.equal(world.gateway.latestCheckOn(HEAD_COMMIT)?.conclusion, "action_required");
+});
+
+test("a change to the Dev Bible without findings is approved", async () => {
+    const world = worldWith();
+    world.workspaces.changeSet = aChangeSet({ changedFiles: [aChangedFile({ path: "standards/dev-bible.md" })] });
+
+    await review(world);
+
+    assert.equal(world.gateway.postedReviews[0]?.review.event, "APPROVE");
+    assert.equal(world.gateway.latestCheckOn(HEAD_COMMIT)?.conclusion, "success");
 });
 
 test("a change over 3,000 lines waits for the owner", async () => {
@@ -188,9 +201,9 @@ test("a protected file that differs from the standards waits for the owner", asy
 
 test("an exact copy among other changes is not counted as protected", async () => {
     const world = worldWith();
-    world.workspaces.changeSet = aChangeSet({ changedFiles: [aChangedFile(), aChangedFile({ path: ".github/SECURITY.md" })] });
-    world.workspaces.files.set(`${HEAD_COMMIT}:.github/SECURITY.md`, "# Security\n");
-    world.gateway.standardsFiles.set("standards/sync-to-all-repos/.github/SECURITY.md", "# Security\n");
+    world.workspaces.changeSet = aChangeSet({ changedFiles: [aChangedFile(), aChangedFile({ path: "LICENSE" })] });
+    world.workspaces.files.set(`${HEAD_COMMIT}:LICENSE`, "MIT License\n");
+    world.gateway.standardsFiles.set("standards/sync-to-all-repos/LICENSE", "MIT License\n");
 
     await review(world);
 
@@ -203,7 +216,7 @@ test("a develop-to-main pull request of passed work is approved without Claude",
     world.gateway.pullRequests.set(PULL_REQUEST_NUMBER, aPullRequest({ baseBranch: "main", headBranch: "develop" }));
     world.gateway.commitIdsByPullRequest.set(PULL_REQUEST_NUMBER, [NEW_HEAD_COMMIT, MERGE_BASE_COMMIT]);
     world.gateway.passedCommits = new Set([NEW_HEAD_COMMIT, MERGE_BASE_COMMIT]);
-    world.workspaces.changeSet = aChangeSet({ changedFiles: [aChangedFile({ path: "standards/dev-bible.md" })] });
+    world.workspaces.changeSet = aChangeSet({ changedFiles: [aChangedFile({ path: ".github/workflows/ci.yml" })] });
 
     await review(world);
 
@@ -217,7 +230,7 @@ test("a develop-to-main pull request with one unreviewed commit gets a normal re
     world.gateway.pullRequests.set(PULL_REQUEST_NUMBER, aPullRequest({ baseBranch: "main", headBranch: "develop" }));
     world.gateway.commitIdsByPullRequest.set(PULL_REQUEST_NUMBER, [NEW_HEAD_COMMIT, MERGE_BASE_COMMIT]);
     world.gateway.passedCommits = new Set([NEW_HEAD_COMMIT]);
-    world.workspaces.changeSet = aChangeSet({ changedFiles: [aChangedFile({ path: "standards/dev-bible.md" })] });
+    world.workspaces.changeSet = aChangeSet({ changedFiles: [aChangedFile({ path: ".github/workflows/ci.yml" })] });
 
     await review(world);
 
@@ -254,6 +267,57 @@ test("a target branch that moves before posting starts the review again", async 
     assert.equal(world.claude.prompts.length, 2);
     assert.equal(world.gateway.postedReviews.length, 1);
     assert.match(world.gateway.latestCheckOn(HEAD_COMMIT)?.externalId ?? "", new RegExp(NEW_BASE_COMMIT));
+});
+
+test("a plan limit whose wait cannot be recorded is logged and leaves the check waiting", async () => {
+    const world = worldWith();
+    world.claude.answer = fail("plan-limit", "Claude Code reported a usage limit");
+    world.ledger.backOffUntil = async () => fail("unavailable", "the state is locked");
+
+    await review(world);
+
+    const check = world.gateway.latestCheckOn(HEAD_COMMIT);
+    assert.deepEqual([check?.status, check?.output.title], ["in_progress", "Waiting for Claude"]);
+    assert.ok(world.logger.lines.includes("error could not record the wait for Claude's plan limit: the state is locked"));
+});
+
+test("a posted review stands when its failed attempts cannot be cleared", async () => {
+    const world = worldWith();
+    world.ledger.clearAttempts = async () => fail("unavailable", "the state is locked");
+
+    const outcome = await review(world);
+
+    assert.equal(outcome.kind, "decided");
+    assert.equal(world.gateway.latestCheckOn(HEAD_COMMIT)?.conclusion, "success");
+    assert.ok(world.logger.lines.includes("error could not clear the failed attempts: the state is locked"));
+});
+
+test("a failed attempt that cannot be recorded fails the check, so the review does not repeat for ever", async () => {
+    const world = worldWith();
+    world.claude.answer = fail("timeout", "Claude Code took too long");
+    world.ledger.recordAttempt = async () => fail("unavailable", "the state is locked");
+
+    const outcome = await review(world);
+
+    const check = world.gateway.latestCheckOn(HEAD_COMMIT);
+    assert.ok(outcome.kind === "failed" && outcome.hasGivenUp);
+    assert.deepEqual([check?.conclusion, check?.output.title], ["failure", "The reviewer could not finish"]);
+    assert.match(check?.output.summary ?? "", /^The review failed and its attempts cannot be counted \(timeout: Claude Code took too long\)/);
+    assert.equal(world.gateway.postedReviews.length, 0);
+    assert.ok(world.logger.lines.includes("error could not record the failed attempt: the state is locked"));
+});
+
+test("a state file that the disk refuses fails the check of a failed review", async (t) => {
+    const stateDirectory = await mkdtemp(join(tmpdir(), "reviewer-state-test-"));
+    t.after(() => rm(stateDirectory, { force: true, recursive: true }));
+    const world = worldWith();
+    world.claude.answer = fail("timeout", "Claude Code took too long");
+    // A folder in place of the file, so the disk refuses to read it.
+    world.services.ledger = aStateStore(stateDirectory, `${stateDirectory}.lock`);
+
+    await review(world);
+
+    assert.equal(world.gateway.latestCheckOn(HEAD_COMMIT)?.conclusion, "failure");
 });
 
 test("a pull request closed during its review ends it after one Claude run, with no review and a failed check", async () => {

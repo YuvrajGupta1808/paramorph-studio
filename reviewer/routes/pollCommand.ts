@@ -1,7 +1,7 @@
 import { PARAMORPH_REPOSITORIES } from "../models/paramorphRepositories.ts";
 import { pollRepositories } from "../services/review/pollRepositories.ts";
 import { type Command, EXIT_CODES } from "./commandContext.ts";
-import { withRunLock } from "./withRunLock.ts";
+import { withFileLock } from "./withFileLock.ts";
 
 /** poll: one pass over every repo. The LaunchAgent runs this every 2 minutes. */
 export const pollCommand: Command = {
@@ -11,7 +11,7 @@ export const pollCommand: Command = {
             context.logger.error(`poll skipped: ${connected.error.message}`);
             return EXIT_CODES.failure;
         }
-        return withRunLock(context, async () => {
+        return withFileLock(context, context.paths.lockFile, async () => {
             const summary = await pollRepositories({
                 clock: context.clock,
                 gatewayFor: connected.value.gatewayFor,
@@ -21,7 +21,11 @@ export const pollCommand: Command = {
                 repositories: PARAMORPH_REPOSITORIES,
                 reviewServicesFor: connected.value.reviewServicesFor,
             });
-            context.logger.info(summary);
+            if (!summary.isOk) {
+                context.logger.error(`not polled: ${summary.error.message}`);
+                return EXIT_CODES.failure;
+            }
+            context.logger.info(summary.value);
             return EXIT_CODES.success;
         });
     },

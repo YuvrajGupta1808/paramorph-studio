@@ -2,7 +2,7 @@
 
 Each feature in this repo starts as a plan in this folder.
 
-- An active plan sits here, named `<issue number>-<short-name>.md`, for example `0012-proof-match-score.md`.
+- An active plan sits here, named `<issue number>-<short-name>.md`, for example `0012-proof-match-score.md`. Without an issue it is named `<short-name>.md`.
 - A finished plan is moved to `archive/` by the pull request that completes the feature. The archive is emptied before each weekly merge into `main`.
 - To start one, copy `TEMPLATE.md`.
 

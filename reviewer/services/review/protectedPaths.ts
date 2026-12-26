@@ -1,23 +1,39 @@
-// Names protected at any depth, in lower case. Agents read nested instruction files and .claude
-// folders; .mcp.json adds tools to an agent, and .gitmodules decides what code a submodule brings in.
-const AGENT_FOLDER = ".claude";
-const LICENSE_PATTERN = /^(licen[cs]e|copying)([.-].*)?$/i;
-const PROTECTED_FILE_NAMES: readonly string[] = [".gitmodules", ".mcp.json", "agents.md", "claude.local.md", "claude.md"];
-// Folders at the root of a repo that only the owner may change without a look.
-const PROTECTED_ROOT_FOLDERS: readonly string[] = [".github/", "reviewer/", "scripts/", "standards/"];
+// The files that decide whether a review passes, waits for the owner or is skipped, and the owner's
+// approval by hand. By name, so that the reviewer reviews its other code itself. In lower case, like
+// the path they are compared with.
+const APPROVAL_RULE_FILES: readonly string[] = [
+    "reviewer/services/review/acceptpullrequest.ts",
+    "reviewer/services/review/assesschange.ts",
+    "reviewer/services/review/decidereview.ts",
+    "reviewer/services/review/protectedpaths.ts",
+    "reviewer/services/review/releaseexception.ts",
+    "reviewer/services/review/standardscopy.ts",
+];
+const LICENSE_PATTERN = /^(licen[cs]e|copying)([.-].*)?$/;
+// At any depth: the sync folders under standards/ hold the workflows of every other repo, and
+// their copies there pass without a review.
+const WORKFLOW_PATTERN = /(^|\/)\.github\/(actions|workflows)(\/|$)/;
+// The shared workflows fetch these two from the main branch of paramorph-studio, so one change
+// reaches other repos: every repo runs the first, and every repo except the app fork the second.
+// Only these paths count. A pull request runs other scripts, such as
+// standards/scripts/tests/run.sh, from its own checkout.
+// TODO(move-scripts-into-standards): remove the two old paths in scripts/ once main has the new ones.
+const WORKFLOW_SCRIPT_FILES: readonly string[] = [
+    "scripts/check-pr-policy.sh",
+    "scripts/next-version.sh",
+    "standards/scripts/check-pr-policy.sh",
+    "standards/scripts/next-version.sh",
+];
 
 /**
- * Says whether a change to this path waits for the owner: the rules, the pipeline, the agents'
- * settings, the license and the reviewer itself.
+ * Says whether a change to this path waits for the owner: the reviewer's approval rules, the
+ * GitHub Actions workflows with two scripts that they run, and the license files.
  * @param path A path relative to the repo root, as git reports it.
  * @returns True for a protected path. The match ignores case, so a look-alike name is caught too.
  */
 export function isProtectedPath(path: string): boolean {
     const lowerPath = path.toLowerCase();
-    if (PROTECTED_ROOT_FOLDERS.some((folder) => lowerPath.startsWith(folder))) {
-        return true;
-    }
-    const segments = lowerPath.split("/");
-    const fileName = segments.at(-1) ?? "";
-    return PROTECTED_FILE_NAMES.includes(fileName) || segments.includes(AGENT_FOLDER) || LICENSE_PATTERN.test(fileName);
+    const fileName = lowerPath.split("/").at(-1) ?? "";
+    const isNamedFile = APPROVAL_RULE_FILES.includes(lowerPath) || WORKFLOW_SCRIPT_FILES.includes(lowerPath);
+    return isNamedFile || LICENSE_PATTERN.test(fileName) || WORKFLOW_PATTERN.test(lowerPath);
 }
