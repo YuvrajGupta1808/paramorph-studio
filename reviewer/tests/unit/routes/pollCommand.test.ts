@@ -49,7 +49,8 @@ test("a lock that the disk does not release is logged", async (t) => {
 test("a poll goes on to the next pull request when the disk does not release a lock", async (t) => {
     const { gateway } = await pollWithStuckLock(t);
 
-    assert.deepEqual(gateway.postedReviews.map((posted) => posted.pullRequestNumber), [12, 13]);
+    // Both reviews run at once, so either can post first.
+    assert.deepEqual(gateway.postedReviews.map((posted) => posted.pullRequestNumber).toSorted(), [12, 13]);
 });
 
 test("a poll that ends gives the run lock back", async (t) => {

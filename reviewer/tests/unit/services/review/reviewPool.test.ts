@@ -21,7 +21,7 @@ const commitIdOf = (number: number) => String(number).padStart(40, "0");
 /** A clock the test moves by hand. */
 class HandClock {
     #milliseconds = Date.parse("2026-12-25T12:00:00Z");
-    #timers: { endsAt: number; resolve: () => void; signal: AbortSignal }[] = [];
+    #timers: { endsAtMilliseconds: number; resolve: () => void; signal: AbortSignal }[] = [];
 
     get runningTimerCount(): number {
         return this.#timers.filter((timer) => !timer.signal.aborted).length;
@@ -30,12 +30,12 @@ class HandClock {
     now = () => new Date(this.#milliseconds);
 
     sleep = (milliseconds: number, signal: AbortSignal) =>
-        new Promise<void>((resolve) => this.#timers.push({ endsAt: this.#milliseconds + milliseconds, resolve, signal }));
+        new Promise<void>((resolve) => this.#timers.push({ endsAtMilliseconds: this.#milliseconds + milliseconds, resolve, signal }));
 
     async advance(milliseconds: number): Promise<void> {
         this.#milliseconds += milliseconds;
-        this.#timers.filter((timer) => timer.endsAt <= this.#milliseconds).forEach((timer) => timer.resolve());
-        this.#timers = this.#timers.filter((timer) => timer.endsAt > this.#milliseconds);
+        this.#timers.filter((timer) => timer.endsAtMilliseconds <= this.#milliseconds).forEach((timer) => timer.resolve());
+        this.#timers = this.#timers.filter((timer) => timer.endsAtMilliseconds > this.#milliseconds);
         await letEverythingRun();
     }
 }
@@ -222,6 +222,21 @@ test("a pull request opened during a long review starts before one this poll alr
     assert.deepEqual(claude.running, [2, 3, 4, 5]);
 });
 
+test("of two pull requests this poll already reviewed, the one whose review ended first starts first", async () => {
+    const { claude, clock, gateway, open, start } = await startPoll([3]);
+    open(1, { baseBranch: "main" });
+    open(2, { baseBranch: "main" });
+    await start();
+    await claude.end(2);
+    await clock.advance(1);
+    await claude.end(1);
+
+    gateway.branchHeads.set("main", NEW_BASE_COMMIT);
+    await clock.advance(ROUND_INTERVAL_MILLISECONDS);
+
+    assert.deepEqual(claude.running, [3, 2, 1]);
+});
+
 test("a pull request that waits for CI is not started again within two minutes", async () => {
     const { clock, gateway, logger, open, start } = await startPoll([1]);
     open(2);
@@ -392,7 +407,17 @@ test("a poll fails at its end when a review ended in an exception", async () => 
     assert.equal(hasFailed, true);
 });
 
-for (const [kind, thrown, message] of [["an error", new Error("a bug"), "a bug"], ["something else", null, "unknown"]] as const) {
+/** @returns An error with this stack. */
+function anErrorWithStack(message: string, stack: string | undefined): Error {
+    return Object.assign(new Error(message), { stack });
+}
+
+for (const [kind, thrown, message] of [
+    ["an error, with its first stack frame,", anErrorWithStack("a bug", "Error: a bug\n    at first (a.ts:1:2)\n    at second (b.ts:3:4)"), "a bug (at first (a.ts:1:2))"],
+    ["an error of two lines, on one line,", anErrorWithStack("a bug\n  in two lines", "Error: a bug\n  in two lines\n    at first (a.ts:1:2)"), "a bug in two lines (at first (a.ts:1:2))"],
+    ["an error without a stack", anErrorWithStack("a bug", undefined), "a bug"],
+    ["something else", null, "unknown"],
+] as const) {
     test(`a review that throws ${kind} is logged`, async () => {
         const { claude, logger, start } = await startPoll([1]);
         await start();
