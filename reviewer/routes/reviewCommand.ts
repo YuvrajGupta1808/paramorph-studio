@@ -11,6 +11,8 @@ function describeOutcome(outcome: ReviewOutcome): string {
     switch (outcome.kind) {
         case "closed":
             return "The pull request is closed or merged. No review was posted.";
+        case "commit-locked":
+            return `No review was posted: ${outcome.error.message}.`;
         case "decided": {
             const usage = outcome.usage === null
                 ? "Claude was not needed."
@@ -46,7 +48,7 @@ export const reviewCommand: Command = {
             const outcome = await reviewPullRequest({ isDryRun, pullRequestNumber: target.value.pullRequestNumber }, services);
             // The report quotes the change, so every line is cleaned before it is printed.
             context.terminal.print(toPrintableText(`${isDryRun ? "Dry run, nothing posted.\n" : ""}${describeOutcome(outcome)}`));
-            return outcome.kind === "failed" ? EXIT_CODES.failure : EXIT_CODES.success;
+            return outcome.kind === "failed" || outcome.kind === "commit-locked" ? EXIT_CODES.failure : EXIT_CODES.success;
         });
     },
     usage: "review <repo> <number> [--dry-run]",

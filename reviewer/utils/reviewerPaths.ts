@@ -1,4 +1,5 @@
 import { join } from "node:path";
+import type { RepositoryIdentity } from "../models/repositoryIdentity.ts";
 
 const APPLICATION_FOLDER = "claude-reviewer";
 const LAUNCH_AGENT_LABEL = "com.paramorph.claude-reviewer";
@@ -11,6 +12,8 @@ export interface ReviewerPaths {
     launchAgentLabel: string;
     launcherFile: string;
     lockFile: string;
+    /** Holds one lock for each head commit at work. */
+    locksDirectory: string;
     logFile: string;
     settingsFile: string;
     stateFile: string;
@@ -33,9 +36,22 @@ export function reviewerPathsFor(homeDirectory: string): ReviewerPaths {
         launchAgentLabel: LAUNCH_AGENT_LABEL,
         launcherFile: join(applicationDirectory, "bin", APPLICATION_FOLDER),
         lockFile: join(applicationDirectory, "run.lock"),
+        locksDirectory: join(applicationDirectory, "locks"),
         logFile: join(library, "Logs", APPLICATION_FOLDER, "poll.log"),
         settingsFile: join(applicationDirectory, "settings.json"),
         stateFile: join(applicationDirectory, "state.json"),
         stateLockFile: join(applicationDirectory, "state.lock"),
     };
+}
+
+/**
+ * Works out where the lock of one head commit lives. Every review and accept takes it, because two pull
+ * requests with the same head commit share its check.
+ * @param paths The reviewer's paths.
+ * @param repository The repo.
+ * @param commitId The head commit.
+ * @returns The lock's path.
+ */
+export function commitLockFileFor(paths: ReviewerPaths, repository: RepositoryIdentity, commitId: string): string {
+    return join(paths.locksDirectory, `${repository.name}-${commitId}.lock`);
 }

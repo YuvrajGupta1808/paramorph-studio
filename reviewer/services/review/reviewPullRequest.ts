@@ -3,12 +3,13 @@ import type { PullRequestSnapshot } from "../../models/pullRequest.ts";
 import type { ReviewDecision } from "../../models/reviewDecision.ts";
 import { fullNameOf } from "../../models/repositoryIdentity.ts";
 import type { Clock } from "../../utils/clock.ts";
-import type { Logger } from "../../utils/logger.ts";
+import { type Logger, logUntakenLock } from "../../utils/logger.ts";
 import { escapeHtml } from "../../utils/markdownText.ts";
 import { maskSecrets } from "../../utils/maskSecrets.ts";
 import { type Result, type ReviewerError, succeed } from "../../utils/result.ts";
 import { type Assessment, type AssessmentServices, assessChange } from "./assessChange.ts";
 import { formatCheckMarker, parseCheckMarker } from "./checkMarker.ts";
+import { type CommitLocker, lockHeadCommit } from "./lockHeadCommit.ts";
 import { isSameSnapshot, readSnapshot } from "./pullRequestSnapshot.ts";
 import type { ReviewLedger } from "./reviewLedger.ts";
 import { buildReviewReport, type ReviewReport } from "./reviewReport.ts";
@@ -17,6 +18,7 @@ import { buildReviewReport, type ReviewReport } from "./reviewReport.ts";
 export interface ReviewServices extends AssessmentServices {
     clock: Clock;
     ledger: ReviewLedger;
+    lockCommit: CommitLocker;
     logger: Logger;
 }
 
@@ -29,6 +31,7 @@ export interface ReviewRequest {
 /** How one review ended. */
 export type ReviewOutcome =
     | { kind: "closed" }
+    | { error: ReviewerError; kind: "commit-locked" }
     | { decision: ReviewDecision; kind: "decided"; report: ReviewReport; usage: ClaudeUsage | null }
     | { error: ReviewerError; hasGivenUp: boolean; kind: "failed" }
     | { kind: "kept-changing" }
@@ -78,11 +81,15 @@ async function prepareCheck(services: ReviewServices, snapshot: PullRequestSnaps
     });
 }
 
-async function handleFailure(services: ReviewServices, snapshot: PullRequestSnapshot | null, checkId: number | null, error: ReviewerError): Promise<ReviewOutcome> {
-    const where = snapshot === null ? "" : ` on #${snapshot.pullRequest.number}`;
-    services.logger.error(`review failed${where}: ${error.category}: ${error.message}`);
-    if (snapshot === null || checkId === null) {
-        return { error, hasGivenUp: false, kind: "failed" };
+function failBeforeCheck(services: ReviewServices, pullRequestNumber: number, error: ReviewerError): ReviewOutcome {
+    services.logger.error(`review failed on #${pullRequestNumber}: ${error.category}: ${error.message}`);
+    return { error, hasGivenUp: false, kind: "failed" };
+}
+
+async function handleFailure(services: ReviewServices, snapshot: PullRequestSnapshot, checkId: number | null, error: ReviewerError): Promise<ReviewOutcome> {
+    const failure = failBeforeCheck(services, snapshot.pullRequest.number, error);
+    if (checkId === null) {
+        return failure;
     }
     const { gateway } = services;
     if (error.category === "plan-limit") {
@@ -186,6 +193,26 @@ async function reviewSnapshot(request: ReviewRequest, services: ReviewServices, 
     return publish(services, snapshot, checkId, assessment.value, report);
 }
 
+async function startReview(request: ReviewRequest, services: ReviewServices, snapshot: PullRequestSnapshot): Promise<AttemptOutcome> {
+    if (!request.isDryRun && !snapshot.pullRequest.isOpen) {
+        return endClosedReview(services, snapshot);
+    }
+    return reviewSnapshot(request, services, snapshot);
+}
+
+async function attemptReview(request: ReviewRequest, services: ReviewServices): Promise<AttemptOutcome> {
+    const snapshot = await readSnapshot(services.gateway, request.pullRequestNumber);
+    if (!snapshot.isOk) {
+        return failBeforeCheck(services, request.pullRequestNumber, snapshot.error);
+    }
+    const commitLock = await lockHeadCommit(services.lockCommit, services.gateway.repository, snapshot.value.pullRequest.headCommitId);
+    if (!commitLock.isOk) {
+        logUntakenLock(services.logger, `#${request.pullRequestNumber} not reviewed`, commitLock.error);
+        return { error: commitLock.error, kind: "commit-locked" };
+    }
+    return startReview(request, services, snapshot.value).finally(commitLock.value);
+}
+
 /**
  * Reviews one pull request's head commit and, unless it is a dry run, posts the review and
  * completes the check. A move of the head or target branch before posting starts it again, and a
@@ -193,19 +220,12 @@ async function reviewSnapshot(request: ReviewRequest, services: ReviewServices, 
  * a check that an earlier review left unfinished on its head commit fails. A dry run reviews a
  * closed pull request too. An error, timeout or plan limit never passes the check.
  * @param request The pull request and whether to post.
- * @param services GitHub, the job folder opener, Claude, the ledger, the clock and the logger.
+ * @param services GitHub, the job folder opener, Claude, the ledger, the commit lock, the clock and the logger.
  * @returns How the review ended.
  */
 export async function reviewPullRequest(request: ReviewRequest, services: ReviewServices): Promise<ReviewOutcome> {
     for (let attempt = 0; attempt < RESTART_LIMIT; attempt += 1) {
-        const snapshot = await readSnapshot(services.gateway, request.pullRequestNumber);
-        if (!snapshot.isOk) {
-            return handleFailure(services, null, null, snapshot.error);
-        }
-        if (!request.isDryRun && !snapshot.value.pullRequest.isOpen) {
-            return endClosedReview(services, snapshot.value);
-        }
-        const outcome = await reviewSnapshot(request, services, snapshot.value);
+        const outcome = await attemptReview(request, services);
         if (outcome.kind !== "restart") {
             return outcome;
         }

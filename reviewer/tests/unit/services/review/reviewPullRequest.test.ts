@@ -310,6 +310,57 @@ test("a state file that the disk refuses fails the check of a failed review", as
     assert.equal(world.gateway.latestCheckOn(HEAD_COMMIT)?.conclusion, "failure");
 });
 
+test("a check that cannot be opened ends the review as a failure and counts no attempt", async () => {
+    const world = worldWith();
+    const error = { category: "unavailable", message: "GitHub is down" } as const;
+    world.gateway.failures.set("createCheck", error);
+
+    const outcome = await review(world);
+
+    assert.deepEqual(outcome, { error, hasGivenUp: false, kind: "failed" });
+    assert.deepEqual([world.claude.prompts.length, world.ledger.attempts.size], [0, 0]);
+});
+
+test("a commit lock that cannot be used is logged as an error, and nothing is reviewed", async () => {
+    const world = worldWith();
+    world.services.lockCommit = async () => fail("unavailable", "its lock file cannot be used (ENOSPC)");
+
+    const outcome = await review(world);
+
+    assert.equal(outcome.kind, "commit-locked");
+    assert.equal(world.gateway.checks.length, 0);
+    assert.deepEqual(world.logger.lines, [`error #12 not reviewed: head commit ${HEAD_COMMIT} of paramorph-core is locked: its lock file cannot be used (ENOSPC)`]);
+});
+
+test("nothing is reviewed or posted while the head commit is under review through another pull request", async () => {
+    const world = worldWith();
+    const lock = await world.services.lockCommit(HEAD_COMMIT);
+    assert.ok(lock.isOk);
+
+    const whileLocked = await review(world);
+    const checkCount = world.gateway.checks.length;
+    await lock.value();
+    const afterwards = await review(world);
+
+    assert.deepEqual([whileLocked.kind, checkCount, afterwards.kind], ["commit-locked", 0, "decided"]);
+    assert.match(world.logger.lines[0] ?? "", new RegExp(`^info #12 not reviewed: head commit ${HEAD_COMMIT} of paramorph-core is locked: `));
+});
+
+test("a review that moves onto a commit under review elsewhere posts nothing", async () => {
+    const world = worldWith();
+    await world.services.lockCommit(NEW_HEAD_COMMIT);
+    world.gateway.onReadPullRequest = (readCount) => {
+        if (readCount === 2) {
+            world.gateway.pullRequests.set(PULL_REQUEST_NUMBER, aPullRequest({ headCommitId: NEW_HEAD_COMMIT }));
+        }
+    };
+
+    const outcome = await review(world);
+
+    assert.equal(outcome.kind, "commit-locked");
+    assert.equal(world.gateway.postedReviews.length, 0);
+});
+
 test("a pull request closed during its review ends it after one Claude run, with no review and a failed check", async () => {
     const world = worldWith();
     world.gateway.onReadPullRequest = (readCount) => {
