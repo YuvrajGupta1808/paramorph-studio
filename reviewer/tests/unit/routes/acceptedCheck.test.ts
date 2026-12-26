@@ -148,8 +148,9 @@ test("a review by hand that does not start again exits well and says why", async
 test("a review by hand always reviews once, also after an accept", async (t) => {
     const { accept, context, gateway } = await aWorldToAccept(t);
     await accept();
+    const reviewsBefore = gateway.postedReviews.length;
 
     await runReview(context);
 
-    assert.deepEqual(gateway.postedReviews.map(({ review }) => review.commitId), [HEAD_COMMIT]);
+    assert.deepEqual(gateway.postedReviews.slice(reviewsBefore).map(({ review }) => review.commitId), [HEAD_COMMIT]);
 });

@@ -7,7 +7,7 @@ const RELEASE_BRANCH = "main";
 
 /**
  * Says whether a pull request is the weekly develop-to-main merge of work that already passed:
- * every commit in it came from a merged pull request whose "Claude reviewer" check passed.
+ * every commit in it came from a merged pull request whose last commit the reviewer approved.
  * @param pullRequest The pull request.
  * @param gateway GitHub, for the commits and their pull requests.
  * @returns True only when every commit can be traced. Any gap means a normal review.

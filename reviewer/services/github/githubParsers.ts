@@ -1,3 +1,4 @@
+import type { PostedReview, PostedReviewState } from "../../models/postedReview.ts";
 import type { PullRequest, PullRequestComment, PullRequestFile } from "../../models/pullRequest.ts";
 import type { PipelineState } from "../../models/reviewDecision.ts";
 import type { ReviewerCheck } from "../../models/reviewerCheck.ts";
@@ -7,9 +8,11 @@ import { fail, type Result, succeed } from "../../utils/result.ts";
 // GitHub's JSON is untrusted input: every field is read through these guards.
 type JsonRecord = Record<string, unknown>;
 
+const BOT_TYPE = "Bot";
+const COMPLETED_STATUS = "completed";
 // A cancelled or stale "ci / passed" is waiting for a newer run, not a failed one.
 const PIPELINE_WAITING_CONCLUSIONS: readonly string[] = ["cancelled", "stale"];
-const COMPLETED_STATUS = "completed";
+const POSTED_REVIEW_STATES: readonly PostedReviewState[] = ["APPROVED", "CHANGES_REQUESTED", "COMMENTED"];
 const SUCCESS_CONCLUSION = "success";
 
 function asRecord(value: unknown): JsonRecord {
@@ -95,6 +98,21 @@ export function pipelineStateOf(check: ReviewerCheck | null): PipelineState {
 }
 
 /**
+ * Picks the App's newest review of one commit. It alone decides: when it was dismissed, an older
+ * one does not count either.
+ * @param reviews Every element of GET /pulls/{number}/reviews. GitHub lists them oldest first.
+ * @param commitId The commit the review has to be about.
+ * @param appLogin The App's login. A person's account never counts, whatever its login.
+ * @returns The review, or null when there is none or the newest was dismissed.
+ */
+export function parseLatestReview(reviews: readonly unknown[], commitId: string, appLogin: string): PostedReview | null {
+    const isFromApp = (user: JsonRecord) => user.type === BOT_TYPE && user.login === appLogin;
+    const latest = reviews.map(asRecord).findLast((review) => isFromApp(asRecord(review.user)) && review.commit_id === commitId);
+    const state = POSTED_REVIEW_STATES.find((known) => known === latest?.state);
+    return state === undefined ? null : { body: asString(latest?.body), state };
+}
+
+/**
  * Reads one conversation comment.
  * @param value One element of GET /issues/{number}/comments.
  * @param appId The reviewer App's ID, to mark its own comments.
@@ -125,21 +143,27 @@ export function parsePullRequestFile(value: unknown): PullRequestFile {
     };
 }
 
+/** A merged pull request, by its number and its last head commit. */
+export interface MergedHeadCommit {
+    commitId: string;
+    pullRequestNumber: number;
+}
+
 /**
  * Lists the head commits of merged pull requests into one branch.
  * @param body The body of GET /commits/{sha}/pulls.
  * @param baseBranch The branch the pull requests must have merged into.
- * @returns The head commit of each.
+ * @returns The head commit and the number of each.
  */
-export function mergedHeadCommits(body: unknown, baseBranch: string): string[] {
+export function mergedHeadCommits(body: unknown, baseBranch: string): MergedHeadCommit[] {
     if (!Array.isArray(body)) {
         return [];
     }
     return body
         .map(asRecord)
         .filter((pull) => typeof pull.merged_at === "string" && asRecord(pull.base).ref === baseBranch)
-        .map((pull) => asString(asRecord(pull.head).sha))
-        .filter(isCommitId);
+        .map((pull) => ({ commitId: asString(asRecord(pull.head).sha), pullRequestNumber: asNumber(pull.number) }))
+        .filter(({ commitId, pullRequestNumber }) => isCommitId(commitId) && pullRequestNumber > 0);
 }
 
 /**
