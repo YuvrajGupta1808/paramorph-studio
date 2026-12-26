@@ -176,7 +176,7 @@ Each step is one pull request into `develop`. Sizes are estimates of changed lin
 
 ### Phase 2: the owner's format
 
-- [ ] 3. `feat(reviewer): grade findings as critical, warning or suggestion` (about 200). Schema, prompt and decision.
+- [ ] 3. `feat(reviewer): grade findings as critical, warning or suggestion` (about 200). Schema, prompt and decision. The prompt also stops accepting a plan in paramorph-studio as the only link of a feature in another repo, because the Dev Bible wants a feature's plan in its own repo; the unit test and the README line follow.
 - [ ] 4. `feat(reviewer): give each finding a title, a category and a fix` (about 400). The rest of the finding shape, and `findingText.ts`.
 - [ ] 5. `feat(reviewer): show the counts and the verdict in a small summary` (about 250). The last line also gives the number of turns.
 - [ ] 6. `feat(reviewer): work out which lines a comment can sit on` (about 330). `patch` in `PullRequestFile`, `commentableLines.ts` and `placeFindings.ts`. The main comment groups findings by it. Nothing is inline yet.
