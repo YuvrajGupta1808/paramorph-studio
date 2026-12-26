@@ -57,9 +57,12 @@ bump() {
 }
 
 main() {
-    local tag kind
+    local bodies kind subjects tag
     tag="$(last_tag)"
-    kind="$(change_kind "$(log_since "${tag}" '%s')" "$(log_since "${tag}" '%b')")"
+    # Assigned first so that a failing git log stops the script instead of reading as no changes.
+    subjects="$(log_since "${tag}" '%s')"
+    bodies="$(log_since "${tag}" '%b')"
+    kind="$(change_kind "${subjects}" "${bodies}")"
 
     if [ "${kind}" = "${KIND_NONE}" ]; then
         return
