@@ -265,7 +265,7 @@ test("a review that starts again says so in the log, with the repo and the numbe
 
     await review(world);
 
-    assert.deepEqual(world.logger.lines, ["info paramorph-core#12 moved during the review; starting again"]);
+    assert.equal(world.logger.lines[1], "info paramorph-core#12: moved during the review; starting again");
 });
 
 test("a target branch that moves before posting starts the review again", async () => {
@@ -292,8 +292,20 @@ test("a plan limit whose wait cannot be recorded is logged and leaves the check 
 
     const check = world.gateway.latestCheckOn(HEAD_COMMIT);
     assert.deepEqual([check?.status, check?.output.title], ["in_progress", "Waiting for Claude"]);
-    assert.ok(world.logger.lines.includes("error could not record the wait for Claude's plan limit: the state is locked"));
+    assert.ok(world.logger.lines.includes("error paramorph-core#12: could not record the wait for Claude's plan limit: the state is locked"));
 });
+
+for (const [category, action] of [["plan-limit", "mark the check as waiting for Claude"], ["timeout", "mark the check as retrying"]] as const) {
+    test(`a check that cannot be changed after a ${category} is logged`, async () => {
+        const world = worldWith();
+        world.claude.answer = fail(category, "no answer");
+        world.gateway.failures.set("updateCheck", { category: "unavailable", message: "GitHub is down" });
+
+        await review(world);
+
+        assert.equal(world.logger.lines.at(-1), `error paramorph-core#12: could not ${action}: GitHub is down`);
+    });
+}
 
 test("a posted review stands when its failed attempts cannot be cleared", async () => {
     const world = worldWith();
@@ -303,7 +315,7 @@ test("a posted review stands when its failed attempts cannot be cleared", async 
 
     assert.equal(outcome.kind, "decided");
     assert.equal(world.gateway.latestCheckOn(HEAD_COMMIT)?.conclusion, "success");
-    assert.ok(world.logger.lines.includes("error could not clear the failed attempts: the state is locked"));
+    assert.ok(world.logger.lines.includes("error paramorph-core#12: could not clear the failed attempts: the state is locked"));
 });
 
 test("a failed attempt that cannot be recorded fails the check, so the review does not repeat for ever", async () => {
@@ -318,7 +330,7 @@ test("a failed attempt that cannot be recorded fails the check, so the review do
     assert.deepEqual([check?.conclusion, check?.output.title], ["failure", "The reviewer could not finish"]);
     assert.match(check?.output.summary ?? "", /^The review failed and its attempts cannot be counted \(timeout: Claude Code took too long\)/);
     assert.equal(world.gateway.postedReviews.length, 0);
-    assert.ok(world.logger.lines.includes("error could not record the failed attempt: the state is locked"));
+    assert.ok(world.logger.lines.includes("error paramorph-core#12: could not record the failed attempt: the state is locked"));
 });
 
 test("a state file that the disk refuses fails the check of a failed review", async (t) => {
@@ -469,6 +481,21 @@ test("a closed pull request whose check cannot be read ends as a failure and pas
 
     assert.equal(outcome.kind, "failed");
     assert.equal(world.gateway.latestCheckOn(HEAD_COMMIT)?.status, "in_progress");
+});
+
+test("every log line about a review names its pull request", async () => {
+    const world = worldWith();
+    moveHeadDuringReview(world);
+    world.gateway.failures.set("completeCheck", { category: "unavailable", message: "GitHub is down" });
+
+    await review(world);
+
+    assert.deepEqual(world.logger.lines, [
+        "info paramorph-core#12: review started",
+        "info paramorph-core#12: moved during the review; starting again",
+        "info paramorph-core#12: review started",
+        "error paramorph-core#12: review failed: unavailable: GitHub is down",
+    ]);
 });
 
 test("a pull request that keeps moving is never posted and its check stays in progress", async () => {

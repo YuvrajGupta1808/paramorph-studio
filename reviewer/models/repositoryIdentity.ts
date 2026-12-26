@@ -16,3 +16,13 @@ export interface RepositoryIdentity {
 export function fullNameOf(repository: RepositoryIdentity): string {
     return `${repository.owner}/${repository.name}`;
 }
+
+/**
+ * Names a pull request the way the log does.
+ * @param repository The repo.
+ * @param pullRequestNumber The number of the pull request.
+ * @returns The name, for example paramorph-core#12.
+ */
+export function pullRequestNameOf(repository: RepositoryIdentity, pullRequestNumber: number): string {
+    return `${repository.name}#${pullRequestNumber}`;
+}

@@ -77,6 +77,29 @@ test("a poll whose state cannot be read reviews nothing, logs an error and exits
     assert.equal(world.gateway.checks.length, 0);
 });
 
+test("a poll that cannot start while another one runs logs that as info", async (t) => {
+    const { context, remove, world } = await aCommandWorld();
+    t.after(remove);
+    await context.takeFileLock(context.paths.lockFile);
+
+    const exitCode = await pollCommand.run([], context);
+
+    assert.equal(exitCode, 1);
+    assert.deepEqual(world.logger.lines, [`info poll not started: another reviewer run (process ${process.pid}) is in progress`]);
+});
+
+test("a poll whose lock file cannot be used logs an error", async (t) => {
+    const { context, remove, world } = await aCommandWorld();
+    t.after(remove);
+    // A folder in place of the lock, so the disk refuses to read it.
+    await mkdir(context.paths.lockFile, { recursive: true });
+
+    const exitCode = await pollCommand.run([], context);
+
+    assert.equal(exitCode, 1);
+    assert.deepEqual(world.logger.lines, ["error poll not started: its lock file cannot be used (EISDIR)"]);
+});
+
 test("a poll that cannot connect fails and logs why", async (t) => {
     const { context, remove, world } = await aCommandWorld();
     t.after(remove);

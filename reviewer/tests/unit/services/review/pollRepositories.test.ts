@@ -241,6 +241,34 @@ test("a pull request that needs no review leaves no line in the log", async () =
     assert.deepEqual(world.logger.lines, []);
 });
 
+test("the log says when a review started and how it ended", async () => {
+    const world = worldWith([aPullRequest()]);
+
+    await poll(world);
+
+    assert.deepEqual(world.logger.lines, ["info paramorph-core#12: review started", "info paramorph-core#12: decided"]);
+});
+
+for (const [pipelineState, outcome] of [["failed", "decided"], ["pending", "waiting-for-ci"]] as const) {
+    test(`a pull request whose CI is ${pipelineState} logs its outcome and no start`, async () => {
+        const world = worldWith([aPullRequest()]);
+        world.gateway.pipelineStates.set(HEAD_COMMIT, pipelineState);
+
+        await poll(world);
+
+        assert.deepEqual(world.logger.lines, [`info paramorph-core#12: ${outcome}`]);
+    });
+}
+
+test("a repo whose pull requests cannot be listed is logged", async () => {
+    const world = worldWith([aPullRequest()]);
+    world.gateway.failures.set("listOpenPullRequests", { category: "unavailable", message: "GitHub is down" });
+
+    await poll(world);
+
+    assert.deepEqual(world.logger.lines, ["error paramorph-core: GitHub is down"]);
+});
+
 // Only the first read fails, so a review that went on regardless would open a check.
 function failFirstCheckRead(world: FakeReviewWorld): void {
     const readCheck = world.gateway.readLatestReviewerCheck.bind(world.gateway);
@@ -264,7 +292,7 @@ for (const [reason, breakRead, message] of [
 
         await poll(world);
 
-        assert.ok(world.logger.lines.includes(`error review failed on paramorph-core#12: ${message}`));
+        assert.ok(world.logger.lines.includes(`error paramorph-core#12: review failed: ${message}`));
     });
 
     test(`a poll skips a pull request and goes on to the next one when ${reason}`, async () => {

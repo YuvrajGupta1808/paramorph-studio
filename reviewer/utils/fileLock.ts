@@ -3,7 +3,7 @@ import { link, mkdir, readFile, rm, stat, writeFile } from "node:fs/promises";
 import { basename, dirname } from "node:path";
 import { errorCodeOf, failOnDiskError } from "./diskError.ts";
 import type { Logger } from "./logger.ts";
-import { fail, type Result, succeed } from "./result.ts";
+import { fail, type Result, type ReviewerError, succeed } from "./result.ts";
 import { MILLISECONDS_PER_SECOND } from "./timeUnits.ts";
 
 /** Releases a lock taken with acquireFileLock. It never fails: the work under the lock is done by then. */
@@ -180,4 +180,16 @@ export async function waitForFileLock(takeLock: () => Promise<Result<ReleaseLock
         lock = await takeLock();
     }
     return lock;
+}
+
+/**
+ * Logs a lock that was not taken.
+ * @param logger Where the line goes.
+ * @param error Why the lock was not taken.
+ * @param consequence What does not happen without the lock, for example "poll not started".
+ */
+export function logUntakenLock(logger: Logger, error: ReviewerError, consequence: string): void {
+    // A lock that another run holds is no error, but one whose file cannot be used is.
+    const level = error.category === "held" ? "info" : "error";
+    logger[level](`${consequence}: ${error.message}`);
 }
