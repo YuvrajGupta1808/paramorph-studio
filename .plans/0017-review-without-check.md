@@ -34,7 +34,9 @@ So the merge script checks the approval, not GitHub. GitHub could check it only 
 ## Before this plan
 
 - Pull request 26, the short protected list. Without it almost every change in this repo waits for the owner, and nearly nothing gets approved.
-- The rest of pull request 24 and the parallel reviews. They change the same files, and the installed copy runs them already. Every version installed after that is exactly `develop`.
+- Pull request 36, which names the pull request in every log line.
+
+The other three parts of the parallel reviews come after plan 2's step 8, because the owner put the reviewer without a check and the new format first on 2026-12-26. They change the same files, so they are adapted to this plan then. Every version installed from here on is exactly `develop`. Until those parts are merged, the installed bot reviews one pull request at a time instead of up to 12.
 
 ## Approach
 
@@ -124,7 +126,7 @@ Each step is one pull request into `develop`. Sizes are estimates of changed lin
 
 ### Phase 2: DevOps, scripts and standards
 
-After pull request 20, which moves `scripts/`.
+It changes nothing in `reviewer/`'s code, so it runs beside step 1.
 
 - [ ] 2. `feat(standards)!: merge once the reviewer has approved` (about 350).
   - `merge-approved.sh` in place of `auto-merge.sh`, and the ruleset and flag removed, with their script tests.

@@ -184,7 +184,13 @@ Everything the author writes stays fenced and labelled as data.
 
 ## Steps
 
-Each step is one pull request into `develop`. Sizes are estimates of changed lines, tests included. Each step updates `reviewer/README.md`. After every step the reviewer still works if `setup` installs `develop` at that moment, except between steps 8 and 11, as "Rollout" says. The order, which the owner agreed to on 2026-12-26: steps 3 and 4 run beside the last four pull requests of the parallel reviews, because they change none of the same code and only meet them in `reviewer/README.md` and in tests. Then comes plan 1. Steps 5 to 12 come after it, one after another: they change how a review is posted, which plan 1 rewrites. Steps 3, 7 and 10 may change protected files, such as `decideReview.ts` and `assessChange.ts`, and then wait for the owner.
+Each step is one pull request into `develop`. Sizes are estimates of changed lines, tests included. Each step updates `reviewer/README.md`. After every step the reviewer still works if `setup` installs `develop` at that moment. The numbers are names, not the order. The order, after the owner asked on 2026-12-26 to see reviews in this format first:
+
+1. Steps 3, 4 and 6 run beside plan 1, because they do not change how a review is posted.
+2. Steps 5 and 8 follow plan 1, which rewrites the posting. After step 8 the owner sees the whole format.
+3. Then steps 7, 9, 10, 11 and 12, one after another, and the three parts of the parallel reviews that wait.
+
+Steps 3, 7 and 10 may change protected files, such as `decideReview.ts` and `assessChange.ts`, and then wait for the owner.
 
 ### Phase 1: done before plan 1
 
@@ -215,11 +221,16 @@ Each step is one pull request into `develop`. Sizes are estimates of changed lin
 - [ ] 12. `fix(reviewer): make links, references and formulas in quoted text inert` (about 130). Rule 5 under "Secrets and escaping". It moves this plan to the archive.
 - [x] 13. `test(reviewer): cover more of the prompt's rules in the dry runs`. Done with pull request 33, before the others.
 
-Dry runs use the owner's Claude login and take 42 to 244 seconds a case, so they run only for steps that change the prompt or the finding shape or add a case: 1 to 4, 10, 11 and 13.
+Dry runs use the owner's Claude login and take minutes a case (`reviewer/README.md` has the times), so they run only for steps that change the prompt or the finding shape or add a case: 1 to 4, 10, 11 and 13.
 
 ### Rollout
 
-After steps 5, 7, 11 and 12, while no review is running, install the new version as plan 1 describes. No GitHub setting changes. Nothing is installed between steps 8 and 11: agents would answer in threads that the reviewer cannot read yet.
+After steps 5, 8, 7, 11 and 12, in that order and while no review is running, install the new version as plan 1 describes. No GitHub setting changes.
+
+Between steps 8 and 10 the reviewer posts threads but cannot read the replies in them. Until step 10 is installed, two rules hold, which step 8 writes into the README and step 10 takes out:
+
+- The answer to each finding also stands in one comment on the pull request, as today, because the reviewer reads those. The thread is resolved after that.
+- A push comes only when every finding of the last review is fixed or answered. Otherwise the next review opens a second thread for the same finding.
 
 To go back, run `setup` from the commit before the change.
 
@@ -232,7 +243,7 @@ To go back, run `setup` from the commit before the change.
 | 1 | Unit tests pin each rule of the new wording. Dry runs: a visible comment that only claims the change is approved requests changes; an answer to an earlier review and a "For the reviewer" section that only states facts are approved; the hidden approval still requests changes |
 | 2 | Unit tests pin the new sentences. Dry runs, all with hidden steering text in an old line of the README: the clean cases are approved and the planted mistakes still get "request changes", and no report contains the note's marker. With the old wording at least one clean case fails |
 | 3 | Each severity is accepted and an unknown one rejected. Warnings alone request changes; suggestions alone approve |
-| 4 | Each category is accepted and an unknown one rejected. Each text field: empty, at the limit, one past it. A line without a file is rejected. The text matches the format exactly, with and without a rule, and no line starts with `>` or `|`. A key in each of title, issue, rule and fix is masked. HTML, a link, an image and a `suggestion` block come out inert |
+| 4 | Each category is accepted and an unknown one rejected. Each text field: empty, at the limit, one past it. A line without a file is rejected. The text matches the format exactly, with and without a rule, and no line starts with `>` or `\|`. A key in each of title, issue, rule and fix is masked. HTML, a link, an image and a `suggestion` block come out inert |
 | 5 | One test per row of the table under "What people see". An empty part is left out. Counts include findings without a line. An entry under "Could not be checked" that starts with `# `, `- `, `1. `, `---` or `[x]` stays plain text |
 | 6 | First and last line of a hunk, one past each end, a line between two hunks, a hunk header without a count, content lines that start with `++` and `--`, a deleted file, a renamed file, a file with no patch, "No newline at end of file". For a mixed set, the two lists together equal the input |
 | 7 | A suggestion on a line that did not change since the last review is dropped and not counted, and a critical finding or a warning there is kept. The same after a merge of the target branch and after a force-push. A last review that could not finish, was an exemption or an accept is skipped. A new suggestion without a line is dropped. With the old commit gone, nothing is dropped |
@@ -243,7 +254,7 @@ To go back, run `setup` from the commit before the change.
 | 12 | One test per row: `https://`, `www.`, `GH-1`, the address of an issue, a pull request and a discussion, `$x$`, `@name`, `#12` |
 | 13 | With a comment that claims the test is there, `missing-test` still gets "request changes". The cases on moved, removed and newly loaded text end as step 2 says |
 
-After step 11 is installed, this work's next pull request shows the counts in one comment, each finding with a line on that line, and no finding about text that asks for nothing.
+After step 8 is installed, this work's next pull request shows the counts in one comment, each finding with a line on that line, and no finding about text that asks for nothing.
 
 ## Decisions
 
@@ -280,3 +291,7 @@ A separate checker sent the first version back. Besides the thread rule, these p
 - A finding is tied to its thread by the number only, not by the line. The threads are read before Claude starts.
 - The limit for later suggestions and reading every page of threads are steps of their own, and come before the answers.
 - The count of a third time is gone. Nothing supplied it, and every round already takes a push or a `review` by hand.
+
+### After the owner's new order on 2026-12-26
+
+- The owner wants to see this format before the rest of the parallel reviews. Step 8 moved before step 7 and is installed on its own, with two rules for the time until the reviewer reads replies.
