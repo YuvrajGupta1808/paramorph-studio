@@ -84,7 +84,7 @@ export async function needsReview(pullRequest: PullRequest, gateway: ReviewGatew
 // Run it while holding the pull request's lock. Returns false when Claude's plan limit was reached.
 async function pollPullRequest(repository: RepositoryIdentity, pullRequestNumber: number, gateway: ReviewGateway, services: PollServices): Promise<boolean> {
     const name = `${repository.name}#${pullRequestNumber}`;
-    // The list can be older than a push, a review or an accept by hand, so only the copy read under the locks counts.
+    // The list can be older than a push, a review or an accept by hand, so only the copy read under the lock counts.
     const isNeeded = async (pullRequest: PullRequest) => (isPolledPullRequest(pullRequest, repository) ? needsReview(pullRequest, gateway) : succeed(false));
     const outcome = await reviewPullRequest({ isDryRun: false, isNeeded, pullRequestNumber }, services.reviewServicesFor(gateway));
     if (outcome.kind !== "not-needed") {

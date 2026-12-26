@@ -5,7 +5,7 @@ import { fullNameOf } from "../../../models/repositoryIdentity.ts";
 import { acceptCommand } from "../../../routes/acceptCommand.ts";
 import { pollCommand } from "../../../routes/pollCommand.ts";
 import { reviewCommand } from "../../../routes/reviewCommand.ts";
-import { commitLockFileFor, pullRequestLockFileFor } from "../../../utils/reviewerPaths.ts";
+import { pullRequestLockFileFor } from "../../../utils/reviewerPaths.ts";
 import { aPullRequest, BASE_COMMIT, HEAD_COMMIT, NEW_HEAD_COMMIT } from "../../fakes/builders.ts";
 import { aCommandWorld } from "../../fakes/fakeCommandContext.ts";
 import { FakeClaude, type ScriptedTerminal } from "../../fakes/fakeServices.ts";
@@ -27,18 +27,18 @@ class HeldClaude extends FakeClaude {
 /**
  * Starts a poll that reviews pull request 12 until the test ends that review.
  * @param t The test, which removes the files at its end.
- * @param otherHeadCommitId The head commit of pull request 13. It is a draft, so the poll leaves it to the owner.
  * @returns The world, and endPoll, which lets the review end and returns the poll's exit code.
  */
-async function aPollAtWork(t: TestContext, otherHeadCommitId: string = NEW_HEAD_COMMIT) {
+async function aPollAtWork(t: TestContext) {
     const { context, remove, terminal, world } = await aCommandWorld();
     t.after(remove);
     const polled = aPullRequest({ baseRepository: REPOSITORY, headRepository: REPOSITORY });
-    world.gateway.pullRequests.set(12, polled).set(13, aPullRequest({ ...polled, headCommitId: otherHeadCommitId, isDraft: true, number: 13 }));
+    // Pull request 13 is a draft, so the poll leaves it to the owner.
+    world.gateway.pullRequests.set(12, polled).set(13, aPullRequest({ ...polled, headCommitId: NEW_HEAD_COMMIT, isDraft: true, number: 13 }));
     world.gateway.branchHeads.set("develop", BASE_COMMIT);
     world.gateway.pipelineStates.set(HEAD_COMMIT, "passed").set(NEW_HEAD_COMMIT, "failed");
     const claude = new HeldClaude();
-    Object.assign(world.services, { claude, lockCommit: (commitId: string) => context.takeFileLock(commitLockFileFor(context.paths, STANDARDS_REPOSITORY, commitId)) });
+    world.services.claude = claude;
     const polling = pollCommand.run([], context);
     await claude.started.promise;
     const endPoll = () => {
@@ -83,18 +83,6 @@ test("a second poll refuses while one runs, and the first one ends as usual", as
 
     assert.deepEqual([firstExitCode, secondExitCode], [0, 1]);
     assert.equal(countPrinted(terminal, "Not started: another reviewer run"), 1);
-    assert.equal(claude.prompts.length, 1);
-});
-
-test("review and accept refuse a pull request whose head commit the poll reviews through another one", async (t) => {
-    const { claude, context, endPoll, terminal } = await aPollAtWork(t, HEAD_COMMIT);
-
-    const exitCodes = [await reviewCommand.run(["studio", "13"], context), await acceptCommand.run(["studio", "13"], context)];
-    await endPoll();
-
-    assert.deepEqual(exitCodes, [1, 1]);
-    assert.equal(countPrinted(terminal, `head commit ${HEAD_COMMIT} of paramorph-core is locked: another reviewer run`), 2);
-    assert.equal(terminal.questions.length, 0);
     assert.equal(claude.prompts.length, 1);
 });
 

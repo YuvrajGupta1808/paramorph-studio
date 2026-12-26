@@ -4,7 +4,6 @@ import { toPrintableLine } from "../../utils/printableText.ts";
 import type { Terminal } from "../../utils/terminal.ts";
 import { fail, type Result, succeed } from "../../utils/result.ts";
 import { formatCheckMarker } from "./checkMarker.ts";
-import { type CommitLocker, lockHeadCommit } from "./lockHeadCommit.ts";
 import { isSameSnapshot, readSnapshot } from "./pullRequestSnapshot.ts";
 
 const ACCEPTED_TITLE = "Accepted by the owner";
@@ -64,26 +63,6 @@ async function passCheck(gateway: ReviewGateway, snapshot: PullRequestSnapshot):
     return gateway.postComment(pullRequest.number, `${ACCEPTED_TITLE} at head ${shortCommit}. The "Claude reviewer" check passes for this commit only.`);
 }
 
-async function confirmAccept(gateway: ReviewGateway, terminal: Terminal, shown: PullRequestSnapshot): Promise<Result<void>> {
-    const isShown = await showChange(gateway, terminal, shown);
-    if (!isShown.isOk) {
-        return isShown;
-    }
-    const answer = await terminal.ask("\nType the pull request's number to accept it: ");
-    return answer === String(shown.pullRequest.number) ? succeed(undefined) : fail("rejected", "not accepted: the number did not match");
-}
-
-async function passIfUnchanged(gateway: ReviewGateway, shown: PullRequestSnapshot): Promise<Result<void>> {
-    const current = await readSnapshot(gateway, shown.pullRequest.number);
-    if (!current.isOk) {
-        return current;
-    }
-    if (!isSameSnapshot(shown, current.value)) {
-        return fail("rejected", "not accepted: the pull request changed while it was shown. Run accept again.");
-    }
-    return passCheck(gateway, current.value);
-}
-
 /**
  * Lets the owner pass the check by hand. It works only in an interactive terminal, shows the
  * change, says first when auto-merge would then merge it, and asks for the pull request's number
@@ -91,10 +70,9 @@ async function passIfUnchanged(gateway: ReviewGateway, shown: PullRequestSnapsho
  * @param pullRequestNumber The pull request.
  * @param gateway GitHub.
  * @param terminal The person at the keyboard.
- * @param lockCommit Takes the lock of the head commit, so no review through another pull request replaces its check.
  * @returns Success once the check passed and the comment was posted, or a failure that says why not.
  */
-export async function acceptPullRequest(pullRequestNumber: number, gateway: ReviewGateway, terminal: Terminal, lockCommit: CommitLocker): Promise<Result<void>> {
+export async function acceptPullRequest(pullRequestNumber: number, gateway: ReviewGateway, terminal: Terminal): Promise<Result<void>> {
     if (!terminal.isInteractive()) {
         return fail("rejected", "accept works only in an interactive terminal");
     }
@@ -102,14 +80,20 @@ export async function acceptPullRequest(pullRequestNumber: number, gateway: Revi
     if (!shown.isOk) {
         return shown;
     }
-    const commitLock = await lockHeadCommit(lockCommit, gateway.repository, shown.value.pullRequest.headCommitId);
-    if (!commitLock.isOk) {
-        return fail(commitLock.error.category, `not accepted: ${commitLock.error.message}`);
+    const isShown = await showChange(gateway, terminal, shown.value);
+    if (!isShown.isOk) {
+        return isShown;
     }
-    try {
-        const confirmed = await confirmAccept(gateway, terminal, shown.value);
-        return confirmed.isOk ? await passIfUnchanged(gateway, shown.value) : confirmed;
-    } finally {
-        await commitLock.value();
+    const answer = await terminal.ask("\nType the pull request's number to accept it: ");
+    if (answer !== String(pullRequestNumber)) {
+        return fail("rejected", "not accepted: the number did not match");
     }
+    const current = await readSnapshot(gateway, pullRequestNumber);
+    if (!current.isOk) {
+        return current;
+    }
+    if (!isSameSnapshot(shown.value, current.value)) {
+        return fail("rejected", "not accepted: the pull request changed while it was shown. Run accept again.");
+    }
+    return passCheck(gateway, current.value);
 }

@@ -239,20 +239,18 @@ test("a pull request whose check cannot be read gets no check and no review, and
     assert.ok(world.logger.lines.includes("error review failed on #12: unavailable: GitHub is down"));
 });
 
-test("a poll asks whether a review is needed only while it holds the head commit's lock, and then frees it", async () => {
+test("a poll asks whether a review is needed only while it holds the pull request's lock", async () => {
     const world = worldWith([aPullRequest()]);
+    const { events, lockPullRequest } = aRecordingLock();
     const readCheck = world.gateway.readLatestReviewerCheck.bind(world.gateway);
-    const wasFree: boolean[] = [];
     world.gateway.readLatestReviewerCheck = async (commitId) => {
-        wasFree.push((await world.services.lockCommit(HEAD_COMMIT)).isOk);
+        events.push("read the check");
         return readCheck(commitId);
     };
 
-    await poll(world);
+    await poll(world, IDLE_STATE, lockPullRequest);
 
-    const lockAfterwards = await world.services.lockCommit(HEAD_COMMIT);
-    assert.equal(wasFree[0], false);
-    assert.equal(lockAfterwards.isOk, true);
+    assert.deepEqual([events[0], events[1], events.at(-1)], ["take 12", "read the check", "release 12"]);
 });
 
 for (const [change, overrides] of Object.entries({ closed: { isOpen: false }, "made a draft": { isDraft: true }, retargeted: { baseBranch: "feature/other" } })) {
@@ -269,6 +267,16 @@ for (const [change, overrides] of Object.entries({ closed: { isOpen: false }, "m
         assert.equal(world.claude.prompts.length, 0);
     });
 }
+
+test("a poll goes on to the next pull request when a posted review cannot be recorded", async () => {
+    const second = aPullRequest({ headCommitId: "f".repeat(40), number: 13 });
+    const world = worldWith([aPullRequest(), second]);
+    world.ledger.clearAttempts = async () => fail("unavailable", "the state is locked");
+
+    await poll(world);
+
+    assert.deepEqual(world.gateway.postedReviews.map((posted) => posted.pullRequestNumber), [12, 13]);
+});
 
 test("an owner's accept stands when the target branch moves", async () => {
     const world = worldWith([aPullRequest()]);

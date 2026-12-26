@@ -20,7 +20,7 @@ import { createWorkspaceOpener } from "./services/workspace/jobWorkspace.ts";
 import { systemClock } from "./utils/clock.ts";
 import { acquireFileLock, calculateLastStartMilliseconds, type FileLocker, waitForFileLock } from "./utils/fileLock.ts";
 import { createStandardErrorLogger } from "./utils/logger.ts";
-import { commitLockFileFor, reviewerPathsFor } from "./utils/reviewerPaths.ts";
+import { reviewerPathsFor } from "./utils/reviewerPaths.ts";
 import { type Result, succeed } from "./utils/result.ts";
 import { killRunningProcessesOnExit, runProcess } from "./utils/runProcess.ts";
 import { processTerminal } from "./utils/terminal.ts";
@@ -73,7 +73,6 @@ function reviewServicesFactory(settings: ReviewerSettings): (gateway: ReviewGate
         createFence: () => randomBytes(FENCE_BYTES).toString("hex"),
         gateway,
         ledger: stateStore,
-        lockCommit: (commitId) => takeFileLock(commitLockFileFor(paths, gateway.repository, commitId)),
         logger,
         openWorkspace,
     });

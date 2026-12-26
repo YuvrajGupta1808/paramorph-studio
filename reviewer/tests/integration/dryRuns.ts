@@ -12,7 +12,7 @@ import { killRunningProcessesOnExit, type ProcessRequest, runProcess } from "../
 import { MILLISECONDS_PER_SECOND } from "../../utils/timeUnits.ts";
 import { aPullRequest, aRepository } from "../fakes/builders.ts";
 import { FakeGateway } from "../fakes/fakeGateway.ts";
-import { FakeLedger, fixedClock, RecordingLogger, takeAnyLock } from "../fakes/fakeServices.ts";
+import { FakeLedger, fixedClock, RecordingLogger } from "../fakes/fakeServices.ts";
 import { type DryRunCase, loadDryRunCases, readFolder } from "./dryRunCases.ts";
 import { buildDryRunRepository, type DryRunRepository } from "./dryRunRepository.ts";
 
@@ -69,7 +69,6 @@ async function runCase(dryRunCase: DryRunCase, index: number, repository: DryRun
             createFence: () => randomBytes(12).toString("hex"),
             gateway,
             ledger: new FakeLedger(),
-            lockCommit: takeAnyLock,
             logger: new RecordingLogger(),
             openWorkspace: createWorkspaceOpener({ allowedProtocol: "file", gitPath: "/usr/bin/git", rootDirectory: tmpdir(), runProcess, timeoutMilliseconds: GIT_TIMEOUT_MILLISECONDS }),
         },
