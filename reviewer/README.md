@@ -40,9 +40,10 @@ The reviewer never uses the `neutral` or `skipped` results, because GitHub count
 
 ### Failures
 
-- An error or a timeout keeps the check in progress, and the next poll tries again. The third failed attempt at the same head and target fails the check and posts no review.
+- An error or a timeout keeps the check in progress, and the next poll tries again. The third failed attempt at the same head and target fails the check and posts no review. So does the first one when `state.json` cannot be changed, because it cannot be counted.
 - When a poll or a `review` by hand is stopped, by `setup`, a shutdown, Ctrl-C or a closed terminal, it ends every Claude session it started. After a forced kill (SIGKILL) it cannot, and a session then ends at its own turn limit.
-- A Claude plan limit keeps the check in progress and pauses every poll for 30 minutes. It does not count as an attempt.
+- A Claude plan limit keeps the check in progress and pauses every poll for 30 minutes. It does not count as an attempt. If the pause cannot be saved in `state.json`, the next poll asks Claude again.
+- When `state.json` cannot be read, a poll reviews nothing, logs an error and exits with a failure.
 - Claude's answer is rejected when it does not fit the schema, holds a verdict, or names a file that is not in the change.
 
 ### What gets posted
@@ -113,19 +114,21 @@ Setup writes a launcher to `~/Library/Application Support/claude-reviewer/bin/cl
 | Path | Holds |
 | --- | --- |
 | `~/Library/Application Support/claude-reviewer/app/` | The installed copy the LaunchAgent runs |
+| `~/Library/Application Support/claude-reviewer/run.lock` | The lock that every poll, review and accept shares |
 | `~/Library/Application Support/claude-reviewer/settings.json` | The App ID and the paths of Node, git and Claude Code |
 | `~/Library/Application Support/claude-reviewer/state.json` | Paused or not, the last poll, failed attempts, any plan-limit pause |
-| `~/Library/Application Support/claude-reviewer/run.lock` | The lock that every poll, review and accept shares |
+| `~/Library/Application Support/claude-reviewer/state.lock` | The lock of `state.json` |
 | `~/Library/LaunchAgents/com.paramorph.claude-reviewer.plist` | The LaunchAgent |
 | `~/Library/Logs/claude-reviewer/poll.log` | One line per event, with IDs only |
 | Keychain item `claude-reviewer` | The App key |
 
 ### When a lock stays
 
-When a command or `poll.log` says that a run is in progress, run the command again or wait for the next poll first: a lock whose process has ended is taken over. If the message stays:
+When a command or `poll.log` says that a run is in progress or that the lock was changing hands, run the command again or wait for the next poll first: a lock whose process has ended is taken over. If the message stays:
 
-1. Read the process ID inside `run.lock` and check it with `ps -p <process ID>`.
-2. Delete the lock only when that ID belongs to another program.
+1. Find the lock: `state.lock` when the message says that the state was not changed, and otherwise `run.lock`. When the message says that the lock was changing hands, the file to check is the one with `.takeover` at its end, for example `run.lock.takeover`.
+2. Read the process ID inside the file and check it with `ps -p <process ID>`. Delete the file only when that ID belongs to another program.
+3. When the file holds no process ID, delete it only when `pgrep -fl main.ts` lists no reviewer. Otherwise it stays until the Mac restarts.
 
 ## Tests
 

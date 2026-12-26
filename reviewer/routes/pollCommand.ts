@@ -21,7 +21,11 @@ export const pollCommand: Command = {
                 repositories: PARAMORPH_REPOSITORIES,
                 reviewServicesFor: connected.value.reviewServicesFor,
             });
-            context.logger.info(summary);
+            if (!summary.isOk) {
+                context.logger.error(`not polled: ${summary.error.message}`);
+                return EXIT_CODES.failure;
+            }
+            context.logger.info(summary.value);
             return EXIT_CODES.success;
         });
     },
