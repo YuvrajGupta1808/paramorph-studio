@@ -128,7 +128,7 @@ It is built beside step 1 and merged after it, because the merge script needs an
 - [x] 2. `feat(standards)!: merge once the reviewer has approved` (about 400).
   - `merge-approved.sh` in place of `auto-merge.sh`, and the ruleset and flag removed, with their script tests.
   - The Dev Bible's lines on the reviewer, merging, `accept` and attribution, and its copy in `CLAUDE.md`. The only severity they name is "suggestions", which plan 2 keeps, so it needs no second sync.
-  - `merge-approved.sh` joins the protected list (`protectedPaths.ts`, its test and the README). It defines its own stop, so its checks do not rest on `lib/repos.sh`. The branch names from `config.sh` need no protection: they choose which pull requests are merged and how, never whether one is approved.
+  - `merge-approved.sh` joins the protected list (`protectedPaths.ts`, its test and the README). It loads no other file, because a function named `gh` in a file that it loads could answer every check. So it has its own copy of the owner's name and the branch names.
   - The name in the form for a new App (`appRegistrationLink.ts`), because the script counts only the login that GitHub derives from it.
   - The name outside `reviewer/`, one comment in `reusable-ci.yml` included. `.plans/0017-claude-reviewer.md` is closed, because it still asks for the ruleset.
 

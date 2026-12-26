@@ -4,31 +4,32 @@
 # to the repo. See "Branches and pull requests" in standards/dev-bible.md.
 #
 # Usage: merge-approved.sh <repo> <number>
-#   repo     "studio" or "." for the parent repo, or a submodule such as "core" or "paramorph-core"
+#   repo     "studio", or another repo such as "core" or "paramorph-core"
 #   number   the pull request's number
 # It squashes into develop and makes a merge commit into main. It stops for a pull request that brings
 # main back into develop and for one from a fork, because the owner merges those by hand.
 # GitHub itself refuses while "ci / passed" is not green or a thread is open.
+#
+# It loads no other file, not even config.sh, because a change to this file waits for the owner and a
+# change to one that it loads would not.
 set -euo pipefail
-
-# shellcheck source=lib/repos.sh
-source "$(dirname "${BASH_SOURCE[0]}")/lib/repos.sh"
 
 readonly APPROVED_STATE="APPROVED"
 readonly CI_WORKFLOW_FILE="ci.yml"
 readonly COMPLETED_STATUS="completed"
+readonly GITHUB_OWNER="YuvrajGupta1808"
+readonly INTEGRATION_BRANCH="develop"
+readonly NAME_PATTERN='^[a-z]+(-[a-z]+)*$'
 readonly NUMBER_PATTERN='^[1-9][0-9]*$'
 readonly OPEN_STATE="open"
 # The most that GitHub returns on one page.
 readonly PAGE_SIZE=100
+readonly RELEASE_BRANCH="main"
 readonly REPOSITORY_PREFIX="paramorph-"
 readonly REVIEWER_ACCOUNT_TYPE="Bot"
-# The login of the reviewer's GitHub App. It stands here and not in config.sh, because a change to
-# this file waits for the owner.
+# The login of the reviewer's GitHub App.
 readonly REVIEWER_LOGIN="paramorph-code-reviewer[bot]"
-readonly STUDIO_ALIAS="studio"
 
-# Its own, and not fail from lib/repos.sh, so that every check here ends the script by code that waits for the owner.
 stop() {
     echo "error: $*" >&2
     exit 1
@@ -38,14 +39,10 @@ usage() {
     stop "usage: merge-approved.sh <repo> <number>"
 }
 
-# Turns "studio", "core" or "paramorph-core" into a target that lib/repos.sh knows.
-target_for() {
+# Turns "studio", "core" or "paramorph-core" into the repo's full name on GitHub.
+repository_for() {
     local name="$1"
-    if [ "${name}" = "${STUDIO_ALIAS}" ] || [ "${name}" = "${PARENT_REPOSITORY}" ]; then
-        echo "${PARENT_TARGET}"
-        return
-    fi
-    echo "${name#"${REPOSITORY_PREFIX}"}"
+    echo "${GITHUB_OWNER}/${REPOSITORY_PREFIX}${name#"${REPOSITORY_PREFIX}"}"
 }
 
 merge_method_for() {
@@ -115,12 +112,12 @@ require_approval() {
 }
 
 main() {
-    if [ "$#" -ne 2 ] || [[ ! "$2" =~ ${NUMBER_PATTERN} ]]; then
+    if [ "$#" -ne 2 ] || [[ ! "$1" =~ ${NAME_PATTERN} ]] || [[ ! "$2" =~ ${NUMBER_PATTERN} ]]; then
         usage
     fi
     local number="$2"
     local repository pull state is_draft base head_repository head_commit method
-    repository="$(github_repository_for "$(target_for "$1")")"
+    repository="$(repository_for "$1")"
     pull="$(gh api "repos/${repository}/pulls/${number}" --jq '"\(.state) \(.draft) \(.base.ref) \(.head.repo.full_name) \(.head.sha)"')"
     read -r state is_draft base head_repository head_commit <<< "${pull}"
     if [ "${state}" != "${OPEN_STATE}" ]; then

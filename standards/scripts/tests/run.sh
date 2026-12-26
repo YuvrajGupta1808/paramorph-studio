@@ -304,7 +304,8 @@ test_clear_archived_plans() {
 # Puts a fake gh first on the PATH. It logs every call and its input. For "gh api <path>" it
 # answers from FAKE_GH_RESPONSES, a JSON object of path to body, applying any --jq filter,
 # so the scripts run without GitHub. With --paginate it also answers "<path>&page=2", as real gh
-# does: each page through the filter on its own. The body "unreadable" makes the call fail.
+# does: each page through the filter on its own. The body "unreadable" makes the call fail, and the
+# path "pr merge" stands for the merge itself.
 install_fake_gh() {
     local bin_directory="${WORK_DIRECTORY}/fake-bin"
     mkdir -p "${bin_directory}"
@@ -328,6 +329,9 @@ for argument in "$@"; do
     fi
     previous="${argument}"
 done
+if [ "$1 $2" = "pr merge" ]; then
+    path="pr merge"
+fi
 for page in "${pages[@]}"; do
     body="$(jq --compact-output --arg path "${path}${page}" '.[$path] // empty' <<< "${FAKE_GH_RESPONSES:-{\}}")"
     if [ "${body}" = '"unreadable"' ]; then
@@ -402,6 +406,14 @@ merge_exit_code() {
     fake_gh_exit_code "$(merge_responses "${1:-.}")" "${MERGE_APPROVED}" "${2:-studio}" "${3:-12}"
 }
 
+# Prints what the script says when it is asked to merge an approved pull request, without its errors.
+merge_output() {
+    local bin_directory
+    bin_directory="$(install_fake_gh)"
+    env FAKE_GH_LOG="${WORK_DIRECTORY}/gh.log" FAKE_GH_RESPONSES="$(merge_responses "$1")" PATH="${bin_directory}:${PATH}" \
+        bash "${MERGE_APPROVED}" studio 12 2> /dev/null || true
+}
+
 # Checks that the script fails and merges nothing.
 assert_not_merged() {
     local name="$1"
@@ -418,7 +430,8 @@ test_merge_approved() {
     assert_not_merged "a pull request from a fork that is gone" '.[$pull].head.repo = null'
     assert_not_merged "another target branch" '.[$pull].base.ref = "feature/other"'
     assert_not_merged "a number that is not one" "." studio 12x
-    assert_not_merged "a repo that is not linked" "." paramorph-unknown
+    assert_not_merged "a repo that does not exist" "." paramorph-unknown
+    assert_not_merged "a repo name with a path in it" "." "studio/../paramorph-studio"
     for status in in_progress queued; do
         assert_not_merged "a CI run that is ${status}" ".[\$runs].workflow_runs += [{ status: \"${status}\" }]"
     done
@@ -440,6 +453,25 @@ test_merge_approved() {
     assert_not_merged "an approval by another account" ".[\$reviews] = [$(review_of APPROVED "" "someone" User)]"
     assert_not_merged "an approval by another bot" ".[\$reviews] = [$(review_of APPROVED "" "other[bot]")]"
     assert_not_merged "an approval by a person with the App's login" ".[\$reviews] = [$(review_of APPROVED "" "" User)]"
+}
+
+test_merge_approved_refusal() {
+    local refusal='."pr merge" = "unreadable"'
+
+    assert_equals "the script fails when GitHub refuses the merge" "${EXIT_FAIL} 1" "$(merge_exit_code "${refusal}") $(gh_log_count 'CALL pr merge')"
+    assert_equals "it does not say that a refused pull request is merged" "" "$(merge_output "${refusal}")"
+    assert_equals "it says that a merged pull request is merged" "Merged ${STUDIO_REPOSITORY}#12 into develop (squash)." "$(merge_output .)"
+}
+
+test_merge_approved_repository() {
+    local core_responses name
+    core_responses="$(merge_responses)"
+    core_responses="${core_responses//paramorph-studio/paramorph-core}"
+
+    for name in core paramorph-core; do
+        assert_equals "the name ${name} is known" "${EXIT_PASS}" "$(fake_gh_exit_code "${core_responses}" "${MERGE_APPROVED}" "${name}" 12)"
+        assert_equals "the name ${name} leads to paramorph-core" "1" "$(gh_log_count 'CALL pr merge 12 --repo YuvrajGupta1808/paramorph-core ')"
+    done
 }
 
 test_merge_approved_method() {
@@ -629,6 +661,8 @@ main() {
     test_configure_github
     test_merge_approved
     test_merge_approved_method
+    test_merge_approved_refusal
+    test_merge_approved_repository
     test_next_version
     test_policy
     test_policy_step
