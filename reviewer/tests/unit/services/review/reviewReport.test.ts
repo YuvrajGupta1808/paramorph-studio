@@ -10,7 +10,7 @@ import { aFinding, aPullRequestFile, aUsage, BASE_COMMIT, HEAD_COMMIT, TEST_PRIV
 
 function reportWith(issue: string) {
     const findings = { findings: [aFinding({ severity: "suggestion" }), aFinding({ issue }), aFinding({ severity: "critical" })], notJudged: [{ file: "docs/logo.png", reason: "binary" }] };
-    const decision = decideReview({ changedLineCount: 10, exemption: null, findings: findings.findings, notJudged: findings.notJudged, pipelineState: "passed", protectedPaths: [] });
+    const decision = decideReview({ changedLineCount: 10, exemption: null, findings: findings.findings, notJudged: findings.notJudged, protectedPaths: [] });
     return buildReviewReport({ baseBranch: "develop", baseCommitId: BASE_COMMIT, decision, headCommitId: HEAD_COMMIT, notJudged: findings.notJudged, placedFindings: placeFindings(findings.findings, [aPullRequestFile()]), usage: aUsage() });
 }
 
@@ -18,7 +18,6 @@ test("the report lists critical findings, warnings, suggestions and what was not
     const report = reportWith("return width * depth;");
 
     assert.match(report.body, /### Critical[\s\S]*### Warnings[\s\S]*### Suggestions[\s\S]*### Not judged/);
-    assert.equal(report.checkOutput.summary, report.body);
 });
 
 test("a severity without findings gets no heading", () => {
@@ -56,7 +55,7 @@ test("the report is cut to GitHub's size limit", () => {
 });
 
 function reportFor(protectedPaths: string[], findings: ReviewFindings = { findings: [], notJudged: [] }, baseBranch = "develop") {
-    const decision = decideReview({ changedLineCount: 10, exemption: null, findings: findings.findings, notJudged: findings.notJudged, pipelineState: "passed", protectedPaths });
+    const decision = decideReview({ changedLineCount: 10, exemption: null, findings: findings.findings, notJudged: findings.notJudged, protectedPaths });
     return buildReviewReport({ baseBranch, baseCommitId: BASE_COMMIT, decision, headCommitId: HEAD_COMMIT, notJudged: findings.notJudged, placedFindings: placeFindings(findings.findings, [aPullRequestFile()]), usage: null });
 }
 

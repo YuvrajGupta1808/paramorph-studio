@@ -15,9 +15,9 @@ async function gatewayWithReviews(): Promise<FakeGateway> {
     for (const [index, title] of ["fix: approved", "chore: waiting", "fix: not reviewed", "fix: refused"].entries()) {
         gateway.pullRequests.set(index + 1, aPullRequest({ headCommitId: headOf(index + 1), number: index + 1, title }));
     }
-    await gateway.postReview(1, { body: "## Claude reviewer: Approved", commitId: headOf(1), event: "APPROVE" });
-    await gateway.postReview(2, { body: "## Claude reviewer: Waiting for the owner\n\n- A reason.", commitId: headOf(2), event: "COMMENT" });
-    await gateway.postReview(4, { body: "## Claude reviewer: Changes requested", commitId: headOf(4), event: "REQUEST_CHANGES" });
+    await gateway.postReview(1, { body: "## Paramorph Code Reviewer: Approved", commitId: headOf(1), event: "APPROVE" });
+    await gateway.postReview(2, { body: "## Paramorph Code Reviewer: Waiting for the owner\n\n- A reason.", commitId: headOf(2), event: "COMMENT" });
+    await gateway.postReview(4, { body: "## Paramorph Code Reviewer: Changes requested", commitId: headOf(4), event: "REQUEST_CHANGES" });
     return gateway;
 }
 

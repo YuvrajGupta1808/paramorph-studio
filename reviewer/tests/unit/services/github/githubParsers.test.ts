@@ -3,7 +3,7 @@ import { test } from "node:test";
 import { mergedHeadCommits, parseLatestReview, parseOpenThreadCount, parsePullRequest, parsePullRequestFile, pipelineStateOf } from "../../../../services/github/githubParsers.ts";
 import { HEAD_COMMIT } from "../../../fakes/builders.ts";
 
-const check = (isCompleted: boolean, conclusion: string | null) => ({ conclusion, externalId: "", id: 1, isCompleted, title: "" });
+const check = (isCompleted: boolean, conclusion: string | null) => ({ conclusion, id: 1, isCompleted });
 
 test("ci / passed is green only when it finished with success", () => {
     const states = [
@@ -101,10 +101,3 @@ test("a GraphQL error is a failure, not zero open threads", () => {
     assert.equal(parseOpenThreadCount({ data: {} }).isOk, false);
 });
 
-test("a pull request with auto-merge on reads its merge method", () => {
-    const pull = { auto_merge: { merge_method: "squash" }, base: { ref: "develop", repo: { full_name: "a/b" } }, head: { ref: "fix/x", repo: { full_name: "a/b" }, sha: HEAD_COMMIT }, number: 3, state: "open" };
-
-    const parsed = parsePullRequest(pull);
-
-    assert.equal(parsed.isOk && parsed.value.autoMergeMethod, "squash");
-});

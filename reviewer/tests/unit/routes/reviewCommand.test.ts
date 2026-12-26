@@ -17,7 +17,7 @@ async function aWorldToReview(t: TestContext) {
     world.gateway.branchHeads.set("develop", BASE_COMMIT);
     world.gateway.pipelineStates.set(HEAD_COMMIT, "passed");
     const review = (...flags: string[]) => reviewCommand.run(["core", "12", ...flags], context);
-    return { context, gateway: world.gateway, openedRepositories, review, terminal };
+    return { claude: world.claude, context, gateway: world.gateway, openedRepositories, review, terminal };
 }
 
 test("review works on the repo it is given", async (t) => {
@@ -38,14 +38,47 @@ test("review says that nothing was posted when the pull request is closed", asyn
     assert.deepEqual(terminal.printed, ["The pull request is closed or merged. No review was posted."]);
 });
 
-test("review says why nothing was posted when the head commit's lock cannot be taken", async (t) => {
+test("review says why nothing was posted when the pull request's lock cannot be taken", async (t) => {
     const { context, review, terminal } = await aWorldToReview(t);
     context.takeFileLock = async () => fail("held", "another run has the lock");
 
     const exitCode = await review();
 
     assert.equal(exitCode, 1);
-    assert.deepEqual(terminal.printed, [`No review was posted: cannot lock head commit ${HEAD_COMMIT} of paramorph-core: another run has the lock.`]);
+    assert.deepEqual(terminal.printed, ["No review was posted: cannot lock paramorph-core#12: another run has the lock."]);
+});
+
+for (const [pipelineState, message] of [
+    ["failed", "ci / passed failed on the newest commit. No review was posted."],
+    ["pending", "ci / passed is not green yet on the newest commit. No review was posted."],
+] as const) {
+    test(`review says that CI is not green while ci / passed is ${pipelineState}`, async (t) => {
+        const { gateway, review, terminal } = await aWorldToReview(t);
+        gateway.pipelineStates.set(HEAD_COMMIT, pipelineState);
+
+        await review();
+
+        assert.deepEqual([terminal.printed, gateway.postedReviews], [[message], []]);
+    });
+}
+
+test("review says that it does not review a pull request into another branch", async (t) => {
+    const { gateway, review, terminal } = await aWorldToReview(t);
+    gateway.pullRequests.set(12, aPullRequest({ baseBranch: "feature/other" }));
+
+    await review();
+
+    assert.deepEqual(terminal.printed, ["The pull request goes into feature/other, and the reviewer reviews only what goes into develop or main. No review was posted."]);
+});
+
+test("review says whether the pull request shows that it failed", async (t) => {
+    const { claude, review, terminal } = await aWorldToReview(t);
+    claude.answer = fail("timeout", "no answer");
+
+    const exitCodes = [await review(), await review(), await review()];
+
+    assert.deepEqual(exitCodes, [1, 1, 1]);
+    assert.deepEqual([terminal.printed[1], terminal.printed[2]], ["The review failed (timeout): no answer. Nothing was posted.", "The review failed (timeout): no answer. The pull request says so."]);
 });
 
 test("a review that fails exits with a failure", async (t) => {
@@ -62,7 +95,7 @@ test("a dry run posts nothing", async (t) => {
 
     await review("--dry-run");
 
-    assert.deepEqual([gateway.checks, gateway.postedReviews], [[], []]);
+    assert.deepEqual(gateway.postedReviews, []);
 });
 
 test("a dry run says that nothing was posted", async (t) => {
@@ -70,5 +103,5 @@ test("a dry run says that nothing was posted", async (t) => {
 
     await review("--dry-run");
 
-    assert.match(terminal.printed[0] ?? "", /^Dry run, nothing posted\.\nAPPROVE \/ success/);
+    assert.match(terminal.printed[0] ?? "", /^Dry run, nothing posted\.\nAPPROVE\n/);
 });

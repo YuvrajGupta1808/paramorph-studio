@@ -45,20 +45,10 @@ function gatewayWith(answers: Record<string, unknown> = {}, privateKey: Result<s
     };
     const api = new GitHubApiClient({ attemptLimit: 2, baseUrl: "https://api.github.invalid", fetchFunction, retryDelayMilliseconds: 1, sleep: async () => undefined, timeoutMilliseconds: 1000 });
     const tokens = new InstallationTokens({ api, appId: APP_ID, clock: fixedClock, readPrivateKey: async () => privateKey });
-    return { gateway: new GitHubReviewGateway({ api, appId: APP_ID, clock: fixedClock, repository: aRepository({ owner: "example" }), tokens }), sent };
+    return { gateway: new GitHubReviewGateway({ api, appId: APP_ID, repository: aRepository({ owner: "example" }), tokens }), sent };
 }
 
 const sentTo = (sent: SentRequest[], method: string, pathStart: string) => sent.filter((request) => request.method === method && request.path.startsWith(pathStart));
-
-test("a check is completed with the conclusion the decision gave, never another", async () => {
-    const { gateway, sent } = gatewayWith();
-
-    await gateway.completeCheck(9, "failure", { summary: "s", title: "t" }, "https://github.invalid/pull/1");
-    await gateway.completeCheck(9, "action_required", { summary: "s", title: "t" }, "https://github.invalid/pull/1");
-
-    const bodies = sentTo(sent, "PATCH", "/repos/example/paramorph-core/check-runs/9").map((request) => request.body);
-    assert.deepEqual(bodies.map((body) => [body?.conclusion, body?.status]), [["failure", "completed"], ["action_required", "completed"]]);
-});
 
 test("a review is posted with the event the decision gave, on the head commit, with no inline comments", async () => {
     const { gateway, sent } = gatewayWith({ "GET /repos/example/paramorph-core/pulls/12/reviews": [] });
@@ -68,23 +58,31 @@ test("a review is posted with the event the decision gave, on the head commit, w
     assert.deepEqual(sentTo(sent, "POST", "/repos/example/paramorph-core/pulls/12/reviews")[0]?.body, { body: "text", commit_id: HEAD_COMMIT, event: "REQUEST_CHANGES" });
 });
 
-test("ci / passed counts only from GitHub Actions, and the reviewer's check only from this App", async () => {
+test("ci / passed counts only from GitHub Actions", async () => {
     const { gateway, sent } = gatewayWith();
 
     await gateway.readPipelineState(HEAD_COMMIT);
-    await gateway.readLatestReviewerCheck(HEAD_COMMIT);
 
     const queries = sentTo(sent, "GET", `/repos/example/paramorph-core/commits/${HEAD_COMMIT}/check-runs`).map((request) => new URL(request.path, "https://x.invalid").searchParams);
-    assert.deepEqual(queries.map((query) => [query.get("check_name"), query.get("app_id")]), [["ci / passed", "15368"], ["Claude reviewer", APP_ID]]);
+    assert.deepEqual(queries.map((query) => [query.get("check_name"), query.get("app_id")]), [["ci / passed", "15368"]]);
 });
 
-test("the token is limited to the one repo, can read code but never write it, and signs every call", async () => {
+test("the newest run of ci / passed decides", async () => {
+    const check_runs = [{ conclusion: "success", id: 2, status: "completed" }, { conclusion: "failure", id: 1, status: "completed" }];
+    const { gateway } = gatewayWith({ [`GET /repos/example/paramorph-core/commits/${HEAD_COMMIT}/check-runs`]: { check_runs } });
+
+    const pipelineState = await gateway.readPipelineState(HEAD_COMMIT);
+
+    assert.deepEqual(pipelineState, succeed("passed"));
+});
+
+test("the token is limited to the one repo, can read code and checks but never write them, and signs every call", async () => {
     const { gateway, sent } = gatewayWith();
 
     await gateway.readPullRequest(12);
 
     assert.deepEqual(sentTo(sent, "POST", "/app/installations/5/access_tokens")[0]?.body, {
-        permissions: { checks: "write", contents: "read", pull_requests: "write" },
+        permissions: { checks: "read", contents: "read", pull_requests: "write" },
         repositories: ["paramorph-core"],
     });
     assert.equal(sentTo(sent, "GET", "/repos/example/paramorph-core/pulls/12")[0]?.authorization, `Bearer ${INSTALLATION_TOKEN}`);

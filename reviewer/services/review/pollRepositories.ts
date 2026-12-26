@@ -8,8 +8,8 @@ import { logUntakenLock } from "../../utils/fileLock.ts";
 import { type Logger, logIfFailed, withName } from "../../utils/logger.ts";
 import { type Result, succeed } from "../../utils/result.ts";
 import { needsReview } from "./needsReview.ts";
-import { type PooledReview, ReviewPool, ROUND_INTERVAL_MILLISECONDS } from "./reviewPool.ts";
 import { isReviewedBranch } from "./reviewedBranches.ts";
+import { type PooledReview, ReviewPool, ROUND_INTERVAL_MILLISECONDS } from "./reviewPool.ts";
 import { type PullRequestLocker, type ReviewOutcome, reviewPullRequest, type ReviewServices } from "./reviewPullRequest.ts";
 
 /** What one poll uses. */

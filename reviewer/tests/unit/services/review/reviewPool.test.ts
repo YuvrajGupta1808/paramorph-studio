@@ -9,7 +9,7 @@ import type { ClaudeReview } from "../../../../services/claude/claudeCodeReviewe
 import { pollRepositories, type PollServices } from "../../../../services/review/pollRepositories.ts";
 import { ROUND_INTERVAL_MILLISECONDS } from "../../../../services/review/reviewPool.ts";
 import { fail, type Result, succeed } from "../../../../utils/result.ts";
-import { aPullRequest, aRepository, BASE_COMMIT, NEW_BASE_COMMIT, NEW_HEAD_COMMIT } from "../../../fakes/builders.ts";
+import { aPullRequest, aRepository, BASE_COMMIT, NEW_HEAD_COMMIT } from "../../../fakes/builders.ts";
 import { FakeGateway } from "../../../fakes/fakeGateway.ts";
 import { aRecordingLock, aReviewWorld, aStateStore, createLocks, FakeClaude, limitStateReads, limitWait, takeAnyLock } from "../../../fakes/fakeServices.ts";
 
@@ -90,10 +90,10 @@ async function startPoll(numbers: number[], overrides: Partial<PollServices> = {
     const start = async () => {
         const services: PollServices = {
             clock,
-            commitLockerFor: () => takeAnyLock,
             gatewayFor: () => world.gateway,
             loadState: async () => ({ isOk: true, value: { ...state, limitedUntil: world.ledger.limitedUntil?.toISOString() ?? null } }),
             logger: world.logger,
+            pullRequestLockerFor: () => takeAnyLock,
             recordPoll: async (summary) => {
                 state.lastPollSummary = summary;
                 return succeed(undefined);
@@ -163,14 +163,14 @@ test("a poll ends once no review runs", async () => {
     assert.deepEqual(await waitForEnd(), { hasFailed: false, summary: "polled every repo; reviews running: 0" });
 });
 
-test("each review holds its head commit's lock until it ends", async () => {
-    const { events, lockCommit } = aRecordingLock();
-    const { claude, start } = await startPoll([1, 2], { commitLockerFor: () => lockCommit });
+test("each review holds its pull request's lock until it ends", async () => {
+    const { events, lockPullRequest } = aRecordingLock();
+    const { claude, start } = await startPoll([1, 2], { pullRequestLockerFor: () => lockPullRequest });
     await start();
 
     await claude.end(1);
 
-    assert.deepEqual(events, [`take ${commitIdOf(1)}`, `take ${commitIdOf(2)}`, `release ${commitIdOf(1)}`]);
+    assert.deepEqual(events, ["take 1", "take 2", "release 1"]);
 });
 
 test("a pull request whose head moves during its review never runs twice at once", async () => {
@@ -183,39 +183,24 @@ test("a pull request whose head moves during its review never runs twice at once
     assert.equal(claude.prompts.length, 1);
 });
 
-/** @returns A poll at work on pull request 1, while pull request 2 with the same head commit waits. */
-async function startPairWithOneHead() {
-    const lockCommit = createLocks();
-    const world = await startPoll([1], { commitLockerFor: () => lockCommit });
-    world.gateway.branchHeads.set("main", NEW_BASE_COMMIT);
-    world.open(2, { baseBranch: "main", headCommitId: commitIdOf(1) });
-    await world.start();
-    return world;
-}
+test("two pull requests with one head commit are reviewed at the same time, each on its own", async () => {
+    const { claude, gateway, open, start } = await startPoll([1], { pullRequestLockerFor: () => createLocks() });
+    open(2, { baseBranch: "main", headCommitId: commitIdOf(1) });
+    const { waitForEnd } = await start();
+    const running = claude.running;
 
-test("two pull requests with one head commit never run together", async () => {
-    const { claude, clock } = await startPairWithOneHead();
+    await claude.endAll();
+    await waitForEnd();
 
-    await clock.advance(ROUND_INTERVAL_MILLISECONDS);
-
-    assert.deepEqual(claude.running, [1]);
-});
-
-test("the second of two pull requests with one head commit is reviewed once the first review ends", async () => {
-    const { claude } = await startPairWithOneHead();
-
-    await claude.end(1);
-
-    assert.deepEqual(claude.running, [2]);
+    assert.deepEqual([running, gateway.postedReviews.map((posted) => posted.pullRequestNumber)], [[1, 2], [1, 2]]);
 });
 
 test("a pull request opened during a long review starts before one this poll already reviewed", async () => {
-    const { claude, clock, gateway, open, start } = await startPoll([2, 3, 4]);
-    open(1, { baseBranch: "main" });
+    const { claude, clock, open, start } = await startPoll([1, 2, 3, 4]);
     await start();
     await claude.end(1);
 
-    gateway.branchHeads.set("main", NEW_BASE_COMMIT);
+    open(1, { headCommitId: NEW_HEAD_COMMIT });
     open(5);
     await clock.advance(ROUND_INTERVAL_MILLISECONDS);
 
@@ -223,32 +208,42 @@ test("a pull request opened during a long review starts before one this poll alr
 });
 
 test("of two pull requests this poll already reviewed, the one whose review ended first starts first", async () => {
-    const { claude, clock, gateway, open, start } = await startPoll([3]);
-    open(1, { baseBranch: "main" });
-    open(2, { baseBranch: "main" });
+    const { claude, clock, open, start } = await startPoll([1, 2, 3]);
     await start();
     await claude.end(2);
     await clock.advance(1);
     await claude.end(1);
 
-    gateway.branchHeads.set("main", NEW_BASE_COMMIT);
+    open(1, { headCommitId: NEW_HEAD_COMMIT });
+    open(2, { headCommitId: commitIdOf(4) });
     await clock.advance(ROUND_INTERVAL_MILLISECONDS);
 
     assert.deepEqual(claude.running, [3, 2, 1]);
 });
 
-test("a pull request that waits for CI is not started again within two minutes", async () => {
-    const { clock, gateway, logger, open, start } = await startPoll([1]);
-    open(2);
-    gateway.pipelineStates.set(commitIdOf(2), "pending");
-    const countReviews = () => logger.lines.filter((line) => line === "info paramorph-core#2: waiting-for-ci").length;
+test("a pull request whose review failed is not started again within two minutes", async () => {
+    const { claude, clock, start } = await startPoll([1, 2]);
     await start();
+    await claude.end(1, fail("timeout", "no answer"));
 
     await clock.advance(2 * 60 * 1000 - 1);
-    const within = countReviews();
+    const within = claude.running;
     await clock.advance(1);
 
-    assert.deepEqual([within, countReviews()], [1, 2]);
+    assert.deepEqual([within, claude.running], [[2], [2, 1]]);
+});
+
+test("a pull request that waits for CI starts at the first round after CI passed", async () => {
+    const { claude, clock, gateway, open, start } = await startPoll([1]);
+    open(2);
+    gateway.pipelineStates.set(commitIdOf(2), "pending");
+    await start();
+    const whileCiRuns = claude.running;
+
+    gateway.pipelineStates.set(commitIdOf(2), "passed");
+    await clock.advance(ROUND_INTERVAL_MILLISECONDS);
+
+    assert.deepEqual([whileCiRuns, claude.running], [[1], [1, 2]]);
 });
 
 test("a poll does not stay for a pull request that waits for CI", async () => {
@@ -263,8 +258,8 @@ test("a poll does not stay for a pull request that waits for CI", async () => {
 /** @returns A poll over three pull requests that the owner pauses while its first round starts the second one. */
 async function startPausedPoll() {
     const world = await startPoll([1, 2, 3], {
-        commitLockerFor: () => async (commitId) => {
-            world.state.paused ||= commitId === commitIdOf(2);
+        pullRequestLockerFor: () => async (pullRequestNumber) => {
+            world.state.paused ||= pullRequestNumber === 2;
             return takeAnyLock();
         },
     });
@@ -302,7 +297,7 @@ async function startPollThatLosesItsState() {
         isReadable = value;
     };
     const world = await startPoll([1, 2], {
-        commitLockerFor: () => async () => {
+        pullRequestLockerFor: () => async () => {
             setReadable(false);
             return takeAnyLock();
         },
@@ -430,8 +425,8 @@ for (const [kind, thrown, message] of [
 
 test("a review that ends while its round still starts others makes room at once, without a wait", async () => {
     const world = await startPoll([1, 2], {
-        commitLockerFor: () => async (commitId) => {
-            if (commitId === commitIdOf(2)) {
+        pullRequestLockerFor: () => async (pullRequestNumber) => {
+            if (pullRequestNumber === 2) {
                 world.open(3);
                 await letEverythingRun();
                 await world.claude.end(1);
