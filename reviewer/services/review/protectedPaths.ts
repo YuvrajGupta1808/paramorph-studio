@@ -15,9 +15,15 @@ const LICENSE_PATTERN = /^(licen[cs]e|copying)([.-].*)?$/;
 const WORKFLOW_PATTERN = /(^|\/)\.github\/(actions|workflows)(\/|$)/;
 // The shared workflows fetch these two from the main branch of paramorph-studio, so one change
 // reaches other repos: every repo runs the first, and every repo except the app fork the second.
-// Only these two paths count. A pull request runs other scripts, such as
+// Only these paths count. A pull request runs other scripts, such as
 // standards/scripts/tests/run.sh, from its own checkout.
-const WORKFLOW_SCRIPT_FILES: readonly string[] = ["standards/scripts/check-pr-policy.sh", "standards/scripts/next-version.sh"];
+// TODO(move-scripts-into-standards): remove the two old paths in scripts/ once main has the new ones.
+const WORKFLOW_SCRIPT_FILES: readonly string[] = [
+    "scripts/check-pr-policy.sh",
+    "scripts/next-version.sh",
+    "standards/scripts/check-pr-policy.sh",
+    "standards/scripts/next-version.sh",
+];
 
 /**
  * Says whether a change to this path waits for the owner: the reviewer's approval rules, the

@@ -17,7 +17,7 @@ How the Paramorph repos are run: the shared files every repo carries, the GitHub
 | You changed | Run, as the commands below give it |
 | --- | --- |
 | `../.github/workflows/reusable-ci.yml` or `reusable-release.yml` | The script tests, which run some of their steps |
-| `config.sh` | The script tests, then whichever script reads the setting you changed. [The reviewer's list](../reviewer/models/paramorphRepositories.ts) repeats the owner and the forks, so change them there too |
+| `config.sh` | The script tests, then whichever script reads the setting you changed. [The reviewer's list](../reviewer/models/paramorphRepositories.ts) repeats the owner and the forks, so change them there too. Then search the repo for the old value, because other files repeat the owner and the branch names |
 | `dev-bible.md`, `sync-to-all-repos/` or `sync-to-non-forks/` | `scripts/sync-standards.sh` |
 | `github-settings/claude-reviewer/ruleset.json` | `scripts/configure-github.sh --claude-reviewer` |
 | The rest of `github-settings/`, or `ci-variables/` | `scripts/configure-github.sh` |

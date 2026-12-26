@@ -24,18 +24,18 @@ paramorph-studio is different: its pull requests run their own copy of the workf
 ## Steps
 
 - [x] Move the scripts, their documentation and every path that names them
-- [ ] Release: merge paramorph-studio's weekly sync into `main` while no other repo has a run in progress
-- [ ] Remove `PREVIOUS_POLICY_SCRIPT` and its use from `reusable-ci.yml`, with its tests, and move this plan to the archive
+- [ ] Run the reviewer's setup again from `develop`, because the installed copy decides which paths are protected
+- [ ] Release paramorph-studio first. Merge its weekly sync into `main` by hand while no other repo has a run in progress, and open the other repos' sync pull requests only after its release. This one release leaves out the auto-merge step of the [weekly sync](../standards/README.md#weekly-sync), because auto-merge picks its own moment
+- [ ] Remove `PREVIOUS_POLICY_SCRIPT` and its use from `reusable-ci.yml`, and the two old paths from the reviewer's `protectedPaths.ts` and `README.md`, with their tests. Move this plan to the archive
 
 ## Done when
 
 - The script tests and the reviewer's unit tests pass.
 - `sync-standards.sh --check` lists the same files as before the move.
-- `reusable-ci.yml` names only `standards/scripts/`.
+- `reusable-ci.yml` and `protectedPaths.ts` name only `standards/scripts/`.
 
 ## Decisions
 
 - No forwarding scripts at the old paths. GitHub picks a workflow when a run starts and checks out the scripts later, so a run in another repo that is in progress during the release can look for an old path. Its policy job then fails and needs a new run. Its release job ends green without a release, until the next push to that repo's `main`. Releasing while nothing else runs avoids both, without files that have to be removed again.
 - The step that looks for the script tests fails in paramorph-studio when they are missing. The job would otherwise be skipped, and a skipped job counts as passed.
 - `next-version.sh` stops when git cannot read the tags. It used to read that failure as "no tag yet".
-- The reviewer protects `check-pr-policy.sh` and `next-version.sh` at their new paths only. Until the release, `main` still has both scripts at their old paths, which are no longer protected by name. Only a `hotfix/` branch can change them there, and the reviewer still reviews it, but such a change does not wait for the owner.
