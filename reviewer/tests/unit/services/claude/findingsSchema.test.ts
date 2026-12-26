@@ -27,7 +27,7 @@ test("a finding about a file outside the change is rejected", () => {
 });
 
 test("a finding with each known severity is accepted as it is", () => {
-    const severities = ["critical", "warning", "suggestion"] as const;
+    const severities = ["critical", "suggestion", "warning"] as const;
 
     const answers = severities.map((severity) => validateFindings({ findings: [aFinding({ severity })], notJudged: [] }, CHANGED));
 
