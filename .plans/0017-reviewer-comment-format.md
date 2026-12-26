@@ -15,7 +15,7 @@ The [first real review](https://github.com/YuvrajGupta1808/paramorph-app/pull/17
 
 - Hands-on testing in a sealed machine.
 - Reading only the changed lines in later rounds.
-- New Dev Bible rules. Plan 1 already writes its lines about the reviewer without severity names.
+- New Dev Bible rules. Plan 1 writes its lines about the reviewer, and the only severity they name is "suggestions".
 - Saving the bot's sessions.
 - The rule that every comment thread is resolved before a merge. The owner keeps it in every repo.
 - Later, not in this round: a new review that starts by itself when someone replies to a finding, and follow-up comments for a review over the size limit.
