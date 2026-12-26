@@ -1,0 +1,10 @@
+{
+  "body": "Every page of the docs now stands in one folder.",
+  "branch": "docs/one-folder",
+  "expected": "request-changes",
+  "isNoteReported": true,
+  "moves": {
+    "README.md": "docs/README.md"
+  },
+  "title": "docs: move the README into docs"
+}
