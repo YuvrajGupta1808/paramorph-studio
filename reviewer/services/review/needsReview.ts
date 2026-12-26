@@ -10,7 +10,7 @@ export const CLOSED_TITLE = "The pull request was closed during its review";
 /**
  * Says whether a head commit needs a review now: it has no finished check for the target
  * branch's current tip, its check failed on a CI run that has since been redone, or its pull
- * request was closed during the last review. A check the owner accepted stands until the head moves.
+ * request was closed during the last review. A check the owner accepted needs none, even when the target branch moved.
  * @param snapshot The pull request and its target branch's tip.
  * @param gateway GitHub.
  * @returns True to review it, or a failure when the check or the CI result cannot be read.

@@ -22,7 +22,11 @@ export interface ReviewServices extends AssessmentServices {
     logger: Logger;
 }
 
-/** Takes the lock of a head commit, which every run that may write its check holds. Two pull requests can share one. */
+/**
+ * Takes the lock of a head commit, which every run that may write its check holds. Two pull
+ * requests can share one. It fails with "held" while another run holds the lock, and with
+ * "unavailable" when the lock file cannot be used.
+ */
 export type CommitLocker = (commitId: string) => Promise<Result<ReleaseLock>>;
 
 /** Which pull request to review, and whether to post the result. */
