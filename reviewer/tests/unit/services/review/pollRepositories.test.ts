@@ -304,6 +304,17 @@ for (const [change, overrides] of Object.entries({ closed: { isOpen: false }, "m
     });
 }
 
+test("a pull request that closes after the list was read ends the check it left waiting", async () => {
+    const world = worldWith([aPullRequest()]);
+    world.gateway.pipelineStates.set(HEAD_COMMIT, "pending");
+    await poll(world);
+    world.gateway.onReadPullRequest = () => void world.gateway.pullRequests.set(12, aPullRequest({ isOpen: false }));
+
+    await poll(world);
+
+    assert.equal(world.gateway.latestCheckOn(HEAD_COMMIT)?.conclusion, "failure");
+});
+
 test("a poll goes on to the next pull request when a posted review cannot be recorded", async () => {
     const second = aPullRequest({ headCommitId: "f".repeat(40), number: 13 });
     const world = worldWith([aPullRequest(), second]);
