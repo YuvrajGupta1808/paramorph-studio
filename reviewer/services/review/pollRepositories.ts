@@ -125,8 +125,11 @@ async function startReviews(services: PollServices, pool: ReviewPool): Promise<R
     for (const candidate of pool.selectStartable(await listCandidates(services))) {
         // A review that runs can reach the plan limit, and the owner can pause, at any moment.
         stopReason = await readStopReason(services);
-        if (!stopReason.isOk || stopReason.value !== null || !pool.hasFreePlace) {
+        if (!stopReason.isOk || stopReason.value !== null) {
             return stopReason;
+        }
+        if (!pool.hasFreePlace) {
+            return succeed("every place is taken");
         }
         await pool.start(candidate.name, prepareReview(candidate, services));
     }

@@ -137,6 +137,14 @@ test("each round records how many reviews run", async () => {
     assert.equal(state.lastPollSummary, "polled every repo; reviews running: 2");
 });
 
+test("a round that leaves a pull request waiting for a free place says so", async () => {
+    const { start, state } = await startPoll([1, 2, 3, 4, 5]);
+
+    await start();
+
+    assert.equal(state.lastPollSummary, "started nothing more: every place is taken; reviews running: 4");
+});
+
 test("a round that starts because a review ended stops the timer of the round before", async () => {
     const { claude, clock, start } = await startPoll([1, 2]);
     await start();
