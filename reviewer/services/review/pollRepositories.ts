@@ -96,8 +96,8 @@ async function listCandidates(services: PollServices): Promise<Candidate[]> {
             services.logger.error(`${repository.name}: ${pullRequests.error.message}`);
             continue;
         }
-        const polled = pullRequests.value.filter((pullRequest) => isPolledPullRequest(pullRequest, repository));
-        candidates.push(...polled.map(({ number }) => ({ gateway, name: pullRequestNameOf(repository, number), number, repository })));
+        const polledPullRequests = pullRequests.value.filter((pullRequest) => isPolledPullRequest(pullRequest, repository));
+        candidates.push(...polledPullRequests.map(({ number }) => ({ gateway, name: pullRequestNameOf(repository, number), number, repository })));
     }
     return candidates;
 }

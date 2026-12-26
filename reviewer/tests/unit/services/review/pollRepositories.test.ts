@@ -8,7 +8,7 @@ import type { CommitLocker } from "../../../../services/review/reviewPullRequest
 import { fail, succeed } from "../../../../utils/result.ts";
 import { aPullRequest, aRepository, BASE_COMMIT, HEAD_COMMIT, NEW_BASE_COMMIT, NEW_HEAD_COMMIT } from "../../../fakes/builders.ts";
 import { FakeGateway } from "../../../fakes/fakeGateway.ts";
-import { aRecordingLock, aReviewWorld, createLocks, type FakeReviewWorld, fixedClock, limitStateReads, limitWait, takeAnyLock } from "../../../fakes/fakeServices.ts";
+import { aRecordingLock, aReviewWorld, createLocks, type FakeReviewWorld, fixedClock, limitStateReads, takeAnyLock } from "../../../fakes/fakeServices.ts";
 
 const FIRST_AND_SECOND = [aPullRequest(), aPullRequest({ headCommitId: NEW_HEAD_COMMIT, number: 13 })];
 const IDLE_STATE: ReviewerState = { attempts: {}, lastPollFinishedAt: null, lastPollSummary: null, limitedUntil: null, paused: false };
@@ -31,7 +31,7 @@ function poll(
     lockCommit: CommitLocker = takeAnyLock,
     recordPoll: PollServices["recordPoll"] = async () => succeed(undefined),
 ) {
-    const polling = pollRepositories({
+    return pollRepositories({
         clock: fixedClock,
         commitLockerFor: () => lockCommit,
         gatewayFor: () => world.gateway,
@@ -43,7 +43,6 @@ function poll(
         // Each review here ends by itself, so no round has to start by time.
         sleep: () => new Promise(() => undefined),
     });
-    return limitWait(polling);
 }
 
 test("a poll takes an open pull request from the same repo into develop or main", () => {

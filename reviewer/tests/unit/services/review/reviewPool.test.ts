@@ -11,7 +11,7 @@ import { ROUND_INTERVAL_MILLISECONDS } from "../../../../services/review/reviewP
 import { fail, type Result, succeed } from "../../../../utils/result.ts";
 import { aPullRequest, aRepository, BASE_COMMIT, NEW_BASE_COMMIT, NEW_HEAD_COMMIT } from "../../../fakes/builders.ts";
 import { FakeGateway } from "../../../fakes/fakeGateway.ts";
-import { aRecordingLock, aReviewWorld, aStateStore, createLocks, FakeClaude, limitStateReads, limitWait, takeAnyLock } from "../../../fakes/fakeServices.ts";
+import { aRecordingLock, aReviewWorld, aStateStore, createLocks, FakeClaude, limitStateReads, takeAnyLock } from "../../../fakes/fakeServices.ts";
 
 const SMALL_REVIEW_LIMIT = 4;
 
@@ -68,8 +68,8 @@ class HeldClaude extends FakeClaude {
         }
     }
 
-    async throwIn(number: number, thrown: unknown = new Error("a bug")): Promise<void> {
-        this.#reviews.get(number)?.reject(thrown);
+    async throwIn(number: number, exception: unknown = new Error("a bug")): Promise<void> {
+        this.#reviews.get(number)?.reject(exception);
         await letEverythingRun();
     }
 }
@@ -104,9 +104,9 @@ async function startPoll(numbers: number[], overrides: Partial<PollServices> = {
             sleep: clock.sleep,
             ...overrides,
         };
-        const polling = pollRepositories({ ...services, loadState: limitStateReads(services.loadState) });
+        const runningPoll = pollRepositories({ ...services, loadState: limitStateReads(services.loadState) });
         await letEverythingRun();
-        return { waitForEnd: () => limitWait(polling) };
+        return { waitForEnd: () => runningPoll };
     };
     return { ...world, claude, clock, open, start, state };
 }
@@ -114,11 +114,11 @@ async function startPoll(numbers: number[], overrides: Partial<PollServices> = {
 test("with a limit of four, the fifth waiting pull request starts when a review ends", async () => {
     const { claude, start } = await startPoll([1, 2, 3, 4, 5]);
     await start();
-    const atFirst = claude.running;
+    const firstRunningNumbers = claude.running;
 
     await claude.end(2);
 
-    assert.deepEqual([atFirst, claude.running], [[1, 2, 3, 4], [1, 3, 4, 5]]);
+    assert.deepEqual([firstRunningNumbers, claude.running], [[1, 2, 3, 4], [1, 3, 4, 5]]);
 });
 
 test("without a limit of its own, a poll runs 12 of 13 waiting pull requests", async () => {
@@ -245,10 +245,10 @@ test("a pull request that waits for CI is not started again within two minutes",
     await start();
 
     await clock.advance(2 * 60 * 1000 - 1);
-    const within = countReviews();
+    const earlyReviewCount = countReviews();
     await clock.advance(1);
 
-    assert.deepEqual([within, countReviews()], [1, 2]);
+    assert.deepEqual([earlyReviewCount, countReviews()], [1, 2]);
 });
 
 test("a poll does not stay for a pull request that waits for CI", async () => {
@@ -344,9 +344,9 @@ test("a poll fails when its state stays unreadable", async () => {
 /** @returns A poll over five pull requests, after the first of its four reviews reached the plan limit. */
 async function startLimitedPoll() {
     const world = await startPoll([1, 2, 3, 4, 5]);
-    const started = await world.start();
+    const startedPoll = await world.start();
     await world.claude.end(1, fail("plan-limit", "Claude Code reported a usage limit"));
-    return { ...world, ...started };
+    return { ...world, ...startedPoll };
 }
 
 test("a plan limit starts nothing more", async () => {
@@ -400,9 +400,10 @@ function anErrorWithStack(message: string, stack: string | undefined): Error {
     return Object.assign(new Error(message), { stack });
 }
 
-for (const [kind, thrown, message] of [
+for (const [kind, exception, message] of [
     ["an error, with its first stack frame,", anErrorWithStack("a bug", "Error: a bug\n    at first (a.ts:1:2)\n    at second (b.ts:3:4)"), "a bug (at first (a.ts:1:2))"],
     ["an error of two lines, on one line,", anErrorWithStack("a bug\n  in two lines", "Error: a bug\n  in two lines\n    at first (a.ts:1:2)"), "a bug in two lines (at first (a.ts:1:2))"],
+    ["an error, with its secrets masked,", anErrorWithStack("PASSWORD=correct-horse is wrong", "Error\n    at PASSWORD=correct-horse (a.ts:1:2)"), "PASSWORD=[masked secret] is wrong (at PASSWORD=[masked secret] (a.ts:1:2))"],
     ["an error without a stack", anErrorWithStack("a bug", undefined), "a bug"],
     ["something else", null, "unknown"],
 ] as const) {
@@ -410,7 +411,7 @@ for (const [kind, thrown, message] of [
         const { claude, logger, start } = await startPoll([1]);
         await start();
 
-        await claude.throwIn(1, thrown);
+        await claude.throwIn(1, exception);
 
         assert.ok(logger.lines.includes(`error paramorph-core#1: the review ended in an exception: ${message}`));
     });

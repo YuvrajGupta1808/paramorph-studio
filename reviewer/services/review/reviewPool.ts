@@ -1,5 +1,8 @@
 import type { Clock } from "../../utils/clock.ts";
 import type { Logger } from "../../utils/logger.ts";
+import { maskSecrets, maskSecretsInName } from "../../utils/maskSecrets.ts";
+import { MILLISECONDS_PER_SECOND } from "../../utils/timeUnits.ts";
+import { POLL_INTERVAL_SECONDS } from "../install/launchAgent.ts";
 
 /** Does one review. It calls reportStart once it knows that the review is needed. */
 export type PooledReview = (reportStart: () => void) => Promise<void>;
@@ -10,17 +13,22 @@ const DEFAULT_REVIEW_LIMIT = 12;
 
 /**
  * How long a poll waits before it looks for new work, and before it takes a pull request again
- * after its review ended. The same two minutes as the LaunchAgent's interval.
+ * after its review ended. The same as the LaunchAgent's interval, so a running poll is as quick as a new one.
  */
-export const ROUND_INTERVAL_MILLISECONDS = 120_000;
+export const ROUND_INTERVAL_MILLISECONDS = POLL_INTERVAL_SECONDS * MILLISECONDS_PER_SECOND;
+
+// How V8 starts each line of a stack that names a place in the code.
+const STACK_FRAME_PREFIX = "    at ";
 
 // Such an exception is a bug, and the first stack frame says where it is. The log holds one line per event.
+// The message can quote what the code was working on, so it is masked.
 function describeException(error: unknown): string {
     if (!(error instanceof Error)) {
         return "unknown";
     }
-    const frame = error.stack?.split("\n").find((line) => line.startsWith("    at "))?.trim();
-    const description = frame === undefined ? error.message : `${error.message} (${frame})`;
+    const frame = error.stack?.split("\n").find((line) => line.startsWith(STACK_FRAME_PREFIX))?.trim();
+    const message = maskSecrets(error.message);
+    const description = frame === undefined ? message : `${message} (${maskSecretsInName(frame)})`;
     return description.replaceAll(/\s*\n\s*/g, " ");
 }
 
@@ -87,9 +95,9 @@ export class ReviewPool {
      * request or its check could not be read, its lock was taken, it is closed, or the review threw. Never rejects.
      */
     start(name: string, review: PooledReview): Promise<void> {
-        const started = Promise.withResolvers<void>();
-        void this.#run(name, review, started.resolve).then(started.resolve);
-        return started.promise;
+        const startSignal = Promise.withResolvers<void>();
+        void this.#run(name, review, startSignal.resolve).then(startSignal.resolve);
+        return startSignal.promise;
     }
 
     async #run(name: string, review: PooledReview, reportStart: () => void): Promise<void> {
