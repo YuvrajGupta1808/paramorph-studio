@@ -1,5 +1,6 @@
 import type { PullRequest, PullRequestComment, PullRequestFile } from "../../models/pullRequest.ts";
 import { STANDARDS_REPOSITORY } from "../../models/paramorphRepositories.ts";
+import type { PostedReview } from "../../models/postedReview.ts";
 import type { RepositoryIdentity } from "../../models/repositoryIdentity.ts";
 import type { PipelineState } from "../../models/reviewDecision.ts";
 import type { CheckConclusion, CheckOutput, ReviewerCheck } from "../../models/reviewerCheck.ts";
@@ -20,6 +21,7 @@ import {
     parseComment,
     parseCreatedCheckId,
     parseLatestCheckRun,
+    parseLatestReview,
     parseMergeBase,
     parseOpenThreadCount,
     parsePullRequest,
@@ -123,12 +125,12 @@ export class GitHubReviewGateway implements ReviewGateway {
         if (!pulls.isOk) {
             return pulls;
         }
-        for (const headCommitId of mergedHeadCommits(pulls.value, INTEGRATION_BRANCH)) {
-            const check = await this.readLatestReviewerCheck(headCommitId);
-            if (!check.isOk) {
-                return check;
+        for (const { commitId: headCommitId, pullRequestNumber } of mergedHeadCommits(pulls.value, INTEGRATION_BRANCH)) {
+            const review = await this.readLatestReview(pullRequestNumber, headCommitId);
+            if (!review.isOk) {
+                return review;
             }
-            if (check.value?.isCompleted === true && check.value.conclusion === "success") {
+            if (review.value?.state === "APPROVED") {
                 return succeed(true);
             }
         }
@@ -180,10 +182,6 @@ export class GitHubReviewGateway implements ReviewGateway {
         return succeed(parsed);
     }
 
-    async postComment(pullRequestNumber: number, body: string): Promise<Result<void>> {
-        return this.#discard(this.#send({ body: { body }, method: "POST", path: `${this.#prefix}/issues/${pullRequestNumber}/comments` }));
-    }
-
     async postReview(pullRequestNumber: number, review: ReviewToPost): Promise<Result<void>> {
         const body = { body: review.body, commit_id: review.commitId, event: review.event };
         return this.#discard(this.#send({ body, method: "POST", path: `${this.#prefix}/pulls/${pullRequestNumber}/reviews` }));
@@ -204,6 +202,15 @@ export class GitHubReviewGateway implements ReviewGateway {
             authorizationHeader: `Authorization: Basic ${credentials}`,
             remoteUrl: `https://github.com/${this.repository.owner}/${this.repository.name}.git`,
         });
+    }
+
+    async readLatestReview(pullRequestNumber: number, commitId: string): Promise<Result<PostedReview | null>> {
+        const appLogin = await this.#options.tokens.readAppLogin(this.repository);
+        if (!appLogin.isOk) {
+            return appLogin;
+        }
+        const reviews = await this.#sendAllPages(`${this.#prefix}/pulls/${pullRequestNumber}/reviews?per_page=${PAGE_SIZE}`);
+        return reviews.isOk ? succeed(parseLatestReview(reviews.value, commitId, appLogin.value)) : reviews;
     }
 
     async readLatestReviewerCheck(commitId: string): Promise<Result<ReviewerCheck | null>> {

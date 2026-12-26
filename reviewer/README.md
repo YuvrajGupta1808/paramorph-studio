@@ -24,7 +24,7 @@ A LaunchAgent runs a poll every 2 minutes. A poll takes each open, non-draft pul
 - Protected: the reviewer's approval rules (`acceptPullRequest.ts`, `assessChange.ts`, `decideReview.ts`, `protectedPaths.ts`, `releaseException.ts` and `standardsCopy.ts` in `reviewer/services/review/`), `standards/scripts/merge-approved.sh`, which merges only what the reviewer approved, `standards/scripts/check-pr-policy.sh` and `standards/scripts/next-version.sh`, which the workflows run, the last two at their old paths in `scripts/` until `main` has the new ones, and at any depth `.github/workflows/`, `.github/actions/` and license files. The reviewer decides on every other file itself, its own prompt and code, the Dev Bible and agent files such as `CLAUDE.md` included. A merged `CLAUDE.md` rules every later review of its repo. The owner accepted that for a short list.
 - Not judged: anything Claude lists as not judged, every binary file, every changed submodule pin, a diff cut at the 600 KB prompt limit, and a target branch with no `CLAUDE.md`.
 - Exemption: every changed file is an exact copy of what `standards/scripts/sync-standards.sh` writes from paramorph-studio's `main`. Such a pull request passes without Claude. In a mixed change, the exact copies do not count as protected.
-- Exemption: a `develop` to `main` pull request in which every commit came from a merged pull request that passed this check. It passes without Claude.
+- Exemption: a `develop` to `main` pull request in which every commit came from a merged pull request that the reviewer approved: the newest review by the App of its last commit is an approval. It passes without Claude. When `develop` moves, the reviewer reads the same commit again. If that later review posts nothing, for example because it could not finish, the older approval of the commit still counts. The owner accepted that: one review for each commit is enough.
 
 The reviewer never uses the `neutral` or `skipped` results, because GitHub counts them as passed.
 
@@ -102,9 +102,9 @@ Setup writes a launcher to `~/Library/Application Support/claude-reviewer/bin/cl
 | --- | --- |
 | `setup` | Creates or updates the settings, key, installed copy and LaunchAgent. Run it from the repo. |
 | `status` | Shows the App ID, whether the key is in the Keychain (never the key), the LaunchAgent, the last poll and any plan-limit pause. |
-| `waiting` | Lists the open pull requests whose check waits for the owner, and the approved ones that an open comment thread keeps from merging. |
+| `waiting` | Lists the open pull requests whose newest commit waits for the owner, and the approved ones that an open comment thread keeps from merging. |
 | `review <repo> <number> [--dry-run]` | Reviews one pull request now, a fork's or a draft included. With `--dry-run` it prints the result and posts nothing. It still counts as a run on that head commit: until it ends, `accept` refuses it and polls leave it out. |
-| `accept <repo> <number>` | In an interactive terminal only: says first when auto-merge is on, because accepting then merges the pull request; shows the change, asks for the pull request's number, then passes the check as "Accepted by the owner" and leaves a comment saying so. |
+| `accept <repo> <number>` | In an interactive terminal only: says first when auto-merge is on, because accepting then merges the pull request; shows the change, asks for the pull request's number, then posts an approving review, "Accepted by the owner", and passes the check. |
 | `pause`, `resume` | Stops polls from reviewing, and starts them again. `review` and `accept` still work while paused. |
 | `poll` | One pass over every repo. The LaunchAgent runs it. |
 
