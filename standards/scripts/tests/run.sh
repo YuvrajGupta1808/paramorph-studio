@@ -508,8 +508,8 @@ test_policy_step() {
 
 # --- .github/workflows/reusable-release.yml: the version step --------------
 
-# Runs the version step with a next-version.sh that is $1 ("working", "failing" or "missing"),
-# and prints its exit code, then what it wrote to GITHUB_OUTPUT.
+# Runs the version step with a next-version.sh that is $1 ("working", "silent", "failing" or
+# "missing"), and prints its exit code, then what it wrote to GITHUB_OUTPUT.
 run_version_step() {
     local script_state="$1"
     local studio_checkout="${WORK_DIRECTORY}/release-${script_state}"
@@ -520,6 +520,7 @@ run_version_step() {
     : > "${output_file}"
     case "${script_state}" in
         working) printf 'echo 1.2.3\n' > "${studio_checkout}/standards/scripts/next-version.sh" ;;
+        silent) : > "${studio_checkout}/standards/scripts/next-version.sh" ;;
         failing) printf 'exit 1\n' > "${studio_checkout}/standards/scripts/next-version.sh" ;;
     esac
     print_workflow_step_script "${REUSABLE_RELEASE_WORKFLOW}" "Work out the next version" > "${WORK_DIRECTORY}/version-step.sh"
@@ -531,6 +532,7 @@ run_version_step() {
 
 test_version_step() {
     assert_equals "the version step writes the version" "${EXIT_PASS} version=1.2.3" "$(run_version_step working)"
+    assert_equals "the version step passes with an empty version when no release is due" "${EXIT_PASS} version=" "$(run_version_step silent)"
     assert_equals "the version step fails when next-version.sh fails" "${EXIT_FAIL} " "$(run_version_step failing)"
     assert_equals "the version step fails when next-version.sh is missing" "${EXIT_FAIL} " "$(run_version_step missing)"
 }
