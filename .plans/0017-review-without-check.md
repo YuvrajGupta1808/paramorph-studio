@@ -58,7 +58,7 @@ After a new push, GitHub goes on showing the old approval. It stands for the old
 The App's own reviews replace the check as the record. GitHub gives each review an author, a state and the commit it is about, so the reviewer adds no mark of its own.
 
 - The reviewer knows its reviews by the author: type `Bot` and login `<slug>[bot]`. The slug is the `app_slug` in the installation that `installationTokens.ts` already reads.
-- The newest App review of a commit decides. Reviews come in order of time, and all pages are read. A dismissed review counts as none.
+- The newest App review of a commit decides. Reviews come in order of time, and all pages are read. A dismissed review counts as none. The App posts nothing else on a pull request: GitHub would store a reply in a thread as its newest review.
 
 | Question | Answer |
 | --- | --- |
@@ -67,7 +67,7 @@ The App's own reviews replace the check as the record. GitHub gives each review 
 | Did a merged pull request pass? | The newest App review of its last head commit has the state `APPROVED` |
 
 - `needsReview` reads CI first. While `ci / passed` is not green, it takes no lock and writes no log line. `review` by hand then says that CI is not green.
-- The lock on the head commit goes and the lock on the pull request stays. Two pull requests with one head commit share a check today, but each has its own reviews.
+- The lock moves from the head commit to the pull request. Two pull requests with one head commit share a check today, but each has its own reviews.
 - A changed target branch, unlike a moved one, restarts a running review. For a finished review, CI runs again when the target is edited, and its policy step refuses a branch that does not fit the new target.
 - The reviewer posts nothing for a target other than `develop` or `main`, also when `review` is started by hand. CI does not run there, so an approval of a smaller difference could otherwise be carried back to `develop`.
 
