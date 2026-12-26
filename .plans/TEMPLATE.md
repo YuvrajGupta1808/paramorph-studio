@@ -1,6 +1,6 @@
 # <Feature name>
 
-- Issue: #12, or none
+- Issue: #<number>, or none
 - Status: Active
 - Started: YYYY-MM-DD
 
