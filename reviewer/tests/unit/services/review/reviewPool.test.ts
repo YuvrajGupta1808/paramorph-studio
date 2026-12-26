@@ -326,28 +326,40 @@ test("a poll fails when its state stays unreadable", async () => {
     assert.equal(hasFailed, true);
 });
 
-/** @returns A poll over five pull requests, after the first of its four reviews reached the plan limit. */
-async function startLimitedPoll() {
+/** @returns A poll over five pull requests, after the first of its four reviews ended because Claude takes no more work. */
+async function startLimitedPoll(category: "overloaded" | "plan-limit") {
     const world = await startPoll([1, 2, 3, 4, 5]);
     const started = await world.start();
-    await world.claude.end(1, fail("plan-limit", "Claude Code reported a usage limit"));
+    await world.claude.end(1, fail(category, "no answer"));
     return { ...world, ...started };
 }
 
-test("a plan limit starts nothing more", async () => {
-    const { claude } = await startLimitedPoll();
+for (const [category, waitMilliseconds] of [["overloaded", 10 * 60 * 1000], ["plan-limit", 30 * 60 * 1000]] as const) {
+    test(`a poll starts nothing more after a review that ended as ${category}, until its wait is over`, async () => {
+        const { claude, clock } = await startLimitedPoll(category);
 
-    assert.deepEqual(claude.running, [2, 3, 4]);
-});
+        await clock.advance(waitMilliseconds - 1);
 
-test("reviews that run when another one reaches the plan limit finish", async () => {
-    const { claude, gateway, waitForEnd } = await startLimitedPoll();
+        assert.deepEqual(claude.running, [2, 3, 4]);
+    });
 
-    await claude.endAll();
-    await waitForEnd();
+    test(`a poll that still runs starts reviews again once its wait after ${category} is over`, async () => {
+        const { claude, clock } = await startLimitedPoll(category);
 
-    assert.equal(gateway.postedReviews.length, 3);
-});
+        await clock.advance(waitMilliseconds);
+
+        assert.deepEqual(claude.running, [2, 3, 4, 5]);
+    });
+
+    test(`reviews that run when another one ends as ${category} finish`, async () => {
+        const { claude, gateway, waitForEnd } = await startLimitedPoll(category);
+
+        await claude.endAll();
+        await waitForEnd();
+
+        assert.equal(gateway.postedReviews.length, 3);
+    });
+}
 
 test("a review that ends in an exception stops neither the others nor new ones", async () => {
     const { claude, clock, open, start } = await startPoll([1, 2, 3]);

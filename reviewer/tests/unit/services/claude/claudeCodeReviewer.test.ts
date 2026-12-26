@@ -124,3 +124,80 @@ test("each of Claude Code's limit messages pauses the review instead of failing 
 
     assert.deepEqual(categories, messages.map(() => "plan-limit"));
 });
+
+/** @returns How a failed Claude Code run is classed, and its message. */
+async function classifyFailure(result: string, apiStatus: number | null, standardError = "", subtype = "success") {
+    const standardOutput = JSON.stringify({ api_error_status: apiStatus, is_error: true, result, subtype, type: "result" });
+    const reviewer = new ClaudeCodeReviewer({ claudePath: "/claude", parentEnvironment: {}, runProcess: async () => aProcessOutcome({ exitCode: 1, standardError, standardOutput }), timeoutMilliseconds: 1 });
+    const review = await reviewer.review("", "/", CHANGED);
+    return review.isOk ? { category: "ok", message: "" } : review.error;
+}
+
+const SHORT_LIMIT = "API Error: Server is temporarily limiting requests (not your usage limit)";
+
+// Texts as Claude Code prints them. Source: https://code.claude.com/docs/en/errors
+for (const [name, result, apiStatus, category] of [
+    ["a plan limit with status 429", "You've hit your session limit · resets 3pm (America/New_York)", 429, "plan-limit"],
+    ["a rejected request", "API Error: Request rejected (429) · Number of request tokens has exceeded your rate limit", 429, "overloaded"],
+    ["a server error", "API Error: 500 Internal server error. This is a server-side issue, usually temporary.", 500, "unavailable"],
+    ["a short limit with the server's text", `${SHORT_LIMIT} · This request would exceed the rate limit for your organization`, 429, "overloaded"],
+    ["a short limit", SHORT_LIMIT, 429, "overloaded"],
+    ["status 529", "API Error: Repeated 529 Overloaded errors. The API is at capacity — this is usually temporary.", 529, "overloaded"],
+    ["usage credits for a long context", "API Error: Usage credits required for 1M context · turn on usage credits, or use --model to switch to standard context", 429, "unavailable"],
+] as const) {
+    test(`${name} is classed as ${category}`, async () => {
+        const error = await classifyFailure(result, apiStatus);
+
+        assert.equal(error.category, category);
+    });
+}
+
+test("a failed run names its API status", async () => {
+    const error = await classifyFailure("API Error: 500 Internal server error.", 500);
+
+    assert.equal(error.message, "Claude Code ended with API status 500");
+});
+
+test("a failed run without an API status names its subtype", () => {
+    const review = parseClaudeOutput(JSON.stringify({ is_error: true, result: "", subtype: "error_max_turns", type: "result" }), CHANGED);
+
+    assert.equal(review.isOk || review.error.message, "Claude Code ended with error_max_turns");
+});
+
+test("a short limit on standard error is classed as overloaded, although its text matches a plan limit", async () => {
+    const error = await classifyFailure("", null, SHORT_LIMIT);
+
+    assert.deepEqual(error, { category: "overloaded", message: "Claude Code reported a short limit on requests" });
+});
+
+test("a plan limit on standard error is classed as plan-limit", async () => {
+    const error = await classifyFailure("", null, "Claude AI usage limit reached");
+
+    assert.deepEqual(error, { category: "plan-limit", message: "Claude Code reported a usage limit" });
+});
+
+test("the wording of status 529 is classed as overloaded without the status itself", async () => {
+    const wording = "API Error: Repeated 529 Overloaded errors. The API is at capacity — this is usually temporary.";
+
+    const errors = [await classifyFailure(wording, null), await classifyFailure("", null, wording)];
+
+    assert.deepEqual(errors.map((error) => error.category), ["overloaded", "overloaded"]);
+});
+
+test("a plan limit in the answer wins over a short limit on standard error", async () => {
+    const error = await classifyFailure("You've hit your session limit · resets 3pm (America/New_York)", 429, SHORT_LIMIT);
+
+    assert.equal(error.category, "plan-limit");
+});
+
+test("a run that used all its turns is no overload, whatever standard error says", async () => {
+    const error = await classifyFailure("", null, SHORT_LIMIT, "error_max_turns");
+
+    assert.deepEqual(error, { category: "unavailable", message: "Claude Code ended with error_max_turns" });
+});
+
+test("an overload in the answer wins over a plan limit on standard error", async () => {
+    const error = await classifyFailure("API Error: Overloaded", 529, "rate limit");
+
+    assert.equal(error.category, "overloaded");
+});

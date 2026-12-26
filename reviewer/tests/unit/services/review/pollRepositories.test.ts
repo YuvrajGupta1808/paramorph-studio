@@ -392,14 +392,16 @@ test("an owner's accept stands when the target branch moves", async () => {
     assert.equal(world.gateway.postedReviews.length, 0);
 });
 
-test("a poll says that it stopped early for a plan limit", async () => {
-    const world = worldWith([aPullRequest()]);
-    world.claude.answer = fail("plan-limit", "Claude Code reported a usage limit");
+for (const [category, resumeAt] of [["overloaded", "2026-12-25T12:10:00.000Z"], ["plan-limit", "2026-12-25T12:30:00.000Z"]] as const) {
+    test(`a poll whose review ended as ${category} says until when it waits`, async () => {
+        const world = worldWith([aPullRequest()]);
+        world.claude.answer = fail(category, "no answer");
 
-    const { summary } = await poll(world);
+        const { summary } = await poll(world);
 
-    assert.match(summary, /plan limit/);
-});
+        assert.equal(summary, `started nothing more: waiting for Claude until ${resumeAt}; reviews running: 0`);
+    });
+}
 
 test("a pull request closed during its review is reviewed again once it is reopened", async () => {
     const world = worldWith([aPullRequest()]);

@@ -113,7 +113,7 @@ async function readStopReason(services: PollServices): Promise<Result<string | n
         return succeed("the reviewer is paused");
     }
     const isLimited = limitedUntil !== null && Date.parse(limitedUntil) > services.clock.now().getTime();
-    return succeed(isLimited ? `waiting for Claude's plan limit until ${limitedUntil}` : null);
+    return succeed(isLimited ? `waiting for Claude until ${limitedUntil}` : null);
 }
 
 // Returns why it stopped early, or null, or a failure when the state cannot be read. Then it starts nothing more.
@@ -123,7 +123,7 @@ async function startReviews(services: PollServices, pool: ReviewPool): Promise<R
         return stopReason;
     }
     for (const candidate of pool.selectStartable(await listCandidates(services))) {
-        // A review that runs can reach the plan limit, and the owner can pause, at any moment.
+        // A review that runs can reach a limit of Claude's, and the owner can pause, at any moment.
         stopReason = await readStopReason(services);
         if (!stopReason.isOk || stopReason.value !== null) {
             return stopReason;
@@ -150,7 +150,7 @@ async function waitForNextRound(reviewEnd: Promise<void>, services: PollServices
 
 /**
  * Runs one poll: rounds that start reviews in every repo, until no review runs. A round starts
- * nothing while the reviewer is paused or waiting out a plan limit, or when the state cannot be read,
+ * nothing while the reviewer is paused or waits for Claude, or when the state cannot be read,
  * and running reviews finish.
  * @param services GitHub per repo, the state, the lock of each head commit, the clock and the logger.
  * @returns What the last round did, and whether the poll failed.
