@@ -47,7 +47,7 @@ function logOutcome(logger: Logger, outcome: ReviewOutcome): void {
         logUntakenLock(logger, outcome.error, "not reviewed");
     } else if (outcome.kind !== "not-needed" || outcome.hasStarted) {
         // Most pull requests of a poll need no review, and a line for each would hide the rest.
-        logger.info(`review ended: ${outcome.kind}`);
+        logger.info(outcome.kind);
     }
 }
 

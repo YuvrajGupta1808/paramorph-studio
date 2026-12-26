@@ -8,6 +8,7 @@ import { type Logger, logIfFailed, withName } from "../../utils/logger.ts";
 import { escapeHtml } from "../../utils/markdownText.ts";
 import { maskSecrets } from "../../utils/maskSecrets.ts";
 import { type Result, type ReviewerError, succeed } from "../../utils/result.ts";
+import type { WorkspaceOpener } from "../workspace/jobWorkspace.ts";
 import { type Assessment, type AssessmentServices, assessChange } from "./assessChange.ts";
 import { formatCheckMarker, parseCheckMarker } from "./checkMarker.ts";
 import { CLOSED_TITLE, needsReview } from "./needsReview.ts";
@@ -166,6 +167,14 @@ async function publish(services: ReviewServices, snapshot: PullRequestSnapshot, 
     return { decision: assessment.decision, kind: "decided", report, usage: assessment.usage };
 }
 
+// The job folder opens once CI has passed, so a pull request that waits for CI logs no start at every poll.
+function logStartOnOpening({ logger, openWorkspace }: ReviewServices): WorkspaceOpener {
+    return (job) => {
+        logger.info("review started");
+        return openWorkspace(job);
+    };
+}
+
 async function reviewSnapshot(request: ReviewRequest, services: ReviewServices, snapshot: PullRequestSnapshot): Promise<AttemptOutcome> {
     let checkId: number | null = null;
     if (!request.isDryRun) {
@@ -175,7 +184,7 @@ async function reviewSnapshot(request: ReviewRequest, services: ReviewServices, 
         }
         checkId = check.value;
     }
-    const assessment = await assessChange(snapshot, services);
+    const assessment = await assessChange(snapshot, { ...services, openWorkspace: logStartOnOpening(services) });
     if (!assessment.isOk) {
         return handleFailure(services, snapshot, checkId, assessment.error);
     }
@@ -205,11 +214,7 @@ async function reviewIfNeeded(request: ReviewRequest, services: ReviewServices, 
     if (!isNeeded.isOk) {
         return reportFailure(services, isNeeded.error);
     }
-    if (!isNeeded.value) {
-        return { kind: "not-needed" };
-    }
-    services.logger.info("review started");
-    return reviewSnapshot(request, services, snapshot);
+    return isNeeded.value ? reviewSnapshot(request, services, snapshot) : { kind: "not-needed" };
 }
 
 async function attemptReview(request: ReviewRequest, services: ReviewServices): Promise<AttemptOutcome> {

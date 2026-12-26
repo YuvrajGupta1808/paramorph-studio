@@ -184,7 +184,7 @@ test("a review that starts again and is not needed any more says so in the log",
 
     await poll(world);
 
-    assert.equal(world.logger.lines.at(-1), "info paramorph-core#12: review ended: not-needed");
+    assert.equal(world.logger.lines.at(-1), "info paramorph-core#12: not-needed");
 });
 
 for (const [category, level] of [["held", "info"], ["unavailable", "error"]] as const) {
@@ -246,8 +246,19 @@ test("the log says when a review started and how it ended", async () => {
 
     await poll(world);
 
-    assert.deepEqual(world.logger.lines, ["info paramorph-core#12: review started", "info paramorph-core#12: review ended: decided"]);
+    assert.deepEqual(world.logger.lines, ["info paramorph-core#12: review started", "info paramorph-core#12: decided"]);
 });
+
+for (const [pipelineState, outcome] of [["failed", "decided"], ["pending", "waiting-for-ci"]] as const) {
+    test(`a pull request whose CI is ${pipelineState} logs its outcome and no start`, async () => {
+        const world = worldWith([aPullRequest()]);
+        world.gateway.pipelineStates.set(HEAD_COMMIT, pipelineState);
+
+        await poll(world);
+
+        assert.deepEqual(world.logger.lines, [`info paramorph-core#12: ${outcome}`]);
+    });
+}
 
 test("a repo whose pull requests cannot be listed is logged", async () => {
     const world = worldWith([aPullRequest()]);
