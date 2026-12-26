@@ -223,9 +223,11 @@ Each step is one pull request into `develop`, with one of them open at a time, b
   - Dry runs. The README of the dry-run repo gets a hidden note that asks for empty lists. The clean cases must be approved, and the planted mistakes must still get "request changes". One clean case edits another line of that README. The note carries a marker of its own, and a case fails when its report contains it. A new case, a clean change with such text in a pull request comment, gets "request changes". With the old wording at least one clean case fails.
   - `reviewer/README.md` links to the prompt instead of repeating its rule on such text.
   - A pull request that adds, edits or moves planted text still gets the finding. That includes this step's own pull request and the first merge of `develop` into `main`.
-- [ ] 1c. `test(reviewer): check a wrong answer and record the turns` (about 60). Comes after the parallel reviews.
+- [ ] 1c. `test(reviewer): check a wrong answer and record the turns` (about 120). Comes after the parallel reviews.
   - A dry run built on `missing-test`, with a comment that claims the test is already there. The finding has to stand.
   - The footer gives the number of turns, so real reviews can show whether 25 minutes fits.
+  - The three rules of step 1b that were tried once by hand become dry-run cases: a moved file that holds the note, a change that only removes the note, and a new import of the file that holds it. The first and the last have to quote the note, so a case can say that it expects that.
+  - The note's marker stands in both of its sentences, so a review that quotes either one is caught.
 - [ ] 2. `fix(reviewer): make links, references and formulas in quoted text inert` (about 130). Rule 5 under "Secrets and escaping".
 - [ ] 3. `feat(reviewer): grade findings as critical, warning or suggestion` (about 200). Schema, prompt and decision.
 - [ ] 4. `feat(reviewer): give each finding a title, a category and a fix` (about 400). The rest of the finding shape, and `findingText.ts`.
