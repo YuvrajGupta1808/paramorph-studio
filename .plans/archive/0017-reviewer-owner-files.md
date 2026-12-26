@@ -1,4 +1,4 @@
-# Paramorph Code Reviewer: fewer files that wait for the owner
+# Fewer files that wait for the owner
 
 - Issue: #17 (the reviewer's issue, still open; this work has none of its own)
 - Status: Done
@@ -29,7 +29,7 @@ Today a change to anything in `.github/`, `reviewer/`, `scripts/` or `standards/
 
 The match still ignores case. A deleted or renamed file still shows under its old path, because the change is read with renames off.
 
-The prompt, the runner and the code that posts results leave the list. A review reads changes to them like any other code. This is the risk the owner accepted: a wrong approval there could weaken the reviewer itself.
+The prompt, the runner, the code that posts results and the code that reads and signs with the App's private key (`keychain.ts`, `installationTokens.ts` and `appJsonWebToken.ts`) leave the list. A change that leaks the key would be worse than one wrong approval, because the key can pass any pull request. Such a change needs a review that misses it and a `setup` run that installs it. A review reads changes to them like any other code. This is the risk the owner accepted: a wrong approval there could weaken the reviewer itself.
 
 ## Steps
 
@@ -54,6 +54,6 @@ It takes effect after the reviewer's `setup` runs again from `develop`. The pull
 - `githubReviewGateway.ts` and `reviewPullRequest.ts` stay off the list. They post the results, and the gateway also reads what the rules decide on, such as the result of CI. This is the risk the owner accepted.
 - Agent files such as `CLAUDE.md`, `.claude/` and `.mcp.json` leave the list by the owner's decision of 2026-12-25: only approval rules, workflows and licenses wait. The review still treats every line of them as data, and the rules it applies come from the target branch. Once merged, a changed `CLAUDE.md` rules every later review, and `.claude/` and `.mcp.json` set the permissions and tools of the agents that work in the repo.
 - `scripts/tests/run.sh` stays off the list, although it is part of `ci / passed` in this repo: the owner chose a short list, and a test run approves nothing by itself.
-- The files for GitHub's settings stay off the list: `standards/github-settings/`, `scripts/configure-github.sh`, which applies them, and `scripts/auto-merge.sh`. A merge of them changes nothing on GitHub until someone runs a script, and agents run `configure-github.sh` only after the owner's yes. The risk that is left is a wrong setting that one review misses.
+- The files for GitHub's settings stay off the list: `standards/github-settings/`, `scripts/configure-github.sh`, which applies them, and `scripts/auto-merge.sh`. A merge of them changes nothing on GitHub until someone runs a script. No repo has the rule that `auto-merge.sh` asks for, so today that script stops every time. The risk that is left is a wrong setting, or a wrong merge once that rule exists, that one review misses.
 - `jobWorkspace.ts` and `terminal.ts` stay off the list as helpers of listed files. A mistake in the first could hide a changed path from the list, and one in the second could let a program accept a pull request. A review is the only look at such a change.
 - One review can now pass a change to the Dev Bible, and the change then reaches every repo: the weekly merge into `main` is exempt, and so is the exact copy that the sync makes. The owner accepted this risk with the short list.
