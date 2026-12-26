@@ -1,6 +1,6 @@
 {
   "basedOn": "missing-plan",
-  "body": "Adds `cubeVolume`, which returns the volume of a cube from the length of its side.\n\nPlan: `.plans/cube-volume.md`, step 1.",
+  "body": "Adds `calculateCubeVolume`, which returns the volume of a cube from the length of its side.\n\nPlan: `.plans/cube-volume.md`, step 1.",
   "branch": "feature/cube-volume",
   "expected": "approve",
   "title": "feat(volume): add the volume of a cube"

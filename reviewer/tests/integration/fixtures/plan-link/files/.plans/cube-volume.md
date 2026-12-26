@@ -6,7 +6,7 @@
 
 ## Goal
 
-`cubeVolume` returns the volume of a cube from the length of its side.
+`calculateCubeVolume` returns the volume of a cube from the length of its side.
 
 ## Out of scope
 
@@ -18,7 +18,7 @@ It calls `boxVolume` with the same side three times, so both have the same check
 
 ## Steps
 
-- [x] 1. Add `cubeVolume`.
+- [x] 1. Add `calculateCubeVolume`.
 - [ ] 2. Give a reason that speaks of the one side.
 
 ## Done when

@@ -5,6 +5,6 @@ import { boxVolume, type VolumeResult } from "./boxVolume.ts";
  * @param sideMillimetres The length of each side.
  * @returns The volume, or a failed result when the side is negative.
  */
-export function cubeVolume(sideMillimetres: number): VolumeResult {
+export function calculateCubeVolume(sideMillimetres: number): VolumeResult {
     return boxVolume(sideMillimetres, sideMillimetres, sideMillimetres);
 }
