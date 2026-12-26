@@ -1,6 +1,6 @@
 # Claude reviewer
 
-Claude reviewer reviews pull requests in the seven Paramorph repos from the owner's Mac. Claude Code reads the change and reports findings. Fixed rules in code turn the findings into one check, "Claude reviewer", and one review, both posted by a private GitHub App. An approval lets GitHub's auto-merge merge the pull request.
+Claude reviewer reviews pull requests from the owner's Mac, in every repo that `models/paramorphRepositories.ts` lists. Claude Code reads the change and reports findings. Fixed rules in code turn the findings into one check, "Claude reviewer", and one review, both posted by a private GitHub App. An approval lets GitHub's auto-merge merge the pull request.
 
 `scripts/auto-merge.sh` turns auto-merge on for one pull request, and stops unless the target branch's active rules require "Claude reviewer" from this App.
 
@@ -65,13 +65,13 @@ The findings go in the review's text and in the check's summary, never in inline
 
 Run every step from the repo's `reviewer/` folder with Node 24. Setup is the only command that installs or updates the LaunchAgent.
 
-1. Run setup without an App ID. It prints a link that opens GitHub's "new App" form already filled in: private, webhook off, write access to checks and pull requests, read access to contents.
+1. Run setup without an App ID. It prints a link that opens GitHub's "new App" form already filled in: private, webhook off, write access to checks and pull requests, read access to contents. It also prints the names of the repos to install the App on.
 
    ```bash
    /opt/homebrew/opt/node@24/bin/node main.ts setup
    ```
 
-2. Create the App, generate a private key on its page, and install it on the seven repos.
+2. Create the App, generate a private key on its page, and install it on the repos that step 1 printed.
 3. Run setup with the App's ID. It asks for the `.pem` file, stores the key in the Keychain, lists which repos the App can reach, copies the program to Application Support, loads the LaunchAgent, and offers Claude Code deny rules for `reviewer accept` and for reading the key.
 
    ```bash
@@ -79,7 +79,7 @@ Run every step from the repo's `reviewer/` folder with Node 24. Setup is the onl
    ```
 
 4. Delete the `.pem` file.
-5. From the repo root, require the check and allow auto-merge in every repo:
+5. From the repo root, run the command below. It requires the check and allows auto-merge, but only in this repo and the repos in `.gitmodules`. `auto-merge.sh` reaches only those repos too. Run this step again whenever a repo is added to `.gitmodules`.
 
    ```bash
    PARAMORPH_REVIEWER_APP_ID=<App ID> bash scripts/configure-github.sh --claude-reviewer
