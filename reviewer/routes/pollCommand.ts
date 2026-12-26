@@ -1,5 +1,6 @@
 import { PARAMORPH_REPOSITORIES } from "../models/paramorphRepositories.ts";
 import { pollRepositories } from "../services/review/pollRepositories.ts";
+import { logUntakenLock } from "../utils/fileLock.ts";
 import { type Command, type CommandContext, type ConnectedServices, EXIT_CODES } from "./commandContext.ts";
 import { commitLockerFor } from "./commitLocker.ts";
 
@@ -33,7 +34,7 @@ export const pollCommand: Command = {
         }
         const lock = await context.takeFileLock(context.paths.lockFile);
         if (!lock.isOk) {
-            context.terminal.print(`Not started: ${lock.error.message}.`);
+            logUntakenLock(context.logger, lock.error, "poll not started");
             return EXIT_CODES.failure;
         }
         return runPoll(context, connected.value).finally(lock.value);
