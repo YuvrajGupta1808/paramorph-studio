@@ -116,7 +116,7 @@ Each step is one pull request into `develop`. Sizes are estimates of changed lin
 
 ### Phase 1: backend, in `reviewer/`
 
-- [ ] 1. `feat(reviewer): read results from the reviews` (about 300).
+- [x] 1. `feat(reviewer): read results from the reviews` (about 300).
   - The App's login, and the newest App review of a commit in the gateway. `mergedHeadCommits` also returns the pull request's number.
   - The release rule and `waiting` read reviews instead of checks.
   - `accept` posts the approving review, beside the check.
