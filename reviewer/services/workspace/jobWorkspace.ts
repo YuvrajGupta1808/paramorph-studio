@@ -2,6 +2,7 @@ import { mkdir, mkdtemp, readdir, realpath, rm } from "node:fs/promises";
 import { join } from "node:path";
 import type { ChangedFile, ChangeSet, TargetBranchFile } from "../../models/changeSet.ts";
 import type { FetchSource } from "../../models/reviewGateway.ts";
+import { failOnDiskError } from "../../utils/diskError.ts";
 import type { ProcessRunner } from "../../utils/runProcess.ts";
 import { fail, type Result, succeed } from "../../utils/result.ts";
 import { IsolatedGit } from "./isolatedGit.ts";
@@ -249,8 +250,8 @@ async function openWorkspace(options: WorkspaceOptions, request: WorkspaceReques
  * Builds the function that opens job folders. Each folder is new and empty, holds the head
  * commit with links and hooks off and no submodules, and is never built or run.
  * @param options The git binary, transport, temporary root and limits.
- * @returns The opener.
+ * @returns The opener. A folder that the disk refuses, for example because it is full, is a failed result.
  */
 export function createWorkspaceOpener(options: WorkspaceOptions): WorkspaceOpener {
-    return (request) => openWorkspace(options, request);
+    return (request) => failOnDiskError(() => openWorkspace(options, request), "the job folder");
 }

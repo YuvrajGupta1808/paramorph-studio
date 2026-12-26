@@ -2,6 +2,7 @@ import { setImmediate } from "node:timers/promises";
 import type { ChangeSet } from "../../models/changeSet.ts";
 import type { ReviewFindings } from "../../models/finding.ts";
 import type { ClaudeReview, ClaudeReviewer } from "../../services/claude/claudeCodeReviewer.ts";
+import type { PollServices } from "../../services/review/pollRepositories.ts";
 import type { ReviewLedger } from "../../services/review/reviewLedger.ts";
 import type { CommitLocker, ReviewServices } from "../../services/review/reviewPullRequest.ts";
 import { StateStore } from "../../services/state/stateStore.ts";
@@ -105,6 +106,26 @@ export const takeFileLock: FileLocker = (lockFile) => createFileLocker(new Recor
 /** @returns A store on a real file with a real lock. */
 export function aStateStore(stateFile: string, lockFile: string, sleep: Sleep = letOthersRun): StateStore {
     return new StateStore(stateFile, fixedClock, () => waitForFileLock(() => takeFileLock(lockFile), sleep));
+}
+
+// More reads than any poll in a test needs.
+const STATE_READ_LIMIT = 100;
+
+/**
+ * Limits how often a poll reads the state, so a poll without an end fails its test. The time limit of
+ * `npm test` cannot stop such a poll: with these fakes it never lets a timer run.
+ * @param loadState Reads the state.
+ * @returns The same reader, which throws after too many reads.
+ */
+export function limitStateReads(loadState: PollServices["loadState"]): PollServices["loadState"] {
+    let readCount = 0;
+    return async () => {
+        readCount += 1;
+        if (readCount > STATE_READ_LIMIT) {
+            throw new Error("the poll does not end");
+        }
+        return loadState();
+    };
 }
 
 /** A lock that is always free. */

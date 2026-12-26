@@ -114,6 +114,19 @@ test("a file is read at a named commit, and a link or missing file reads as noth
     assert.deepEqual([head.isOk && head.value, link.isOk && link.value, missing.isOk && missing.value], ["export const a = 2;\nexport const b = 3;\n", null, null]);
 });
 
+test("a job folder that the disk refuses is a failure and not an exception", async () => {
+    const rootDirectory = join(origin.root, "missing");
+
+    const openedFolder = await createWorkspaceOpener({ allowedProtocol: "file", gitPath: GIT, rootDirectory, runProcess, timeoutMilliseconds: 60_000 })({
+        baseCommitId: origin.baseCommitId,
+        fetchSource: { authorizationHeader: null, remoteUrl: origin.directory },
+        headCommitId: origin.headCommitId,
+        mergeBaseCommitId: origin.baseCommitId,
+    });
+
+    assert.deepEqual(openedFolder, { error: { category: "unavailable", message: "the job folder cannot be used (ENOENT)" }, isOk: false });
+});
+
 test("a fetch over a transport other than the one allowed is refused", async () => {
     const opened = await createWorkspaceOpener({ allowedProtocol: "https", gitPath: GIT, rootDirectory: origin.root, runProcess, timeoutMilliseconds: 60_000 })({
         baseCommitId: origin.baseCommitId,

@@ -41,7 +41,7 @@ const OVERLOAD_LIMIT = 12;
 // Shorter than the wait for a plan limit, because an overload usually passes in minutes. Not shorter
 // still, because each new review starts from the beginning and spends its tokens again.
 const OVERLOAD_WAIT_MILLISECONDS = 10 * 60 * 1000;
-// Claude's plan limits reset on a rolling window, so polls pause this long before trying again.
+// Claude's plan limits reset on a rolling window, so polls start no review for this long.
 const PLAN_LIMIT_WAIT_MILLISECONDS = 30 * 60 * 1000;
 const RETRY_HINT = "Run `review` on this pull request to try again.";
 const WAITS = {
@@ -68,7 +68,7 @@ export function reportFailure(logger: Logger, error: ReviewerError): FailedRevie
     return { error, hasGivenUp: false, kind: "failed" };
 }
 
-// It pauses polls, because every review that starts now would meet the same limit.
+// It keeps polls from starting reviews, because every review that starts now would meet the same limit.
 async function pausePolls({ clock, ledger, logger }: FailedReviewServices, category: keyof typeof WAITS): Promise<void> {
     const { cause, milliseconds } = WAITS[category];
     const resumeAt = new Date(clock.now().getTime() + milliseconds);
