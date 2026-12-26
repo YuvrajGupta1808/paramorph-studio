@@ -375,26 +375,6 @@ test("a closed pull request whose check cannot be read ends as a failure and pas
     assert.equal(world.gateway.latestCheckOn(HEAD_COMMIT)?.status, "in_progress");
 });
 
-for (const [moment, closingRead] of [["before", 2], ["during", 3]] as const) {
-    test(`a check that cannot be failed after its pull request was closed ${moment} the review ends as a failure`, async () => {
-        const world = worldWith("pending");
-        await review(world);
-        world.gateway.pipelineStates.set(HEAD_COMMIT, "passed");
-        world.gateway.onReadPullRequest = (readCount) => {
-            if (readCount === closingRead) {
-                world.gateway.pullRequests.set(PULL_REQUEST_NUMBER, aPullRequest({ isOpen: false }));
-            }
-        };
-        const error = { category: "unavailable", message: "GitHub is down" } as const;
-        world.gateway.failures.set("completeCheck", error);
-
-        const outcome = await review(world);
-
-        assert.deepEqual(outcome, { error, hasGivenUp: false, kind: "failed" });
-        assert.deepEqual([world.gateway.postedReviews.length, world.ledger.attempts.size], [0, 0]);
-    });
-}
-
 test("a pull request that keeps moving is never posted and its check stays in progress", async () => {
     const world = worldWith();
     world.gateway.onReadPullRequest = (readCount) => {

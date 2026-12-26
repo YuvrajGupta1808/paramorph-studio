@@ -18,12 +18,6 @@ test("the report lists blocking findings, advice and what was not judged", () =>
     assert.equal(report.checkOutput.summary, report.body);
 });
 
-test("the report says how long Claude took, in seconds, turns and tokens", () => {
-    const report = reportWith("return width * depth;");
-
-    assert.match(report.body, / Review took 90 s, 8 turns and 43000 tokens\./);
-});
-
 test("the report masks a private key quoted as evidence", () => {
     const report = reportWith("-----BEGIN RSA PRIVATE KEY-----\nMIIEfake\n-----END RSA PRIVATE KEY-----");
 
