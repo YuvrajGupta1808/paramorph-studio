@@ -1,11 +1,13 @@
+import { setImmediate } from "node:timers/promises";
 import type { ChangeSet } from "../../models/changeSet.ts";
 import type { ReviewFindings } from "../../models/finding.ts";
 import type { ClaudeReview, ClaudeReviewer } from "../../services/claude/claudeCodeReviewer.ts";
 import type { ReviewLedger } from "../../services/review/reviewLedger.ts";
 import type { ReviewServices } from "../../services/review/reviewPullRequest.ts";
+import { StateStore } from "../../services/state/stateStore.ts";
 import type { JobWorkspace, WorkspaceOpener, WorkspaceRequest } from "../../services/workspace/jobWorkspace.ts";
 import type { Clock } from "../../utils/clock.ts";
-import { acquireFileLock, type FileLocker } from "../../utils/fileLock.ts";
+import { acquireFileLock, type FileLocker, type Sleep, waitForFileLock } from "../../utils/fileLock.ts";
 import type { Logger } from "../../utils/logger.ts";
 import { type Result, succeed } from "../../utils/result.ts";
 import type { Terminal } from "../../utils/terminal.ts";
@@ -56,20 +58,25 @@ export class FakeLedger implements ReviewLedger {
     attempts = new Map<string, number>();
     limitedUntil: Date | null = null;
 
-    async backOffUntil(until: Date): Promise<void> {
+    async backOffUntil(until: Date): Promise<Result<void>> {
         this.limitedUntil = until;
+        return succeed(undefined);
     }
 
-    async clearAttempts(reviewKey: string): Promise<void> {
+    async clearAttempts(reviewKey: string): Promise<Result<void>> {
         this.attempts.delete(reviewKey);
+        return succeed(undefined);
     }
 
-    async recordAttempt(reviewKey: string): Promise<number> {
+    async recordAttempt(reviewKey: string): Promise<Result<number>> {
         const count = (this.attempts.get(reviewKey) ?? 0) + 1;
         this.attempts.set(reviewKey, count);
-        return count;
+        return succeed(count);
     }
 }
+
+/** A wait that uses no time: it only lets other work run first. */
+const letOthersRun = () => setImmediate();
 
 /** A clock stopped at one moment. */
 export const fixedClock: Clock = { now: () => new Date("2026-12-25T12:00:00Z") };
@@ -84,6 +91,11 @@ export function createFileLocker(logger: Logger): FileLocker {
 
 /** Takes a real lock file, for a test that reads no log. */
 export const takeFileLock: FileLocker = (lockFile) => createFileLocker(new RecordingLogger())(lockFile);
+
+/** @returns A store on a real file with a real lock. */
+export function aStateStore(stateFile: string, lockFile: string, sleep: Sleep = letOthersRun): StateStore {
+    return new StateStore(stateFile, fixedClock, () => waitForFileLock(() => takeFileLock(lockFile), sleep));
+}
 
 /** A logger that keeps its lines. */
 export class RecordingLogger implements Logger {

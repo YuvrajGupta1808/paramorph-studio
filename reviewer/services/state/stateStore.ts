@@ -1,5 +1,7 @@
 import type { ReviewerState } from "../../models/reviewerSettings.ts";
 import type { Clock } from "../../utils/clock.ts";
+import { failOnDiskError } from "../../utils/diskError.ts";
+import type { ReleaseLock } from "../../utils/fileLock.ts";
 import { fail, type Result, succeed } from "../../utils/result.ts";
 import type { ReviewLedger } from "../review/reviewLedger.ts";
 import { readJsonFile, writeJsonFile } from "./jsonFile.ts";
@@ -15,6 +17,8 @@ const INITIAL_STATE: ReviewerState = {
     limitedUntil: null,
     paused: false,
 };
+
+const STATE_FILE_SUBJECT = "the state file";
 
 function isNullableString(value: unknown): boolean {
     return value === null || typeof value === "string";
@@ -44,71 +48,80 @@ function trimAttempts(attempts: Record<string, number>): Record<string, number> 
 /** Keeps the reviewer's state in one JSON file under Application Support. */
 export class StateStore implements ReviewLedger {
     #clock: Clock;
+    #lockState: () => Promise<Result<ReleaseLock>>;
     #stateFile: string;
 
     /**
      * @param stateFile Where the state lives.
      * @param clock Tells the time for the last poll.
+     * @param lockState Takes the lock that keeps two runs from changing the state at once, and waits for it.
      */
-    constructor(stateFile: string, clock: Clock) {
+    constructor(stateFile: string, clock: Clock, lockState: () => Promise<Result<ReleaseLock>>) {
         this.#clock = clock;
+        this.#lockState = lockState;
         this.#stateFile = stateFile;
     }
 
-    /** @returns The state, the initial state when there is no file, or a failure for a damaged file. */
-    async load(): Promise<Result<ReviewerState>> {
-        const value = await readJsonFile(this.#stateFile);
-        return value.isOk ? readState(value.value) : value;
+    /** @returns The state, the initial state when there is no file, or a failure for a file that is damaged or cannot be read. */
+    load(): Promise<Result<ReviewerState>> {
+        return failOnDiskError(async () => {
+            const value = await readJsonFile(this.#stateFile);
+            return value.isOk ? readState(value.value) : value;
+        }, STATE_FILE_SUBJECT);
     }
 
     /**
-     * Changes the state and saves it.
+     * Changes the state and saves it, one change at a time across every run of the reviewer.
      * @param change Builds the new state from the old one.
-     * @returns The new state, or a failure for a damaged file, which is left as it was.
+     * @returns The new state, or a failure for a file that is damaged or cannot be used, or a lock that stays taken. Each leaves the state as it was.
      */
     async update(change: (state: ReviewerState) => ReviewerState): Promise<Result<ReviewerState>> {
+        const lock = await this.#lockState();
+        return lock.isOk ? this.#change(change).finally(lock.value) : fail("unavailable", `the state was not changed: ${lock.error.message}`);
+    }
+
+    async #change(change: (state: ReviewerState) => ReviewerState): Promise<Result<ReviewerState>> {
         const state = await this.load();
         if (!state.isOk) {
             return state;
         }
         const changed = change(state.value);
-        await writeJsonFile(this.#stateFile, { ...changed, attempts: trimAttempts(changed.attempts) });
-        return succeed(changed);
+        return failOnDiskError(async () => {
+            await writeJsonFile(this.#stateFile, { ...changed, attempts: trimAttempts(changed.attempts) });
+            return succeed(changed);
+        }, STATE_FILE_SUBJECT);
     }
 
-    async backOffUntil(until: Date): Promise<void> {
-        await this.#updateOrThrow((state) => ({ ...state, limitedUntil: until.toISOString() }));
+    backOffUntil(until: Date): Promise<Result<void>> {
+        return this.#save((state) => ({ ...state, limitedUntil: until.toISOString() }));
     }
 
-    async clearAttempts(reviewKey: string): Promise<void> {
-        await this.#updateOrThrow((state) => {
+    clearAttempts(reviewKey: string): Promise<Result<void>> {
+        return this.#save((state) => {
             const { [reviewKey]: _cleared, ...attempts } = state.attempts;
             return { ...state, attempts };
         });
     }
 
-    async recordAttempt(reviewKey: string): Promise<number> {
-        const state = await this.#updateOrThrow((current) => ({
+    async recordAttempt(reviewKey: string): Promise<Result<number>> {
+        const state = await this.update((current) => ({
             ...current,
             attempts: { ...current.attempts, [reviewKey]: (current.attempts[reviewKey] ?? 0) + 1 },
         }));
-        return state.attempts[reviewKey] ?? 0;
+        return state.isOk ? succeed(state.value.attempts[reviewKey] ?? 0) : state;
     }
 
     /**
      * Records that a poll finished.
      * @param summary One line on what the poll did.
+     * @returns Success, or update's failure.
      */
-    async recordPoll(summary: string): Promise<void> {
-        await this.#updateOrThrow((state) => ({ ...state, lastPollFinishedAt: this.#clock.now().toISOString(), lastPollSummary: summary }));
+    recordPoll(summary: string): Promise<Result<void>> {
+        return this.#save((state) => ({ ...state, lastPollFinishedAt: this.#clock.now().toISOString(), lastPollSummary: summary }));
     }
 
-    // A poll only runs after load() succeeded, so a damaged file here is a bug.
-    async #updateOrThrow(change: (state: ReviewerState) => ReviewerState): Promise<ReviewerState> {
+    async #save(change: (state: ReviewerState) => ReviewerState): Promise<Result<void>> {
         const state = await this.update(change);
-        if (!state.isOk) {
-            throw new Error(state.error.message);
-        }
-        return state.value;
+        return state.isOk ? succeed(undefined) : state;
     }
 }
