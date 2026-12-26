@@ -74,7 +74,9 @@ const STOPS = [
 for (const { exitCode, howItStops } of STOPS) {
     test(`no session is left when a poll with running sessions stops by ${howItStops}`, async () => {
         const standInPoll = spawn(process.execPath, [join(import.meta.dirname, "..", "..", "fakes", "standInPoll.ts")], { stdio: ["pipe", "pipe", "ignore"] });
-        const [firstLine] = (await once(standInPoll.stdout, "data")) as [Buffer];
+        // A stand-in that ends without its line fails the test here, because no data would ever come.
+        const earlyEnd = once(standInPoll, "exit").then(() => assert.fail("the stand-in ended early"));
+        const [firstLine] = (await Promise.race([once(standInPoll.stdout, "data"), earlyEnd])) as [Buffer];
         const sessionIds = JSON.parse(firstLine.toString()) as number[];
         const wereRunning = sessionIds.map(isRunning);
 

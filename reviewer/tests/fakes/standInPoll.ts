@@ -6,6 +6,9 @@ import { join } from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
 import { killRunningProcessesOnExit, runProcess } from "../../utils/runProcess.ts";
 
+const RETRY_DELAY_MILLISECONDS = 10;
+// With the delay above, a wait of 10 seconds.
+const RETRY_LIMIT = 1000;
 // The sessions end on their own after this, so a failing test leaves nothing behind for long.
 const SESSION_SECONDS = 20;
 const SESSION_SCRIPT = `sleep ${SESSION_SECONDS} & echo "$$ $!" > "$1.new"; mv "$1.new" "$1"; wait`;
@@ -19,13 +22,14 @@ async function startSession(idFile: string): Promise<number[]> {
         timeoutMilliseconds: SESSION_SECONDS * 1000,
         workingDirectory: "/",
     });
-    for (;;) {
+    for (let attempt = 0; attempt < RETRY_LIMIT; attempt += 1) {
         const ids = await readFile(idFile, "utf8").catch(() => null);
         if (ids !== null) {
             return ids.trim().split(" ").map(Number);
         }
-        await sleep(10);
+        await sleep(RETRY_DELAY_MILLISECONDS);
     }
+    throw new Error("a stand-in session did not start");
 }
 
 killRunningProcessesOnExit();

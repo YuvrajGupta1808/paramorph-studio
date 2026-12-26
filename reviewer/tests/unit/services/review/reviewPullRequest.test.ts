@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { PipelineState } from "../../../../models/reviewDecision.ts";
-import { reviewPullRequest } from "../../../../services/review/reviewPullRequest.ts";
+import { CLOSED_TITLE, reviewPullRequest } from "../../../../services/review/reviewPullRequest.ts";
 import { toInlineCode } from "../../../../utils/markdownText.ts";
 import { fail } from "../../../../utils/result.ts";
 import {
@@ -284,6 +284,43 @@ test("a pull request that is already closed gets no check, no Claude run and no 
     assert.equal(world.gateway.postedReviews.length, 0);
 });
 
+test("a pull request closed while its check waits for CI gets that check failed, and no other one", async () => {
+    const world = worldWith("pending");
+    await review(world);
+    world.gateway.pullRequests.set(PULL_REQUEST_NUMBER, aPullRequest({ isOpen: false }));
+
+    const outcome = await review(world);
+
+    assert.equal(outcome.kind, "closed");
+    assert.deepEqual(world.gateway.checks.map(({ conclusion, output }) => [conclusion, output.title]), [["failure", CLOSED_TITLE]]);
+    assert.equal(world.gateway.postedReviews.length, 0);
+});
+
+test("a finished check stays as it is when its pull request is closed", async () => {
+    const world = worldWith();
+    await review(world);
+    const finished = structuredClone(world.gateway.checks);
+    world.gateway.pullRequests.set(PULL_REQUEST_NUMBER, aPullRequest({ isOpen: false }));
+
+    const outcome = await review(world);
+
+    assert.equal(outcome.kind, "closed");
+    assert.equal(finished[0]?.conclusion, "success");
+    assert.deepEqual(world.gateway.checks, finished);
+});
+
+test("a closed pull request whose check cannot be read ends as a failure and passes nothing", async () => {
+    const world = worldWith("pending");
+    await review(world);
+    world.gateway.pullRequests.set(PULL_REQUEST_NUMBER, aPullRequest({ isOpen: false }));
+    world.gateway.failures.set("readLatestReviewerCheck", { category: "unavailable", message: "GET /check-runs returned 502" });
+
+    const outcome = await review(world);
+
+    assert.equal(outcome.kind, "failed");
+    assert.equal(world.gateway.latestCheckOn(HEAD_COMMIT)?.status, "in_progress");
+});
+
 test("a pull request that keeps moving is never posted and its check stays in progress", async () => {
     const world = worldWith();
     world.gateway.onReadPullRequest = (readCount) => {
@@ -382,6 +419,18 @@ test("a dry run posts nothing and opens no check", async () => {
     assert.equal(outcome.kind, "decided");
     assert.equal(world.gateway.checks.length, 0);
     assert.equal(world.gateway.postedReviews.length, 0);
+});
+
+test("a dry run reviews a closed pull request and leaves its waiting check alone", async () => {
+    const world = worldWith("pending");
+    await review(world);
+    world.gateway.pullRequests.set(PULL_REQUEST_NUMBER, aPullRequest({ isOpen: false }));
+    world.gateway.pipelineStates.set(HEAD_COMMIT, "passed");
+
+    const outcome = await review(world, true);
+
+    assert.equal(outcome.kind, "decided");
+    assert.equal(world.gateway.latestCheckOn(HEAD_COMMIT)?.status, "in_progress");
 });
 
 test("the job folder is removed even when Claude fails", async () => {
