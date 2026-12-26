@@ -1,7 +1,7 @@
 import type { ClaudeUsage } from "../../models/claudeUsage.ts";
 import type { PullRequestSnapshot } from "../../models/pullRequest.ts";
-import type { ReviewDecision } from "../../models/reviewDecision.ts";
 import { pullRequestNameOf } from "../../models/repositoryIdentity.ts";
+import type { ReviewDecision } from "../../models/reviewDecision.ts";
 import type { Clock } from "../../utils/clock.ts";
 import type { ReleaseLock } from "../../utils/fileLock.ts";
 import { type Logger, logIfFailed, withName } from "../../utils/logger.ts";

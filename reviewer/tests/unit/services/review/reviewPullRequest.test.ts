@@ -21,6 +21,7 @@ import {
 } from "../../../fakes/builders.ts";
 import { aRecordingLock, aReviewWorld, aStateStore, createLocks, FakeClaude, type FakeReviewWorld, takeAnyLock } from "../../../fakes/fakeServices.ts";
 
+const OVERLOADED = fail("overloaded", "Claude Code ended with API status 529");
 const PULL_REQUEST_NUMBER = 12;
 
 function worldWith(pipelineState: PipelineState = "passed"): FakeReviewWorld {
@@ -622,8 +623,6 @@ test("a plan limit keeps the check in progress, waits, and counts no attempt", a
     assert.equal(world.ledger.attempts.size, 0);
 });
 
-const OVERLOADED = fail("overloaded", "Claude Code ended with API status 529");
-
 /** @returns The fakes after this many reviews in a row that Claude was too busy for. */
 async function reviewUnderOverload(reviewCount: number): Promise<FakeReviewWorld> {
     const world = worldWith();
@@ -666,6 +665,14 @@ test("twelve overloads are said once on the pull request", async () => {
     await review(world);
 
     assert.deepEqual(world.gateway.postedReviews.map((posted) => posted.review.event), ["COMMENT"]);
+});
+
+test("the thirteenth overload, met by a review by hand, fails the check too", async () => {
+    const { gateway } = await reviewUnderOverload(13);
+
+    const check = gateway.latestCheckOn(HEAD_COMMIT);
+    assert.equal(check?.conclusion, "failure");
+    assert.match(check?.output.summary ?? "", /^The review failed 13 times /);
 });
 
 test("overloads count for the head commit, also when the target branch moves", async () => {

@@ -1,7 +1,7 @@
 import type { ClaudeUsage } from "../../models/claudeUsage.ts";
 import type { ReviewFindings } from "../../models/finding.ts";
-import type { ProcessRunner } from "../../utils/runProcess.ts";
 import { type ErrorCategory, fail, type Result, succeed } from "../../utils/result.ts";
+import type { ProcessRunner } from "../../utils/runProcess.ts";
 import { FINDINGS_JSON_SCHEMA, validateFindings } from "./findingsSchema.ts";
 
 /** One finished Claude review. */
@@ -39,20 +39,21 @@ const OUTPUT_LIMIT_BYTES = 16 * 1024 * 1024;
 const OVERLOAD_PATTERN = /temporarily limiting requests|request rejected \(429\)|529 overloaded/i;
 // The API's status when it is at capacity. Source: https://code.claude.com/docs/en/errors
 const OVERLOAD_STATUS = 529;
-// Plan limits and short limits on requests both carry this status, so it does not say which one it was.
-// Source: https://code.claude.com/docs/en/errors
-const REQUEST_LIMIT_STATUS = 429;
-// A review reads the diff, then opens files to check context. 60 turns covers a large change
-// and still stops a run that loops.
-const TURN_LIMIT = 60;
-// How Claude Code names a run that used all its turns.
-const TURN_LIMIT_SUBTYPE = "error_max_turns";
 // Only what Claude Code needs to find the user's login in the Keychain and run. No GitHub
 // token, no API key and nothing else from the reviewer's environment is passed on.
 const PASSED_ENVIRONMENT_NAMES: readonly string[] = ["HOME", "LANG", "LOGNAME", "PATH", "TMPDIR", "USER"];
 // Claude Code's limit messages, such as "You've hit your session limit" and "You've hit your org's monthly spend limit".
 // Source: https://code.claude.com/docs/en/errors#usage-limits
 const PLAN_LIMIT_PATTERN = /usage limit|limit reached|(?:hit|reached) your .*(?:limit|budget)|rate limit|out of (?:extra )?usage/i;
+// Plan limits and short limits on requests both carry this status, so it does not say which one it was.
+// Source: https://code.claude.com/docs/en/errors
+const REQUEST_LIMIT_STATUS = 429;
+// A review reads the diff, then opens files to check context. 60 turns covers a large change
+// and still stops a run that loops.
+const TURN_LIMIT = 60;
+// The endings that do not say why a run failed: a failed API request ends as "success" too. Every other one names a cause,
+// such as error_max_turns. Source: https://code.claude.com/docs/en/agent-sdk/agent-loop#handle-the-result
+const UNEXPLAINED_SUBTYPES: readonly unknown[] = ["error_during_execution", "success", undefined];
 
 /**
  * The arguments Claude Code runs with: read-only tools, no settings, MCP servers, hooks or
@@ -143,7 +144,8 @@ function parseFailedRun(result: Record<string, unknown>): ParsedOutput {
     // An API error can carry the subtype "success", so its status says more.
     const reason = hasApiStatus ? `API status ${apiStatus}` : String(subtype);
     const isStatusClear = hasApiStatus && apiStatus !== REQUEST_LIMIT_STATUS;
-    return { isCauseNamed: category !== "unavailable" || isStatusClear || subtype === TURN_LIMIT_SUBTYPE, review: fail(category, `Claude Code ended with ${reason}`) };
+    const isCauseNamed = category !== "unavailable" || isStatusClear || !UNEXPLAINED_SUBTYPES.includes(subtype);
+    return { isCauseNamed, review: fail(category, `Claude Code ended with ${reason}`) };
 }
 
 function parseOutput(standardOutput: string, changedPaths: ReadonlySet<string>): ParsedOutput {

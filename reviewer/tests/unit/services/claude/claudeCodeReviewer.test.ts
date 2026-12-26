@@ -203,10 +203,18 @@ for (const [status, category] of [[401, "unavailable"], [429, "overloaded"], [50
     });
 }
 
-test("a run that used all its turns is no overload, whatever standard error says", async () => {
-    const error = await classifyFailure("", null, SHORT_LIMIT, "error_max_turns");
+for (const subtype of ["error_max_structured_output_retries", "error_max_turns"]) {
+    test(`a run that ended with ${subtype} is no overload, whatever standard error says`, async () => {
+        const error = await classifyFailure("", null, SHORT_LIMIT, subtype);
 
-    assert.deepEqual(error, { category: "unavailable", message: "Claude Code ended with error_max_turns" });
+        assert.deepEqual(error, { category: "unavailable", message: `Claude Code ended with ${subtype}` });
+    });
+}
+
+test("a run that an error interrupted is an overload when standard error says so", async () => {
+    const error = await classifyFailure("", null, SHORT_LIMIT, "error_during_execution");
+
+    assert.equal(error.category, "overloaded");
 });
 
 test("an overload in the answer wins over a plan limit on standard error", async () => {
