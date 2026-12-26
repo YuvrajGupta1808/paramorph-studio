@@ -59,7 +59,7 @@ How every Paramorph repo is built. It binds every person and every coding agent.
 - The last pull request of the feature moves the plan to `.plans/archive/`. An archived plan is never edited.
 - Before a plan is archived, no `TODO` names it any more.
 - The archive is emptied on `develop` before each weekly merge into `main`, so finished plans never reach `main`. Git history keeps them.
-- Chores, docs changes and small fixes need no plan. A larger fix needs one only when it links no issue.
+- Chores, docs changes and small fixes need no plan. A larger fix, a refactor or a test change needs one only when it links no issue.
 
 ## Development assumptions
 

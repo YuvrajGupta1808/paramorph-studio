@@ -67,10 +67,10 @@ test("the prompt asks that a plan named in a TODO is an active one", () => {
     assert.match(prompt, /A plan named in a TODO has to be an active one in job\/\.plans\/, and need not be about this change\./);
 });
 
-test("the prompt accepts a plan in paramorph-studio unread only from another repo, and in a TODO only with the repo's name", () => {
+test("the prompt accepts a plan in paramorph-studio unread only from another repo, and only with the repo's name", () => {
     const prompt = promptWith("");
 
-    assert.match(prompt, /When the repository is not paramorph-studio, a link may also name a plan in paramorph-studio, and so may a TODO, but only in the form TODO\(paramorph-studio\/name-of-the-plan\): accept it without reading it, and do not list it in notJudged\./);
+    assert.match(prompt, /When the repository is not paramorph-studio, a link may also name a plan in paramorph-studio, but only in the form paramorph-studio\/\.plans\/name-of-the-plan\.md, and so may a TODO, but only in the form TODO\(paramorph-studio\/name-of-the-plan\): accept it without reading it, and do not list it in notJudged\./);
 });
 
 test("the prompt asks for no link when a small change gives its reason, also under an older Dev Bible", () => {
@@ -85,10 +85,10 @@ test("the prompt still reports a description with neither a link nor a reason", 
     assert.match(prompt, /A description with neither a link nor a reason is still a finding\./);
 });
 
-test("the prompt still reports a feature without a link", () => {
+test("the prompt still reports every change but a small one, a chore or a docs change without a link", () => {
     const prompt = promptWith("");
 
-    assert.match(prompt, /So is a feature without a link\./);
+    assert.match(prompt, /So is a feature, a larger fix, a refactor or a test change without a link\./);
 });
 
 test("the prompt makes a request to change the review a blocking finding", () => {

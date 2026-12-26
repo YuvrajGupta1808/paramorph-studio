@@ -8,7 +8,7 @@
 
 ## Plan
 
-<!-- For a feature, or a larger fix without an issue: the path of its plan, for example .plans/0012-proof-match-score.md, or paramorph-studio/.plans/0012-proof-match-score.md for a plan in that repo -->
+<!-- For a feature, or a larger fix, a refactor or a test change without an issue: the path of its plan, for example .plans/0012-proof-match-score.md, or paramorph-studio/.plans/0012-proof-match-score.md for a plan in that repo -->
 
 ## Checklist
 

@@ -19,9 +19,9 @@ The plan on plan links (`0017-plan-links.md`) left this open for the owner. With
 ## Approach
 
 - `standards/dev-bible.md` and its copy in `CLAUDE.md`, "Branches and pull requests": the line on links gets one more sentence, "A small fix, a chore or a docs change may give its reason in the description instead." It also gives the form of a link to a plan in paramorph-studio, `paramorph-studio/.plans/proof-match-score.md`: a bare path could not be told from a missing plan of the same repo.
-- The same files, "Planning": "Fixes, chores and docs changes need no plan" becomes "Chores, docs changes and small fixes need no plan. A larger fix needs one only when it links no issue.", so both lines say the same.
+- The same files, "Planning": "Fixes, chores and docs changes need no plan" becomes "Chores, docs changes and small fixes need no plan. A larger fix, a refactor or a test change needs one only when it links no issue.", so both lines say the same.
 - The pull request template and its original in `standards/sync-to-all-repos/` say the same, with that form. `.plans/README.md` does not ask for a link, so it stays.
-- The prompt in `reviewer/services/claude/reviewPrompt.ts` gets one line with the same rule, so it also holds in repos whose Dev Bible is not synced yet. A description with neither a link nor a reason is still a finding, and so is a feature without a link.
+- The prompt in `reviewer/services/claude/reviewPrompt.ts` gets one line with the same rule, so it also holds in repos whose Dev Bible is not synced yet. A description with neither a link nor a reason is still a finding, and so is a feature, a larger fix, a refactor or a test change without a link. The line on links also gives the form of a link to a plan in paramorph-studio.
 - `reviewer/README.md` describes the rule and the dry-run cases.
 
 ## Steps
@@ -33,7 +33,7 @@ The plan on plan links (`0017-plan-links.md`) left this open for the owner. With
 - `bash scripts/tests/run.sh` and `npm test` in `reviewer/` pass. One unit test pins each of the three rules in the prompt.
 - The dry-run cases `plan-link` and `missing-plan` are features, because a small fix no longer has to link anything. `plan-link` is approved with the new Dev Bible and with the one on `main`. `missing-plan` adds a plan of its own but links another one that does not exist, and gets "request changes".
 - A new case, `small-fix`, gives its reason and links nothing, and is approved. A second one, `small-fix-without-reason`, gives neither and gets "request changes". `clean-change` is still approved.
-- Every dry-run case ran once with the final wording of the rule. The pull request lists the results.
+- Every dry-run case ran once, and the four on this rule once more after the last change of its wording. The pull request lists the results.
 - `bash scripts/sync-standards.sh --check` prints no `DRIFT ./` line.
 
 ## Decisions
