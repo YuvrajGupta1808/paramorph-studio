@@ -3,26 +3,12 @@ import type { PostedReview } from "./postedReview.ts";
 import type { PullRequest, PullRequestComment, PullRequestFile } from "./pullRequest.ts";
 import type { RepositoryIdentity } from "./repositoryIdentity.ts";
 import type { PipelineState, ReviewEvent } from "./reviewDecision.ts";
-import type { CheckConclusion, CheckOutput, ReviewerCheck } from "./reviewerCheck.ts";
 
 /** A review to post. It carries no inline comments: an open thread would block the merge. */
 export interface ReviewToPost {
     body: string;
     commitId: string;
     event: ReviewEvent;
-}
-
-/** A check to create on a head commit. */
-export interface CheckToCreate {
-    commitId: string;
-    externalId: string;
-    output: CheckOutput;
-}
-
-/** A check to create already finished, as accept does. */
-export interface FinishedCheckToCreate extends CheckToCreate {
-    conclusion: CheckConclusion;
-    detailsUrl: string;
 }
 
 /** Where git fetches a repo from, and the header that signs it in. */
@@ -38,9 +24,6 @@ export interface FetchSource {
 export interface ReviewGateway {
     /** Counts the review threads that are still open. A merge waits while any is open. */
     countOpenThreads(pullRequestNumber: number): Promise<Result<number>>;
-    completeCheck(checkId: number, conclusion: CheckConclusion, output: CheckOutput, detailsUrl: string): Promise<Result<void>>;
-    createCheck(check: CheckToCreate): Promise<Result<number>>;
-    createFinishedCheck(check: FinishedCheckToCreate): Promise<Result<number>>;
     /** True when a merged pull request into the integration branch brought this commit, and the reviewer approved its last head commit. */
     isCommitFromPassedPullRequest(commitId: string): Promise<Result<boolean>>;
     listChangedFiles(pullRequestNumber: number): Promise<Result<PullRequestFile[]>>;
@@ -54,12 +37,11 @@ export interface ReviewGateway {
     readFetchSource(): Promise<Result<FetchSource>>;
     /** The App's newest review of a commit, or null when there is none or it was dismissed. */
     readLatestReview(pullRequestNumber: number, commitId: string): Promise<Result<PostedReview | null>>;
-    readLatestReviewerCheck(commitId: string): Promise<Result<ReviewerCheck | null>>;
     readMergeBase(baseCommitId: string, headCommitId: string): Promise<Result<string>>;
+    /** The state of "ci / passed" from GitHub Actions on a commit. */
     readPipelineState(commitId: string): Promise<Result<PipelineState>>;
     readPullRequest(pullRequestNumber: number): Promise<Result<PullRequest>>;
     /** A file from paramorph-studio's main branch, or null when it is not there. */
     readStandardsFile(path: string): Promise<Result<string | null>>;
     readonly repository: RepositoryIdentity;
-    updateCheck(checkId: number, output: CheckOutput): Promise<Result<void>>;
 }

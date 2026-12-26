@@ -1,12 +1,18 @@
 import type { PostedReview, PostedReviewState } from "../../models/postedReview.ts";
 import type { PullRequest, PullRequestComment, PullRequestFile } from "../../models/pullRequest.ts";
 import type { PipelineState } from "../../models/reviewDecision.ts";
-import type { ReviewerCheck } from "../../models/reviewerCheck.ts";
 import { isCommitId } from "../../utils/commitId.ts";
 import { fail, type Result, succeed } from "../../utils/result.ts";
 
 // GitHub's JSON is untrusted input: every field is read through these guards.
 type JsonRecord = Record<string, unknown>;
+
+/** One run of a check, as GitHub reports it. */
+export interface CheckRun {
+    conclusion: string | null;
+    id: number;
+    isCompleted: boolean;
+}
 
 const BOT_TYPE = "Bot";
 const COMPLETED_STATUS = "completed";
@@ -36,10 +42,8 @@ export function parsePullRequest(value: unknown): Result<PullRequest> {
     const json = asRecord(value);
     const base = asRecord(json.base);
     const head = asRecord(json.head);
-    const autoMerge = json.auto_merge === null || json.auto_merge === undefined ? null : asRecord(json.auto_merge);
     const pullRequest: PullRequest = {
         author: asString(asRecord(json.user).login),
-        autoMergeMethod: autoMerge === null ? null : asString(autoMerge.merge_method),
         baseBranch: asString(base.ref),
         baseRepository: asString(asRecord(base.repo).full_name),
         body: asString(json.body),
@@ -58,14 +62,12 @@ export function parsePullRequest(value: unknown): Result<PullRequest> {
     return succeed(pullRequest);
 }
 
-function parseCheckRun(value: unknown): ReviewerCheck {
+function parseCheckRun(value: unknown): CheckRun {
     const json = asRecord(value);
     return {
         conclusion: typeof json.conclusion === "string" ? json.conclusion : null,
-        externalId: asString(json.external_id),
         id: asNumber(json.id),
         isCompleted: json.status === COMPLETED_STATUS,
-        title: asString(asRecord(json.output).title),
     };
 }
 
@@ -74,7 +76,7 @@ function parseCheckRun(value: unknown): ReviewerCheck {
  * @param body The body of GET /commits/{ref}/check-runs.
  * @returns The newest run, or null when there is none.
  */
-export function parseLatestCheckRun(body: unknown): ReviewerCheck | null {
+export function parseLatestCheckRun(body: unknown): CheckRun | null {
     const runs = asRecord(body).check_runs;
     if (!Array.isArray(runs) || runs.length === 0) {
         return null;
@@ -87,7 +89,7 @@ export function parseLatestCheckRun(body: unknown): ReviewerCheck | null {
  * @param check The newest run, or null when CI has not reported yet.
  * @returns passed only for a completed, successful run; failed for any other finished result.
  */
-export function pipelineStateOf(check: ReviewerCheck | null): PipelineState {
+export function pipelineStateOf(check: CheckRun | null): PipelineState {
     if (check === null || !check.isCompleted) {
         return "pending";
     }
@@ -201,14 +203,4 @@ export function parseMergeBase(body: unknown): Result<string> {
 export function parseBranchHead(body: unknown): Result<string> {
     const commitId = asString(asRecord(asRecord(body).object).sha);
     return !isCommitId(commitId) ? fail("invalid-output", "the branch response had no commit") : succeed(commitId);
-}
-
-/**
- * Reads the ID of a check GitHub just created.
- * @param body The body of POST /check-runs.
- * @returns The ID, or a failure when it is missing.
- */
-export function parseCreatedCheckId(body: unknown): Result<number> {
-    const checkId = asNumber(asRecord(body).id);
-    return checkId > 0 ? succeed(checkId) : fail("invalid-output", "the created check had no ID");
 }

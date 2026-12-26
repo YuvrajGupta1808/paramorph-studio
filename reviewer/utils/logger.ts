@@ -38,10 +38,10 @@ export function withName(logger: Logger, name: string): Logger {
 }
 
 /**
- * Logs an update that failed. What was not updated stays as it was, which never passes a check.
+ * Logs an update that failed. What was not updated stays as it was, which never approves anything.
  * @param logger Where the line goes.
  * @param result How the update ended.
- * @param action What was tried, for example "fail the check".
+ * @param action What was tried, for example "clear the overloads".
  */
 export function logIfFailed(logger: Logger, result: Result<unknown>, action: string): void {
     if (!result.isOk) {

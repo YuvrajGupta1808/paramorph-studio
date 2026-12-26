@@ -9,15 +9,16 @@ import { type Logger, logIfFailed, withName } from "../../utils/logger.ts";
 import { type Result, succeed } from "../../utils/result.ts";
 import { needsReview } from "./needsReview.ts";
 import { type PooledReview, ReviewPool, ROUND_INTERVAL_MILLISECONDS } from "./reviewPool.ts";
-import { type CommitLocker, type ReviewOutcome, reviewPullRequest, type ReviewServices } from "./reviewPullRequest.ts";
+import { isReviewedBranch } from "./reviewedBranches.ts";
+import { type PullRequestLocker, type ReviewOutcome, reviewPullRequest, type ReviewServices } from "./reviewPullRequest.ts";
 
 /** What one poll uses. */
 export interface PollServices {
     clock: Clock;
-    commitLockerFor: (repository: RepositoryIdentity) => CommitLocker;
     gatewayFor: (repository: RepositoryIdentity) => ReviewGateway;
     loadState: () => Promise<Result<ReviewerState>>;
     logger: Logger;
+    pullRequestLockerFor: (repository: RepositoryIdentity) => PullRequestLocker;
     recordPoll: (summary: string) => Promise<Result<void>>;
     repositories: readonly RepositoryIdentity[];
     /** How many reviews run at the same time. Without it, the pool's default. */
@@ -41,8 +42,6 @@ interface Candidate {
     repository: RepositoryIdentity;
 }
 
-const REVIEWED_BRANCHES: readonly string[] = ["develop", "main"];
-
 /**
  * Says whether a poll takes a pull request: open, not a draft, into develop or main, from a
  * branch in the same repo. Forks wait until the owner runs review on them.
@@ -55,36 +54,40 @@ export function isPolledPullRequest(pullRequest: PullRequest, repository: Reposi
     return (
         pullRequest.isOpen &&
         !pullRequest.isDraft &&
-        REVIEWED_BRANCHES.includes(pullRequest.baseBranch) &&
+        isReviewedBranch(pullRequest.baseBranch) &&
         pullRequest.baseRepository === fullName &&
         pullRequest.headRepository === fullName
     );
 }
 
-function logOutcome(logger: Logger, outcome: ReviewOutcome): void {
+function logOutcome(logger: Logger, outcome: ReviewOutcome, hasStarted: boolean): void {
     if (outcome.kind === "locked") {
         logUntakenLock(logger, outcome.error, "not reviewed");
-    } else if (outcome.kind !== "not-needed" || outcome.hasStarted) {
-        // Most pull requests of a poll need no review, and a line for each would hide the rest.
+    } else if (hasStarted) {
+        // Most pull requests of a poll need no review or wait for CI, and a line for each would hide the rest.
         logger.info(outcome.kind);
     }
 }
 
 function prepareReview({ gateway, name, number, repository }: Candidate, services: PollServices): PooledReview {
     return async (reportStart) => {
+        let hasStarted = false;
         const outcome = await reviewPullRequest(
             {
                 isAttemptLimited: true,
                 isDryRun: false,
                 // The list can be older than a push, a review or an accept by hand, so the review asks with the copy it reads itself.
-                isNeeded: async (snapshot) => (isPolledPullRequest(snapshot.pullRequest, repository) ? needsReview(snapshot, gateway) : succeed(false)),
-                lockCommit: services.commitLockerFor(repository),
-                onStart: reportStart,
+                isNeeded: async (pullRequest) => (isPolledPullRequest(pullRequest, repository) ? needsReview(pullRequest, gateway) : succeed(false)),
+                lockPullRequest: services.pullRequestLockerFor(repository),
+                onStart: () => {
+                    hasStarted = true;
+                    reportStart();
+                },
                 pullRequestNumber: number,
             },
             services.reviewServicesFor(gateway),
         );
-        logOutcome(withName(services.logger, name), outcome);
+        logOutcome(withName(services.logger, name), outcome, hasStarted);
     };
 }
 
@@ -153,7 +156,7 @@ async function waitForNextRound(reviewEnd: Promise<void>, services: PollServices
  * Runs one poll: rounds that start reviews in every repo, until no review runs. A round starts
  * nothing while the reviewer is paused or waits for Claude, or when the state cannot be read,
  * and running reviews finish.
- * @param services GitHub per repo, the state, the lock of each head commit, the clock and the logger.
+ * @param services GitHub per repo, the state, the lock of each pull request, the clock and the logger.
  * @returns What the last round did, and whether the poll failed.
  */
 export async function pollRepositories(services: PollServices): Promise<PollReport> {

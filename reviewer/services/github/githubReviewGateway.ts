@@ -3,15 +3,7 @@ import { STANDARDS_REPOSITORY } from "../../models/paramorphRepositories.ts";
 import type { PostedReview } from "../../models/postedReview.ts";
 import type { RepositoryIdentity } from "../../models/repositoryIdentity.ts";
 import type { PipelineState } from "../../models/reviewDecision.ts";
-import type { CheckConclusion, CheckOutput, ReviewerCheck } from "../../models/reviewerCheck.ts";
-import type {
-    CheckToCreate,
-    FetchSource,
-    FinishedCheckToCreate,
-    ReviewGateway,
-    ReviewToPost,
-} from "../../models/reviewGateway.ts";
-import type { Clock } from "../../utils/clock.ts";
+import type { FetchSource, ReviewGateway, ReviewToPost } from "../../models/reviewGateway.ts";
 import { isCommitId } from "../../utils/commitId.ts";
 import { type ErrorCategory, fail, type Result, succeed } from "../../utils/result.ts";
 import type { ApiRequest, GitHubApiClient } from "./githubApiClient.ts";
@@ -19,7 +11,6 @@ import {
     mergedHeadCommits,
     parseBranchHead,
     parseComment,
-    parseCreatedCheckId,
     parseLatestCheckRun,
     parseLatestReview,
     parseMergeBase,
@@ -34,7 +25,6 @@ import type { InstallationTokens, TokenPermissions } from "./installationTokens.
 export interface GatewayOptions {
     api: GitHubApiClient;
     appId: string;
-    clock: Clock;
     repository: RepositoryIdentity;
     tokens: InstallationTokens;
 }
@@ -53,9 +43,8 @@ const PIPELINE_CHECK_NAME = "ci / passed";
 const RAW_MEDIA_TYPE = "application/vnd.github.raw+json";
 // With these the answer itself says that nothing was posted. Any other failure can hide a review that arrived.
 const REFUSED_CATEGORIES: readonly ErrorCategory[] = ["not-found", "rejected"];
-const REVIEW_PERMISSIONS: TokenPermissions = { checks: "write", contents: "read", pull_requests: "write" };
+const REVIEW_PERMISSIONS: TokenPermissions = { checks: "read", contents: "read", pull_requests: "write" };
 const REVIEW_POST_LIMIT = 3;
-const REVIEWER_CHECK_NAME = "Claude reviewer";
 const STANDARDS_BRANCH = "main";
 const STANDARDS_PERMISSIONS: TokenPermissions = { contents: "read" };
 
@@ -69,7 +58,7 @@ export class GitHubReviewGateway implements ReviewGateway {
     #options: GatewayOptions;
     #prefix: string;
 
-    /** @param options The API client, App ID, clock, repo and token source. */
+    /** @param options The API client, App ID, repo and token source. */
     constructor(options: GatewayOptions) {
         this.#options = options;
         this.repository = options.repository;
@@ -80,47 +69,6 @@ export class GitHubReviewGateway implements ReviewGateway {
         const variables = { name: this.repository.name, number: pullRequestNumber, owner: this.repository.owner };
         const response = await this.#send({ body: { query: OPEN_THREADS_QUERY, variables }, method: "POST", path: GRAPHQL_PATH });
         return response.isOk ? parseOpenThreadCount(response.value) : response;
-    }
-
-    async completeCheck(checkId: number, conclusion: CheckConclusion, output: CheckOutput, detailsUrl: string): Promise<Result<void>> {
-        const body = {
-            completed_at: this.#options.clock.now().toISOString(),
-            conclusion,
-            details_url: detailsUrl,
-            output,
-            status: "completed",
-        };
-        return this.#discard(this.#send({ body, method: "PATCH", path: `${this.#prefix}/check-runs/${checkId}` }));
-    }
-
-    async createCheck(check: CheckToCreate): Promise<Result<number>> {
-        const body = {
-            external_id: check.externalId,
-            head_sha: check.commitId,
-            name: REVIEWER_CHECK_NAME,
-            output: check.output,
-            started_at: this.#options.clock.now().toISOString(),
-            status: "in_progress",
-        };
-        const response = await this.#send({ body, method: "POST", path: `${this.#prefix}/check-runs` });
-        return response.isOk ? parseCreatedCheckId(response.value) : response;
-    }
-
-    async createFinishedCheck(check: FinishedCheckToCreate): Promise<Result<number>> {
-        const now = this.#options.clock.now().toISOString();
-        const body = {
-            completed_at: now,
-            conclusion: check.conclusion,
-            details_url: check.detailsUrl,
-            external_id: check.externalId,
-            head_sha: check.commitId,
-            name: REVIEWER_CHECK_NAME,
-            output: check.output,
-            started_at: now,
-            status: "completed",
-        };
-        const response = await this.#send({ body, method: "POST", path: `${this.#prefix}/check-runs` });
-        return response.isOk ? parseCreatedCheckId(response.value) : response;
     }
 
     async isCommitFromPassedPullRequest(commitId: string): Promise<Result<boolean>> {
@@ -233,18 +181,15 @@ export class GitHubReviewGateway implements ReviewGateway {
         return reviews.isOk ? succeed(parseLatestReview(reviews.value, commitId, appLogin.value)) : reviews;
     }
 
-    async readLatestReviewerCheck(commitId: string): Promise<Result<ReviewerCheck | null>> {
-        return this.#readLatestCheck(commitId, REVIEWER_CHECK_NAME, this.#options.appId);
-    }
-
     async readMergeBase(baseCommitId: string, headCommitId: string): Promise<Result<string>> {
         const comparison = await this.#send({ method: "GET", path: `${this.#prefix}/compare/${baseCommitId}...${headCommitId}?per_page=1` });
         return comparison.isOk ? parseMergeBase(comparison.value) : comparison;
     }
 
     async readPipelineState(commitId: string): Promise<Result<PipelineState>> {
-        const check = await this.#readLatestCheck(commitId, PIPELINE_CHECK_NAME, String(GITHUB_ACTIONS_APP_ID));
-        return check.isOk ? succeed(pipelineStateOf(check.value)) : check;
+        const query = `check_name=${encodeURIComponent(PIPELINE_CHECK_NAME)}&app_id=${GITHUB_ACTIONS_APP_ID}&filter=all&per_page=${PAGE_SIZE}`;
+        const runs = await this.#send({ method: "GET", path: `${this.#prefix}/commits/${commitId}/check-runs?${query}` });
+        return runs.isOk ? succeed(pipelineStateOf(parseLatestCheckRun(runs.value))) : runs;
     }
 
     async readPullRequest(pullRequestNumber: number): Promise<Result<PullRequest>> {
@@ -267,16 +212,6 @@ export class GitHubReviewGateway implements ReviewGateway {
             return response.error.category === "not-found" ? succeed(null) : response;
         }
         return typeof response.value.body === "string" ? succeed(response.value.body) : succeed(null);
-    }
-
-    async updateCheck(checkId: number, output: CheckOutput): Promise<Result<void>> {
-        return this.#discard(this.#send({ body: { output, status: "in_progress" }, method: "PATCH", path: `${this.#prefix}/check-runs/${checkId}` }));
-    }
-
-    async #readLatestCheck(commitId: string, checkName: string, appId: string): Promise<Result<ReviewerCheck | null>> {
-        const query = `check_name=${encodeURIComponent(checkName)}&app_id=${appId}&filter=all&per_page=${PAGE_SIZE}`;
-        const runs = await this.#send({ method: "GET", path: `${this.#prefix}/commits/${commitId}/check-runs?${query}` });
-        return runs.isOk ? succeed(parseLatestCheckRun(runs.value)) : runs;
     }
 
     async #authorization(): Promise<Result<string>> {

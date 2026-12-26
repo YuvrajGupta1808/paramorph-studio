@@ -4,7 +4,7 @@ import type { ReviewFindings } from "../../models/finding.ts";
 import type { ClaudeReview, ClaudeReviewer } from "../../services/claude/claudeCodeReviewer.ts";
 import type { PollServices } from "../../services/review/pollRepositories.ts";
 import type { ReviewLedger } from "../../services/review/reviewLedger.ts";
-import type { CommitLocker, ReviewServices } from "../../services/review/reviewPullRequest.ts";
+import type { PullRequestLocker, ReviewServices } from "../../services/review/reviewPullRequest.ts";
 import { StateStore } from "../../services/state/stateStore.ts";
 import type { JobWorkspace, WorkspaceOpener, WorkspaceRequest } from "../../services/workspace/jobWorkspace.ts";
 import type { Clock } from "../../utils/clock.ts";
@@ -146,25 +146,25 @@ export function limitWait<Report>(polling: Promise<Report>): Promise<Report> {
 /** A lock that is always free. */
 export const takeAnyLock = async (): Promise<Result<ReleaseLock>> => succeed(async () => undefined);
 
-/** @returns A commit lock that is always free, and a list of each take and release. */
+/** @returns A pull request lock that is always free, and a list of each take and release. */
 export function aRecordingLock() {
     const events: string[] = [];
-    const lockCommit: CommitLocker = async (commitId) => {
-        events.push(`take ${commitId}`);
-        return succeed(async () => void events.push(`release ${commitId}`));
+    const lockPullRequest: PullRequestLocker = async (pullRequestNumber) => {
+        events.push(`take ${pullRequestNumber}`);
+        return succeed(async () => void events.push(`release ${pullRequestNumber}`));
     };
-    return { events, lockCommit };
+    return { events, lockPullRequest };
 }
 
 /** @returns Locks kept in memory. A second take of the same one fails until the first is released. */
 export function createLocks() {
-    const held = new Set<string>();
-    return async (name: string): Promise<Result<ReleaseLock>> => {
-        if (held.has(name)) {
+    const held = new Set<number>();
+    return async (pullRequestNumber: number): Promise<Result<ReleaseLock>> => {
+        if (held.has(pullRequestNumber)) {
             return fail("held", "another run has the lock");
         }
-        held.add(name);
-        return succeed(async () => void held.delete(name));
+        held.add(pullRequestNumber);
+        return succeed(async () => void held.delete(pullRequestNumber));
     };
 }
 

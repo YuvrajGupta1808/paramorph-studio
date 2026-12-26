@@ -14,7 +14,7 @@ export type ErrorCategory =
     | "timeout"
     | "unavailable";
 
-/** An expected failure. The message is safe to log and to show on a check: it never holds a secret. */
+/** An expected failure. The message is safe to log and to print: it never holds a secret. */
 export interface ReviewerError {
     category: ErrorCategory;
     message: string;

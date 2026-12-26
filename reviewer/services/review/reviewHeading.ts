@@ -1,4 +1,4 @@
-const HEADING_PREFIX = "## Claude reviewer: ";
+const HEADING_PREFIX = "## Paramorph Code Reviewer: ";
 const NO_HEADLINE = "a review without a headline";
 
 /**

@@ -12,7 +12,6 @@ export interface DecisionInput {
     exemption: ReviewExemption | null;
     findings: Finding[];
     notJudged: UnjudgedArea[];
-    pipelineState: "failed" | "passed";
     /** Changed protected paths, without those that are exact copies of the standards. */
     protectedPaths: string[];
 }
@@ -20,17 +19,10 @@ export interface DecisionInput {
 /** Past this many changed lines, a person reviews the change. */
 export const CHANGED_LINES_LIMIT = 3000;
 
-/** The check's title when CI failed. A poll reads it to review again once CI passes on the same commit. */
-export const PIPELINE_FAILED_HEADLINE = "Changes requested: ci / passed failed";
-
 const EXEMPTION_REASONS: Readonly<Record<ReviewExemption, string>> = {
     "release-of-passed-work": "Every commit came from a pull request that the reviewer approved.",
     "standards-copy": "Every changed file is an exact copy of the standards on paramorph-studio's main.",
 };
-
-function requestChanges(headline: string, reasons: string[]): ReviewDecision {
-    return { checkConclusion: "failure", headline, reasons, reviewEvent: "REQUEST_CHANGES" };
-}
 
 function countOf(findings: Finding[], severity: FindingSeverity): number {
     return findings.filter((finding) => finding.severity === severity).length;
@@ -67,25 +59,22 @@ function waitingReasons(input: DecisionInput): string[] {
 }
 
 /**
- * Turns the facts of one review into its result, in a fixed order: a failed CI, a critical finding
- * or a warning requests changes; an exemption passes; a protected file, a large change or anything
- * not judged waits for the owner; everything else passes, also with suggestions.
+ * Turns the facts of one review into its result, in a fixed order: a critical finding or a warning
+ * requests changes; an exemption passes; a protected file, a large change or anything not judged
+ * waits for the owner; everything else passes, also with suggestions.
  * @param input The facts.
- * @returns The review to post and the check's result. Never neutral or skipped.
+ * @returns The review to post.
  */
 export function decideReview(input: DecisionInput): ReviewDecision {
-    if (input.pipelineState === "failed") {
-        return requestChanges(PIPELINE_FAILED_HEADLINE, ["The CI run on this commit failed."]);
-    }
     if (input.findings.some((finding) => finding.severity !== "suggestion")) {
-        return requestChanges(`Changes requested: ${describeCounts(input.findings)}`, ["Critical findings and warnings request changes."]);
+        return { headline: `Changes requested: ${describeCounts(input.findings)}`, reasons: ["Critical findings and warnings request changes."], reviewEvent: "REQUEST_CHANGES" };
     }
     if (input.exemption !== null) {
-        return { checkConclusion: "success", headline: "Approved", reasons: [EXEMPTION_REASONS[input.exemption]], reviewEvent: "APPROVE" };
+        return { headline: "Approved", reasons: [EXEMPTION_REASONS[input.exemption]], reviewEvent: "APPROVE" };
     }
     const reasons = waitingReasons(input);
     if (reasons.length > 0) {
-        return { checkConclusion: "action_required", headline: "Waiting for the owner", reasons, reviewEvent: "COMMENT" };
+        return { headline: "Waiting for the owner", reasons, reviewEvent: "COMMENT" };
     }
-    return { checkConclusion: "success", headline: "Approved", reasons: ["No critical findings and no warnings, and nothing needs the owner."], reviewEvent: "APPROVE" };
+    return { headline: "Approved", reasons: ["No critical findings and no warnings, and nothing needs the owner."], reviewEvent: "APPROVE" };
 }

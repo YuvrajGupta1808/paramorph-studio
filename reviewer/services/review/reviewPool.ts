@@ -83,8 +83,8 @@ export class ReviewPool {
      * Starts a review and leaves it running. A review that throws is logged and sets hasFailed.
      * @param name The pull request's name, for example paramorph-core#12.
      * @param review The review.
-     * @returns Once the review has started, or has ended without a start: none was needed, the pull
-     * request or its check could not be read, its lock was taken, it is closed, or the review threw. Never rejects.
+     * @returns Once the review has started, or has ended without a start: none was needed, CI is not
+     * green, something could not be read, its lock was taken, it is closed, or the review threw. Never rejects.
      */
     start(name: string, review: PooledReview): Promise<void> {
         const started = Promise.withResolvers<void>();

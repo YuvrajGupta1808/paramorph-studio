@@ -1,18 +1,16 @@
 import type { ClaudeUsage } from "../../models/claudeUsage.ts";
 import type { Finding, FindingSeverity, UnjudgedArea } from "../../models/finding.ts";
 import type { ReviewDecision } from "../../models/reviewDecision.ts";
-import type { CheckOutput } from "../../models/reviewerCheck.ts";
 import { escapeHtml, toInlineCode } from "../../utils/markdownText.ts";
-import { maskSecrets, maskSecretsInName } from "../../utils/maskSecrets.ts";
+import { maskSecretsInName } from "../../utils/maskSecrets.ts";
 import { MILLISECONDS_PER_SECOND } from "../../utils/timeUnits.ts";
 import { quoteProse, writeFinding } from "./findingText.ts";
 import type { PlacedFindings } from "./placeFindings.ts";
 import { formatReviewHeading } from "./reviewHeading.ts";
 
-/** The text posted for one decision: the review body and the check's output carry the same report. */
+/** The text posted for one decision. */
 export interface ReviewReport {
     body: string;
-    checkOutput: CheckOutput;
 }
 
 /** What the report describes. */
@@ -34,7 +32,7 @@ const SEVERITY_HEADINGS: readonly (readonly [FindingSeverity, string])[] = [
     ["suggestion", "Suggestions"],
 ];
 const SHORT_COMMIT_LENGTH = 7;
-// GitHub caps a check summary and a review body at 65,535 characters. The margin leaves room for the cut note.
+// GitHub caps a review body at 65,535 characters. The margin leaves room for the cut note.
 const TEXT_LIMIT = 65_000;
 const UNPLACED_LABEL = "Could not be placed on a line of the diff:";
 
@@ -88,7 +86,7 @@ function limitLength(text: string): string {
  * Writes the review text. Findings go in the body, never in inline threads, and anything
  * that looks like a secret is masked, value by value, before it leaves the machine.
  * @param input The decision, the findings and the commits they apply to.
- * @returns The review body and the check output.
+ * @returns The review body.
  */
 export function buildReviewReport(input: ReportInput): ReviewReport {
     const reasons = input.decision.reasons.map((reason) => `- ${reason}`).join("\n");
@@ -100,6 +98,5 @@ export function buildReviewReport(input: ReportInput): ReviewReport {
         footer(input),
     ];
     // Every value from the pull request was masked on its own above, never the report as a whole.
-    const body = limitLength(sections.join("\n\n"));
-    return { body, checkOutput: { summary: body, title: maskSecrets(input.decision.headline) } };
+    return { body: limitLength(sections.join("\n\n")) };
 }
