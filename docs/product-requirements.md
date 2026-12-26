@@ -73,9 +73,9 @@ These belong to the first public version. Login, including Google sign-in, was a
 | ACC-3 | Sign out, on this device or everywhere | After signing out everywhere, a second open browser has to sign in again | Must | Planned |
 | ACC-4 | Keep sign-ins safe | A session expires, gets a new ID at each sign-in, and can’t be read by scripts on the page. No readable password is stored | Must | Planned |
 | ACC-5 | Show people only their own projects | The first person’s project address is refused to a second signed-in person, and to a visitor who isn’t signed in | Must | Planned |
-| ACC-6 | Save projects to the account | Save on one computer, open on another, and the part has the same volume | Must | Planned |
+| ACC-6 | Save projects to the account | Save on one computer and open on another: the part has the same volume, and the steps of a drawn part are still there and can still be edited | Must | Planned |
 | ACC-7 | Keep work that was started before signing in | Draw first, then sign in: the part is still there and can be saved | Should | Planned |
-| ACC-8 | Let people download their projects and delete their account | A downloaded project opens with the same volume. After deleting, no profile, project or file of theirs is left | Must | Planned |
+| ACC-8 | Let people download their projects and delete their account | A downloaded project opens with the same volume, and the steps of a drawn part are still there and can still be edited. After deleting, no profile, project or file of theirs is left | Must | Planned |
 | ACC-9 | Say what is stored, on a privacy page linked from the home page | The page names everything the database and file storage hold | Must | Planned |
 | ACC-10 | Keep plugins away from accounts | A test plugin can’t read the session or anyone’s projects | Must | Planned |
 
@@ -152,10 +152,10 @@ These are the parts Paramorph adds or finishes itself, grouped by the five stage
 | ID | What it must do | How to test it | Priority | Today |
 | --- | --- | --- | --- | --- |
 | BASE-1 | **Decided.** Let a person draw a part the usual way: sketch, sizes, features and an editable history | Draw a bracket from nothing, change an early size, and the later steps update | Must | From Chili3D |
-| BASE-2 | Open and save STEP files | A 10 mm cube saved and reopened in the app still measures 1,000 mm³ | Must | From Chili3D |
+| BASE-2 | Open and save STEP files | A 10 mm cube saved and reopened in the app still measures 1,000 mm³. A file from another CAD app opens at the right size. A damaged file is refused with a message, and the app keeps running | Must | From Chili3D |
 | BASE-3 | Never lose work when a file is closed | Closing offers Save, Don’t save and Cancel, and Cancel keeps the file open | Must | Planned |
 | BASE-4 | Save by itself and recover after a crash or a closed tab | Close the tab mid-work and reopen it: at most one minute is lost | Should | Planned |
-| BASE-5 | Open files saved by any earlier public version | Saved test files from each version open with the same volume | Must | Planned |
+| BASE-5 | Open files saved by any earlier public version | Saved test files from each version open with the same volume, and the steps of a drawn part are still there and can still be edited | Must | Planned |
 | BASE-6 | Work in inches as well as millimeters | Type 1 inch, and the part measures 25.4 mm | Should | Planned |
 | BASE-7 | Export 3MF for 3D printing | The file opens in a slicer at the right size | Should | Planned |
 | BASE-8 | Cut the view open to see inside | A hidden cavity becomes visible, and the part itself doesn’t change | Should | Planned |

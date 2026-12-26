@@ -18,7 +18,7 @@ The [product requirements](docs/product-requirements.md) say what the app must d
 
 ## Repositories
 
-This repo is the parent. It holds this README and one folder per piece, and each folder is a link to its own repo. A repo marked "not linked yet" has no folder here yet, and the sync and settings scripts skip it.
+This repo is the parent. It holds the docs, the shared standards and the reviewer, plus one folder per piece, each a link to its own repo. A repo marked "not linked yet" has no folder here yet, and the sync and settings scripts skip it.
 
 | Folder | Repo | Role |
 | --- | --- | --- |
