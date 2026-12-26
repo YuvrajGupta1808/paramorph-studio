@@ -1,10 +1,11 @@
 import type { PullRequest, PullRequestSnapshot } from "../../models/pullRequest.ts";
 import type { RepositoryIdentity } from "../../models/repositoryIdentity.ts";
-import { fullNameOf } from "../../models/repositoryIdentity.ts";
+import { fullNameOf, pullRequestNameOf } from "../../models/repositoryIdentity.ts";
 import type { ReviewerState } from "../../models/reviewerSettings.ts";
 import type { ReviewGateway } from "../../models/reviewGateway.ts";
 import type { Clock } from "../../utils/clock.ts";
-import { type Logger, logIfFailed } from "../../utils/logger.ts";
+import { logUntakenLock } from "../../utils/fileLock.ts";
+import { type Logger, logIfFailed, withName } from "../../utils/logger.ts";
 import { type Result, succeed } from "../../utils/result.ts";
 import { needsReview } from "./needsReview.ts";
 import { type CommitLocker, type ReviewOutcome, reviewPullRequest, type ReviewServices } from "./reviewPullRequest.ts";
@@ -41,14 +42,12 @@ export function isPolledPullRequest(pullRequest: PullRequest, repository: Reposi
     );
 }
 
-function logOutcome(logger: Logger, name: string, outcome: ReviewOutcome): void {
+function logOutcome(logger: Logger, outcome: ReviewOutcome): void {
     if (outcome.kind === "locked") {
-        // A lock that another run holds is no error, but one whose file cannot be used is.
-        const level = outcome.error.category === "held" ? "info" : "error";
-        logger[level](`${name}: not reviewed: ${outcome.error.message}`);
+        logUntakenLock(logger, outcome.error, "not reviewed");
     } else if (outcome.kind !== "not-needed" || outcome.hasStarted) {
         // Most pull requests of a poll need no review, and a line for each would hide the rest.
-        logger.info(`${name}: ${outcome.kind}`);
+        logger.info(`review ended: ${outcome.kind}`);
     }
 }
 
@@ -58,7 +57,7 @@ async function pollPullRequest(repository: RepositoryIdentity, pullRequestNumber
     const isNeeded = async (snapshot: PullRequestSnapshot) => (isPolledPullRequest(snapshot.pullRequest, repository) ? needsReview(snapshot, gateway) : succeed(false));
     const lockCommit = services.commitLockerFor(repository);
     const outcome = await reviewPullRequest({ isDryRun: false, isNeeded, lockCommit, pullRequestNumber }, services.reviewServicesFor(gateway));
-    logOutcome(services.logger, `${repository.name}#${pullRequestNumber}`, outcome);
+    logOutcome(withName(services.logger, pullRequestNameOf(repository, pullRequestNumber)), outcome);
     return outcome.kind !== "failed" || outcome.error.category !== "plan-limit";
 }
 

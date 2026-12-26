@@ -25,6 +25,19 @@ export function createStandardErrorLogger(now: () => Date): Logger {
 }
 
 /**
+ * Builds a logger that starts every line with a name.
+ * @param logger Writes the lines.
+ * @param name What the lines are about, for example paramorph-core#12.
+ * @returns The logger.
+ */
+export function withName(logger: Logger, name: string): Logger {
+    return {
+        error: (message) => logger.error(`${name}: ${message}`),
+        info: (message) => logger.info(`${name}: ${message}`),
+    };
+}
+
+/**
  * Logs an update that failed. What was not updated stays as it was, which never passes a check.
  * @param logger Where the line goes.
  * @param result How the update ended.

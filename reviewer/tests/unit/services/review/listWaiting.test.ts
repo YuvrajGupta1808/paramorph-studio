@@ -55,5 +55,14 @@ test("a thread count GitHub cannot give is reported, not hidden", async () => {
 
     const list = await listWaiting([gateway.repository], () => gateway);
 
-    assert.equal(list.errors.length, 1);
+    assert.deepEqual(list.errors, ["paramorph-core#1: GitHub's GraphQL API refused the review-thread query"]);
+});
+
+test("a pull request whose check cannot be read is reported with its name", async () => {
+    const gateway = await gatewayWithChecks();
+    gateway.failures.set("readLatestReviewerCheck", { category: "unavailable", message: "GitHub is down" });
+
+    const list = await listWaiting([gateway.repository], () => gateway);
+
+    assert.deepEqual(list.errors, [1, 2, 3].map((number) => `paramorph-core#${number}: GitHub is down`));
 });

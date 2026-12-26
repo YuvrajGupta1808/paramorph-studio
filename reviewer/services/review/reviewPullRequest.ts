@@ -1,10 +1,10 @@
 import type { ClaudeUsage } from "../../models/claudeUsage.ts";
 import type { PullRequestSnapshot } from "../../models/pullRequest.ts";
 import type { ReviewDecision } from "../../models/reviewDecision.ts";
-import { fullNameOf } from "../../models/repositoryIdentity.ts";
+import { fullNameOf, pullRequestNameOf } from "../../models/repositoryIdentity.ts";
 import type { Clock } from "../../utils/clock.ts";
 import type { ReleaseLock } from "../../utils/fileLock.ts";
-import { type Logger, logIfFailed } from "../../utils/logger.ts";
+import { type Logger, logIfFailed, withName } from "../../utils/logger.ts";
 import { escapeHtml } from "../../utils/markdownText.ts";
 import { maskSecrets } from "../../utils/maskSecrets.ts";
 import { type Result, type ReviewerError, succeed } from "../../utils/result.ts";
@@ -86,13 +86,13 @@ async function prepareCheck(services: ReviewServices, snapshot: PullRequestSnaps
     });
 }
 
-function reportFailure(services: ReviewServices, pullRequestNumber: number, error: ReviewerError): ReviewOutcome {
-    services.logger.error(`review failed on ${services.gateway.repository.name}#${pullRequestNumber}: ${error.category}: ${error.message}`);
+function reportFailure(services: ReviewServices, error: ReviewerError): ReviewOutcome {
+    services.logger.error(`review failed: ${error.category}: ${error.message}`);
     return { error, hasGivenUp: false, kind: "failed" };
 }
 
 async function handleFailure(services: ReviewServices, snapshot: PullRequestSnapshot, checkId: number | null, error: ReviewerError): Promise<ReviewOutcome> {
-    const failure = reportFailure(services, snapshot.pullRequest.number, error);
+    const failure = reportFailure(services, error);
     if (checkId === null) {
         return failure;
     }
@@ -150,7 +150,7 @@ async function publish(services: ReviewServices, snapshot: PullRequestSnapshot, 
         return { kind: "closed" };
     }
     if (!isSameSnapshot(snapshot, current.value)) {
-        services.logger.info(`${services.gateway.repository.name}#${snapshot.pullRequest.number} moved during the review; starting again`);
+        services.logger.info("moved during the review; starting again");
         return { kind: "restart" };
     }
     const number = snapshot.pullRequest.number;
@@ -203,15 +203,19 @@ async function reviewIfNeeded(request: ReviewRequest, services: ReviewServices, 
     }
     const isNeeded = request.isNeeded === undefined ? succeed(true) : await request.isNeeded(snapshot);
     if (!isNeeded.isOk) {
-        return reportFailure(services, request.pullRequestNumber, isNeeded.error);
+        return reportFailure(services, isNeeded.error);
     }
-    return isNeeded.value ? reviewSnapshot(request, services, snapshot) : { kind: "not-needed" };
+    if (!isNeeded.value) {
+        return { kind: "not-needed" };
+    }
+    services.logger.info("review started");
+    return reviewSnapshot(request, services, snapshot);
 }
 
 async function attemptReview(request: ReviewRequest, services: ReviewServices): Promise<AttemptOutcome> {
     const snapshot = await readSnapshot(services.gateway, request.pullRequestNumber);
     if (!snapshot.isOk) {
-        return reportFailure(services, request.pullRequestNumber, snapshot.error);
+        return reportFailure(services, snapshot.error);
     }
     const lock = await request.lockCommit(snapshot.value.pullRequest.headCommitId);
     if (!lock.isOk) {
@@ -233,9 +237,10 @@ async function attemptReview(request: ReviewRequest, services: ReviewServices): 
  * @returns How the review ended.
  */
 export async function reviewPullRequest(request: ReviewRequest, services: ReviewServices): Promise<ReviewOutcome> {
+    const logger = withName(services.logger, pullRequestNameOf(services.gateway.repository, request.pullRequestNumber));
     let { isNeeded } = request;
     for (let attempt = 0; attempt < RESTART_LIMIT; attempt += 1) {
-        const outcome = await attemptReview({ ...request, isNeeded }, services);
+        const outcome = await attemptReview({ ...request, isNeeded }, { ...services, logger });
         if (outcome.kind === "not-needed") {
             // There is a later start only after one that reviewed.
             return { hasStarted: attempt > 0, kind: "not-needed" };

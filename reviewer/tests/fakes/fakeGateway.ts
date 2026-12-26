@@ -145,6 +145,10 @@ export class FakeGateway implements ReviewGateway {
     }
 
     async updateCheck(checkId: number, output: CheckOutput): Promise<Result<void>> {
+        const failure = this.failures.get("updateCheck");
+        if (failure !== undefined) {
+            return { error: failure, isOk: false };
+        }
         this.#check(checkId).output = output;
         return succeed(undefined);
     }

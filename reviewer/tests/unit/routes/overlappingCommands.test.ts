@@ -35,7 +35,7 @@ async function aPollAtWork(t: TestContext, otherHeadCommitId = NEW_HEAD_COMMIT) 
         reviewEnd.resolve();
         return polling;
     };
-    return { claude: world.claude, context, endPoll, gateway: world.gateway, terminal };
+    return { claude: world.claude, context, endPoll, gateway: world.gateway, logger: world.logger, terminal };
 }
 
 function countPrinted(terminal: ScriptedTerminal, text: string): number {
@@ -82,13 +82,13 @@ for (const [name, command, number] of [
 }
 
 test("a second poll refuses while one runs, and the first one ends as usual", async (t) => {
-    const { claude, context, endPoll, terminal } = await aPollAtWork(t);
+    const { claude, context, endPoll, logger } = await aPollAtWork(t);
 
     const secondExitCode = await pollCommand.run([], context);
     const firstExitCode = await endPoll();
 
     assert.deepEqual([firstExitCode, secondExitCode], [0, 1]);
-    assert.equal(countPrinted(terminal, "Not started: another reviewer run"), 1);
+    assert.equal(logger.lines.filter((line) => line.startsWith("info poll not started: another reviewer run")).length, 1);
     assert.equal(claude.prompts.length, 1);
 });
 
