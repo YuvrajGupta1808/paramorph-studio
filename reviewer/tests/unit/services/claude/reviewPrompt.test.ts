@@ -106,7 +106,7 @@ test("the prompt still reports every change but a small fix, a chore or a docs c
 test("the prompt defines each severity: a secret is critical, and a bug or a broken rule is at least a warning", () => {
     const prompt = promptWith("");
 
-    assert.match(prompt, /- critical: real impact\. The change breaks something, loses data, is insecure, holds a secret or gets wrongly approved\./);
+    assert.match(prompt, /- critical: real impact\. The change breaks something, loses data, is insecure, holds a secret or lets a change be approved that should not be\./);
     assert.match(prompt, /- warning: not correct, but without that impact\. The change holds another bug, breaks a rule the Dev Bible states, or holds debug code, a skipped or deleted test, or a behaviour change without a test\. Each of these is at least a warning\./);
     assert.match(prompt, /- suggestion: a slight improvement to a change that is correct without it\./);
     assert.doesNotMatch(prompt, /blocking|advice/);
