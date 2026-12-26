@@ -83,7 +83,7 @@ Run every step from the repo's `reviewer/` folder with Node 24. Setup is the onl
    /opt/homebrew/opt/node@24/bin/node main.ts setup
    ```
 
-2. Create the App, generate a private key on its page, and install it on the repos that step 1 printed.
+2. Create the App, generate a private key on its page, and install it on the repos that step 1 printed. Keep the name Paramorph Code Reviewer: `merge-approved.sh` counts only reviews by the login that GitHub derives from it. An App with another name needs a change to `REVIEWER_LOGIN` in that script.
 3. Run setup with the App's ID. It asks for the `.pem` file, stores the key in the Keychain, lists which repos the App can reach, copies the program to Application Support, loads the LaunchAgent, and offers Claude Code deny rules for `reviewer accept` and for reading the key.
 
    ```bash

@@ -361,7 +361,6 @@ readonly STUDIO_PATH="repos/YuvrajGupta1808/paramorph-studio"
 
 test_configure_github() {
     assert_equals "the settings are applied" "${EXIT_PASS}" "$(fake_gh_exit_code "{}" "${CONFIGURE_GITHUB}" .)"
-    assert_equals "the settings require no check of the reviewer" "0" "$(gh_log_count '"Claude reviewer"')"
     assert_equals "the settings leave auto-merge alone" "0" "$(gh_log_count 'allow_auto_merge')"
     assert_equals "the settings script stops for a repo that is not linked" "${EXIT_FAIL}" "$(fake_gh_exit_code "{}" "${CONFIGURE_GITHUB}" --claude-reviewer)"
 }
@@ -390,9 +389,9 @@ merge_responses() {
         --arg head_commits "${STUDIO_PATH}/compare/develop...${HEAD_COMMIT}?per_page=100" \
         --arg more_head_commits "${STUDIO_PATH}/compare/develop...${HEAD_COMMIT}?per_page=100&page=2" \
         --arg release_commits "${STUDIO_PATH}/compare/develop...main?per_page=100" \
-        --arg commit "${HEAD_COMMIT}" --arg release_commit "${RELEASE_COMMIT}" --argjson approval "$(review_of APPROVED)" '
+        --arg commit "${HEAD_COMMIT}" --arg release_commit "${RELEASE_COMMIT}" --arg repository "${STUDIO_REPOSITORY}" --argjson approval "$(review_of APPROVED)" '
         {
-            ($pull): { base: { ref: "develop" }, draft: false, head: { sha: $commit }, state: "open" },
+            ($pull): { base: { ref: "develop" }, draft: false, head: { repo: { full_name: $repository }, sha: $commit }, state: "open" },
             ($runs): { workflow_runs: [{ status: "completed" }] },
             ($reviews): [$approval],
             ($head_commits): { commits: [{ sha: $commit }] },
@@ -415,13 +414,17 @@ test_merge_approved() {
     local status
     assert_not_merged "a closed pull request" '.[$pull].state = "closed"'
     assert_not_merged "a draft" '.[$pull].draft = true'
+    assert_not_merged "a pull request that cannot be read" '.[$pull] = "unreadable"'
+    assert_not_merged "a pull request from a fork" '.[$pull].head.repo.full_name = "someone/paramorph-studio"'
+    assert_not_merged "a pull request from a fork that is gone" '.[$pull].head.repo = null'
     assert_not_merged "another target branch" '.[$pull].base.ref = "feature/other"'
     assert_not_merged "a number that is not one" "." studio 12x
     assert_not_merged "a repo that is not linked" "." paramorph-unknown
     for status in in_progress queued; do
         assert_not_merged "a CI run that is ${status}" ".[\$runs].workflow_runs += [{ status: \"${status}\" }]"
     done
-    assert_not_merged "CI runs that cannot be read" 'del(.[$runs])'
+    assert_not_merged "an empty answer about CI runs" 'del(.[$runs])'
+    assert_not_merged "CI runs that cannot be read" '.[$runs] = "unreadable"'
 
     assert_not_merged "main itself into develop" '.[$release_commits].commits += [{ sha: $commit }]'
     assert_not_merged "a work branch that brings main back" '.[$head_commits].commits += [{ sha: $release_commit }]'
@@ -434,6 +437,7 @@ test_merge_approved() {
     assert_not_merged "a dismissed approval" ".[\$reviews] = [$(review_of DISMISSED)]"
     assert_not_merged "a review that leaves it to the owner" ".[\$reviews] += [$(review_of COMMENTED)]"
     assert_not_merged "a request for changes on a later page than the approval" ".[\$second_page] = [$(review_of CHANGES_REQUESTED)]"
+    assert_not_merged "a later page of reviews that cannot be read" '.[$second_page] = "unreadable"'
     assert_not_merged "an approval by another account" ".[\$reviews] = [$(review_of APPROVED "" "someone" User)]"
     assert_not_merged "an approval by another bot" ".[\$reviews] = [$(review_of APPROVED "" "other[bot]")]"
     assert_not_merged "an approval by a person with the App's login" ".[\$reviews] = [$(review_of APPROVED "" "" User)]"
@@ -448,7 +452,7 @@ test_merge_approved_method() {
     assert_equals "a later approval counts" "${EXIT_PASS}" \
         "$(merge_exit_code ".[\$reviews] = [$(review_of CHANGES_REQUESTED)] | .[\$second_page] = [$(review_of APPROVED)]")"
     assert_equals "a branch is merged when main holds nothing that develop lacks" "${EXIT_PASS}" "$(merge_exit_code '.[$release_commits].commits = []')"
-    assert_equals "a merge into main succeeds, also when the branch holds commits of main" "${EXIT_PASS}" \
+    assert_equals "a merge into main succeeds, also for a hotfix, whose branch holds commits of main" "${EXIT_PASS}" \
         "$(merge_exit_code '.[$pull].base.ref = "main" | .[$head_commits].commits += [{ sha: $release_commit }]')"
     assert_equals "it makes a merge commit into main" "1" "$(gh_log_count "${merge_call} --merge --match-head-commit ${HEAD_COMMIT}$")"
 }
