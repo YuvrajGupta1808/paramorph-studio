@@ -120,13 +120,44 @@ test("a push and an accept between the list and the lock: the accept stands", as
     assert.equal(world.gateway.latestCheckOn(NEW_HEAD_COMMIT)?.output.title, "Accepted by the owner");
 });
 
-test("a pull request whose lock cannot be taken is logged and left unreviewed, and the next one is reviewed", async () => {
+for (const [category, level] of [["held", "info"], ["unavailable", "error"]] as const) {
+    test(`a pull request whose lock is ${category} is logged as ${level} and left unreviewed, and the next one is reviewed`, async () => {
+        const world = worldWith([aPullRequest(), aPullRequest({ headCommitId: NEW_HEAD_COMMIT, number: 13 })]);
+
+        await poll(world, IDLE_STATE, async (repository, number) => (number === 12 ? fail(category, "no lock") : takeAnyLock(repository, number)));
+
+        assert.deepEqual(world.gateway.postedReviews.map((posted) => posted.pullRequestNumber), [13]);
+        assert.ok(world.logger.lines.includes(`${level} paramorph-core#12: not polled: no lock`));
+    });
+}
+
+/** @returns A lock that writes down when it is taken and released, and what it wrote. */
+function aRecordingLock() {
+    const events: string[] = [];
+    const lockPullRequest: PollServices["lockPullRequest"] = async (_repository, number) => {
+        events.push(`take ${number}`);
+        return succeed(async () => void events.push(`release ${number}`));
+    };
+    return { events, lockPullRequest };
+}
+
+test("a poll releases one pull request's lock before it takes the next one's", async () => {
     const world = worldWith([aPullRequest(), aPullRequest({ headCommitId: NEW_HEAD_COMMIT, number: 13 })]);
+    const { events, lockPullRequest } = aRecordingLock();
 
-    await poll(world, IDLE_STATE, async (repository, number) => (number === 12 ? fail("unavailable", "its lock is held") : takeAnyLock(repository, number)));
+    await poll(world, IDLE_STATE, lockPullRequest);
 
-    assert.deepEqual(world.gateway.postedReviews.map((posted) => posted.pullRequestNumber), [13]);
-    assert.ok(world.logger.lines.includes("error paramorph-core#12: not polled: its lock is held"));
+    assert.deepEqual(events, ["take 12", "release 12", "take 13", "release 13"]);
+});
+
+test("a review that ends in an exception releases its pull request's lock", async () => {
+    const world = worldWith([aPullRequest()]);
+    world.claude.review = () => Promise.reject(new Error("a bug"));
+    const { events, lockPullRequest } = aRecordingLock();
+
+    await assert.rejects(poll(world, IDLE_STATE, lockPullRequest), /a bug/);
+
+    assert.deepEqual(events, ["take 12", "release 12"]);
 });
 
 test("a poll that cannot be recorded is logged and ends as usual", async () => {

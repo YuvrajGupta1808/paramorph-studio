@@ -256,6 +256,18 @@ test("a target branch that moves before posting starts the review again", async 
     assert.match(world.gateway.latestCheckOn(HEAD_COMMIT)?.externalId ?? "", new RegExp(NEW_BASE_COMMIT));
 });
 
+test("a plan limit whose wait cannot be recorded is logged and leaves the check waiting", async () => {
+    const world = worldWith();
+    world.claude.answer = fail("plan-limit", "Claude Code reported a usage limit");
+    world.ledger.backOffUntil = async () => fail("unavailable", "the state is locked");
+
+    await review(world);
+
+    const check = world.gateway.latestCheckOn(HEAD_COMMIT);
+    assert.deepEqual([check?.status, check?.output.title], ["in_progress", "Waiting for Claude"]);
+    assert.ok(world.logger.lines.includes("error could not record the wait for Claude's plan limit: the state is locked"));
+});
+
 test("a posted review stands when its failed attempts cannot be cleared", async () => {
     const world = worldWith();
     world.ledger.clearAttempts = async () => fail("unavailable", "the state is locked");

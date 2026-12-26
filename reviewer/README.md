@@ -110,7 +110,7 @@ Setup writes a launcher to `~/Library/Application Support/claude-reviewer/bin/cl
 | `~/Library/Application Support/claude-reviewer/app/` | The installed copy the LaunchAgent runs |
 | `~/Library/Application Support/claude-reviewer/settings.json` | The App ID and the paths of Node, git and Claude Code |
 | `~/Library/Application Support/claude-reviewer/state.json` | Paused or not, the last poll, failed attempts, any plan-limit pause |
-| `~/Library/Application Support/claude-reviewer/locks/` | One lock for each pull request at work. If `review` or `accept` says that a run is in progress and none is, delete `<repo>-<number>.lock` here. `run.lock` and `state.lock` beside it guard the poll and `state.json` |
+| `~/Library/Application Support/claude-reviewer/locks/` | One lock for each pull request at work. If `review` or `accept` says that a run is in progress, check its process with `ps -p <process ID>` first. If that process is not the reviewer, delete the pull request's lock here, for example `paramorph-core-12.lock`. `run.lock` and `state.lock` beside it guard the poll and `state.json` |
 | `~/Library/LaunchAgents/com.paramorph.claude-reviewer.plist` | The LaunchAgent |
 | `~/Library/Logs/claude-reviewer/poll.log` | One line per event, with IDs only |
 | Keychain item `claude-reviewer` | The App key |

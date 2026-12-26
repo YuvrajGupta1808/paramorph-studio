@@ -114,7 +114,9 @@ async function pollRepository(repository: RepositoryIdentity, services: PollServ
     for (const { number } of pullRequests.value.filter((pull) => isPolledPullRequest(pull, repository))) {
         const lock = await services.lockPullRequest(repository, number);
         if (!lock.isOk) {
-            services.logger.error(`${repository.name}#${number}: not polled: ${lock.error.message}`);
+            // A review or an accept by hand is no error. A lock file that cannot be used is one.
+            const level = lock.error.category === "held" ? "info" : "error";
+            services.logger[level](`${repository.name}#${number}: not polled: ${lock.error.message}`);
             continue;
         }
         const canContinue = await pollPullRequest(repository, number, gateway, services).finally(lock.value);

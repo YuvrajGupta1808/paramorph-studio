@@ -73,6 +73,22 @@ async function tryCreate(lockFile: string): Promise<boolean> {
     }
 }
 
+async function deleteIfUnchanged(lockFile: string, expected: LockHolder | null, lastStartMilliseconds: number): Promise<void> {
+    const holder = await readHolder(lockFile, lastStartMilliseconds);
+    if (holder !== null && holder.processId === expected?.processId && holder.modifiedMilliseconds === expected.modifiedMilliseconds) {
+        await rm(lockFile, { force: true });
+    }
+}
+
+// The owner can delete a live lock by hand and another run can take it, so a release deletes only its own.
+async function tryTake(lockFile: string, lastStartMilliseconds: number): Promise<ReleaseLock | null> {
+    if (!(await tryCreate(lockFile))) {
+        return null;
+    }
+    const own = await readHolder(lockFile, lastStartMilliseconds);
+    return () => deleteIfUnchanged(lockFile, own, lastStartMilliseconds);
+}
+
 // Two runs can find the same dead lock. Only the one that holds the takeover file deletes it, and
 // only while it is still the same lock, so neither can delete the one the other has just taken.
 // One gap stays: a takeover file left by a run that died is read and then deleted, not in one step.
@@ -86,10 +102,7 @@ async function removeDeadLock(lockFile: string, dead: LockHolder, lastStartMilli
         return;
     }
     try {
-        const holder = await readHolder(lockFile, lastStartMilliseconds);
-        if (holder?.processId === dead.processId && holder.modifiedMilliseconds === dead.modifiedMilliseconds) {
-            await rm(lockFile, { force: true });
-        }
+        await deleteIfUnchanged(lockFile, dead, lastStartMilliseconds);
     } finally {
         await rm(takeoverFile, { force: true });
     }
@@ -97,18 +110,19 @@ async function removeDeadLock(lockFile: string, dead: LockHolder, lastStartMilli
 
 async function takeLock(lockFile: string, lastStartMilliseconds: number): Promise<Result<ReleaseLock>> {
     await mkdir(dirname(lockFile), { recursive: true });
-    const release = () => rm(lockFile, { force: true });
-    if (await tryCreate(lockFile)) {
+    const release = await tryTake(lockFile, lastStartMilliseconds);
+    if (release !== null) {
         return succeed(release);
     }
     const holder = await readHolder(lockFile, lastStartMilliseconds);
     if (holder?.isGone) {
         await removeDeadLock(lockFile, holder, lastStartMilliseconds);
-        if (await tryCreate(lockFile)) {
-            return succeed(release);
+        const releaseAfterTakeover = await tryTake(lockFile, lastStartMilliseconds);
+        if (releaseAfterTakeover !== null) {
+            return succeed(releaseAfterTakeover);
         }
     }
-    return fail("unavailable", `another reviewer run (process ${holder?.processId ?? "unknown"}) is in progress`);
+    return fail("held", `another reviewer run (process ${holder?.processId ?? "unknown"}) is in progress`);
 }
 
 /**
@@ -117,7 +131,7 @@ async function takeLock(lockFile: string, lastStartMilliseconds: number): Promis
  * @param lockFile Where the lock lives.
  * @param clock Tells the time.
  * @param readUptimeSeconds Tells how long the Mac has run since its last start.
- * @returns A function that releases the lock, or a failure while another run holds it or the file cannot be used.
+ * @returns A function that releases the lock, "held" while another run holds it, or "unavailable" when the file cannot be used.
  */
 export async function acquireFileLock(lockFile: string, clock: Clock = systemClock, readUptimeSeconds: () => number = uptime): Promise<Result<ReleaseLock>> {
     try {
