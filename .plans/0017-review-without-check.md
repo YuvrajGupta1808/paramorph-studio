@@ -31,7 +31,7 @@ So the merge script checks the approval, not GitHub. GitHub could check it only 
 - Pull request 26, the short protected list. Without it almost every change in this repo waits for the owner, and nearly nothing gets approved.
 - Pull request 36, which names the pull request in every log line. Merged.
 - Some of plan 2's steps before this plan's step 4. The start of "Steps" in [plan 2](0017-reviewer-comment-format.md) says which and why.
-- The rest of the parallel reviews before this plan's step 4: up to 12 reviews at once, together with the question before the lock, as one pull request. The owner asked for it early on 2026-12-26, so that reviews never become the bottleneck.
+- The rest of the parallel reviews before this plan's step 4: up to 12 reviews at once, together with the question before the lock, as one pull request. The owner asked for it early on 2026-12-26, so that reviews never become the bottleneck. The 12 is a constant and not a setting, because one Mac runs the reviewer.
 - Pull request 39, which tries a review again when Claude is overloaded. An overload does not count as a failed attempt. It has its own count for each head commit, with a limit of 12, so an overload that never ends does not start reviews for ever.
 
 The bot on the owner's Mac gets the version on `develop` as soon as the parallel reviews are in it, and again after step 4. The owner decided that on 2026-12-26, so that reviews show the new severities early. There is never a version in use that reviews one pull request at a time. Every version installed is exactly `develop`.
