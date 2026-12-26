@@ -93,6 +93,37 @@ test("a change fails after ten seconds when another run keeps the state, and cha
     });
 });
 
+test("a state that stays taken is reported in the words the README tells the owner to look for", async () => {
+    await withStore(async (store, stateFile) => {
+        await takeFileLock(`${stateFile}.lock`);
+
+        const updated = await store.update((state) => state);
+
+        assert.equal(updated.isOk ? null : updated.error.message, `the state was not changed: another reviewer run (process ${process.pid}) is in progress`);
+    });
+});
+
+for (const [failure, breakChange] of Object.entries<(store: StateStore, stateFile: string) => Promise<unknown>>({
+    "ends in an exception": (store) =>
+        store.update(() => {
+            throw new Error("a bug");
+        }),
+    "finds a damaged file": async (store, stateFile) => {
+        await writeFile(stateFile, '{"paused":"maybe"}');
+        return store.update((state) => state);
+    },
+})) {
+    test(`a change that ${failure} gives the lock back`, async () => {
+        await withStore(async (store, stateFile) => {
+            await breakChange(store, stateFile).catch(() => null);
+
+            const lock = await takeFileLock(`${stateFile}.lock`);
+
+            assert.equal(lock.isOk, true);
+        });
+    });
+}
+
 test("the ledger and the record of a poll report a state that stays taken, and never throw", async () => {
     await withStore(async (store, stateFile) => {
         await takeFileLock(`${stateFile}.lock`);

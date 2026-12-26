@@ -125,26 +125,26 @@ async function recordPoll(services: PollServices, summary: string): Promise<void
 /**
  * Runs one poll over every repo, unless the reviewer is paused or waiting out a plan limit.
  * @param services GitHub per repo, the state, the clock and the logger.
- * @returns A one-line summary of what the poll did.
+ * @returns A one-line summary of what the poll did, or a failure when the state cannot be read. Then it reviewed nothing.
  */
-export async function pollRepositories(services: PollServices): Promise<string> {
+export async function pollRepositories(services: PollServices): Promise<Result<string>> {
     const state = await services.loadState();
     if (!state.isOk) {
-        return `not polled: ${state.error.message}`;
+        return state;
     }
     if (state.value.paused) {
-        return "not polled: the reviewer is paused";
+        return succeed("not polled: the reviewer is paused");
     }
     const limitedUntil = state.value.limitedUntil;
     if (limitedUntil !== null && Date.parse(limitedUntil) > services.clock.now().getTime()) {
-        return `not polled: waiting for Claude's plan limit until ${limitedUntil}`;
+        return succeed(`not polled: waiting for Claude's plan limit until ${limitedUntil}`);
     }
     for (const repository of services.repositories) {
         if (!(await pollRepository(repository, services))) {
             await recordPoll(services, "stopped early: Claude's plan limit was reached");
-            return "stopped early: Claude's plan limit was reached";
+            return succeed("stopped early: Claude's plan limit was reached");
         }
     }
     await recordPoll(services, "polled every repo");
-    return "polled every repo";
+    return succeed("polled every repo");
 }

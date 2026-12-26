@@ -34,7 +34,7 @@ test("a lock that the disk does not release is logged, and the poll keeps its re
     assert.ok(world.logger.lines.includes("error paramorph-studio-12.lock was not released: its lock file cannot be used (EISDIR)"));
 });
 
-test("a poll whose state cannot be read reviews nothing and says why", async (t) => {
+test("a poll whose state cannot be read reviews nothing, logs an error and exits with a failure", async (t) => {
     const { context, remove, world } = await aCommandWorld();
     t.after(remove);
     world.gateway.pullRequests.set(12, aPullRequest({ baseRepository: REPOSITORY, headRepository: REPOSITORY }));
@@ -42,8 +42,9 @@ test("a poll whose state cannot be read reviews nothing and says why", async (t)
     // A folder in place of the file, so the disk refuses to read it.
     await mkdir(context.paths.stateFile, { recursive: true });
 
-    await pollCommand.run([], context);
+    const exitCode = await pollCommand.run([], context);
 
-    assert.deepEqual(world.logger.lines, ["info not polled: the state file cannot be used (EISDIR)"]);
+    assert.equal(exitCode, 1);
+    assert.deepEqual(world.logger.lines, ["error not polled: the state file cannot be used (EISDIR)"]);
     assert.equal(world.gateway.checks.length, 0);
 });

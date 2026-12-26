@@ -40,8 +40,8 @@ export type ReviewOutcome =
     | { kind: "not-needed" }
     | { kind: "waiting-for-ci" };
 
-/** The check's title when the pull request was closed during its review. A poll reads it to review again if it is reopened. */
-export const CLOSED_TITLE = "The pull request was closed during its review";
+/** The check's title when the pull request was closed before its review ended. A poll reads it to review again if it is reopened. */
+export const CLOSED_TITLE = "The pull request was closed before its review finished";
 
 type AttemptOutcome = ReviewOutcome | { kind: "restart" };
 
@@ -54,8 +54,8 @@ const ATTEMPT_LIMIT = 3;
 const PLAN_LIMIT_WAIT_MILLISECONDS = 30 * 60 * 1000;
 const WAITING_OUTPUT = { summary: "The review starts once ci / passed from GitHub Actions is green on this commit.", title: "Waiting for ci / passed" };
 
-// A check that cannot be updated stays as it was, which never passes: the failure is logged, not hidden.
-function logIfFailed(services: ReviewServices, result: Result<void>, action: string): void {
+// A check or a state that cannot be updated stays as it was, which never passes: the failure is logged, not hidden.
+function logIfFailed(services: ReviewServices, result: Result<unknown>, action: string): void {
     if (!result.isOk) {
         services.logger.error(`could not ${action}: ${result.error.message}`);
     }
@@ -103,9 +103,7 @@ async function handleFailure(services: ReviewServices, snapshot: PullRequestSnap
         return { error, hasGivenUp: false, kind: "failed" };
     }
     const attempt = await services.ledger.recordAttempt(reviewKeyOf(services, snapshot));
-    if (!attempt.isOk) {
-        services.logger.error(`could not record the failed attempt: ${attempt.error.message}`);
-    }
+    logIfFailed(services, attempt, "record the failed attempt");
     // A message can name a branch, and git allows "<" in branch names, so HTML is escaped.
     const message = escapeHtml(maskSecrets(error.message));
     if (attempt.isOk && attempt.value < ATTEMPT_LIMIT) {
@@ -122,9 +120,10 @@ async function handleFailure(services: ReviewServices, snapshot: PullRequestSnap
 }
 
 // It fails, because nothing was decided, and does not stay in progress for good.
-async function failClosedCheck(services: ReviewServices, checkId: number, pullRequestUrl: string): Promise<void> {
-    const failed = await services.gateway.completeCheck(checkId, "failure", { summary: "No review was posted.", title: CLOSED_TITLE }, pullRequestUrl);
-    logIfFailed(services, failed, "fail the check of a closed pull request");
+async function failClosedCheck(services: ReviewServices, snapshot: PullRequestSnapshot, checkId: number): Promise<ReviewOutcome> {
+    const failed = await services.gateway.completeCheck(checkId, "failure", { summary: "No review was posted.", title: CLOSED_TITLE }, snapshot.pullRequest.url);
+    // No poll tries a closed pull request again, so this counts no attempt and is reported at once.
+    return failed.isOk ? { kind: "closed" } : handleFailure(services, snapshot, null, failed.error);
 }
 
 // An earlier review can have left its check waiting, and no poll lists a closed pull request.
@@ -134,7 +133,7 @@ async function endClosedReview(services: ReviewServices, snapshot: PullRequestSn
         return handleFailure(services, snapshot, null, latest.error);
     }
     if (latest.value !== null && !latest.value.isCompleted) {
-        await failClosedCheck(services, latest.value.id, snapshot.pullRequest.url);
+        return failClosedCheck(services, snapshot, latest.value.id);
     }
     return { kind: "closed" };
 }
@@ -146,8 +145,7 @@ async function publish(services: ReviewServices, snapshot: PullRequestSnapshot, 
         return handleFailure(services, snapshot, checkId, current.error);
     }
     if (!current.value.pullRequest.isOpen) {
-        await failClosedCheck(services, checkId, snapshot.pullRequest.url);
-        return { kind: "closed" };
+        return failClosedCheck(services, snapshot, checkId);
     }
     if (!isSameSnapshot(snapshot, current.value)) {
         services.logger.info(`#${snapshot.pullRequest.number} moved during the review; starting again`);
