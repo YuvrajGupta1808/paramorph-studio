@@ -45,7 +45,7 @@ PARAMORPH_NODE_PATH=/opt/homebrew/opt/node@24/bin/node bash standards/scripts/te
 ```
 
 - Every script is safe to run again at any time.
-- `merge-approved.sh` stops for a draft, for a target branch other than `develop` or `main`, and while CI runs on the newest commit. GitHub refuses the merge while `ci / passed` is not green or a thread is open.
+- `merge-approved.sh` stops for a draft, for a target branch other than `develop` or `main`, for a pull request that brings `main` back into `develop`, and while CI runs on the newest commit. GitHub refuses the merge while `ci / passed` is not green or a thread is open.
 - Never edit a synced file inside a repo: the next sync overwrites it.
 - The nightly run in paramorph-studio checks for drift and fails on any.
 

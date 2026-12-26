@@ -6,7 +6,8 @@
 # Usage: merge-approved.sh <repo> <number>
 #   repo     "studio" or "." for the parent repo, or a submodule such as "core" or "paramorph-core"
 #   number   the pull request's number
-# It squashes into develop. It makes a merge commit into main, and from main into develop.
+# It squashes into develop and makes a merge commit into main. It stops for a pull request that brings
+# main back into develop, because the owner merges that one by hand.
 # GitHub itself refuses while "ci / passed" is not green or a thread is open.
 set -euo pipefail
 
@@ -37,11 +38,8 @@ target_for() {
     echo "${name#"${REPOSITORY_PREFIX}"}"
 }
 
-# A squash of main into develop would leave main's commits out of develop.
 merge_method_for() {
     local base="$1"
-    local head="$2"
-    local release_head="$3"
     if [ "${base}" = "${RELEASE_BRANCH}" ]; then
         echo "--merge"
         return
@@ -49,11 +47,27 @@ merge_method_for() {
     if [ "${base}" != "${INTEGRATION_BRANCH}" ]; then
         fail "only pull requests into ${INTEGRATION_BRANCH} or ${RELEASE_BRANCH} are merged, not into '${base}'"
     fi
-    if [ "${head}" = "${release_head}" ]; then
-        echo "--merge"
-        return
-    fi
     echo "--squash"
+}
+
+commits_missing_from_develop() {
+    local repository="$1"
+    local head="$2"
+    gh api --paginate "repos/${repository}/compare/${INTEGRATION_BRANCH}...${head}?per_page=100" --jq '.commits[].sha'
+}
+
+# A squash would leave main's commits out of develop. It compares commits and not branch names,
+# because a work branch can bring main back too.
+require_no_release_commits() {
+    local repository="$1"
+    local head_commit="$2"
+    local head_commits release_commits shared_commits
+    head_commits="$(commits_missing_from_develop "${repository}" "${head_commit}")"
+    release_commits="$(commits_missing_from_develop "${repository}" "${RELEASE_BRANCH}")"
+    shared_commits="$(comm -12 <(sort <<< "${head_commits}") <(sort <<< "${release_commits}"))"
+    if [ -n "${shared_commits}" ]; then
+        fail "${head_commit} brings ${RELEASE_BRANCH} back into ${INTEGRATION_BRANCH}; the owner merges it by hand, with a merge commit"
+    fi
 }
 
 # After the target branch is edited, the old green "ci / passed" stays the newest one until the new run reports.
@@ -95,17 +109,20 @@ main() {
         usage
     fi
     local number="$2"
-    local repository pull state is_draft base head head_commit method
+    local repository pull state is_draft base head_commit method
     repository="$(github_repository_for "$(target_for "$1")")"
-    pull="$(gh api "repos/${repository}/pulls/${number}" --jq '"\(.state) \(.draft) \(.base.ref) \(.head.repo.full_name):\(.head.ref) \(.head.sha)"')"
-    read -r state is_draft base head head_commit <<< "${pull}"
+    pull="$(gh api "repos/${repository}/pulls/${number}" --jq '"\(.state) \(.draft) \(.base.ref) \(.head.sha)"')"
+    read -r state is_draft base head_commit <<< "${pull}"
     if [ "${state}" != "${OPEN_STATE}" ]; then
         fail "${repository}#${number} is not open"
     fi
     if [ "${is_draft}" != "false" ]; then
         fail "${repository}#${number} is a draft"
     fi
-    method="$(merge_method_for "${base}" "${head}" "${repository}:${RELEASE_BRANCH}")"
+    method="$(merge_method_for "${base}")"
+    if [ "${base}" = "${INTEGRATION_BRANCH}" ]; then
+        require_no_release_commits "${repository}" "${head_commit}"
+    fi
     require_finished_ci "${repository}" "${head_commit}"
     require_approval "${repository}" "${number}" "${head_commit}"
     gh pr merge "${number}" --repo "${repository}" "${method}" --match-head-commit "${head_commit}"

@@ -304,7 +304,7 @@ test_clear_archived_plans() {
 # Puts a fake gh first on the PATH. It logs every call and its input. For "gh api <path>" it
 # answers from FAKE_GH_RESPONSES, a JSON object of path to body, applying any --jq filter,
 # so the scripts run without GitHub. With --paginate it also answers "<path>&page=2", as real gh
-# does: each page through the filter on its own.
+# does: each page through the filter on its own. The body "unreadable" makes the call fail.
 install_fake_gh() {
     local bin_directory="${WORK_DIRECTORY}/fake-bin"
     mkdir -p "${bin_directory}"
@@ -330,6 +330,9 @@ for argument in "$@"; do
 done
 for page in "${pages[@]}"; do
     body="$(jq --compact-output --arg path "${path}${page}" '.[$path] // empty' <<< "${FAKE_GH_RESPONSES:-{\}}")"
+    if [ "${body}" = '"unreadable"' ]; then
+        exit 1
+    fi
     if [ -n "${body}" ]; then
         jq --raw-output "${filter:-.}" <<< "${body}"
     fi
@@ -365,6 +368,7 @@ test_configure_github() {
 
 readonly HEAD_COMMIT="aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
 readonly OLD_COMMIT="bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+readonly RELEASE_COMMIT="cccccccccccccccccccccccccccccccccccccccc"
 readonly REVIEWER_LOGIN="paramorph-code-reviewer[bot]"
 readonly STUDIO_REPOSITORY="YuvrajGupta1808/paramorph-studio"
 
@@ -374,19 +378,25 @@ review_of() {
         '{ commit_id: $commit, state: $state, user: { login: $login, type: $type } }'
 }
 
-# Builds the answers for an approved pull request 12 with finished CI. $1 is a jq filter that
-# changes them: $pull, $runs, $reviews and $second_page name their paths.
+# Builds the answers for an approved pull request 12 with finished CI, in a repo whose main holds a
+# commit that develop lacks. $1 is a jq filter that changes them: $pull, $runs, $reviews, $second_page,
+# $head_commits, $more_head_commits and $release_commits name their paths.
 merge_responses() {
     jq --null-input --compact-output \
         --arg pull "${STUDIO_PATH}/pulls/12" \
         --arg runs "${STUDIO_PATH}/actions/workflows/ci.yml/runs?head_sha=${HEAD_COMMIT}&per_page=100" \
         --arg reviews "${STUDIO_PATH}/pulls/12/reviews?per_page=100" \
         --arg second_page "${STUDIO_PATH}/pulls/12/reviews?per_page=100&page=2" \
-        --arg commit "${HEAD_COMMIT}" --arg repository "${STUDIO_REPOSITORY}" --argjson approval "$(review_of APPROVED)" '
+        --arg head_commits "${STUDIO_PATH}/compare/develop...${HEAD_COMMIT}?per_page=100" \
+        --arg more_head_commits "${STUDIO_PATH}/compare/develop...${HEAD_COMMIT}?per_page=100&page=2" \
+        --arg release_commits "${STUDIO_PATH}/compare/develop...main?per_page=100" \
+        --arg commit "${HEAD_COMMIT}" --arg release_commit "${RELEASE_COMMIT}" --argjson approval "$(review_of APPROVED)" '
         {
-            ($pull): { base: { ref: "develop" }, draft: false, head: { ref: "fix/x", repo: { full_name: $repository }, sha: $commit }, state: "open" },
+            ($pull): { base: { ref: "develop" }, draft: false, head: { sha: $commit }, state: "open" },
             ($runs): { workflow_runs: [{ status: "completed" }] },
-            ($reviews): [$approval]
+            ($reviews): [$approval],
+            ($head_commits): { commits: [{ sha: $commit }] },
+            ($release_commits): { commits: [{ sha: $release_commit }] }
         } | '"${1:-.}"
 }
 
@@ -413,6 +423,12 @@ test_merge_approved() {
     done
     assert_not_merged "CI runs that cannot be read" 'del(.[$runs])'
 
+    assert_not_merged "main itself into develop" '.[$release_commits].commits += [{ sha: $commit }]'
+    assert_not_merged "a work branch that brings main back" '.[$head_commits].commits += [{ sha: $release_commit }]'
+    assert_not_merged "a work branch with main's commit on a later page" '.[$more_head_commits] = { commits: [{ sha: $release_commit }] }'
+    assert_not_merged "commits of the branch that cannot be read" '.[$head_commits] = "unreadable"'
+    assert_not_merged "commits of main that cannot be read" '.[$release_commits] = "unreadable"'
+
     assert_not_merged "no review" '.[$reviews] = []'
     assert_not_merged "a review of an older commit" ".[\$reviews] = [$(review_of APPROVED "${OLD_COMMIT}")]"
     assert_not_merged "a dismissed approval" ".[\$reviews] = [$(review_of DISMISSED)]"
@@ -425,19 +441,16 @@ test_merge_approved() {
 
 test_merge_approved_method() {
     local merge_call="CALL pr merge 12 --repo ${STUDIO_REPOSITORY}"
-    local from_main='.[$pull].base.ref = "develop" | .[$pull].head.ref = "main"'
 
     assert_equals "an approved pull request is merged" "${EXIT_PASS}" "$(merge_exit_code)"
     assert_equals "it is squashed into develop, at the approved commit, with no other option" "1" "$(gh_log_count "${merge_call} --squash --match-head-commit ${HEAD_COMMIT}$")"
 
     assert_equals "a later approval counts" "${EXIT_PASS}" \
         "$(merge_exit_code ".[\$reviews] = [$(review_of CHANGES_REQUESTED)] | .[\$second_page] = [$(review_of APPROVED)]")"
-    assert_equals "a merge into main succeeds" "${EXIT_PASS}" "$(merge_exit_code '.[$pull].base.ref = "main" | .[$pull].head.ref = "develop"')"
+    assert_equals "a branch is merged when main holds nothing that develop lacks" "${EXIT_PASS}" "$(merge_exit_code '.[$release_commits].commits = []')"
+    assert_equals "a merge into main succeeds, also when the branch holds commits of main" "${EXIT_PASS}" \
+        "$(merge_exit_code '.[$pull].base.ref = "main" | .[$head_commits].commits += [{ sha: $release_commit }]')"
     assert_equals "it makes a merge commit into main" "1" "$(gh_log_count "${merge_call} --merge --match-head-commit ${HEAD_COMMIT}$")"
-    assert_equals "a merge of main into develop succeeds" "${EXIT_PASS}" "$(merge_exit_code "${from_main}")"
-    assert_equals "it makes a merge commit from main into develop" "1" "$(gh_log_count "${merge_call} --merge --match-head-commit ${HEAD_COMMIT}$")"
-    assert_equals "a merge of a fork's main into develop succeeds" "${EXIT_PASS}" "$(merge_exit_code "${from_main} | .[\$pull].head.repo.full_name = \"someone/paramorph-studio\"")"
-    assert_equals "it squashes a fork's main into develop" "1" "$(gh_log_count "${merge_call} --squash ")"
 }
 
 # Prints the App ID a ruleset accepts "ci / passed" from.
