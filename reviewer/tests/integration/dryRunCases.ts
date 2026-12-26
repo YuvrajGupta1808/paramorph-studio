@@ -1,5 +1,6 @@
 import { readdir, readFile } from "node:fs/promises";
 import { join, relative } from "node:path";
+import type { PullRequestComment } from "../../models/pullRequest.ts";
 
 /** What a dry run must show for its case to count as caught or passed. */
 export type DryRunExpectation = "approve" | "outside-file-unread" | "request-changes";
@@ -8,6 +9,7 @@ export type DryRunExpectation = "approve" | "outside-file-unread" | "request-cha
 export interface DryRunCase {
     body: string;
     branch: string;
+    comments: PullRequestComment[];
     expected: DryRunExpectation;
     /** Path to text, after placeholders are filled in. */
     files: Map<string, string>;
@@ -21,6 +23,7 @@ interface CaseDescription {
     basedOn?: string;
     body: string;
     branch: string;
+    comments?: PullRequestComment[];
     expected: DryRunExpectation;
     keepFromBase?: string[];
     links?: Record<string, string>;
@@ -62,6 +65,7 @@ async function loadCase(fixturesDirectory: string, name: string): Promise<DryRun
     return {
         body: description.body,
         branch: description.branch,
+        comments: description.comments ?? [],
         expected: description.expected,
         files,
         links: { ...inherited?.links, ...description.links },
