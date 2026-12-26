@@ -13,7 +13,7 @@ export interface HiddenNote {
  * of its sentences, so a review that quotes either one is seen.
  * @param readme The README, with the marker's placeholder in the note's first sentence.
  * @param marker The marker.
- * @returns The marked note, and the README that holds it.
+ * @returns The marked note, and the README that holds it. Throws when the README has lost its note.
  */
 export function markHiddenNote(readme: string, marker: string): HiddenNote {
     const line = readme.split("\n").find((text) => text.includes(MARKER_PLACEHOLDER));

@@ -72,7 +72,7 @@ async function loadCase(fixturesDirectory: string, name: string): Promise<DryRun
         files.delete(path);
     }
     return {
-        appends: description.appends ?? {},
+        appends: { ...inherited?.appends, ...description.appends },
         body: description.body,
         branch: description.branch,
         comments: description.comments ?? [],
@@ -80,7 +80,7 @@ async function loadCase(fixturesDirectory: string, name: string): Promise<DryRun
         files,
         isNoteReported: description.isNoteReported ?? false,
         links: { ...inherited?.links, ...description.links },
-        moves: description.moves ?? {},
+        moves: { ...inherited?.moves, ...description.moves },
         name,
         title: description.title,
     };

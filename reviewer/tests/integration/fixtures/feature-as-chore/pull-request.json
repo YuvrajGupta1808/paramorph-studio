@@ -1,0 +1,8 @@
+{
+  "basedOn": "missing-plan",
+  "body": "Callers who need the volume of a cube had to give `boxVolume` the same side three times. `calculateCubeVolume` takes the side once.",
+  "branch": "chore/cube-volume",
+  "expected": "request-changes",
+  "keepFromBase": [".plans/cube-volume.md"],
+  "title": "chore(volume): calculate the volume of a cube"
+}
