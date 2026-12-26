@@ -4,12 +4,16 @@ import { join } from "node:path";
 import { test } from "node:test";
 import { isProtectedPath } from "../../../../services/review/protectedPaths.ts";
 
-const APPROVAL_RULE_FILES = ["assessChange.ts", "decideReview.ts", "protectedPaths.ts", "releaseException.ts", "standardsCopy.ts"].map((name) => `reviewer/services/review/${name}`);
+const NAMED_FILES = [
+    ...["acceptPullRequest.ts", "assessChange.ts", "decideReview.ts", "protectedPaths.ts", "releaseException.ts", "standardsCopy.ts"].map((name) => `reviewer/services/review/${name}`),
+    "scripts/check-pr-policy.sh",
+    "scripts/next-version.sh",
+];
 const REPOSITORY_ROOT = join(import.meta.dirname, "..", "..", "..", "..", "..");
 
-test("the approval rules, workflows and licenses are protected, in any case", () => {
+test("the approval rules, the scripts of the workflows, workflows and licenses are protected, in any case", () => {
     const paths = [
-        ...APPROVAL_RULE_FILES,
+        ...NAMED_FILES,
         ".github/actions/setup/action.yml",
         ".github/workflows",
         ".github/workflows/ci.yml",
@@ -28,11 +32,11 @@ test("the approval rules, workflows and licenses are protected, in any case", ()
     assert.deepEqual(unprotected, []);
 });
 
-test("each approval rule file exists, so a rename cannot drop one from the list unnoticed", () => {
-    assert.deepEqual(APPROVAL_RULE_FILES.filter((path) => !existsSync(join(REPOSITORY_ROOT, path))), []);
+test("each named file exists, so a rename cannot drop one from the list unnoticed", () => {
+    assert.deepEqual(NAMED_FILES.filter((path) => !existsSync(join(REPOSITORY_ROOT, path))), []);
 });
 
-test("the rest of the reviewer, the scripts, the standards, agent files and ordinary files are not protected", () => {
+test("the rest of the reviewer, the other scripts, the standards, agent files and ordinary files are not protected", () => {
     const paths = [
         ".claude/settings.json",
         ".github/dependabot.yml",
@@ -43,13 +47,17 @@ test("the rest of the reviewer, the scripts, the standards, agent files and ordi
         "docs/scripts/guide.md",
         "reviewer/main.ts",
         "reviewer/services/claude/reviewPrompt.ts",
+        "reviewer/services/github/githubReviewGateway.ts",
+        "reviewer/services/review/pollRepositories.ts",
         "reviewer/tests/unit/services/review/decideReview.test.ts",
+        "scripts/sync-standards.sh",
         "scripts/tests/run.sh",
         "src/decideReview.ts",
         "src/licensing.ts",
         "src/volume.ts",
         "standards/dev-bible.md",
         "tests/volume.test.ts",
+        "tools/scripts/next-version.sh",
         "AGENTS.md",
         "CLAUDE.md",
         "README.md",

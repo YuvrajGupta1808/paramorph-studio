@@ -21,7 +21,7 @@ A LaunchAgent runs a poll every 2 minutes. A poll takes each open, non-draft pul
 | A protected file changed, more than 3,000 lines changed, or something was not judged | Comment | `action_required` |
 | Anything else | Approve | `success` |
 
-- Protected: the reviewer's approval rules (`assessChange.ts`, `decideReview.ts`, `protectedPaths.ts`, `releaseException.ts` and `standardsCopy.ts` in `reviewer/services/review/`), and at any depth `.github/workflows/`, `.github/actions/` and license files. The reviewer decides on every other file itself, its own prompt and code included.
+- Protected: the reviewer's approval rules (`acceptPullRequest.ts`, `assessChange.ts`, `decideReview.ts`, `protectedPaths.ts`, `releaseException.ts` and `standardsCopy.ts` in `reviewer/services/review/`), `scripts/check-pr-policy.sh` and `scripts/next-version.sh`, which the workflows run, and at any depth `.github/workflows/`, `.github/actions/` and license files. The reviewer decides on every other file itself, its own prompt and code included.
 - Not judged: anything Claude lists as not judged, every binary file, every changed submodule pin, a diff cut at the 600 KB prompt limit, and a target branch with no `CLAUDE.md`.
 - Exemption: every changed file is an exact copy of what `scripts/sync-standards.sh` writes from paramorph-studio's `main`. Such a pull request passes without Claude. In a mixed change, the exact copies do not count as protected.
 - Exemption: a `develop` to `main` pull request in which every commit came from a merged pull request that passed this check. It passes without Claude.
