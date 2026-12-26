@@ -67,7 +67,8 @@ function unjudgedSections(notJudged: UnjudgedArea[]): string[] {
     if (notJudged.length === 0) {
         return [];
     }
-    const lines = notJudged.map((area) => `- ${area.file === null ? "" : `${showName(area.file)}: `}${quoteProse(area.reason)}`);
+    // Each line starts with words of its own, so that a reason cannot open a heading or a list.
+    const lines = notJudged.map((area) => `- ${area.file === null ? "The change" : showName(area.file)}: ${quoteProse(area.reason)}`);
     return [`### Not judged\n\n${lines.join("\n")}`];
 }
 

@@ -106,6 +106,18 @@ test("finding names, texts and reasons cannot open HTML in the report", () => {
     assert.ok(report.body.includes(toInlineCode("docs/b`c.md")));
 });
 
+test("a reason in the report draws no Markdown", () => {
+    const report = reportFor([], { findings: [], notJudged: [{ file: "docs/logo.png", reason: "[x](y) *z*" }] });
+
+    assert.ok(report.body.includes(`- ${toInlineCode("docs/logo.png")}: \\[x\\](y) \\*z\\*`));
+});
+
+test("a reason without a file stands behind fixed words, so it cannot open a heading", () => {
+    const report = reportFor([], { findings: [], notJudged: [{ file: null, reason: "# Title" }] });
+
+    assert.match(report.body, /^- The change: # Title$/m);
+});
+
 test("a private key header in a file name masks only that name, never the names after it", () => {
     const report = reportFor([".github/workflows/a-----BEGIN PRIVATE KEY-----", LATER_FILE, ".github/workflows/z-----END PRIVATE KEY-----"]);
 
