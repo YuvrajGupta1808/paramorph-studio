@@ -18,6 +18,12 @@ test("the report lists critical findings, warnings, suggestions and what was not
     assert.equal(report.checkOutput.summary, report.body);
 });
 
+test("a severity without findings gets no heading", () => {
+    const report = reportFor([], { findings: [aFinding()], notJudged: [] });
+
+    assert.deepEqual(report.body.match(/^### .*$/gm), ["### Warnings"]);
+});
+
 test("the report masks a private key quoted as evidence", () => {
     const report = reportWith("-----BEGIN RSA PRIVATE KEY-----\nMIIEfake\n-----END RSA PRIVATE KEY-----");
 
