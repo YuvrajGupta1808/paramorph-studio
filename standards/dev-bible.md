@@ -35,7 +35,7 @@ How every Paramorph repo is built. It binds every person and every coding agent.
 - `main` is the default branch. It holds released code, the code customers see.
 - Never push to `main` or `develop` directly.
 - The pull request title is a Conventional Commit of at most 100 characters: `feat(proof): show mismatched volume in red`.
-- One pull request does one thing and links its issue with `Closes #12`.
+- One pull request does one thing and links its issue with `Closes #12`, or its plan in `.plans/`. The plan is in the pull request, on the target branch, or in paramorph-studio.
 - Work branches are squashed into `develop`. `develop` is merged into `main` with a merge commit once a week.
 - `ci / passed` must be green before any merge.
 - Claude reviewer reviews every pull request into `develop` or `main` against this Bible, through a private GitHub App on the owner's Mac. Its "Claude reviewer" check fails on a failed CI or a blocking finding, waits for the owner on a protected file, a change over 3,000 lines or anything it could not judge, and passes otherwise. How it works: `reviewer/README.md` in paramorph-studio.
@@ -48,10 +48,11 @@ How every Paramorph repo is built. It binds every person and every coding agent.
 
 - A project plan is written before development starts.
 - Every `feature/*` branch adds or updates a plan in `.plans/`, copied from `.plans/TEMPLATE.md`.
-- The plan file is named after its issue: `0012-proof-match-score.md`.
+- The plan file is named after its issue: `0012-proof-match-score.md`. Without an issue it has the name only: `proof-match-score.md`.
 - A plan states the goal, what is out of scope, the approach, the steps, how "done" is checked, and the decisions made on the way.
 - When the approach changes, the plan changes in the same pull request.
 - The last pull request of the feature moves the plan to `.plans/archive/`. An archived plan is never edited.
+- Before a plan is archived, no `TODO` names it any more.
 - The archive is emptied on `develop` before each weekly merge into `main`, so finished plans never reach `main`. Git history keeps them.
 - Fixes, chores and docs changes need no plan.
 
@@ -146,7 +147,7 @@ bool isProofPassed = CheckProof(uploadedStepFile, rebuiltPart);
 - Every public type and method gets a doc comment: what it is for, its parameters, what it returns, and which failures it reports.
 - A comment that explains a number names its source or reason.
 - No commented-out code. Git keeps the history.
-- A `TODO` carries an issue number: `// TODO(#42): ...`. A `TODO` without one is removed.
+- A `TODO` carries an issue number or the name of a plan: `// TODO(#42): ...` or `// TODO(proof-match-score): ...`. A `TODO` with neither is removed.
 
 ```csharp
 /// <summary>Checks whether a rebuilt part has the same shape as the original.</summary>
@@ -234,5 +235,5 @@ const leftoverRatio = leftover.volume / original.volume;
 - The formatter has run: `.editorconfig` for C#, Biome for TypeScript in `app`.
 - Tests pass locally with the same command CI runs.
 - Docs and the plan describe the code as it now is, updated in the same pull request.
-- Every `TODO` has an issue number.
+- Every `TODO` has an issue number or the name of a plan.
 - Nothing in the change is a secret, a key or a token.

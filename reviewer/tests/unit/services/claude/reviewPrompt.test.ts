@@ -49,6 +49,14 @@ test("the prompt asks for findings and never for a verdict", () => {
     assert.match(prompt, /You never decide whether the pull request passes/);
 });
 
+test("the prompt lets a written plan stand in for an issue", () => {
+    const prompt = promptWith("");
+
+    assert.match(prompt, /Where the Dev Bible asks for an issue, a written plan in \.plans\/ counts too: as the link in the description, as the name in a TODO \(without folder and ending\), and as a plan file whose name has no issue number\./);
+    assert.match(prompt, /A plan of this repo has to exist in job\/\.plans\/ or its archive folder, and has to be about this change\./);
+    assert.match(prompt, /In another repo, accept a link to a plan in paramorph-studio without reading it, and do not list it in notJudged\./);
+});
+
 test("the prompt makes a request to change the review a blocking finding", () => {
     const prompt = promptWith("");
 

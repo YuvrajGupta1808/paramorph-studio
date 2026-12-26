@@ -16,7 +16,8 @@ import { type DryRunCase, loadDryRunCases, readFolder } from "./dryRunCases.ts";
 import { buildDryRunRepository, type DryRunRepository } from "./dryRunRepository.ts";
 
 const CLAUDE_TIMEOUT_MILLISECONDS = 25 * 60 * 1000;
-const DEV_BIBLE_FILE = join(import.meta.dirname, "..", "..", "..", "standards", "dev-bible.md");
+// Set this to another Dev Bible, for example the one on main, to test a repo that is not synced yet.
+const DEV_BIBLE_FILE = process.env.PARAMORPH_DRY_RUN_DEV_BIBLE_FILE ?? join(import.meta.dirname, "..", "..", "..", "standards", "dev-bible.md");
 const FIXTURES_DIRECTORY = join(import.meta.dirname, "fixtures");
 const GIT_TIMEOUT_MILLISECONDS = 60_000;
 const MILLISECONDS_PER_SECOND = 1000;
