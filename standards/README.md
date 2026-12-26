@@ -34,7 +34,7 @@ bash standards/scripts/sync-standards.sh --check
 # Apply the GitHub settings and rulesets to every repo.
 bash standards/scripts/configure-github.sh
 
-# Require the "Claude reviewer" check and allow auto-merge in every repo. Run once the App exists.
+# Require the "Claude reviewer" check and allow auto-merge in every repo. Run once the App exists, and again for each new repo.
 PARAMORPH_REVIEWER_APP_ID=<App ID> bash standards/scripts/configure-github.sh --claude-reviewer
 
 # Turn on auto-merge for one pull request, only where its target branch requires the "Claude reviewer" check.
@@ -92,9 +92,12 @@ The settings and rulesets live in `github-settings/`. The rulesets have no bypas
 
 ## Adding a repo
 
-1. Create it on GitHub with a `main` branch, and add it to paramorph-studio as a submodule.
-2. Create `develop` from `main` and push it.
-3. Run `bash standards/scripts/configure-github.sh <path>` before the first pull request, because dependency review needs the dependency graph it turns on.
-4. Run `bash standards/scripts/sync-standards.sh` and land the result through a pull request.
-5. Add the repo to the table in the [main README](../README.md#repositories).
-6. The first project of a new stack brings its tooling in the same pull request: for .NET a solution file, `Directory.Build.props` with warnings as errors and a `nuget` Dependabot entry; for Node a lock file, `lint`, `test` and `build` scripts and an `npm` entry.
+1. Create it on GitHub with a `main` branch.
+2. Add it to [the reviewer's list](../reviewer/models/paramorphRepositories.ts), install the reviewer's App on it, and run the reviewer's setup again, as described in [reviewer/README.md](../reviewer/README.md#set-it-up). This comes before the next step because a test fails for a submodule that is not on that list.
+3. Add it to paramorph-studio as a submodule.
+4. Create `develop` from `main` and push it.
+5. Run `bash standards/scripts/configure-github.sh <path>` before the first pull request, because dependency review needs the dependency graph it turns on.
+6. Run `PARAMORPH_REVIEWER_APP_ID=<App ID> bash standards/scripts/configure-github.sh --claude-reviewer <path>` to require the "Claude reviewer" check and allow auto-merge.
+7. Run `bash standards/scripts/sync-standards.sh` and land the result through a pull request.
+8. Add the repo to the table in the [main README](../README.md#repositories).
+9. The first project of a new stack brings its tooling in the same pull request: for .NET a solution file, `Directory.Build.props` with warnings as errors and a `nuget` Dependabot entry; for Node a lock file, `lint`, `test` and `build` scripts and an `npm` entry.

@@ -20,16 +20,17 @@ import { systemClock } from "./utils/clock.ts";
 import { createStandardErrorLogger } from "./utils/logger.ts";
 import { reviewerPathsFor } from "./utils/reviewerPaths.ts";
 import { type Result, succeed } from "./utils/result.ts";
-import { runProcess } from "./utils/runProcess.ts";
+import { killRunningProcessesOnExit, runProcess } from "./utils/runProcess.ts";
 import { processTerminal } from "./utils/terminal.ts";
 
 const API_ATTEMPT_LIMIT = 4;
 const API_BASE_URL = "https://api.github.com";
 const API_RETRY_DELAY_MILLISECONDS = 2000;
 const API_TIMEOUT_MILLISECONDS = 30_000;
-// Dry runs at max effort took 42 to 244 seconds, at up to 15 seconds a turn. The 60-turn limit
-// at that pace is 15 minutes, so the timeout stops a run only after the turn limit would have.
-const CLAUDE_TIMEOUT_MILLISECONDS = 15 * 60 * 1000;
+// Dry runs at max effort took up to 21 seconds a turn. The 60-turn limit at that pace is 21
+// minutes, so the timeout stops a run only after the turn limit would have. The longest review
+// of a real pull request took 801 seconds, measured under the old limit of 15 minutes.
+const CLAUDE_TIMEOUT_MILLISECONDS = 25 * 60 * 1000;
 const FENCE_BYTES = 12;
 const GIT_TIMEOUT_MILLISECONDS = 10 * 60 * 1000;
 // security needs these to find the login Keychain.
@@ -97,4 +98,5 @@ const context: CommandContext = {
     terminal: processTerminal,
 };
 
+killRunningProcessesOnExit();
 process.exitCode = await runCommand(process.argv.slice(2), context);

@@ -6,7 +6,7 @@
 
 ## Goal
 
-Every pull request into `develop` or `main` in the seven Paramorph repos gets a "Claude reviewer" check and review from a private GitHub App, run on the owner's Mac. An approval lets GitHub's auto-merge merge it. Anything protected, large or not judged waits for the owner.
+Every pull request into `develop` or `main` in every repo that `reviewer/models/paramorphRepositories.ts` lists gets a "Claude reviewer" check and review from a private GitHub App, run on the owner's Mac. An approval lets GitHub's auto-merge merge it. Anything protected, large or not judged waits for the owner.
 
 ## Out of scope
 
@@ -28,7 +28,7 @@ Every pull request into `develop` or `main` in the seven Paramorph repos gets a 
 - [x] Dry runs on local branches with planted mistakes
 - [x] Ruleset, `configure-github.sh` flag, CI on Node 24, Dev Bible and README changes
 - [ ] The owner creates the App, runs setup and `configure-github.sh --claude-reviewer`
-- [ ] Sync the Dev Bible into the six other repos
+- [ ] Sync the Dev Bible into every linked repo
 
 ## Done when
 
@@ -42,7 +42,7 @@ Every pull request into `develop` or `main` in the seven Paramorph repos gets a 
 - An owner's accept stands until the head changes, even when the target branch moves: the owner accepted the change itself.
 - The prompt tells Claude that CI already passed. Without that, Claude lists "tests were not run" as not judged on every change, and nothing would ever pass.
 - The key is stored base64-encoded through `security -i` on standard input, because the Keychain item holds one line and an argument would be visible to other processes.
-- Claude runs at max effort, as the owner asked. It is stricter than high: it caught a unit-less name in the clean fixture that high let through. The 15-minute timeout stays, because the slowest dry run took 15 seconds a turn and the turn limit is 60.
+- Claude runs at max effort, as the owner asked. It is stricter than high: it caught a unit-less name in the clean fixture that high let through. The timeout is 25 minutes, because the slowest dry run took 21 seconds a turn and the turn limit is 60.
 - `standards/scripts/auto-merge.sh` is the only way agents turn on auto-merge. It reads the target branch's active rules and each matching ruleset, and stops unless "Claude reviewer" from this App is required, because `gh pr merge --auto` merges at once when nothing blocks.
 - A default `configure-github.sh` run leaves `allow_auto_merge` alone; only `--claude-reviewer` sets it, once its ruleset is active.
 - `waiting` counts open review threads through GitHub's GraphQL API, the only API that says whether a thread is resolved.
