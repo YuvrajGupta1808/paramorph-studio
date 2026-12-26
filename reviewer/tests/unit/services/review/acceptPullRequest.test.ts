@@ -80,6 +80,16 @@ test("accept passes no check when its review cannot be posted", async () => {
     assert.deepEqual([accepted, gateway.checks], [fail("unavailable", "GitHub is down"), []]);
 });
 
+test("accept says that its review is posted when the check cannot be passed", async () => {
+    const { accept, gateway } = anAccept();
+    gateway.failures.set("createFinishedCheck", { category: "unavailable", message: "GitHub is down" });
+
+    const accepted = await accept();
+
+    assert.deepEqual(accepted, fail("unavailable", "the approving review is posted, but the check did not pass: GitHub is down. Run accept again."));
+    assert.deepEqual([gateway.postedReviews.length, gateway.checks.length], [1, 0]);
+});
+
 for (const [situation, reviews, shown] of [
     ["no review of the commit exists", [], "no review of this commit yet"],
     ["the newest review waits for the owner", ["Approved", "Waiting for the owner"], "Waiting for the owner"],

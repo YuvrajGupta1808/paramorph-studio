@@ -3,7 +3,7 @@ import { test } from "node:test";
 import { GitHubApiClient } from "../../../../services/github/githubApiClient.ts";
 import { GitHubReviewGateway } from "../../../../services/github/githubReviewGateway.ts";
 import { InstallationTokens } from "../../../../services/github/installationTokens.ts";
-import { fail, succeed } from "../../../../utils/result.ts";
+import { fail, type Result, succeed } from "../../../../utils/result.ts";
 import { aRepository, HEAD_COMMIT, TEST_PRIVATE_KEY_PEM } from "../../../fakes/builders.ts";
 import { fixedClock } from "../../../fakes/fakeServices.ts";
 
@@ -19,7 +19,7 @@ interface SentRequest {
 }
 
 /** A gateway over a fake GitHub that answers by method and path, and records every request. An answer whose path ends in "?page=2" is the second page. A function is called for each request, and can throw to lose the answer. */
-function gatewayWith(answers: Record<string, unknown> = {}) {
+function gatewayWith(answers: Record<string, unknown> = {}, privateKey: Result<string> = succeed(TEST_PRIVATE_KEY_PEM)) {
     const sent: SentRequest[] = [];
     const fetchFunction = async (url: string | URL | Request, init?: RequestInit) => {
         const path = String(url).replace("https://api.github.invalid", "");
@@ -44,7 +44,7 @@ function gatewayWith(answers: Record<string, unknown> = {}) {
         return new Response(JSON.stringify(body), { headers, status: 200 });
     };
     const api = new GitHubApiClient({ attemptLimit: 2, baseUrl: "https://api.github.invalid", fetchFunction, retryDelayMilliseconds: 1, sleep: async () => undefined, timeoutMilliseconds: 1000 });
-    const tokens = new InstallationTokens({ api, appId: APP_ID, clock: fixedClock, readPrivateKey: async () => succeed(TEST_PRIVATE_KEY_PEM) });
+    const tokens = new InstallationTokens({ api, appId: APP_ID, clock: fixedClock, readPrivateKey: async () => privateKey });
     return { gateway: new GitHubReviewGateway({ api, appId: APP_ID, clock: fixedClock, repository: aRepository({ owner: "example" }), tokens }), sent };
 }
 
@@ -100,6 +100,8 @@ test("a release with 250 or more commits cannot be traced", async () => {
 });
 
 const SOURCE_HEAD = "5".repeat(40);
+const MERGED_PULLS = [{ base: { ref: "develop" }, head: { sha: SOURCE_HEAD }, merged_at: "2026-12-20T00:00:00Z", number: 7 }];
+const PULLS_OF_COMMIT = `GET /repos/example/paramorph-core/commits/${HEAD_COMMIT}/pulls`;
 const REVIEWS_PATH = "/repos/example/paramorph-core/pulls/7/reviews";
 const aReview = (state: string, body = "", id = 1) => ({ body, commit_id: SOURCE_HEAD, id, state, user: { login: APP_LOGIN, type: "Bot" } });
 
@@ -113,8 +115,7 @@ for (const [description, reviews, isPassed] of [
     ["never reviewed it", [], false],
 ] as const) {
     test(`a merged change ${isPassed ? "counts" : "does not count"} as passed work when the reviewer ${description}`, async () => {
-        const pulls = [{ base: { ref: "develop" }, head: { sha: SOURCE_HEAD }, merged_at: "2026-12-20T00:00:00Z", number: 7 }];
-        const { gateway } = gatewayWith({ [`GET /repos/example/paramorph-core/commits/${HEAD_COMMIT}/pulls`]: pulls, [`GET ${REVIEWS_PATH}`]: reviews });
+        const { gateway } = gatewayWith({ [PULLS_OF_COMMIT]: MERGED_PULLS, [`GET ${REVIEWS_PATH}`]: reviews });
 
         const passed = await gateway.isCommitFromPassedPullRequest(HEAD_COMMIT);
 
@@ -214,3 +215,28 @@ for (const [situation, readableCount, sentCount] of [["before it is sent, so it 
         assert.deepEqual([posted.isOk, sentTo(sent, "POST", REVIEWS_PATH).length], [false, sentCount]);
     });
 }
+
+const INSTALLATION_PATH = "/repos/example/paramorph-core/installation";
+const answerNotFound = () => new Response("{}", { status: 404 });
+
+for (const [reason, answers, privateKey, failure] of [
+    ["the reviews cannot be listed", { [`GET ${REVIEWS_PATH}`]: answerNotFound }, undefined, fail("not-found", `GET ${REVIEWS_PATH} returned 404`)],
+    ["the App's key cannot be read", {}, fail("not-found", "no key"), fail("not-found", "no key")],
+    ["the App's installation cannot be read", { [`GET ${INSTALLATION_PATH}`]: answerNotFound }, undefined, fail("not-found", `GET ${INSTALLATION_PATH} returned 404`)],
+] as const) {
+    test(`reading the newest review fails when ${reason}`, async () => {
+        const { gateway } = gatewayWith(answers, privateKey);
+
+        const latest = await gateway.readLatestReview(7, SOURCE_HEAD);
+
+        assert.deepEqual(latest, failure);
+    });
+}
+
+test("a merged change is no passed work, but a failure, when its reviews cannot be read", async () => {
+    const { gateway } = gatewayWith({ [PULLS_OF_COMMIT]: MERGED_PULLS, [`GET ${REVIEWS_PATH}`]: answerNotFound });
+
+    const passed = await gateway.isCommitFromPassedPullRequest(HEAD_COMMIT);
+
+    assert.deepEqual(passed, fail("not-found", `GET ${REVIEWS_PATH} returned 404`));
+});

@@ -68,7 +68,8 @@ async function passCheck(gateway: ReviewGateway, snapshot: PullRequestSnapshot):
         externalId: formatCheckMarker({ baseCommitId: snapshot.baseCommitId, isAccepted: true }),
         output: { summary: describeAccept(pullRequest), title: ACCEPTED_TITLE },
     });
-    return created.isOk ? succeed(undefined) : created;
+    // The owner has to know that the approval already stands and counts for a later release.
+    return created.isOk ? succeed(undefined) : fail(created.error.category, `the approving review is posted, but the check did not pass: ${created.error.message}. Run accept again.`);
 }
 
 async function acceptShown(gateway: ReviewGateway, terminal: Terminal, shown: PullRequestSnapshot): Promise<Result<void>> {

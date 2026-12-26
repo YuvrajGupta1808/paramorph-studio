@@ -70,6 +70,10 @@ export class FakeGateway implements ReviewGateway {
 
     async createFinishedCheck(check: FinishedCheckToCreate): Promise<Result<number>> {
         this.#refuseNonPassingConclusion(check.conclusion);
+        const failure = this.failures.get("createFinishedCheck");
+        if (failure !== undefined) {
+            return { error: failure, isOk: false };
+        }
         const id = this.checks.length + 1;
         this.checks.push({ commitId: check.commitId, conclusion: check.conclusion, detailsUrl: check.detailsUrl, externalId: check.externalId, id, output: check.output, status: "completed" });
         return succeed(id);

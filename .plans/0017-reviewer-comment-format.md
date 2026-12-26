@@ -57,7 +57,7 @@ Fix: say to commit and push first. Offer the variable only for builds without gi
 - Order: the first line, then `Issue:`, then `Rule:` only when a Dev Bible rule is broken, then `Fix:`. A blank line separates them.
 - No block quotes and no tables. A block quote (`>`) is what drew the "|" bar beside each finding on pull request 17.
 - The counts include findings that have no line.
-- A part with nothing to say is left out, so a clean change gets the heading, the counts and the last line.
+- A part with nothing to say is left out, so a clean change gets the heading, the counts, "No findings." and the last line.
 
 | Case | Heading | Text under the counts |
 | --- | --- | --- |
@@ -87,7 +87,7 @@ Fix: say to commit and push first. Offer the variable only for builds without gi
 The prompt defines severity as:
 
 - critical: real impact. The change breaks something, loses data, is insecure or gets wrongly approved.
-- warning: not correct, including a broken Dev Bible rule, debug code, a skipped or deleted test, or a behaviour change without a test. A secret is critical.
+- warning: the change is not correct, including a broken Dev Bible rule, debug code, a skipped or deleted test, or a behaviour change without a test. A secret is critical.
 - suggestion: a slight improvement.
 
 `services/review/decideReview.ts` treats critical and warning alike: the review requests changes. Suggestions alone never do.
@@ -140,7 +140,7 @@ GitHub answers a comment on a line outside its diff with a 422 ([example](https:
 2. If GitHub rejects it, the reviewer posts the review once more with every finding in the main comment and none inline.
 3. If that also fails, the existing failure path runs: nothing is approved and the next poll tries again.
 
-A lost answer is not a refusal. Plan 1 posts a review once and lets the next poll find out whether it arrived, so no comment appears twice.
+A lost answer is not a refusal. "Posting once, and giving up" in [plan 1](0017-review-without-check.md) covers it, so no comment appears twice.
 
 ### Threads and what holds a merge
 
@@ -186,7 +186,7 @@ Everything the author writes stays fenced and labelled as data.
 
 Each step is one pull request into `develop`. Sizes are estimates of changed lines, tests included. Each step updates `reviewer/README.md`. After every step the reviewer still works if `setup` installs `develop` at that moment. The numbers are names, not the order. The order, after the owner asked on 2026-12-26 to see reviews in this format first:
 
-1. Steps 3, 4 and 6 run beside plan 1, because they do not change how a review is posted.
+1. Steps 3, 4 and 6 run beside plan 1, one after another. They are merged before plan 1's step 4, because all of them change `decideReview.ts`, `reviewReport.ts` or `reviewPullRequest.ts` too.
 2. Steps 5 and 8 follow plan 1, which rewrites the posting. After step 8 the owner sees the whole format.
 3. Then steps 7, 9, 10, 11 and 12, one after another, and the three parts of the parallel reviews that wait.
 
@@ -203,7 +203,7 @@ Steps 3, 7 and 10 may change protected files, such as `decideReview.ts` and `ass
 
 ### Phase 2: the owner's format
 
-- [x] 3. `feat(reviewer): grade findings as critical, warning or suggestion` (about 200). Schema, prompt and decision. The prompt also stops accepting a plan in paramorph-studio as the only link of a feature in another repo, because the Dev Bible wants a feature's plan in its own repo; the unit test and the README line follow.
+- [ ] 3. `feat(reviewer): grade findings as critical, warning or suggestion` (about 200). Schema, prompt and decision. The prompt also stops accepting a plan in paramorph-studio as the only link of a feature in another repo, because the Dev Bible wants a feature's plan in its own repo; the unit test and the README line follow.
 - [ ] 4. `feat(reviewer): give each finding a title, a category and a fix` (about 400). The rest of the finding shape, and `findingText.ts`.
 - [ ] 5. `feat(reviewer): show the counts and the verdict in a small summary` (about 250). The last line also gives the number of turns.
 - [ ] 6. `feat(reviewer): work out which lines a comment can sit on` (about 330). `patch` in `PullRequestFile`, `commentableLines.ts` and `placeFindings.ts`. The main comment groups findings by it. Nothing is inline yet.
@@ -225,12 +225,12 @@ Dry runs use the owner's Claude login and take minutes a case (`reviewer/README.
 
 ### Rollout
 
-After steps 5, 8, 7, 11 and 12, in that order and while no review is running, install the new version as plan 1 describes. No GitHub setting changes.
+After steps 5, 8, 7, 10, 11 and 12, in that order and while no review is running, install the new version as plan 1 describes, without its last part: open pull requests do not get `develop` merged into them. No GitHub setting changes.
 
-Between steps 8 and 10 the reviewer posts threads but cannot read the replies in them. Until step 10 is installed, two rules hold, which step 8 writes into the README and step 10 takes out:
+Between steps 8 and 10 the reviewer posts threads but cannot read the replies in them. Until step 10 is installed, two rules hold. Step 8 writes them into the README and changes the sentence under the counts to "fix it, or answer why not in a comment that names the finding", because agents in other repos see only the summary. Step 10 takes both out:
 
 - The answer to each finding also stands in one comment on the pull request, as today, because the reviewer reads those. The thread is resolved after that.
-- A push comes only when every finding of the last review is fixed or answered. Otherwise the next review opens a second thread for the same finding.
+- A push, or a `review` by hand, comes only when every finding of the last review is fixed or answered. Otherwise the next review opens a second thread for the same finding.
 
 To go back, run `setup` from the commit before the change.
 
