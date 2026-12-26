@@ -1,13 +1,16 @@
 #!/usr/bin/env bash
-# Tests for the scripts in scripts/. Run from anywhere: bash scripts/tests/run.sh
+# Tests for the scripts in standards/scripts/. Run from anywhere: bash standards/scripts/tests/run.sh
 set -euo pipefail
 
+# The directories come first because the constants below are built from them.
 SCRIPTS_DIRECTORY="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 readonly SCRIPTS_DIRECTORY
-readonly CLAUDE_REVIEWER_RULESET="${SCRIPTS_DIRECTORY}/../standards/github-settings/claude-reviewer/ruleset.json"
+STANDARDS_DIRECTORY="$(cd "${SCRIPTS_DIRECTORY}/.." && pwd)"
+readonly STANDARDS_DIRECTORY
+readonly WORKFLOWS_DIRECTORY="${STANDARDS_DIRECTORY}/../.github/workflows"
 readonly AUTO_MERGE="${SCRIPTS_DIRECTORY}/auto-merge.sh"
-readonly CLEAR_ARCHIVED_PLANS="${SCRIPTS_DIRECTORY}/clear-archived-plans.sh"
-readonly CODERABBIT_CONFIG="${SCRIPTS_DIRECTORY}/../standards/sync-to-all-repos/.coderabbit.yaml"
+readonly CLAUDE_REVIEWER_RULESET="${STANDARDS_DIRECTORY}/github-settings/claude-reviewer/ruleset.json"
+readonly CODERABBIT_CONFIG="${STANDARDS_DIRECTORY}/sync-to-all-repos/.coderabbit.yaml"
 readonly CONFIGURE_GITHUB="${SCRIPTS_DIRECTORY}/configure-github.sh"
 readonly EXIT_FAIL=1
 readonly EXIT_PASS=0
@@ -15,12 +18,12 @@ readonly EXIT_PASS=0
 readonly GITHUB_ACTIONS_APP_ID=15368
 readonly NEXT_VERSION="${SCRIPTS_DIRECTORY}/next-version.sh"
 readonly POLICY="${SCRIPTS_DIRECTORY}/check-pr-policy.sh"
-readonly REUSABLE_RELEASE_WORKFLOW="${SCRIPTS_DIRECTORY}/../.github/workflows/reusable-release.yml"
-readonly REVIEWER_DIRECTORY="${SCRIPTS_DIRECTORY}/../reviewer"
+readonly REUSABLE_CI_WORKFLOW="${WORKFLOWS_DIRECTORY}/reusable-ci.yml"
+readonly REUSABLE_RELEASE_WORKFLOW="${WORKFLOWS_DIRECTORY}/reusable-release.yml"
+readonly REVIEWER_DIRECTORY="${STANDARDS_DIRECTORY}/../reviewer"
 # The reviewer runs TypeScript without a build step, which Node does from version 24.
 readonly REVIEWER_NODE_MAJOR=24
-readonly RULESETS_DIRECTORY="${SCRIPTS_DIRECTORY}/../standards/github-settings/rulesets"
-readonly STUDIO_DIRECTORY="${SCRIPTS_DIRECTORY}/.."
+readonly RULESETS_DIRECTORY="${STANDARDS_DIRECTORY}/github-settings/rulesets"
 
 WORK_DIRECTORY="$(mktemp -d)"
 readonly WORK_DIRECTORY
@@ -39,6 +42,15 @@ assert_equals() {
     fi
     echo "FAIL ${name}: expected '${expected}', got '${actual}'"
     failed_count=$((failed_count + 1))
+}
+
+# Runs a command without its output and prints whether it passed or failed.
+print_exit_code() {
+    if "$@" > /dev/null 2>&1; then
+        echo "${EXIT_PASS}"
+    else
+        echo "${EXIT_FAIL}"
+    fi
 }
 
 # --- next-version.sh ---------------------------------------------------------
@@ -69,15 +81,27 @@ next_version_in() {
 }
 
 next_version_exit_code() {
-    if next_version_in "$1" > /dev/null 2>&1; then
-        echo "${EXIT_PASS}"
-    else
-        echo "${EXIT_FAIL}"
-    fi
+    print_exit_code next_version_in "$1"
+}
+
+# Runs next-version.sh in repository $1 with a git whose command $2 fails, and prints its exit code.
+run_next_version_with_failing_git() {
+    local bin_directory="${WORK_DIRECTORY}/fake-git-bin"
+    mkdir -p "${bin_directory}"
+    cat > "${bin_directory}/git" <<'FAKE_GIT'
+#!/usr/bin/env bash
+if [ "$1" = "${FAILING_GIT_COMMAND}" ]; then
+    exit 128
+fi
+exec "${REAL_GIT}" "$@"
+FAKE_GIT
+    chmod +x "${bin_directory}/git"
+    (cd "$1" && print_exit_code env FAILING_GIT_COMMAND="$2" PATH="${bin_directory}:${PATH}" REAL_GIT="$(command -v git)" \
+        bash "${NEXT_VERSION}")
 }
 
 test_next_version() {
-    local repository
+    local repository git_command
 
     repository="$(new_repository)"
     assert_equals "the version cannot be worked out without a commit" "${EXIT_FAIL}" "$(next_version_exit_code "${repository}")"
@@ -99,6 +123,11 @@ test_next_version() {
 
     commit "${repository}" "feat: add rebuild"
     assert_equals "a feature raises minor and resets patch" "0.2.0" "$(next_version_in "${repository}")"
+
+    for git_command in describe log tag; do
+        assert_equals "the version cannot be worked out when git ${git_command} fails" "${EXIT_FAIL}" \
+            "$(run_next_version_with_failing_git "${repository}" "${git_command}")"
+    done
 
     commit "${repository}" "feat!: rename the proof endpoint"
     assert_equals "breaking before 1.0.0 raises minor" "0.2.0" "$(next_version_in "${repository}")"
@@ -130,12 +159,8 @@ policy_exit_code() {
     local commit_messages="${WORK_DIRECTORY}/commit-messages.txt"
     echo "${changed_path}" > "${changed_files}"
     echo "${commit_message}" > "${commit_messages}"
-    if HEAD_REF="${head}" BASE_REF="${base}" PR_TITLE="${title}" PR_BODY="${description}" \
-        bash "${POLICY}" "${changed_files}" "${commit_messages}" > /dev/null 2>&1; then
-        echo "${EXIT_PASS}"
-    else
-        echo "${EXIT_FAIL}"
-    fi
+    print_exit_code env BASE_REF="${base}" HEAD_REF="${head}" PR_BODY="${description}" PR_TITLE="${title}" \
+        bash "${POLICY}" "${changed_files}" "${commit_messages}"
 }
 
 test_policy() {
@@ -201,7 +226,7 @@ test_attribution_policy() {
 new_studio_with_legacy_child() {
     local studio
     studio="$(new_repository)"
-    cp -R "${STUDIO_DIRECTORY}/scripts" "${STUDIO_DIRECTORY}/standards" "${studio}/"
+    cp -R "${STANDARDS_DIRECTORY}" "${studio}/"
     mkdir -p "${studio}/child"
     git config --file "${studio}/.gitmodules" submodule.child.path child
     git config --file "${studio}/.gitmodules" submodule.child.url https://github.com/example/child.git
@@ -214,11 +239,7 @@ new_studio_with_legacy_child() {
 }
 
 sync_exit_code() {
-    if bash "$1/scripts/sync-standards.sh" "${@:2}" > /dev/null 2>&1; then
-        echo "${EXIT_PASS}"
-    else
-        echo "${EXIT_FAIL}"
-    fi
+    print_exit_code bash "$1/standards/scripts/sync-standards.sh" "${@:2}"
 }
 
 test_sync_agent_file() {
@@ -243,7 +264,7 @@ test_sync_agent_file() {
 new_studio_with_archived_plan() {
     local studio
     studio="$(new_repository)"
-    cp -R "${STUDIO_DIRECTORY}/scripts" "${STUDIO_DIRECTORY}/standards" "${studio}/"
+    cp -R "${STANDARDS_DIRECTORY}" "${studio}/"
     mkdir -p "${studio}/.plans/archive" "${studio}/child/.plans/archive"
     git config --file "${studio}/.gitmodules" submodule.child.path child
     git config --file "${studio}/.gitmodules" submodule.child.url https://github.com/example/child.git
@@ -262,18 +283,17 @@ path_state() {
 }
 
 test_clear_archived_plans() {
-    local studio exit_code
+    local studio
     studio="$(new_studio_with_archived_plan)"
 
-    bash "${studio}/scripts/clear-archived-plans.sh" > /dev/null
+    bash "${studio}/standards/scripts/clear-archived-plans.sh" > /dev/null
     assert_equals "the clear removes an archived plan" "absent" "$(path_state "${studio}/child/.plans/archive/0012-upload.md")"
     assert_equals "the clear keeps the archive folder" "present" "$(path_state "${studio}/child/.plans/archive/.gitkeep")"
     assert_equals "the clear keeps an active plan" "present" "$(path_state "${studio}/child/.plans/0013-proof-score.md")"
 
     rm -r "${studio}/child/.plans"
-    exit_code="${EXIT_PASS}"
-    bash "${studio}/scripts/clear-archived-plans.sh" child > /dev/null 2>&1 || exit_code="${EXIT_FAIL}"
-    assert_equals "the clear fails for a repo without an archive" "${EXIT_FAIL}" "${exit_code}"
+    assert_equals "the clear fails for a repo without an archive" "${EXIT_FAIL}" \
+        "$(print_exit_code bash "${studio}/standards/scripts/clear-archived-plans.sh" child)"
 }
 
 # --- standards/sync-to-all-repos/.coderabbit.yaml ---------------------------
@@ -340,12 +360,8 @@ fake_gh_exit_code() {
     local bin_directory
     bin_directory="$(install_fake_gh)"
     : > "${WORK_DIRECTORY}/gh.log"
-    if FAKE_GH_LOG="${WORK_DIRECTORY}/gh.log" FAKE_GH_RESPONSES="${responses}" PARAMORPH_REVIEWER_APP_ID="${app_id}" \
-        PATH="${bin_directory}:${PATH}" bash "$@" > /dev/null 2>&1; then
-        echo "${EXIT_PASS}"
-    else
-        echo "${EXIT_FAIL}"
-    fi
+    print_exit_code env FAKE_GH_LOG="${WORK_DIRECTORY}/gh.log" FAKE_GH_RESPONSES="${responses}" \
+        PARAMORPH_REVIEWER_APP_ID="${app_id}" PATH="${bin_directory}:${PATH}" bash "$@"
 }
 
 gh_log_count() {
@@ -443,7 +459,7 @@ test_rulesets() {
     assert_equals "the claude-reviewer ruleset is not in the default run's folder" "absent" "$(path_state "${RULESETS_DIRECTORY}/claude-reviewer.json")"
 }
 
-# --- .github/workflows/reusable-release.yml: the version step --------------
+# --- workflow steps ----------------------------------------------------------
 
 # Prints the shell script of the step named $2 in workflow $1, from a "run: |" block or a
 # one-line "run:". It stops at the next step, so a step with no run prints nothing.
@@ -459,28 +475,124 @@ print_workflow_step_script() {
     ' "$1"
 }
 
-# Runs the version step with a next-version.sh that is $1 ("working", "failing" or "missing"),
-# and prints its exit code, then what it wrote to GITHUB_OUTPUT.
+# Prints one top-level env value of workflow $1, such as POLICY_SCRIPT.
+print_workflow_env_value() {
+    awk -v name="$2" '$1 == name ":" { print $2; exit }' "$1"
+}
+
+# Prints every script that a workflow names and this repo lacks. The policy script's previous
+# path is left out, because only main still has a file there.
+print_missing_workflow_scripts() {
+    local previous_policy_script script_path
+    previous_policy_script="$(print_workflow_env_value "${REUSABLE_CI_WORKFLOW}" PREVIOUS_POLICY_SCRIPT)"
+    grep -ohE '[A-Za-z0-9_./-]+\.sh' "${WORKFLOWS_DIRECTORY}"/*.yml | sort -u | while IFS= read -r script_path; do
+        if [ "${script_path}" != "${previous_policy_script}" ] && [ ! -f "${STANDARDS_DIRECTORY}/../${script_path}" ]; then
+            echo "${script_path}"
+        fi
+    done
+}
+
+test_workflow_scripts() {
+    assert_equals "every script that a workflow names exists" "" "$(print_missing_workflow_scripts)"
+}
+
+# --- .github/workflows/reusable-ci.yml: the stack step ----------------------
+
+# Runs the stack step as repo $1, in a checkout that holds only the file $2, and prints its
+# exit code, then the scripts line it wrote to GITHUB_OUTPUT.
+run_stack_step() {
+    local repository_name="$1"
+    local tracked_file="$2"
+    local output_file="${WORK_DIRECTORY}/stack-step.output"
+    local repository scripts_test_runner standards_repository exit_code
+    scripts_test_runner="$(print_workflow_env_value "${REUSABLE_CI_WORKFLOW}" SCRIPTS_TEST_RUNNER)"
+    standards_repository="$(print_workflow_env_value "${REUSABLE_CI_WORKFLOW}" STANDARDS_REPOSITORY)"
+    repository="$(new_repository)"
+    mkdir -p "${repository}/$(dirname "${tracked_file}")"
+    touch "${repository}/${tracked_file}"
+    git -C "${repository}" add .
+    : > "${output_file}"
+    print_workflow_step_script "${REUSABLE_CI_WORKFLOW}" "Find the stacks in this repo" > "${WORK_DIRECTORY}/stack-step.sh"
+    exit_code="$(cd "${repository}" && print_exit_code env GITHUB_OUTPUT="${output_file}" GITHUB_REPOSITORY="${repository_name}" \
+        SCRIPTS_TEST_RUNNER="${scripts_test_runner}" STANDARDS_REPOSITORY="${standards_repository}" \
+        bash -e "${WORK_DIRECTORY}/stack-step.sh")"
+    echo "${exit_code} $(grep '^scripts=' "${output_file}" || true)"
+}
+
+test_stack_step() {
+    local studio="YuvrajGupta1808/paramorph-studio"
+
+    assert_equals "the stack step finds paramorph-studio's script tests" "${EXIT_PASS} scripts=true" \
+        "$(run_stack_step "${studio}" standards/scripts/tests/run.sh)"
+    assert_equals "the stack step fails when paramorph-studio's script tests are missing" "${EXIT_FAIL} " \
+        "$(run_stack_step "${studio}" README.md)"
+    assert_equals "the stack step passes in a repo without script tests" "${EXIT_PASS} scripts=false" \
+        "$(run_stack_step example/child README.md)"
+}
+
+# --- .github/workflows/reusable-ci.yml: the policy step ---------------------
+
+# Runs the policy step in a copy of main laid out as $1 ("new", "old" or "none"), with the
+# pull request title $2, and prints its exit code.
+run_policy_step() {
+    local layout="$1"
+    local title="$2"
+    local main_checkout="${WORK_DIRECTORY}/main-${layout}"
+    local policy_script previous_policy_script bin_directory
+    policy_script="$(print_workflow_env_value "${REUSABLE_CI_WORKFLOW}" POLICY_SCRIPT)"
+    previous_policy_script="$(print_workflow_env_value "${REUSABLE_CI_WORKFLOW}" PREVIOUS_POLICY_SCRIPT)"
+    rm -rf "${main_checkout}"
+    mkdir -p "${main_checkout}"
+    case "${layout}" in
+        new) mkdir -p "${main_checkout}/$(dirname "${policy_script}")" && cp "${POLICY}" "${main_checkout}/${policy_script}" ;;
+        old) mkdir -p "${main_checkout}/$(dirname "${previous_policy_script}")" && cp "${POLICY}" "${main_checkout}/${previous_policy_script}" ;;
+    esac
+    print_workflow_step_script "${REUSABLE_CI_WORKFLOW}" "Check branch name, title, plan and attribution" > "${WORK_DIRECTORY}/policy-step.sh"
+    bin_directory="$(install_fake_gh)"
+    (cd "${main_checkout}" && print_exit_code env BASE_REF=develop FAKE_GH_LOG="${WORK_DIRECTORY}/gh.log" \
+        GITHUB_REPOSITORY=example/child HEAD_REF=chore/example PATH="${bin_directory}:${PATH}" POLICY_SCRIPT="${policy_script}" \
+        PR_BODY="" PR_NUMBER=1 PR_TITLE="${title}" PREVIOUS_POLICY_SCRIPT="${previous_policy_script}" \
+        RUNNER_TEMP="${WORK_DIRECTORY}" bash -e "${WORK_DIRECTORY}/policy-step.sh")
+}
+
+test_policy_step() {
+    local good_title="chore: tidy the standards"
+    local bad_title="Tidy the standards"
+
+    assert_equals "the policy step finds the script at its new path" "${EXIT_PASS}" "$(run_policy_step new "${good_title}")"
+    assert_equals "the policy step still fails a bad title at the new path" "${EXIT_FAIL}" "$(run_policy_step new "${bad_title}")"
+    assert_equals "the policy step falls back to main's old path" "${EXIT_PASS}" "$(run_policy_step old "${good_title}")"
+    assert_equals "the policy step still fails a bad title at the old path" "${EXIT_FAIL}" "$(run_policy_step old "${bad_title}")"
+    assert_equals "the policy step fails when main has neither path" "${EXIT_FAIL}" "$(run_policy_step none "${good_title}")"
+}
+
+# --- .github/workflows/reusable-release.yml: the version step --------------
+
+# Runs the version step with a next-version.sh that is $1 ("working", "silent", "failing" or
+# "missing"), and prints its exit code, then what it wrote to GITHUB_OUTPUT.
 run_version_step() {
     local script_state="$1"
     local studio_checkout="${WORK_DIRECTORY}/release-${script_state}"
     local output_file="${WORK_DIRECTORY}/release-${script_state}.output"
-    local exit_code="${EXIT_PASS}"
+    local exit_code
     rm -rf "${studio_checkout}"
-    mkdir -p "${studio_checkout}/scripts"
+    mkdir -p "${studio_checkout}/standards/scripts"
     : > "${output_file}"
     case "${script_state}" in
-        working) printf 'echo 1.2.3\n' > "${studio_checkout}/scripts/next-version.sh" ;;
-        failing) printf 'exit 1\n' > "${studio_checkout}/scripts/next-version.sh" ;;
+        working) printf 'echo 1.2.3\n' > "${studio_checkout}/standards/scripts/next-version.sh" ;;
+        silent) : > "${studio_checkout}/standards/scripts/next-version.sh" ;;
+        failing) printf 'exit 1\n' > "${studio_checkout}/standards/scripts/next-version.sh" ;;
     esac
     print_workflow_step_script "${REUSABLE_RELEASE_WORKFLOW}" "Work out the next version" > "${WORK_DIRECTORY}/version-step.sh"
-    GITHUB_OUTPUT="${output_file}" STANDARDS_DIRECTORY="${studio_checkout}" \
-        bash -e "${WORK_DIRECTORY}/version-step.sh" > /dev/null 2>&1 || exit_code="${EXIT_FAIL}"
+    # Through env, because this file has its own read-only STANDARDS_DIRECTORY.
+    exit_code="$(print_exit_code env GITHUB_OUTPUT="${output_file}" STANDARDS_DIRECTORY="${studio_checkout}" \
+        bash -e "${WORK_DIRECTORY}/version-step.sh")"
     echo "${exit_code} $(cat "${output_file}")"
 }
 
 test_version_step() {
     assert_equals "the version step writes the version" "${EXIT_PASS} version=1.2.3" "$(run_version_step working)"
+    assert_equals "the version step passes with an empty version when no release is due" "${EXIT_PASS} version=" "$(run_version_step silent)"
     assert_equals "the version step fails when next-version.sh fails" "${EXIT_FAIL} " "$(run_version_step failing)"
     assert_equals "the version step fails when next-version.sh is missing" "${EXIT_FAIL} " "$(run_version_step missing)"
 }
@@ -505,17 +617,20 @@ test_reviewer() {
 }
 
 main() {
-    test_auto_merge
-    test_next_version
-    test_policy
     test_attribution_policy
+    test_auto_merge
     test_clear_archived_plans
     test_coderabbit_config
     test_configure_github
+    test_next_version
+    test_policy
+    test_policy_step
     test_reviewer
     test_rulesets
+    test_stack_step
     test_sync_agent_file
     test_version_step
+    test_workflow_scripts
 
     echo "${passed_count} passed, ${failed_count} failed"
     if [ "${failed_count}" -gt 0 ]; then

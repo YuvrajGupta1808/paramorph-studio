@@ -4,7 +4,7 @@ import { fullNameOf } from "../../models/repositoryIdentity.ts";
 import type { ReviewerState } from "../../models/reviewerSettings.ts";
 import type { ReviewGateway } from "../../models/reviewGateway.ts";
 import type { Clock } from "../../utils/clock.ts";
-import type { Logger } from "../../utils/logger.ts";
+import { type Logger, logIfFailed } from "../../utils/logger.ts";
 import { type Result, succeed } from "../../utils/result.ts";
 import { parseCheckMarker } from "./checkMarker.ts";
 import { PIPELINE_FAILED_HEADLINE } from "./decideReview.ts";
@@ -16,7 +16,7 @@ export interface PollServices {
     gatewayFor: (repository: RepositoryIdentity) => ReviewGateway;
     loadState: () => Promise<Result<ReviewerState>>;
     logger: Logger;
-    recordPoll: (summary: string) => Promise<void>;
+    recordPoll: (summary: string) => Promise<Result<void>>;
     repositories: readonly RepositoryIdentity[];
     reviewServicesFor: (gateway: ReviewGateway) => ReviewServices;
 }
@@ -107,26 +107,27 @@ async function pollRepository(repository: RepositoryIdentity, services: PollServ
 /**
  * Runs one poll over every repo, unless the reviewer is paused or waiting out a plan limit.
  * @param services GitHub per repo, the state, the clock and the logger.
- * @returns A one-line summary of what the poll did.
+ * @returns A one-line summary of what the poll did, or a failure when the state cannot be read. Then it reviewed nothing.
  */
-export async function pollRepositories(services: PollServices): Promise<string> {
+export async function pollRepositories(services: PollServices): Promise<Result<string>> {
     const state = await services.loadState();
     if (!state.isOk) {
-        return `not polled: ${state.error.message}`;
+        return state;
     }
     if (state.value.paused) {
-        return "not polled: the reviewer is paused";
+        return succeed("not polled: the reviewer is paused");
     }
     const limitedUntil = state.value.limitedUntil;
     if (limitedUntil !== null && Date.parse(limitedUntil) > services.clock.now().getTime()) {
-        return `not polled: waiting for Claude's plan limit until ${limitedUntil}`;
+        return succeed(`not polled: waiting for Claude's plan limit until ${limitedUntil}`);
     }
+    let summary = "polled every repo";
     for (const repository of services.repositories) {
         if (!(await pollRepository(repository, services))) {
-            await services.recordPoll("stopped early: Claude's plan limit was reached");
-            return "stopped early: Claude's plan limit was reached";
+            summary = "stopped early: Claude's plan limit was reached";
+            break;
         }
     }
-    await services.recordPoll("polled every repo");
-    return "polled every repo";
+    logIfFailed(services.logger, await services.recordPoll(summary), "record the poll");
+    return succeed(summary);
 }

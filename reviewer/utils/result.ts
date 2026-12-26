@@ -1,7 +1,7 @@
 /**
  * Why an expected failure happened. The category decides how a caller reacts:
- * a plan limit waits, a held lock is left to its run, a timeout and an unavailable service retry,
- * the rest stop.
+ * a plan limit waits, a held lock is left to its run (waitForFileLock tries again first), a timeout
+ * and an unavailable service retry, the rest stop.
  */
 export type ErrorCategory =
     | "held"

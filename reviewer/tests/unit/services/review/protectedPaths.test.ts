@@ -6,8 +6,8 @@ import { isProtectedPath } from "../../../../services/review/protectedPaths.ts";
 
 const NAMED_FILES = [
     ...["acceptPullRequest.ts", "assessChange.ts", "decideReview.ts", "protectedPaths.ts", "releaseException.ts", "standardsCopy.ts"].map((name) => `reviewer/services/review/${name}`),
-    "scripts/check-pr-policy.sh",
-    "scripts/next-version.sh",
+    "standards/scripts/check-pr-policy.sh",
+    "standards/scripts/next-version.sh",
 ];
 const REPOSITORY_ROOT = join(import.meta.dirname, "..", "..", "..", "..", "..");
 
@@ -22,6 +22,8 @@ test("the approval rules, the scripts of the workflows, workflows and licenses a
         "LICENSE-MIT",
         "LICENSE.md",
         "packages/part/LICENCE",
+        "scripts/check-pr-policy.sh",
+        "scripts/next-version.sh",
         "standards/sync-to-all-repos/.github/workflows/ci.yml",
         "standards/sync-to-non-forks/.github/workflows/release.yml",
         "vendor/library/.github/actions/build/index.js",
@@ -53,12 +55,12 @@ test("the rest of the reviewer, the other scripts, the standards, agent files an
         "reviewer/services/github/githubReviewGateway.ts",
         "reviewer/services/review/pollRepositories.ts",
         "reviewer/tests/unit/services/review/decideReview.test.ts",
-        "scripts/sync-standards.sh",
-        "scripts/tests/run.sh",
         "src/decideReview.ts",
         "src/licensing.ts",
         "src/volume.ts",
         "standards/dev-bible.md",
+        "standards/scripts/sync-standards.sh",
+        "standards/scripts/tests/run.sh",
         "tests/volume.test.ts",
         "tools/scripts/next-version.sh",
     ];

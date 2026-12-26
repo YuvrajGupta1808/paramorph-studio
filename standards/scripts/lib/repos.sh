@@ -8,7 +8,7 @@ readonly PARENT_TARGET="."
 REPO_ROOT="$(git -C "$(dirname "${BASH_SOURCE[0]}")" rev-parse --show-toplevel)"
 readonly REPO_ROOT
 
-# shellcheck source=../../standards/config.sh
+# shellcheck source=../../config.sh
 source "${REPO_ROOT}/standards/config.sh"
 
 fail() {

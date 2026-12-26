@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Copies the shared standard files into the parent repo and every submodule.
-# See "Maintaining the repos" in README.md.
+# See standards/README.md.
 #
 # Usage: sync-standards.sh [--check]
 #   --check   change nothing; list every file that differs and exit 1 if any does
@@ -11,9 +11,9 @@ source "$(dirname "${BASH_SOURCE[0]}")/lib/repos.sh"
 
 readonly AGENT_FILE="CLAUDE.md"
 readonly AGENT_INTRO="Notes for coding agents working in this repo. Write repo-specific notes above the managed block. The block itself is replaced on every sync."
+readonly ALL_REPOS_DIRECTORY="${REPO_ROOT}/standards/sync-to-all-repos"
 readonly BLOCK_END="<!-- paramorph-standards:end -->"
 readonly BLOCK_START="<!-- paramorph-standards:start -->"
-readonly ALL_REPOS_DIRECTORY="${REPO_ROOT}/standards/sync-to-all-repos"
 readonly CHECK_FLAG="--check"
 readonly DEV_BIBLE_FILE="${REPO_ROOT}/standards/dev-bible.md"
 # Agent notes used to live here, with CLAUDE.md as a link to it. The sync folds it into CLAUDE.md.
@@ -193,7 +193,7 @@ main() {
     done < <(list_all_targets)
 
     if [ "${drift_count}" -gt 0 ]; then
-        echo "${drift_count} file(s) differ from the standard. Run scripts/sync-standards.sh to fix." >&2
+        echo "${drift_count} file(s) differ from the standard. Run standards/scripts/sync-standards.sh to fix." >&2
         exit 1
     fi
     echo "Every repo matches the standard."
