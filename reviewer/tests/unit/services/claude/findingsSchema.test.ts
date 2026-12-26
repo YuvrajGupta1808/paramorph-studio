@@ -54,12 +54,12 @@ test("the schema given to Claude allows the three severities and no other", () =
 });
 
 test("a finding with each known category is accepted, and one with any other rejects the whole answer", () => {
-    const known = FINDING_CATEGORIES.map((category) => messageFor({ category }));
-    const unknown = ["Performance", "security", "", null].map((category) => messageFor({ category }));
+    const knownMessages = FINDING_CATEGORIES.map((category) => messageFor({ category }));
+    const unknownMessages = ["Performance", "security", "", null].map((category) => messageFor({ category }));
 
-    assert.equal(known.length, 16);
-    assert.ok(known.every((message) => message === "accepted"));
-    assert.ok(unknown.every((message) => message === "a finding has an unknown category"));
+    assert.equal(knownMessages.length, 16);
+    assert.ok(knownMessages.every((message) => message === "accepted"));
+    assert.ok(unknownMessages.every((message) => message === "a finding has an unknown category"));
 });
 
 test("the schema given to Claude allows the known categories and no other", () => {
