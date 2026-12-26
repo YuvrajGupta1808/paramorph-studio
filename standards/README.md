@@ -96,7 +96,7 @@ The settings and rulesets live in `github-settings/`. The rulesets have no bypas
 The order matters. The new repo's first pull request needs a reviewer and the GitHub settings, and the nightly drift check fails for a submodule whose `develop` lacks the shared files, so the submodule entry lands last.
 
 1. Create the repo on GitHub with a `main` branch, then create `develop` from `main` and push it.
-2. Add it to [the reviewer's list](../reviewer/models/paramorphRepositories.ts) through a pull request, install the reviewer's App on it, and run the reviewer's setup again, as described in [reviewer/README.md](../reviewer/README.md#set-it-up).
+2. Through a pull request, add it to [the reviewer's list](../reviewer/models/paramorphRepositories.ts). In [the list's test](../reviewer/tests/unit/models/paramorphRepositories.test.ts), add it to the names that "the reviewer polls the expected repos" expects and to `REPOSITORIES_NOT_LINKED_YET`. Then install the reviewer's App on it, and run the reviewer's setup again, as described in [reviewer/README.md](../reviewer/README.md#set-it-up).
 3. On a new branch of paramorph-studio, add the repo as a submodule and check out its `develop`. Do not commit the entry yet: the next steps only need it on your machine, because the scripts read the repos from `.gitmodules`.
 4. Run `bash standards/scripts/configure-github.sh <path>`. Dependency review needs the dependency graph it turns on.
 5. Run `PARAMORPH_REVIEWER_APP_ID=<App ID> bash standards/scripts/configure-github.sh --claude-reviewer <path>` to require the "Claude reviewer" check and allow auto-merge.
@@ -105,5 +105,5 @@ The order matters. The new repo's first pull request needs a reviewer and the Gi
    2. Its `develop` into `main`, as in the weekly sync.
    3. `CLAUDE.md`, through a second pull request into `develop`. It waits for the owner, because the reviewer has no Dev Bible on the target branch to judge it against.
 7. Run step 4 again. CodeQL turns on only once `main` holds files it can scan.
-8. Point the submodule at the new `main` commit. In the table of the [main README](../README.md#repositories), add the repo, or remove "not linked yet" if it already has a row. Land both changes in paramorph-studio through one pull request.
+8. Point the submodule at the new `main` commit. In the table of the [main README](../README.md#repositories), add the repo, or remove "not linked yet" if it already has a row. Take the repo out of `REPOSITORIES_NOT_LINKED_YET`. Land all of this in paramorph-studio through one pull request. It waits for the owner, because the reviewer never reads the code behind a submodule pin.
 9. The first project of a new stack brings its tooling in the same pull request: for .NET a solution file, `Directory.Build.props` with warnings as errors and a `nuget` Dependabot entry; for Node a lock file, `lint`, `test` and `build` scripts and an `npm` entry.

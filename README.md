@@ -18,7 +18,7 @@ The [product requirements](docs/product-requirements.md) say what the app must d
 
 ## Repositories
 
-This repo is the parent. It holds the docs, the shared standards and the reviewer, plus one folder per piece, each a link to its own repo. A repo marked "not linked yet" has no folder here yet, and the sync and settings scripts skip it.
+This repo is the parent. It holds the docs, the shared standards and the reviewer, plus one folder per piece, each a link to its own repo.
 
 | Folder | Repo | Role |
 | --- | --- | --- |
@@ -28,8 +28,8 @@ This repo is the parent. It holds the docs, the shared standards and the reviewe
 | `agent-create` | [paramorph-agent-create](https://github.com/YuvrajGupta1808/paramorph-agent-create) | AI agent for text → part |
 | `agent-rebuild` | [paramorph-agent-rebuild](https://github.com/YuvrajGupta1808/paramorph-agent-rebuild) | AI agent for STEP → editable steps, out of scope for now |
 | `identity` | [paramorph-identity](https://github.com/YuvrajGupta1808/paramorph-identity) | Sign-in and accounts |
-| `checker`, not linked yet | [paramorph-checker](https://github.com/YuvrajGupta1808/paramorph-checker) | The part checker: compares two STEP files and writes a receipt |
-| `infra`, not linked yet | [paramorph-infra](https://github.com/YuvrajGupta1808/paramorph-infra) | The Google Cloud setup, written as code |
+| `checker` | [paramorph-checker](https://github.com/YuvrajGupta1808/paramorph-checker) | The part checker: compares two STEP files and writes a receipt |
+| `infra` | [paramorph-infra](https://github.com/YuvrajGupta1808/paramorph-infra) | The Google Cloud setup, written as code |
 
 ## Getting the code
 
