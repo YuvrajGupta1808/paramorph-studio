@@ -256,6 +256,9 @@ test_sync_agent_file() {
     assert_equals "the sync writes SECURITY.md into .github" "present" "$(path_state "${studio}/child/.github/SECURITY.md")"
     assert_equals "the sync removes a file that left the standard" "absent" "$(path_state "${studio}/child/.coderabbit.yaml")"
     assert_equals "the check passes after the sync" "${EXIT_PASS}" "$(sync_exit_code "${studio}" --check)"
+
+    touch "${studio}/child/.coderabbit.yaml"
+    assert_equals "the check fails while a repo still has a file that left the standard" "${EXIT_FAIL}" "$(sync_exit_code "${studio}" --check)"
 }
 
 # --- clear-archived-plans.sh -------------------------------------------------

@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# Copies the shared standard files into the parent repo and every submodule.
+# Copies the shared standard files into the parent repo and every submodule, and removes
+# files that left the standard.
 # See standards/README.md.
 #
 # Usage: sync-standards.sh [--check]
