@@ -68,9 +68,10 @@ A new push during a review is handled as today: the review sees the move before 
 
 ## Steps
 
-Both steps come after pull request 23 and before step 2 of the [comment format plan](https://github.com/YuvrajGupta1808/paramorph-studio/blob/docs/reviewer-comment-format/.plans/0017-reviewer-comment-format.md).
+All steps come after pull request 23 and before step 2 of the [comment format plan](https://github.com/YuvrajGupta1808/paramorph-studio/blob/docs/reviewer-comment-format/.plans/0017-reviewer-comment-format.md).
 
-- [ ] 1. `fix(reviewer): keep reviews, locks and state safe when runs overlap` (about 380). `utils/fileLock.ts`, `StateStore.update`, the lock of one pull request in `review`, `accept` and the poll, the second look after the lock, the end of a review whose pull request was closed, and the kill of every session when a poll stops. It corrects the sentence on the shared lock in `reviewer/README.md`. If it grows past 400 lines, the closed pull request and the kill become their own pull request.
+- [ ] 1a. `fix(reviewer): keep reviews, locks and state safe when runs overlap` (412 lines, pull request 24). `utils/fileLock.ts`, `StateStore.update`, the lock of one pull request in `review`, `accept` and the poll, and the second look after the lock. It corrects the sentence on the shared lock in `reviewer/README.md`.
+- [ ] 1b. `fix(reviewer): end the review of a closed pull request and every session of a stopped poll` (176 lines). Split off, because step 1 grew past 400 lines.
 - [ ] 2. `feat(reviewer): review up to four pull requests at once` (about 380). `reviewPool.ts`, the rounds, the log lines and `reviewer/README.md`. It moves this plan to the archive.
 
 ### Rollout
