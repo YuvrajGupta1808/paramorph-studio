@@ -5,18 +5,20 @@ import { AppKeyStore } from "../../../../services/install/keychain.ts";
 import { LaunchAgentControl } from "../../../../services/install/launchAgent.ts";
 import { readStatus } from "../../../../services/install/readStatus.ts";
 import { attemptKeyOf, overloadKeyOf } from "../../../../services/review/failureKeys.ts";
-import { reviewerPathsFor } from "../../../../utils/reviewerPaths.ts";
 import { succeed } from "../../../../utils/result.ts";
+import { reviewerPathsFor } from "../../../../utils/reviewerPaths.ts";
 import { aProcessOutcome, aPullRequest, aRepository, BASE_COMMIT, NEW_HEAD_COMMIT } from "../../../fakes/builders.ts";
+import { fixedClock } from "../../../fakes/fakeServices.ts";
 
+const NEW_SNAPSHOT = { baseCommitId: BASE_COMMIT, pullRequest: aPullRequest({ headCommitId: NEW_HEAD_COMMIT }) };
 const REPOSITORY = aRepository();
 const SNAPSHOT = { baseCommitId: BASE_COMMIT, pullRequest: aPullRequest() };
-const NEW_SNAPSHOT = { baseCommitId: BASE_COMMIT, pullRequest: aPullRequest({ headCommitId: NEW_HEAD_COMMIT }) };
 
 /** @returns What status prints for this state, on a Mac without the reviewer's other files. */
 function printStatus(changes: Partial<ReviewerState>): Promise<string[]> {
     const runProcess = async () => aProcessOutcome({ exitCode: 1 });
     return readStatus({
+        clock: fixedClock,
         keyStore: new AppKeyStore(runProcess, {}),
         launchAgent: new LaunchAgentControl(runProcess, 0),
         loadState: async () => succeed({ attempts: {}, lastPollFinishedAt: null, lastPollSummary: null, limitedUntil: null, paused: false, ...changes }),
@@ -32,10 +34,14 @@ test("status counts reviews with failed attempts apart from head commits with ov
     assert.deepEqual(lines.slice(-2), ["Reviews with failed attempts: 1", "Head commits with overloads: 2"]);
 });
 
-for (const [limitedUntil, line] of [["2026-12-25T12:10:00.000Z", "Waiting for Claude until: 2026-12-25T12:10:00.000Z"], [null, "Waiting for Claude until: not waiting"]] as const) {
-    test(`status says "${line}"`, async () => {
+for (const [situation, limitedUntil, shown] of [
+    ["ends later", "2026-12-25T12:10:00.000Z", "2026-12-25T12:10:00.000Z"],
+    ["ends now", "2026-12-25T12:00:00.000Z", "not waiting"],
+    ["was never set", null, "not waiting"],
+] as const) {
+    test(`status says "${shown}" for a wait that ${situation}`, async () => {
         const lines = await printStatus({ limitedUntil });
 
-        assert.ok(lines.includes(line));
+        assert.ok(lines.includes(`Waiting for Claude until: ${shown}`));
     });
 }

@@ -1,6 +1,7 @@
 import type { ReviewerState } from "../../models/reviewerSettings.ts";
-import type { ReviewerPaths } from "../../utils/reviewerPaths.ts";
+import type { Clock } from "../../utils/clock.ts";
 import type { Result } from "../../utils/result.ts";
+import type { ReviewerPaths } from "../../utils/reviewerPaths.ts";
 import { isOverloadKey } from "../review/failureKeys.ts";
 import { loadSettings } from "../state/settingsStore.ts";
 import type { AppKeyStore } from "./keychain.ts";
@@ -8,13 +9,20 @@ import type { LaunchAgentControl } from "./launchAgent.ts";
 
 /** What status reads. */
 export interface StatusSources {
+    clock: Clock;
     keyStore: AppKeyStore;
     launchAgent: LaunchAgentControl;
     loadState: () => Promise<Result<ReviewerState>>;
     paths: ReviewerPaths;
 }
 
-function describeState(state: Result<ReviewerState>): string[] {
+// The state keeps the end of the last wait, so one that has passed is no wait any more.
+function describeWait(limitedUntil: string | null, now: Date): string {
+    const isWaiting = limitedUntil !== null && Date.parse(limitedUntil) > now.getTime();
+    return `Waiting for Claude until: ${isWaiting ? limitedUntil : "not waiting"}`;
+}
+
+function describeState(state: Result<ReviewerState>, now: Date): string[] {
     if (!state.isOk) {
         return [`State: ${state.error.message}`];
     }
@@ -24,7 +32,7 @@ function describeState(state: Result<ReviewerState>): string[] {
     return [
         `Paused: ${value.paused ? "yes" : "no"}`,
         `Last poll: ${value.lastPollFinishedAt ?? "never"}${value.lastPollSummary === null ? "" : ` (${value.lastPollSummary})`}`,
-        `Waiting for Claude until: ${value.limitedUntil ?? "not waiting"}`,
+        describeWait(value.limitedUntil, now),
         `Reviews with failed attempts: ${failureKeys.length - overloadCount}`,
         `Head commits with overloads: ${overloadCount}`,
     ];
@@ -33,7 +41,7 @@ function describeState(state: Result<ReviewerState>): string[] {
 /**
  * Reads how the reviewer stands: set up or not, the LaunchAgent, the key (present or not,
  * never its value), and the last poll.
- * @param sources The stores and launchctl.
+ * @param sources The clock, the stores and launchctl.
  * @returns One line per fact.
  */
 export async function readStatus(sources: StatusSources): Promise<string[]> {
@@ -46,6 +54,6 @@ export async function readStatus(sources: StatusSources): Promise<string[]> {
         `LaunchAgent: ${isLoaded ? "loaded" : "not loaded"} (${sources.paths.launchAgentFile})`,
         `Installed copy: ${sources.paths.installDirectory}`,
         `Log: ${sources.paths.logFile}`,
-        ...describeState(await sources.loadState()),
+        ...describeState(await sources.loadState(), sources.clock.now()),
     ];
 }

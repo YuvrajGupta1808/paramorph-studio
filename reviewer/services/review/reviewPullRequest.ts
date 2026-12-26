@@ -1,7 +1,7 @@
 import type { ClaudeUsage } from "../../models/claudeUsage.ts";
 import type { PullRequestSnapshot } from "../../models/pullRequest.ts";
-import type { ReviewDecision } from "../../models/reviewDecision.ts";
 import { pullRequestNameOf } from "../../models/repositoryIdentity.ts";
+import type { ReviewDecision } from "../../models/reviewDecision.ts";
 import type { Clock } from "../../utils/clock.ts";
 import type { ReleaseLock } from "../../utils/fileLock.ts";
 import { type Logger, logIfFailed, withName } from "../../utils/logger.ts";
@@ -56,9 +56,6 @@ export type ReviewOutcome =
 
 type AttemptOutcome = Exclude<ReviewOutcome, { kind: "not-needed" }> | { kind: "not-needed" } | { kind: "restart" };
 
-// A review restarts when the head or target branch moves while it runs. This counts every start,
-// the first one too. Past it the check stays in progress and the next poll tries again.
-const RESTART_LIMIT = 3;
 // After this many failed attempts at the same review the check fails, so it never hangs and never passes.
 const ATTEMPT_LIMIT = 3;
 // An overload passes by itself, so it may end more reviews than another failure. With the wait below, 12 take about two hours.
@@ -68,11 +65,14 @@ const OVERLOAD_LIMIT = 12;
 const OVERLOAD_WAIT_MILLISECONDS = 10 * 60 * 1000;
 // Claude's plan limits reset on a rolling window, so polls pause this long before trying again.
 const PLAN_LIMIT_WAIT_MILLISECONDS = 30 * 60 * 1000;
+// A review restarts when the head or target branch moves while it runs. This counts every start,
+// the first one too. Past it the check stays in progress and the next poll tries again.
+const RESTART_LIMIT = 3;
+const WAITING_OUTPUT = { summary: "The review starts once ci / passed from GitHub Actions is green on this commit.", title: "Waiting for ci / passed" };
 const WAITS = {
     overloaded: { cause: "overload", milliseconds: OVERLOAD_WAIT_MILLISECONDS },
     "plan-limit": { cause: "plan limit", milliseconds: PLAN_LIMIT_WAIT_MILLISECONDS },
 } as const;
-const WAITING_OUTPUT = { summary: "The review starts once ci / passed from GitHub Actions is green on this commit.", title: "Waiting for ci / passed" };
 
 // Reuses the check a waiting review opened for the same target commit; otherwise opens a new one.
 async function prepareCheck(services: ReviewServices, snapshot: PullRequestSnapshot): Promise<Result<number>> {
