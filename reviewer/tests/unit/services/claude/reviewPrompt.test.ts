@@ -115,6 +115,7 @@ test("the prompt defines each severity: a secret is critical, and a bug or a bro
 test("the prompt says what goes in each field of a finding, and that the issue quotes the code or the text", () => {
     const prompt = promptWith("");
 
+    assert.match(prompt, /- Write each finding in short, plain sentences, for a person who has not read the code yet:/);
     assert.match(prompt, /- title: the problem in one short sentence\./);
     assert.match(prompt, /- category: the one that fits best\./);
     assert.match(prompt, /- issue: what is wrong and what it leads to\. Quote the code or the text it is about, briefly\./);

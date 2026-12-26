@@ -83,6 +83,12 @@ test("the limits in the schema given to Claude are the limits of the check", () 
     assert.deepEqual([fix.maxLength, issue.maxLength, rule.maxLength, title.maxLength], [1000, 1500, 500, 200]);
 });
 
+test("the schema given to Claude lets only the file, the line and the rule be null", () => {
+    const fields = Object.entries(FINDINGS_JSON_SCHEMA.properties.findings.items.properties);
+
+    assert.deepEqual(fields.filter(([, field]) => field.type.includes("null")).map(([name]) => name), ["file", "line", "rule"]);
+});
+
 test("a finding may have no rule, no line, or neither file nor line, but no line without a file", () => {
     const messages = [{ rule: null }, { line: null }, { file: null, line: null }, { file: null, line: 1 }].map(messageFor);
 

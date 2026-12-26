@@ -65,6 +65,10 @@ test("a suggestion block, which GitHub offers as a commit, comes out as plain te
     assert.equal(quoteProse("```suggestion\nreturn 1;\n```"), "'''suggestion return 1; '''");
 });
 
+test("spaces around a text are dropped", () => {
+    assert.equal(quoteProse("  return 1;\n"), "return 1;");
+});
+
 test("control and hidden characters are shown as plain marks", () => {
     assert.equal(quoteProse("a\u001b[2Kb\u202ec\u200bd"), "a?\\[2Kb?c?d");
 });
