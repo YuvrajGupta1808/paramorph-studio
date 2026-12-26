@@ -13,7 +13,7 @@ export interface ReviewerPaths {
     launcherFile: string;
     /** Held by a poll, so only one runs at a time. */
     lockFile: string;
-    /** Holds one lock for each head commit at work. */
+    /** Holds the locks of head commits. */
     locksDirectory: string;
     logFile: string;
     settingsFile: string;

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { mkdir, rm } from "node:fs/promises";
-import { test } from "node:test";
+import { test, type TestContext } from "node:test";
 import { STANDARDS_REPOSITORY } from "../../../models/paramorphRepositories.ts";
 import { fullNameOf } from "../../../models/repositoryIdentity.ts";
 import { pollCommand } from "../../../routes/pollCommand.ts";
@@ -10,7 +10,12 @@ import { aCommandWorld } from "../../fakes/fakeCommandContext.ts";
 
 const REPOSITORY = fullNameOf(STANDARDS_REPOSITORY);
 
-test("a lock that the disk does not release is logged, and the poll keeps its review and goes on", async (t) => {
+/**
+ * Runs a poll over two pull requests, and the disk does not release the first one's lock.
+ * @param t The test, which removes the files at its end.
+ * @returns The fakes, after the poll.
+ */
+async function pollWithStuckLock(t: TestContext) {
     const { context, remove, world } = await aCommandWorld();
     t.after(remove);
     const first = aPullRequest({ baseRepository: REPOSITORY, headRepository: REPOSITORY });
@@ -26,12 +31,41 @@ test("a lock that the disk does not release is logged, and the poll keeps its re
         await mkdir(lockFile);
         return review(prompt);
     };
+    await pollCommand.run([], context);
+    return world;
+}
 
-    const exitCode = await pollCommand.run([], context);
+test("a lock that the disk does not release is logged", async (t) => {
+    const { logger } = await pollWithStuckLock(t);
 
-    assert.equal(exitCode, 0);
-    assert.deepEqual(world.gateway.postedReviews.map((posted) => posted.pullRequestNumber), [12, 13]);
-    assert.ok(world.logger.lines.includes(`error paramorph-studio-${HEAD_COMMIT}.lock was not released: its lock file cannot be used (EISDIR)`));
+    assert.ok(logger.lines.includes(`error paramorph-studio-${HEAD_COMMIT}.lock was not released: its lock file cannot be used (EISDIR)`));
+});
+
+test("a poll goes on to the next pull request when the disk does not release a lock", async (t) => {
+    const { gateway } = await pollWithStuckLock(t);
+
+    assert.deepEqual(gateway.postedReviews.map((posted) => posted.pullRequestNumber), [12, 13]);
+});
+
+test("a poll that ends gives the run lock back", async (t) => {
+    const { context, remove } = await aCommandWorld();
+    t.after(remove);
+
+    await pollCommand.run([], context);
+
+    const lock = await context.takeFileLock(context.paths.lockFile);
+    assert.equal(lock.isOk, true);
+});
+
+test("a poll that ends in an exception gives the run lock back", async (t) => {
+    const { context, remove, world } = await aCommandWorld();
+    t.after(remove);
+    world.gateway.listOpenPullRequests = () => Promise.reject(new Error("a bug"));
+
+    await assert.rejects(pollCommand.run([], context), /a bug/);
+
+    const lock = await context.takeFileLock(context.paths.lockFile);
+    assert.equal(lock.isOk, true);
 });
 
 test("a poll whose state cannot be read reviews nothing, logs an error and exits with a failure", async (t) => {

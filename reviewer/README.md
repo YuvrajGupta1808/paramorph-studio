@@ -114,7 +114,7 @@ Setup writes a launcher to `~/Library/Application Support/claude-reviewer/bin/cl
 | Path | Holds |
 | --- | --- |
 | `~/Library/Application Support/claude-reviewer/app/` | The installed copy the LaunchAgent runs |
-| `~/Library/Application Support/claude-reviewer/locks/` | One lock for each head commit at work |
+| `~/Library/Application Support/claude-reviewer/locks/` | One lock for each head commit at work, and those that stopped runs left behind |
 | `~/Library/Application Support/claude-reviewer/run.lock` | The lock of the poll |
 | `~/Library/Application Support/claude-reviewer/settings.json` | The App ID and the paths of Node, git and Claude Code |
 | `~/Library/Application Support/claude-reviewer/state.json` | Paused or not, the last poll, failed attempts, any plan-limit pause |
@@ -130,6 +130,8 @@ When a command or `poll.log` says that a run is in progress or that the lock was
 1. Find the lock. `state.lock` when the message says that the state was not changed, `run.lock` when a poll did not start. Otherwise it is the head commit's in `locks/`, named after the repo and the commit that the message gives, for example `paramorph-core-<commit>.lock`. When the message says that the lock was changing hands, the file to check is the one with `.takeover` at its end, for example `run.lock.takeover`.
 2. Read the process ID inside the file and check it with `ps -p <process ID>`. Delete the file only when that ID belongs to another program.
 3. When the file holds no process ID, delete it only when `pgrep -fl main.ts` lists no reviewer. Otherwise it stays until the Mac restarts.
+
+A run that was stopped can leave its lock in `locks/`. Such a file is harmless, because the next run on that head commit takes it over. You may delete it when `pgrep -fl main.ts` lists no reviewer.
 
 ## Tests
 

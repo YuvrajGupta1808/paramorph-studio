@@ -112,22 +112,25 @@ test("accept shows terminal control codes in names and titles as plain marks, so
     assert.match(shown, /\.github\/workflows\/ci\.yml/);
 });
 
-test("accept asks nothing and passes nothing while the head commit is under review, and works once it is free", async () => {
+test("accept refuses while another run holds the head commit's lock", async () => {
     const gateway = gatewayWithPullRequest();
     const terminal = new ScriptedTerminal(true, [String(PULL_REQUEST_NUMBER)]);
     const lockCommit = createLocks();
-    const held = await lockCommit(HEAD_COMMIT);
-    assert.ok(held.isOk);
+    await lockCommit(HEAD_COMMIT);
 
-    const whileLocked = await acceptPullRequest(PULL_REQUEST_NUMBER, gateway, terminal, lockCommit);
-    const questionCount = terminal.questions.length;
-    const checkCount = gateway.checks.length;
-    await held.value();
-    const afterwards = await acceptPullRequest(PULL_REQUEST_NUMBER, gateway, terminal, lockCommit);
-    const lockAfterwards = await lockCommit(HEAD_COMMIT);
+    const accepted = await acceptPullRequest(PULL_REQUEST_NUMBER, gateway, terminal, lockCommit);
 
-    assert.deepEqual([whileLocked.isOk, questionCount, checkCount], [false, 0, 0]);
-    assert.deepEqual([afterwards.isOk, lockAfterwards.isOk], [true, true]);
+    assert.deepEqual(accepted, fail("held", "not accepted: another run has the lock"));
+    assert.deepEqual([terminal.questions.length, gateway.checks.length], [0, 0]);
+});
+
+test("a finished accept gives the head commit's lock back", async () => {
+    const lockCommit = createLocks();
+
+    await acceptPullRequest(PULL_REQUEST_NUMBER, gatewayWithPullRequest(), new ScriptedTerminal(true, [String(PULL_REQUEST_NUMBER)]), lockCommit);
+
+    const lock = await lockCommit(HEAD_COMMIT);
+    assert.equal(lock.isOk, true);
 });
 
 for (const [reason, breakAccept] of Object.entries<(gateway: FakeGateway, terminal: ScriptedTerminal) => void>({
@@ -141,16 +144,25 @@ for (const [reason, breakAccept] of Object.entries<(gateway: FakeGateway, termin
         terminal.ask = () => Promise.reject(new Error("a bug"));
     },
 })) {
-    test(`accept passes nothing and frees the head commit when ${reason}`, async () => {
+    const acceptBroken = async () => {
         const gateway = gatewayWithPullRequest();
         const terminal = new ScriptedTerminal(true, [String(PULL_REQUEST_NUMBER)]);
         const lockCommit = createLocks();
         breakAccept(gateway, terminal);
+        await acceptPullRequest(PULL_REQUEST_NUMBER, gateway, terminal, lockCommit).catch(() => undefined);
+        return { gateway, lockCommit };
+    };
 
-        const accepted = await acceptPullRequest(PULL_REQUEST_NUMBER, gateway, terminal, lockCommit).catch(() => null);
+    test(`accept passes nothing when ${reason}`, async () => {
+        const { gateway } = await acceptBroken();
 
-        const lockAfterwards = await lockCommit(HEAD_COMMIT);
-        assert.notEqual(accepted?.isOk, true);
-        assert.deepEqual([gateway.checks.length, lockAfterwards.isOk], [0, true]);
+        assert.equal(gateway.checks.length, 0);
+    });
+
+    test(`accept gives the head commit's lock back when ${reason}`, async () => {
+        const { lockCommit } = await acceptBroken();
+
+        const lock = await lockCommit(HEAD_COMMIT);
+        assert.equal(lock.isOk, true);
     });
 }

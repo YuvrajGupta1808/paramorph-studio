@@ -8,7 +8,7 @@ import type { CommitLocker } from "../../../../services/review/reviewPullRequest
 import { fail, succeed } from "../../../../utils/result.ts";
 import { aPullRequest, aRepository, BASE_COMMIT, HEAD_COMMIT, NEW_BASE_COMMIT, NEW_HEAD_COMMIT } from "../../../fakes/builders.ts";
 import { FakeGateway } from "../../../fakes/fakeGateway.ts";
-import { aReviewWorld, fixedClock, type FakeReviewWorld, takeAnyLock } from "../../../fakes/fakeServices.ts";
+import { aRecordingLock, aReviewWorld, createLocks, type FakeReviewWorld, fixedClock, takeAnyLock } from "../../../fakes/fakeServices.ts";
 
 const REPOSITORY = aRepository();
 const IDLE_STATE: ReviewerState = { attempts: {}, lastPollFinishedAt: null, lastPollSummary: null, limitedUntil: null, paused: false };
@@ -155,7 +155,7 @@ for (const [change, moveHead] of Object.entries<(world: FakeReviewWorld) => Prom
         await acceptHead(world, NEW_HEAD_COMMIT);
     },
 })) {
-    test(`a pull request that moves and ${change} while Claude reviews gets no review and no new check`, async () => {
+    test(`a pull request that moves and ${change} while Claude reviews gets nothing written`, async () => {
         const world = worldWith([aPullRequest()]);
         world.gateway.pipelineStates.set(NEW_HEAD_COMMIT, "passed");
         const review = world.claude.review.bind(world.claude);
@@ -172,25 +172,13 @@ for (const [change, moveHead] of Object.entries<(world: FakeReviewWorld) => Prom
 }
 
 for (const [category, level] of [["held", "info"], ["unavailable", "error"]] as const) {
-    test(`a pull request whose head commit has a lock that is ${category} is logged as ${level} and left unreviewed, and the next one is reviewed`, async () => {
-        const world = worldWith([aPullRequest(), aPullRequest({ headCommitId: NEW_HEAD_COMMIT, number: 13 })]);
+    test(`a head commit's lock that is ${category} is logged as ${level}`, async () => {
+        const world = worldWith([aPullRequest()]);
 
-        await poll(world, IDLE_STATE, async (commitId) => (commitId === HEAD_COMMIT ? fail(category, "no lock") : takeAnyLock()));
+        await poll(world, IDLE_STATE, async () => fail(category, "no lock"));
 
-        assert.deepEqual(world.gateway.postedReviews.map((posted) => posted.pullRequestNumber), [13]);
-        assert.equal(world.gateway.latestCheckOn(HEAD_COMMIT), undefined);
-        assert.ok(world.logger.lines.includes(`${level} paramorph-core#12: not reviewed: no lock`));
+        assert.deepEqual(world.logger.lines, [`${level} paramorph-core#12: not reviewed: no lock`]);
     });
-}
-
-/** @returns A commit lock that is always free, and a list of each take and release. */
-function aRecordingLock() {
-    const events: string[] = [];
-    const lockCommit: CommitLocker = async (commitId) => {
-        events.push(`take ${commitId}`);
-        return succeed(async () => void events.push(`release ${commitId}`));
-    };
-    return { events, lockCommit };
 }
 
 test("a poll releases one head commit's lock before it takes the next one's", async () => {
@@ -237,30 +225,52 @@ test("a pull request that needs no review leaves no line in the log", async () =
     assert.deepEqual(world.logger.lines, []);
 });
 
-test("a pull request that can be listed but not read is logged, and the next one is reviewed", async () => {
-    const world = worldWith([aPullRequest(), aPullRequest({ headCommitId: NEW_HEAD_COMMIT, number: 13 })]);
-    world.gateway.onReadPullRequest = (readCount) => void (readCount === 1 && world.gateway.pullRequests.delete(12));
+const FIRST_AND_SECOND = [aPullRequest(), aPullRequest({ headCommitId: NEW_HEAD_COMMIT, number: 13 })];
 
-    await poll(world);
-
-    assert.deepEqual(world.gateway.postedReviews.map((posted) => posted.pullRequestNumber), [13]);
-    assert.ok(world.logger.lines.includes("error review failed on #12: not-found: no such pull request"));
-});
-
-test("a pull request whose check cannot be read gets no check and no review, and the next one is reviewed", async () => {
-    const world = worldWith([aPullRequest(), aPullRequest({ headCommitId: NEW_HEAD_COMMIT, number: 13 })]);
+// Only the first read fails, so a review that went on regardless would open a check.
+function failFirstCheckRead(world: FakeReviewWorld): void {
     const readCheck = world.gateway.readLatestReviewerCheck.bind(world.gateway);
-    // Only the first read fails, so a review that went on regardless would open a check.
     world.gateway.readLatestReviewerCheck = async () => {
         world.gateway.readLatestReviewerCheck = readCheck;
         return fail("unavailable", "GitHub is down");
     };
+}
 
-    await poll(world);
+function losePullRequestAfterList(world: FakeReviewWorld): void {
+    world.gateway.onReadPullRequest = (readCount) => void (readCount === 1 && world.gateway.pullRequests.delete(12));
+}
+
+for (const [reason, breakRead, message] of [
+    ["the pull request cannot be read", losePullRequestAfterList, "not-found: no such pull request"],
+    ["its check cannot be read", failFirstCheckRead, "unavailable: GitHub is down"],
+] as const) {
+    test(`a review that cannot start because ${reason} is logged`, async () => {
+        const world = worldWith([aPullRequest()]);
+        breakRead(world);
+
+        await poll(world);
+
+        assert.ok(world.logger.lines.includes(`error review failed on #12: ${message}`));
+    });
+
+    test(`a poll skips a pull request and goes on to the next one when ${reason}`, async () => {
+        const world = worldWith(FIRST_AND_SECOND);
+        breakRead(world);
+
+        await poll(world);
+
+        assert.deepEqual(world.gateway.checks.map((check) => check.commitId), [NEW_HEAD_COMMIT]);
+    });
+}
+
+test("a poll skips a pull request and goes on to the next one when its head commit is locked", async () => {
+    const world = worldWith(FIRST_AND_SECOND);
+    const lockCommit = createLocks();
+    await lockCommit(HEAD_COMMIT);
+
+    await poll(world, IDLE_STATE, lockCommit);
 
     assert.deepEqual(world.gateway.checks.map((check) => check.commitId), [NEW_HEAD_COMMIT]);
-    assert.deepEqual(world.gateway.postedReviews.map((posted) => posted.pullRequestNumber), [13]);
-    assert.ok(world.logger.lines.includes("error review failed on #12: unavailable: GitHub is down"));
 });
 
 test("a poll asks whether a review is needed only while it holds the head commit's lock", async () => {

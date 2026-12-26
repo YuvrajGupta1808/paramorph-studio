@@ -6,7 +6,7 @@ import { test } from "node:test";
 import type { PipelineState } from "../../../../models/reviewDecision.ts";
 import { CLOSED_TITLE, type CommitLocker, reviewPullRequest } from "../../../../services/review/reviewPullRequest.ts";
 import { toInlineCode } from "../../../../utils/markdownText.ts";
-import { fail, succeed } from "../../../../utils/result.ts";
+import { fail } from "../../../../utils/result.ts";
 import {
     aChangedFile,
     aChangeSet,
@@ -18,7 +18,7 @@ import {
     NEW_BASE_COMMIT,
     NEW_HEAD_COMMIT,
 } from "../../../fakes/builders.ts";
-import { aReviewWorld, aStateStore, createLocks, FakeClaude, type FakeReviewWorld, takeAnyLock } from "../../../fakes/fakeServices.ts";
+import { aRecordingLock, aReviewWorld, aStateStore, createLocks, FakeClaude, type FakeReviewWorld, takeAnyLock } from "../../../fakes/fakeServices.ts";
 
 const PULL_REQUEST_NUMBER = 12;
 
@@ -324,7 +324,7 @@ test("a state file that the disk refuses fails the check of a failed review", as
     assert.equal(world.gateway.latestCheckOn(HEAD_COMMIT)?.conclusion, "failure");
 });
 
-test("a check that cannot be opened ends the review as a failure and counts no attempt", async () => {
+test("a check that cannot be opened ends the review as a failure", async () => {
     const world = worldWith();
     const error = { category: "unavailable", message: "GitHub is down" } as const;
     world.gateway.failures.set("createCheck", error);
@@ -332,21 +332,36 @@ test("a check that cannot be opened ends the review as a failure and counts no a
     const outcome = await review(world);
 
     assert.deepEqual(outcome, { error, hasGivenUp: false, kind: "failed" });
-    assert.deepEqual([world.claude.prompts.length, world.ledger.attempts.size], [0, 0]);
+});
+
+test("a check that cannot be opened counts no attempt", async () => {
+    const world = worldWith();
+    world.gateway.failures.set("createCheck", { category: "unavailable", message: "GitHub is down" });
+
+    await review(world);
+
+    assert.equal(world.ledger.attempts.size, 0);
 });
 
 test("nothing is reviewed or written while another run holds the head commit's lock", async () => {
     const world = worldWith();
     const lockCommit = createLocks();
+    await lockCommit(HEAD_COMMIT);
+
+    const outcome = await review(world, false, lockCommit);
+
+    assert.equal(outcome.kind, "locked");
+    assert.deepEqual([world.claude.prompts.length, world.gateway.checks.length], [0, 0]);
+});
+
+test("a finished review gives its head commit's lock back", async () => {
+    const world = worldWith();
+    const lockCommit = createLocks();
+
+    await review(world, false, lockCommit);
+
     const lock = await lockCommit(HEAD_COMMIT);
-    assert.ok(lock.isOk);
-
-    const whileLocked = await review(world, false, lockCommit);
-    const checkCount = world.gateway.checks.length;
-    await lock.value();
-    const afterwards = await review(world, false, lockCommit);
-
-    assert.deepEqual([whileLocked.kind, checkCount, afterwards.kind], ["locked", 0, "decided"]);
+    assert.equal(lock.isOk, true);
 });
 
 test("a review that starts again on a head commit another run holds writes nothing there", async () => {
@@ -364,11 +379,7 @@ test("a review that starts again on a head commit another run holds writes nothi
 test("a review that starts again gives back its old head commit's lock before it takes the new one's", async () => {
     const world = worldWith();
     moveHeadDuringReview(world);
-    const events: string[] = [];
-    const lockCommit: CommitLocker = async (commitId) => {
-        events.push(`take ${commitId}`);
-        return succeed(async () => void events.push(`release ${commitId}`));
-    };
+    const { events, lockCommit } = aRecordingLock();
 
     await review(world, false, lockCommit);
 

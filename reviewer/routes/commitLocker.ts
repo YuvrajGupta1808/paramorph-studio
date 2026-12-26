@@ -1,7 +1,7 @@
 import type { RepositoryIdentity } from "../models/repositoryIdentity.ts";
 import type { CommitLocker } from "../services/review/reviewPullRequest.ts";
-import { commitLockFileFor } from "../utils/reviewerPaths.ts";
 import { fail } from "../utils/result.ts";
+import { commitLockFileFor } from "../utils/reviewerPaths.ts";
 import type { CommandContext } from "./commandContext.ts";
 
 /**

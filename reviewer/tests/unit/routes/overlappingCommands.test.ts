@@ -56,31 +56,42 @@ function countPrinted(terminal: ScriptedTerminal, text: string): number {
     return terminal.printed.filter((printed) => printed.includes(text)).length;
 }
 
-test("review and accept work on another pull request while a poll reviews one", async (t) => {
+test("review works on another pull request while a poll reviews one", async (t) => {
+    const { context, endPoll, gateway } = await aPollAtWork(t);
+
+    const exitCode = await reviewCommand.run(["studio", "13"], context);
+    await endPoll();
+
+    assert.equal(exitCode, 0);
+    assert.equal(gateway.latestCheckOn(NEW_HEAD_COMMIT)?.conclusion, "failure");
+});
+
+test("accept works on another pull request while a poll reviews one", async (t) => {
     const { context, endPoll, gateway, terminal } = await aPollAtWork(t);
     terminal.answers = ["13"];
 
-    const exitCodes = [await reviewCommand.run(["studio", "13"], context), await acceptCommand.run(["studio", "13"], context)];
+    const exitCode = await acceptCommand.run(["studio", "13"], context);
     await endPoll();
 
-    assert.deepEqual(exitCodes, [0, 0]);
+    assert.equal(exitCode, 0);
     assert.equal(gateway.latestCheckOn(NEW_HEAD_COMMIT)?.output.title, "Accepted by the owner");
 });
 
-for (const [name, number] of [
-    ["review and accept refuse the pull request that a poll reviews", "12"],
-    ["two pull requests with one head commit never run together: review and accept refuse the second one", "13"],
+for (const [name, command, number] of [
+    ["accept refuses the pull request that a poll reviews", acceptCommand, "12"],
+    ["review refuses the pull request that a poll reviews", reviewCommand, "12"],
+    ["two pull requests with one head commit never run together: accept refuses the second one", acceptCommand, "13"],
+    ["two pull requests with one head commit never run together: review refuses the second one", reviewCommand, "13"],
 ] as const) {
     test(name, async (t) => {
         const { claude, context, endPoll, gateway, terminal } = await aPollAtWork(t, HEAD_COMMIT);
 
-        const exitCodes = [await reviewCommand.run(["studio", number], context), await acceptCommand.run(["studio", number], context)];
+        const exitCode = await command.run(["studio", number], context);
         await endPoll();
 
-        assert.deepEqual(exitCodes, [1, 1]);
-        assert.equal(countPrinted(terminal, `cannot lock head commit ${HEAD_COMMIT} of paramorph-studio: another reviewer run`), 2);
-        assert.equal(terminal.questions.length, 0);
-        assert.deepEqual([claude.prompts.length, gateway.checks.length], [1, 1]);
+        assert.equal(exitCode, 1);
+        assert.equal(countPrinted(terminal, `cannot lock head commit ${HEAD_COMMIT} of paramorph-studio: another reviewer run`), 1);
+        assert.deepEqual([terminal.questions.length, claude.prompts.length, gateway.checks.length], [0, 1, 1]);
     });
 }
 

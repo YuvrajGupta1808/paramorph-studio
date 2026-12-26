@@ -3,7 +3,7 @@ import type { ChangeSet } from "../../models/changeSet.ts";
 import type { ReviewFindings } from "../../models/finding.ts";
 import type { ClaudeReview, ClaudeReviewer } from "../../services/claude/claudeCodeReviewer.ts";
 import type { ReviewLedger } from "../../services/review/reviewLedger.ts";
-import type { ReviewServices } from "../../services/review/reviewPullRequest.ts";
+import type { CommitLocker, ReviewServices } from "../../services/review/reviewPullRequest.ts";
 import { StateStore } from "../../services/state/stateStore.ts";
 import type { JobWorkspace, WorkspaceOpener, WorkspaceRequest } from "../../services/workspace/jobWorkspace.ts";
 import type { Clock } from "../../utils/clock.ts";
@@ -99,6 +99,16 @@ export function aStateStore(stateFile: string, lockFile: string, sleep: Sleep = 
 
 /** A lock that is always free. */
 export const takeAnyLock = async (): Promise<Result<ReleaseLock>> => succeed(async () => undefined);
+
+/** @returns A commit lock that is always free, and a list of each take and release. */
+export function aRecordingLock() {
+    const events: string[] = [];
+    const lockCommit: CommitLocker = async (commitId) => {
+        events.push(`take ${commitId}`);
+        return succeed(async () => void events.push(`release ${commitId}`));
+    };
+    return { events, lockCommit };
+}
 
 /** @returns Locks kept in memory. A second take of the same one fails until the first is released. */
 export function createLocks() {
