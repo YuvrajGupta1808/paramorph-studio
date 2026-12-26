@@ -40,7 +40,7 @@ How every Paramorph repo is built. It binds every person and every coding agent.
 - `main` is the default branch. It holds released code, the code customers see.
 - Never push to `main` or `develop` directly.
 - The pull request title is a Conventional Commit of at most 100 characters: `feat(proof): show mismatched volume in red`.
-- One pull request does one thing and links its issue with `Closes #12`, or its plan in `.plans/`. The plan is on the pull request's branch or in paramorph-studio. A small fix, a chore or a docs change may give its reason in the description instead.
+- One pull request does one thing and links its issue with `Closes #12`, or its plan by path: `.plans/proof-match-score.md` for a plan on the pull request's branch, or `paramorph-studio/.plans/proof-match-score.md` for one in paramorph-studio. A small fix, a chore or a docs change may give its reason in the description instead.
 - Work branches are squashed into `develop`. `develop` is merged into `main` with a merge commit once a week.
 - `ci / passed` must be green before any merge.
 - Claude reviewer reviews every pull request into `develop` or `main` against this Bible, through a private GitHub App on the owner's Mac. Its "Claude reviewer" check fails on a failed CI or a blocking finding, waits for the owner on a protected file, a change over 3,000 lines or anything it could not judge, and passes otherwise. How it works: `reviewer/README.md` in paramorph-studio.
@@ -59,7 +59,7 @@ How every Paramorph repo is built. It binds every person and every coding agent.
 - The last pull request of the feature moves the plan to `.plans/archive/`. An archived plan is never edited.
 - Before a plan is archived, no `TODO` names it any more.
 - The archive is emptied on `develop` before each weekly merge into `main`, so finished plans never reach `main`. Git history keeps them.
-- Fixes, chores and docs changes need no plan.
+- Chores, docs changes and small fixes need no plan. A larger fix needs one only when it links no issue.
 
 ## Development assumptions
 

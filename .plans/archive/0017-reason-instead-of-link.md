@@ -13,14 +13,14 @@ The plan on plan links (`0017-plan-links.md`) left this open for the owner. With
 ## Out of scope
 
 - Features. A feature still links its issue or its plan.
-- The rule on plans: "Fixes, chores and docs changes need no plan" stays as it is.
 - A limit in lines for "small". The reviewer judges it from the change.
 - A new check in CI.
 
 ## Approach
 
-- `standards/dev-bible.md` and its copy in `CLAUDE.md`, "Branches and pull requests": the line on links gets one more sentence, "A small fix, a chore or a docs change may give its reason in the description instead."
-- The pull request template and its original in `standards/sync-to-all-repos/` say the same. `.plans/README.md` does not ask for a link, so it stays.
+- `standards/dev-bible.md` and its copy in `CLAUDE.md`, "Branches and pull requests": the line on links gets one more sentence, "A small fix, a chore or a docs change may give its reason in the description instead." It also gives the form of a link to a plan in paramorph-studio, `paramorph-studio/.plans/proof-match-score.md`: a bare path could not be told from a missing plan of the same repo.
+- The same files, "Planning": "Fixes, chores and docs changes need no plan" becomes "Chores, docs changes and small fixes need no plan. A larger fix needs one only when it links no issue.", so both lines say the same.
+- The pull request template and its original in `standards/sync-to-all-repos/` say the same, with that form. `.plans/README.md` does not ask for a link, so it stays.
 - The prompt in `reviewer/services/claude/reviewPrompt.ts` gets one line with the same rule, so it also holds in repos whose Dev Bible is not synced yet. A description with neither a link nor a reason is still a finding, and so is a feature without a link.
 - `reviewer/README.md` describes the rule and the dry-run cases.
 
