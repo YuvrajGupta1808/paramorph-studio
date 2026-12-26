@@ -115,6 +115,15 @@ test("a poll reads the target branch's tip once for a pull request that needs no
     assert.equal(readCount, 1);
 });
 
+test("a poll stops early once Claude is overloaded", async () => {
+    const world = worldWith(FIRST_AND_SECOND);
+    world.claude.answer = fail("overloaded", "Claude Code ended with API status 529");
+
+    const polled = await poll(world);
+
+    assert.deepEqual([polled, world.claude.prompts.length], [succeed("stopped early: Claude is overloaded"), 1]);
+});
+
 test("a review is redone when the target branch moves later", async () => {
     const world = worldWith([aPullRequest()]);
 

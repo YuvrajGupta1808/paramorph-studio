@@ -21,8 +21,8 @@ function describeState(state: Result<ReviewerState>): string[] {
     return [
         `Paused: ${value.paused ? "yes" : "no"}`,
         `Last poll: ${value.lastPollFinishedAt ?? "never"}${value.lastPollSummary === null ? "" : ` (${value.lastPollSummary})`}`,
-        `Waiting for Claude's plan limit until: ${value.limitedUntil ?? "not waiting"}`,
-        `Reviews with failed attempts: ${Object.keys(value.attempts).length}`,
+        `Waiting for Claude until: ${value.limitedUntil ?? "not waiting"}`,
+        `Counts of failed attempts and overloads: ${Object.keys(value.attempts).length}`,
     ];
 }
 

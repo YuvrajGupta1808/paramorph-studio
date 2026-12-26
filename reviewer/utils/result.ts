@@ -1,13 +1,14 @@
 /**
  * Why an expected failure happened. The category decides how a caller reacts:
- * a plan limit waits, a held lock is left to its run (waitForFileLock tries again first), a timeout
- * and an unavailable service retry, the rest stop.
+ * a plan limit and an overload pause the polls, a held lock is left to its run (waitForFileLock
+ * tries again first), a timeout and an unavailable service retry, the rest stop.
  */
 export type ErrorCategory =
     | "held"
     | "invalid-input"
     | "invalid-output"
     | "not-found"
+    | "overloaded"
     | "plan-limit"
     | "rejected"
     | "timeout"

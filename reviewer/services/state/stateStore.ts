@@ -93,7 +93,11 @@ export class StateStore implements ReviewLedger {
     }
 
     backOffUntil(until: Date): Promise<Result<void>> {
-        return this.#save((state) => ({ ...state, limitedUntil: until.toISOString() }));
+        return this.#save((state) => {
+            // A short wait after an overload must not end a longer one after a plan limit.
+            const isLater = state.limitedUntil === null || until.getTime() > Date.parse(state.limitedUntil);
+            return isLater ? { ...state, limitedUntil: until.toISOString() } : state;
+        });
     }
 
     clearAttempts(reviewKey: string): Promise<Result<void>> {

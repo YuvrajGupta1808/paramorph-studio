@@ -1,7 +1,7 @@
 import type { ClaudeUsage } from "../../models/claudeUsage.ts";
 import type { ReviewFindings } from "../../models/finding.ts";
 import type { ProcessRunner } from "../../utils/runProcess.ts";
-import { fail, type Result, succeed } from "../../utils/result.ts";
+import { type ErrorCategory, fail, type Result, succeed } from "../../utils/result.ts";
 import { FINDINGS_JSON_SCHEMA, validateFindings } from "./findingsSchema.ts";
 
 /** One finished Claude review. */
@@ -34,9 +34,16 @@ export const CLAUDE_TIMEOUT_MILLISECONDS = 25 * 60 * 1000;
 const EFFORT = "max";
 const MODEL = "claude-opus-5-6";
 const OUTPUT_LIMIT_BYTES = 16 * 1024 * 1024;
+// Claude Code's messages when Claude is at capacity or limits requests for a moment. Status 429 alone decides
+// nothing: plan limits carry it too. Source: https://code.claude.com/docs/en/errors
+const OVERLOAD_PATTERN = /temporarily limiting requests|request rejected \(429\)|529 overloaded/i;
+// The API's status when it is at capacity. Source: https://code.claude.com/docs/en/errors
+const OVERLOAD_STATUS = 529;
 // A review reads the diff, then opens files to check context. 60 turns covers a large change
 // and still stops a run that loops.
 const TURN_LIMIT = 60;
+// How Claude Code names a run that used all its turns.
+const TURN_LIMIT_SUBTYPE = "error_max_turns";
 // Only what Claude Code needs to find the user's login in the Keychain and run. No GitHub
 // token, no API key and nothing else from the reviewer's environment is passed on.
 const PASSED_ENVIRONMENT_NAMES: readonly string[] = ["HOME", "LANG", "LOGNAME", "PATH", "TMPDIR", "USER"];
@@ -112,26 +119,51 @@ function readUsage(result: Record<string, unknown>): ClaudeUsage {
     };
 }
 
-/**
- * Reads Claude Code's JSON result and checks the answer.
- * @param standardOutput What Claude Code printed.
- * @param changedPaths Every path in the change.
- * @returns The findings and usage, or a failure: plan-limit for a usage limit, invalid-output for a bad answer.
- */
-export function parseClaudeOutput(standardOutput: string, changedPaths: ReadonlySet<string>): Result<ClaudeReview> {
+// An overload comes first: its text says "not your usage limit", which the plan limit's pattern matches.
+function categoryOf(text: string, apiStatus: unknown): ErrorCategory {
+    if (apiStatus === OVERLOAD_STATUS || OVERLOAD_PATTERN.test(text)) {
+        return "overloaded";
+    }
+    return PLAN_LIMIT_PATTERN.test(text) ? "plan-limit" : "unavailable";
+}
+
+interface ParsedOutput {
+    /** True when the answer says why the run failed. Standard error may say more when it does not. */
+    isCauseNamed: boolean;
+    review: Result<ClaudeReview>;
+}
+
+function parseFailedRun(result: Record<string, unknown>): ParsedOutput {
+    const { api_error_status: apiStatus, subtype } = result;
+    const category = categoryOf(typeof result.result === "string" ? result.result : "", apiStatus);
+    // An API error can carry the subtype "success", so its status says more.
+    const reason = typeof apiStatus === "number" ? `API status ${apiStatus}` : String(subtype);
+    return { isCauseNamed: category !== "unavailable" || subtype === TURN_LIMIT_SUBTYPE, review: fail(category, `Claude Code ended with ${reason}`) };
+}
+
+function parseOutput(standardOutput: string, changedPaths: ReadonlySet<string>): ParsedOutput {
     let result: Record<string, unknown>;
     try {
         result = JSON.parse(standardOutput) as Record<string, unknown>;
     } catch {
-        return fail("invalid-output", "Claude Code did not print JSON");
+        return { isCauseNamed: false, review: fail("invalid-output", "Claude Code did not print JSON") };
     }
-    const resultText = typeof result.result === "string" ? result.result : "";
     if (result.is_error === true || result.subtype !== "success") {
-        const category = PLAN_LIMIT_PATTERN.test(resultText) ? "plan-limit" : "unavailable";
-        return fail(category, `Claude Code ended with ${String(result.subtype)}`);
+        return parseFailedRun(result);
     }
     const findings = validateFindings(result.structured_output, changedPaths);
-    return findings.isOk ? succeed({ findings: findings.value, usage: readUsage(result) }) : findings;
+    return { isCauseNamed: false, review: findings.isOk ? succeed({ findings: findings.value, usage: readUsage(result) }) : findings };
+}
+
+/**
+ * Reads Claude Code's JSON result and checks the answer.
+ * @param standardOutput What Claude Code printed.
+ * @param changedPaths Every path in the change.
+ * @returns The findings and usage, or a failure: overloaded for API status 529 or a short limit on requests,
+ * plan-limit for a usage limit, invalid-output for a bad answer, and unavailable for every other failed run.
+ */
+export function parseClaudeOutput(standardOutput: string, changedPaths: ReadonlySet<string>): Result<ClaudeReview> {
+    return parseOutput(standardOutput, changedPaths).review;
 }
 
 /** Runs the real Claude Code CLI with the user's own login. */
@@ -148,7 +180,7 @@ export class ClaudeCodeReviewer implements ClaudeReviewer {
      * @param prompt The prompt, sent on standard input.
      * @param parentDirectory The folder that holds only the job folder. Claude runs here.
      * @param changedPaths Every path in the change.
-     * @returns The findings, or a timeout, plan-limit, unavailable or invalid-output failure.
+     * @returns The findings, or a timeout, overloaded, plan-limit, unavailable or invalid-output failure.
      */
     async review(prompt: string, parentDirectory: string, changedPaths: ReadonlySet<string>): Promise<Result<ClaudeReview>> {
         const outcome = await this.#options.runProcess({
@@ -166,13 +198,14 @@ export class ClaudeCodeReviewer implements ClaudeReviewer {
         if (outcome.spawnError !== null) {
             return fail("unavailable", "Claude Code could not start");
         }
-        if (PLAN_LIMIT_PATTERN.test(outcome.standardError) && outcome.exitCode !== 0) {
-            return fail("plan-limit", "Claude Code reported a usage limit");
+        const { isCauseNamed, review } = parseOutput(outcome.standardOutput, changedPaths);
+        if (outcome.exitCode === 0 || isCauseNamed) {
+            return review;
         }
-        const review = parseClaudeOutput(outcome.standardOutput, changedPaths);
-        if (review.isOk && outcome.exitCode !== 0) {
-            return fail("unavailable", `Claude Code printed an answer but exited with ${String(outcome.exitCode)}`);
+        const category = categoryOf(outcome.standardError, null);
+        if (category !== "unavailable") {
+            return fail(category, category === "overloaded" ? "Claude Code reported a short limit on requests" : "Claude Code reported a usage limit");
         }
-        return review;
+        return review.isOk ? fail("unavailable", `Claude Code printed an answer but exited with ${String(outcome.exitCode)}`) : review;
     }
 }

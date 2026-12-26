@@ -139,6 +139,18 @@ test("a change that finds a damaged file fails and gives the lock back", async (
     });
 });
 
+for (const [description, first, second] of [["earlier", "2026-12-25T12:30:00.000Z", "2026-12-25T12:10:00.000Z"], ["later", "2026-12-25T12:10:00.000Z", "2026-12-25T12:30:00.000Z"]] as const) {
+    test(`a second wait that ends ${description} leaves the longer wait in force`, async () => {
+        await withStore(async (store) => {
+            await store.backOffUntil(new Date(first));
+            await store.backOffUntil(new Date(second));
+
+            const state = await store.load();
+            assert.equal(state.isOk && state.value.limitedUntil, "2026-12-25T12:30:00.000Z");
+        });
+    });
+}
+
 test("a wait for the plan limit and a finished poll are both read back", async () => {
     await withStore(async (store) => {
         await store.backOffUntil(new Date("2026-12-25T12:30:00Z"));

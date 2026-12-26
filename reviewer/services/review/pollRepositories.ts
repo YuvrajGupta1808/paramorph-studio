@@ -6,7 +6,7 @@ import type { ReviewGateway } from "../../models/reviewGateway.ts";
 import type { Clock } from "../../utils/clock.ts";
 import { logUntakenLock } from "../../utils/fileLock.ts";
 import { type Logger, logIfFailed, withName } from "../../utils/logger.ts";
-import { type Result, succeed } from "../../utils/result.ts";
+import { type ErrorCategory, type Result, succeed } from "../../utils/result.ts";
 import { needsReview } from "./needsReview.ts";
 import { type CommitLocker, type ReviewOutcome, reviewPullRequest, type ReviewServices } from "./reviewPullRequest.ts";
 
@@ -23,6 +23,11 @@ export interface PollServices {
 }
 
 const REVIEWED_BRANCHES: readonly string[] = ["develop", "main"];
+// After these failures every other review would fail the same way.
+const STOP_REASONS: Partial<Record<ErrorCategory, string>> = {
+    overloaded: "Claude is overloaded",
+    "plan-limit": "Claude's plan limit was reached",
+};
 
 /**
  * Says whether a poll takes a pull request: open, not a draft, into develop or main, from a
@@ -51,34 +56,35 @@ function logOutcome(logger: Logger, outcome: ReviewOutcome): void {
     }
 }
 
-// Returns false when Claude's plan limit was reached.
-async function pollPullRequest(repository: RepositoryIdentity, pullRequestNumber: number, gateway: ReviewGateway, services: PollServices): Promise<boolean> {
+// Returns why the poll has to stop, or null when it goes on.
+async function pollPullRequest(repository: RepositoryIdentity, pullRequestNumber: number, gateway: ReviewGateway, services: PollServices): Promise<string | null> {
     // The list can be older than a push, a review or an accept by hand, so the review asks with the copy it reads itself.
     const isNeeded = async (snapshot: PullRequestSnapshot) => (isPolledPullRequest(snapshot.pullRequest, repository) ? needsReview(snapshot, gateway) : succeed(false));
     const lockCommit = services.commitLockerFor(repository);
     const outcome = await reviewPullRequest({ isAttemptLimited: true, isDryRun: false, isNeeded, lockCommit, pullRequestNumber }, services.reviewServicesFor(gateway));
     logOutcome(withName(services.logger, pullRequestNameOf(repository, pullRequestNumber)), outcome);
-    return outcome.kind !== "failed" || outcome.error.category !== "plan-limit";
+    return outcome.kind === "failed" ? (STOP_REASONS[outcome.error.category] ?? null) : null;
 }
 
-// Returns false when Claude's plan limit was reached, so the poll stops early.
-async function pollRepository(repository: RepositoryIdentity, services: PollServices): Promise<boolean> {
+// Returns why the poll has to stop, or null when it goes on with the next repo.
+async function pollRepository(repository: RepositoryIdentity, services: PollServices): Promise<string | null> {
     const gateway = services.gatewayFor(repository);
     const pullRequests = await gateway.listOpenPullRequests();
     if (!pullRequests.isOk) {
         services.logger.error(`${repository.name}: ${pullRequests.error.message}`);
-        return true;
+        return null;
     }
     for (const { number } of pullRequests.value.filter((pull) => isPolledPullRequest(pull, repository))) {
-        if (!(await pollPullRequest(repository, number, gateway, services))) {
-            return false;
+        const stopReason = await pollPullRequest(repository, number, gateway, services);
+        if (stopReason !== null) {
+            return stopReason;
         }
     }
-    return true;
+    return null;
 }
 
 /**
- * Runs one poll over every repo, unless the reviewer is paused or waiting out a plan limit.
+ * Runs one poll over every repo, unless the reviewer is paused or waits for Claude.
  * @param services GitHub per repo, the state, the lock of each head commit, the clock and the logger.
  * @returns A one-line summary of what the poll did, or a failure when the state cannot be read. Then it reviewed nothing.
  */
@@ -92,12 +98,13 @@ export async function pollRepositories(services: PollServices): Promise<Result<s
     }
     const limitedUntil = state.value.limitedUntil;
     if (limitedUntil !== null && Date.parse(limitedUntil) > services.clock.now().getTime()) {
-        return succeed(`not polled: waiting for Claude's plan limit until ${limitedUntil}`);
+        return succeed(`not polled: waiting for Claude until ${limitedUntil}`);
     }
     let summary = "polled every repo";
     for (const repository of services.repositories) {
-        if (!(await pollRepository(repository, services))) {
-            summary = "stopped early: Claude's plan limit was reached";
+        const stopReason = await pollRepository(repository, services);
+        if (stopReason !== null) {
+            summary = `stopped early: ${stopReason}`;
             break;
         }
     }

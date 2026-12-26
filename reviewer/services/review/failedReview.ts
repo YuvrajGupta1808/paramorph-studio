@@ -1,0 +1,168 @@
+import type { PullRequest } from "../../models/pullRequest.ts";
+import { fullNameOf } from "../../models/repositoryIdentity.ts";
+import type { ReviewGateway } from "../../models/reviewGateway.ts";
+import type { Clock } from "../../utils/clock.ts";
+import { type Logger, logIfFailed } from "../../utils/logger.ts";
+import { escapeHtml } from "../../utils/markdownText.ts";
+import { maskSecrets } from "../../utils/maskSecrets.ts";
+import type { ReviewerError } from "../../utils/result.ts";
+import { endUnfinishedReview } from "./endUnfinishedReview.ts";
+import type { ReviewLedger } from "./reviewLedger.ts";
+
+/** What the end of a failed review uses. */
+export interface FailedReviewServices {
+    clock: Clock;
+    gateway: ReviewGateway;
+    ledger: ReviewLedger;
+    logger: Logger;
+}
+
+/** A review that ended without a result. hasGivenUp is true once the pull request says so and polls stop trying. */
+export interface FailedReview {
+    error: ReviewerError;
+    hasGivenUp: boolean;
+    kind: "failed";
+}
+
+/** The count of one kind of failure at one head commit. */
+interface FailureCount {
+    key: string;
+    limit: number;
+    /** What happened, up to the number of times. */
+    phrase: string;
+}
+
+// After this many failed attempts at one head commit the reviewer gives up, so the check never hangs and never passes.
+const ATTEMPT_LIMIT = 3;
+// An overload passes by itself, so it may end more reviews than another failure. With the wait below, 12 take about two hours.
+const OVERLOAD_LIMIT = 12;
+// Shorter than the wait for a plan limit, because an overload usually passes in minutes. Not shorter
+// still, because each new review starts from the beginning and spends its tokens again.
+const OVERLOAD_WAIT_MILLISECONDS = 10 * 60 * 1000;
+// Claude's plan limits reset on a rolling window, so polls pause this long before trying again.
+const PLAN_LIMIT_WAIT_MILLISECONDS = 30 * 60 * 1000;
+const RETRY_HINT = "Run `review` on this pull request to try again.";
+const WAITS = {
+    overloaded: { cause: "overload", milliseconds: OVERLOAD_WAIT_MILLISECONDS },
+    "plan-limit": { cause: "plan limit", milliseconds: PLAN_LIMIT_WAIT_MILLISECONDS },
+} as const;
+
+// An overload is not the review's fault, so it has a count of its own with a higher limit.
+function countsOf({ gateway }: FailedReviewServices, { headCommitId, number }: PullRequest): { attempts: FailureCount; overloads: FailureCount } {
+    const key = `${fullNameOf(gateway.repository)}#${number}@${headCommitId}`;
+    return {
+        attempts: { key, limit: ATTEMPT_LIMIT, phrase: "The review failed" },
+        overloads: { key: `${key}:overloaded`, limit: OVERLOAD_LIMIT, phrase: "Claude was overloaded" },
+    };
+}
+
+/**
+ * Logs a failure that counts no attempt and writes nothing to GitHub.
+ * @param logger The review's logger.
+ * @param error What failed.
+ * @returns The failed review, which the next poll tries again.
+ */
+export function reportFailure(logger: Logger, error: ReviewerError): FailedReview {
+    logger.error(`review failed: ${error.category}: ${error.message}`);
+    return { error, hasGivenUp: false, kind: "failed" };
+}
+
+// It pauses polls, because every review that starts now would meet the same limit.
+async function pausePolls({ clock, ledger, logger }: FailedReviewServices, category: keyof typeof WAITS): Promise<void> {
+    const { cause, milliseconds } = WAITS[category];
+    const resumeAt = new Date(clock.now().getTime() + milliseconds);
+    logIfFailed(logger, await ledger.backOffUntil(resumeAt), `record the wait for Claude's ${cause}`);
+}
+
+async function showWaitForClaude({ gateway, logger }: FailedReviewServices, checkId: number, cause: string): Promise<void> {
+    const waiting = { summary: `${cause}. The review resumes later.`, title: "Waiting for Claude" };
+    logIfFailed(logger, await gateway.updateCheck(checkId, waiting), "mark the check as waiting for Claude");
+}
+
+async function giveUp(services: FailedReviewServices, pullRequest: PullRequest, checkId: number, { error, summary }: { error: ReviewerError; summary: string }): Promise<FailedReview> {
+    const ended = await endUnfinishedReview(services.gateway, pullRequest, checkId, `${summary}. ${RETRY_HINT}`);
+    logIfFailed(services.logger, ended, "say that the review could not finish");
+    return { error, hasGivenUp: ended.isOk, kind: "failed" };
+}
+
+async function countFailure(services: FailedReviewServices, pullRequest: PullRequest, checkId: number, error: ReviewerError): Promise<FailedReview> {
+    const { gateway, ledger, logger } = services;
+    const isOverloaded = error.category === "overloaded";
+    const counts = countsOf(services, pullRequest);
+    const { key, limit } = isOverloaded ? counts.overloads : counts.attempts;
+    const attemptCount = await ledger.recordAttempt(key);
+    logIfFailed(logger, attemptCount, "record the failed attempt");
+    const hasAttemptsLeft = attemptCount.isOk && attemptCount.value < limit;
+    if (hasAttemptsLeft && isOverloaded) {
+        await showWaitForClaude(services, checkId, `Claude is overloaded or limits requests for a moment (${attemptCount.value} of ${limit} times)`);
+        return { error, hasGivenUp: false, kind: "failed" };
+    }
+    // A message can name a branch, and git allows "<" in branch names, so HTML is escaped.
+    const message = escapeHtml(maskSecrets(error.message));
+    if (hasAttemptsLeft) {
+        const retrying = { summary: `Attempt ${attemptCount.value} failed (${error.category}: ${message}). The next poll tries again.`, title: "Retrying the review" };
+        logIfFailed(logger, await gateway.updateCheck(checkId, retrying), "mark the check as retrying");
+        return { error, hasGivenUp: false, kind: "failed" };
+    }
+    // Attempts that cannot be counted could go on for ever, so the first one ends the review.
+    const attemptPhrase = attemptCount.isOk ? `${attemptCount.value} times` : "and its attempts cannot be counted";
+    return giveUp(services, pullRequest, checkId, { error, summary: `The review failed ${attemptPhrase} (${error.category}: ${message})` });
+}
+
+/**
+ * Ends a review that failed: a plan limit and an overload pause the polls, and every failure but a
+ * plan limit counts for the head commit. At the limit the pull request gets a review that says so.
+ * @param services GitHub, the ledger, the clock and the logger.
+ * @param pullRequest The pull request, with the head commit that was reviewed.
+ * @param checkId The check to update, or null when there is none. Then the failure is only logged.
+ * @param error What failed.
+ * @returns The failed review, and whether the reviewer gave up on the commit.
+ */
+export async function handleFailure(services: FailedReviewServices, pullRequest: PullRequest, checkId: number | null, error: ReviewerError): Promise<FailedReview> {
+    const failure = reportFailure(services.logger, error);
+    if (checkId === null) {
+        return failure;
+    }
+    if (error.category === "plan-limit") {
+        await pausePolls(services, error.category);
+        await showWaitForClaude(services, checkId, "Claude's plan limit was reached");
+        return failure;
+    }
+    if (error.category === "overloaded") {
+        await pausePolls(services, error.category);
+    }
+    return countFailure(services, pullRequest, checkId, error);
+}
+
+/**
+ * Ends the review of a head commit whose attempts are used up, without starting Claude.
+ * @param services GitHub, the ledger, the clock and the logger.
+ * @param pullRequest The pull request, with its head commit.
+ * @param checkId The check to fail.
+ * @returns The failed review, or null while attempts are left.
+ */
+export async function endWhenOutOfAttempts(services: FailedReviewServices, pullRequest: PullRequest, checkId: number): Promise<FailedReview | null> {
+    const { attempts, overloads } = countsOf(services, pullRequest);
+    for (const { key, limit, phrase } of [attempts, overloads]) {
+        const count = await services.ledger.readAttemptCount(key);
+        if (!count.isOk) {
+            return reportFailure(services.logger, count.error);
+        }
+        if (count.value >= limit) {
+            const summary = `${phrase} ${count.value} times`;
+            return giveUp(services, pullRequest, checkId, { error: { category: "rejected", message: `${summary} on this commit` }, summary });
+        }
+    }
+    return null;
+}
+
+/**
+ * Forgets the failures of a head commit, once its review is posted.
+ * @param services The ledger and the logger, with the gateway that names the repo.
+ * @param pullRequest The pull request, with its head commit.
+ */
+export async function clearFailureCounts(services: FailedReviewServices, pullRequest: PullRequest): Promise<void> {
+    for (const { key } of Object.values(countsOf(services, pullRequest))) {
+        logIfFailed(services.logger, await services.ledger.clearAttempts(key), "clear the failed attempts");
+    }
+}
