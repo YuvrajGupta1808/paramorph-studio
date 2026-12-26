@@ -1,4 +1,5 @@
 import type { Result } from "../utils/result.ts";
+import type { PostedReview } from "./postedReview.ts";
 import type { PullRequest, PullRequestComment, PullRequestFile } from "./pullRequest.ts";
 import type { RepositoryIdentity } from "./repositoryIdentity.ts";
 import type { PipelineState, ReviewEvent } from "./reviewDecision.ts";
@@ -40,17 +41,18 @@ export interface ReviewGateway {
     completeCheck(checkId: number, conclusion: CheckConclusion, output: CheckOutput, detailsUrl: string): Promise<Result<void>>;
     createCheck(check: CheckToCreate): Promise<Result<number>>;
     createFinishedCheck(check: FinishedCheckToCreate): Promise<Result<number>>;
-    /** True when a merged pull request into the integration branch brought this commit and passed the reviewer's check. */
+    /** True when a merged pull request into the integration branch brought this commit, and the reviewer approved its last head commit. */
     isCommitFromPassedPullRequest(commitId: string): Promise<Result<boolean>>;
     listChangedFiles(pullRequestNumber: number): Promise<Result<PullRequestFile[]>>;
     listComments(pullRequestNumber: number): Promise<Result<PullRequestComment[]>>;
     /** Every commit of a pull request, or null when GitHub cannot list them all. */
     listCommitIds(pullRequestNumber: number): Promise<Result<string[] | null>>;
     listOpenPullRequests(): Promise<Result<PullRequest[]>>;
-    postComment(pullRequestNumber: number, body: string): Promise<Result<void>>;
     postReview(pullRequestNumber: number, review: ReviewToPost): Promise<Result<void>>;
     readBranchHead(branch: string): Promise<Result<string>>;
     readFetchSource(): Promise<Result<FetchSource>>;
+    /** The App's newest review of a commit, or null when there is none or it was dismissed. */
+    readLatestReview(pullRequestNumber: number, commitId: string): Promise<Result<PostedReview | null>>;
     readLatestReviewerCheck(commitId: string): Promise<Result<ReviewerCheck | null>>;
     readMergeBase(baseCommitId: string, headCommitId: string): Promise<Result<string>>;
     readPipelineState(commitId: string): Promise<Result<PipelineState>>;

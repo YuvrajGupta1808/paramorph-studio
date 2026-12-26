@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { mergedHeadCommits, parseOpenThreadCount, parsePullRequest, pipelineStateOf } from "../../../../services/github/githubParsers.ts";
+import { mergedHeadCommits, parseLatestReview, parseOpenThreadCount, parsePullRequest, pipelineStateOf } from "../../../../services/github/githubParsers.ts";
 import { HEAD_COMMIT } from "../../../fakes/builders.ts";
 
 const check = (isCompleted: boolean, conclusion: string | null) => ({ conclusion, externalId: "", id: 1, isCompleted, title: "" });
@@ -36,12 +36,48 @@ test("a deleted fork reads as an empty head repo, which a poll never takes", () 
 
 test("only merged pull requests into the named branch count as sources of a commit", () => {
     const pulls = [
-        { base: { ref: "develop" }, head: { sha: HEAD_COMMIT }, merged_at: "2026-12-20T00:00:00Z" },
-        { base: { ref: "develop" }, head: { sha: "b".repeat(40) }, merged_at: null },
-        { base: { ref: "main" }, head: { sha: "c".repeat(40) }, merged_at: "2026-12-20T00:00:00Z" },
+        { base: { ref: "develop" }, head: { sha: HEAD_COMMIT }, merged_at: "2026-12-20T00:00:00Z", number: 7 },
+        { base: { ref: "develop" }, head: { sha: "b".repeat(40) }, merged_at: null, number: 8 },
+        { base: { ref: "main" }, head: { sha: "c".repeat(40) }, merged_at: "2026-12-20T00:00:00Z", number: 9 },
+        { base: { ref: "develop" }, head: { sha: "f".repeat(40) }, merged_at: "2026-12-20T00:00:00Z" },
     ];
 
-    assert.deepEqual(mergedHeadCommits(pulls, "develop"), [HEAD_COMMIT]);
+    assert.deepEqual(mergedHeadCommits(pulls, "develop"), [{ commitId: HEAD_COMMIT, pullRequestNumber: 7 }]);
+});
+
+const APP_LOGIN = "test-reviewer[bot]";
+const aReview = (overrides: Record<string, unknown> = {}) => ({ body: "text", commit_id: HEAD_COMMIT, state: "APPROVED", user: { login: APP_LOGIN, type: "Bot" }, ...overrides });
+
+for (const [event, state] of [["an approval", "APPROVED"], ["a request for changes", "CHANGES_REQUESTED"], ["a comment", "COMMENTED"]] as const) {
+    test(`the App's review of the commit is read as ${event}`, () => {
+        assert.deepEqual(parseLatestReview([aReview({ state })], HEAD_COMMIT, APP_LOGIN), { body: "text", state });
+    });
+}
+
+for (const [description, review] of [
+    ["by a person with the App's login", aReview({ user: { login: APP_LOGIN, type: "User" } })],
+    ["by another bot", aReview({ user: { login: "other[bot]", type: "Bot" } })],
+    ["by a deleted account", aReview({ user: null })],
+    ["of another commit", aReview({ commit_id: "b".repeat(40) })],
+    ["that was dismissed", aReview({ state: "DISMISSED" })],
+    ["that is not posted yet", aReview({ state: "PENDING" })],
+    ["that is no object", null],
+] as const) {
+    test(`a review ${description} does not count`, () => {
+        assert.equal(parseLatestReview([review], HEAD_COMMIT, APP_LOGIN), null);
+    });
+}
+
+test("the newest of several reviews of a commit counts", () => {
+    const reviews = [aReview(), aReview({ state: "CHANGES_REQUESTED" }), aReview({ commit_id: "b".repeat(40) }), aReview({ user: { login: "ada", type: "User" } })];
+
+    assert.equal(parseLatestReview(reviews, HEAD_COMMIT, APP_LOGIN)?.state, "CHANGES_REQUESTED");
+});
+
+test("a dismissed newest review does not bring an older approval back", () => {
+    const reviews = [aReview(), aReview({ state: "DISMISSED" })];
+
+    assert.equal(parseLatestReview(reviews, HEAD_COMMIT, APP_LOGIN), null);
 });
 
 test("only unresolved review threads count as open", () => {

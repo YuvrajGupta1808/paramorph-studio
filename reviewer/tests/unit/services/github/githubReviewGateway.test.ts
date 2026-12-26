@@ -3,11 +3,12 @@ import { test } from "node:test";
 import { GitHubApiClient } from "../../../../services/github/githubApiClient.ts";
 import { GitHubReviewGateway } from "../../../../services/github/githubReviewGateway.ts";
 import { InstallationTokens } from "../../../../services/github/installationTokens.ts";
-import { succeed } from "../../../../utils/result.ts";
+import { fail, succeed } from "../../../../utils/result.ts";
 import { aRepository, HEAD_COMMIT, TEST_PRIVATE_KEY_PEM } from "../../../fakes/builders.ts";
 import { fixedClock } from "../../../fakes/fakeServices.ts";
 
 const APP_ID = "424242";
+const APP_LOGIN = "test-reviewer[bot]";
 const INSTALLATION_TOKEN = "test-token-not-real";
 
 interface SentRequest {
@@ -17,21 +18,26 @@ interface SentRequest {
     path: string;
 }
 
-/** A gateway over a fake GitHub that answers by method and path, and records every request. */
+/** A gateway over a fake GitHub that answers by method and path, and records every request. An answer whose path ends in "?page=2" is the second page. */
 function gatewayWith(answers: Record<string, unknown> = {}) {
     const sent: SentRequest[] = [];
     const fetchFunction = async (url: string | URL | Request, init?: RequestInit) => {
         const path = String(url).replace("https://api.github.invalid", "");
         const method = init?.method ?? "GET";
-        const headers = init?.headers as Record<string, string>;
-        sent.push({ authorization: headers.authorization ?? "", body: init?.body === undefined ? null : JSON.parse(String(init.body)), method, path });
+        const sentHeaders = init?.headers as Record<string, string>;
+        sent.push({ authorization: sentHeaders.authorization ?? "", body: init?.body === undefined ? null : JSON.parse(String(init.body)), method, path });
         const defaults: Record<string, unknown> = {
-            "GET /repos/example/paramorph-core/installation": { id: 5 },
+            "GET /repos/example/paramorph-core/installation": { app_slug: "test-reviewer", id: 5 },
             "POST /app/installations/5/access_tokens": { expires_at: "2026-12-25T13:00:00Z", token: INSTALLATION_TOKEN },
         };
         const key = `${method} ${path.split("?")[0]}`;
-        const body = answers[key] ?? defaults[key] ?? {};
-        return new Response(JSON.stringify(body), { headers: { "content-type": "application/json" }, status: 200 });
+        const secondPage = `${key}?page=2`;
+        const body = answers[`${method} ${path}`] ?? answers[key] ?? defaults[key] ?? {};
+        const headers = new Headers({ "content-type": "application/json" });
+        if (secondPage in answers && !path.endsWith("?page=2")) {
+            headers.set("link", `<https://api.github.invalid${secondPage.replace(`${method} `, "")}>; rel="next"`);
+        }
+        return new Response(JSON.stringify(body), { headers, status: 200 });
     };
     const api = new GitHubApiClient({ attemptLimit: 1, baseUrl: "https://api.github.invalid", fetchFunction, retryDelayMilliseconds: 1, sleep: async () => undefined, timeoutMilliseconds: 1000 });
     const tokens = new InstallationTokens({ api, appId: APP_ID, clock: fixedClock, readPrivateKey: async () => succeed(TEST_PRIVATE_KEY_PEM) });
@@ -89,14 +95,51 @@ test("a release with 250 or more commits cannot be traced", async () => {
     assert.equal(commitIds.isOk && commitIds.value, null);
 });
 
-test("a commit counts as passed work only when its pull request's check passed", async () => {
-    const sourceHead = "5".repeat(40);
-    const pulls = [{ base: { ref: "develop" }, head: { sha: sourceHead }, merged_at: "2026-12-20T00:00:00Z" }];
-    const checkRuns = (conclusion: string) => ({ check_runs: [{ conclusion, external_id: "", id: 1, output: { title: "" }, status: "completed" }] });
-    const passed = gatewayWith({ [`GET /repos/example/paramorph-core/commits/${HEAD_COMMIT}/pulls`]: pulls, [`GET /repos/example/paramorph-core/commits/${sourceHead}/check-runs`]: checkRuns("success") });
-    const failed = gatewayWith({ [`GET /repos/example/paramorph-core/commits/${HEAD_COMMIT}/pulls`]: pulls, [`GET /repos/example/paramorph-core/commits/${sourceHead}/check-runs`]: checkRuns("failure") });
+const SOURCE_HEAD = "5".repeat(40);
+const REVIEWS_PATH = "/repos/example/paramorph-core/pulls/7/reviews";
+const aReview = (state: string, body = "") => ({ body, commit_id: SOURCE_HEAD, state, user: { login: APP_LOGIN, type: "Bot" } });
 
-    const results = [await passed.gateway.isCommitFromPassedPullRequest(HEAD_COMMIT), await failed.gateway.isCommitFromPassedPullRequest(HEAD_COMMIT)];
+for (const [description, reviews, isPassed] of [
+    ["approved it", [aReview("APPROVED")], true],
+    ["approved it after requesting changes", [aReview("CHANGES_REQUESTED"), aReview("APPROVED")], true],
+    ["accepted it for the owner after leaving it to them", [aReview("COMMENTED"), aReview("APPROVED")], true],
+    ["requested changes after an approval", [aReview("APPROVED"), aReview("CHANGES_REQUESTED")], false],
+    ["left it to the owner after an approval", [aReview("APPROVED"), aReview("COMMENTED")], false],
+    ["had its approval dismissed", [aReview("DISMISSED")], false],
+    ["never reviewed it", [], false],
+] as const) {
+    test(`a merged change ${isPassed ? "counts" : "does not count"} as passed work when the reviewer ${description}`, async () => {
+        const pulls = [{ base: { ref: "develop" }, head: { sha: SOURCE_HEAD }, merged_at: "2026-12-20T00:00:00Z", number: 7 }];
+        const { gateway } = gatewayWith({ [`GET /repos/example/paramorph-core/commits/${HEAD_COMMIT}/pulls`]: pulls, [`GET ${REVIEWS_PATH}`]: reviews });
 
-    assert.deepEqual(results.map((result) => result.isOk && result.value), [true, false]);
+        const passed = await gateway.isCommitFromPassedPullRequest(HEAD_COMMIT);
+
+        assert.deepEqual(passed, succeed(isPassed));
+    });
+}
+
+test("the newest review is found on a later page", async () => {
+    const { gateway } = gatewayWith({ [`GET ${REVIEWS_PATH}`]: [aReview("APPROVED")], [`GET ${REVIEWS_PATH}?page=2`]: [aReview("CHANGES_REQUESTED", "text")] });
+
+    const latest = await gateway.readLatestReview(7, SOURCE_HEAD);
+
+    assert.deepEqual(latest, succeed({ body: "text", state: "CHANGES_REQUESTED" }));
+});
+
+test("the App's login is read once for all reviews", async () => {
+    const { gateway, sent } = gatewayWith({ [`GET ${REVIEWS_PATH}`]: [aReview("APPROVED")] });
+    await gateway.readLatestReview(7, SOURCE_HEAD);
+    const requestsBefore = sent.length;
+
+    await gateway.readLatestReview(7, SOURCE_HEAD);
+
+    assert.deepEqual(sent.slice(requestsBefore).map(({ path }) => path.split("?")[0]), [REVIEWS_PATH]);
+});
+
+test("no review counts while GitHub does not name the App", async () => {
+    const { gateway } = gatewayWith({ "GET /repos/example/paramorph-core/installation": { id: 5 }, [`GET ${REVIEWS_PATH}`]: [aReview("APPROVED")] });
+
+    const latest = await gateway.readLatestReview(7, SOURCE_HEAD);
+
+    assert.deepEqual(latest, fail("invalid-output", "the App installation of paramorph-core names no App"));
 });

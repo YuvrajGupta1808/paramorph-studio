@@ -1,3 +1,4 @@
+import type { PostedReview, PostedReviewState } from "../../models/postedReview.ts";
 import type { PullRequest, PullRequestComment, PullRequestFile } from "../../models/pullRequest.ts";
 import type { RepositoryIdentity } from "../../models/repositoryIdentity.ts";
 import type { PipelineState } from "../../models/reviewDecision.ts";
@@ -18,6 +19,8 @@ export interface FakeCheck {
 }
 
 const ALLOWED_CONCLUSIONS: readonly string[] = ["action_required", "failure", "success"];
+// GitHub gives a review a state that is named differently from the event that posted it.
+const STATE_BY_EVENT: Record<ReviewToPost["event"], PostedReviewState> = { APPROVE: "APPROVED", COMMENT: "COMMENTED", REQUEST_CHANGES: "CHANGES_REQUESTED" };
 
 /** An in-memory GitHub for one repo. It refuses neutral and skipped results outright. */
 export class FakeGateway implements ReviewGateway {
@@ -35,7 +38,6 @@ export class FakeGateway implements ReviewGateway {
     openThreads = new Map<number, number>();
     passedCommits = new Set<string>();
     pipelineStates = new Map<string, PipelineState>();
-    postedComments: { body: string; pullRequestNumber: number }[] = [];
     postedReviews: { pullRequestNumber: number; review: ReviewToPost & Record<string, unknown> }[] = [];
     pullRequests = new Map<number, PullRequest>();
     readPullRequestCount = 0;
@@ -93,11 +95,6 @@ export class FakeGateway implements ReviewGateway {
         return this.#outcome("listOpenPullRequests", [...this.pullRequests.values()].filter((pull) => pull.isOpen));
     }
 
-    async postComment(pullRequestNumber: number, body: string): Promise<Result<void>> {
-        this.postedComments.push({ body, pullRequestNumber });
-        return succeed(undefined);
-    }
-
     async postReview(pullRequestNumber: number, review: ReviewToPost): Promise<Result<void>> {
         const failure = this.failures.get("postReview");
         if (failure !== undefined) {
@@ -114,6 +111,12 @@ export class FakeGateway implements ReviewGateway {
 
     async readFetchSource(): Promise<Result<FetchSource>> {
         return this.#outcome("readFetchSource", this.fetchSource);
+    }
+
+    async readLatestReview(pullRequestNumber: number, commitId: string): Promise<Result<PostedReview | null>> {
+        const latest = this.postedReviews.findLast((posted) => posted.pullRequestNumber === pullRequestNumber && posted.review.commitId === commitId);
+        const review = latest === undefined ? null : { body: latest.review.body, state: STATE_BY_EVENT[latest.review.event] };
+        return this.#outcome("readLatestReview", review);
     }
 
     async readLatestReviewerCheck(commitId: string): Promise<Result<ReviewerCheck | null>> {

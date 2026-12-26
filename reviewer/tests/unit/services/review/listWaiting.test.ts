@@ -1,38 +1,37 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { formatCheckMarker } from "../../../../services/review/checkMarker.ts";
+import { acceptPullRequest } from "../../../../services/review/acceptPullRequest.ts";
 import { listWaiting } from "../../../../services/review/listWaiting.ts";
 import { aPullRequest, aRepository, BASE_COMMIT } from "../../../fakes/builders.ts";
 import { FakeGateway } from "../../../fakes/fakeGateway.ts";
+import { ScriptedTerminal, takeAnyLock } from "../../../fakes/fakeServices.ts";
 
-const APPROVED_HEAD = "1".repeat(40);
-const RUNNING_HEAD = "3".repeat(40);
-const WAITING_HEAD = "2".repeat(40);
+const headOf = (pullRequestNumber: number) => String(pullRequestNumber).repeat(40);
 
-async function gatewayWithChecks(): Promise<FakeGateway> {
+/** @returns A repo with an approved pull request (1), one that waits for the owner (2), one with no review (3) and one with requested changes (4). */
+async function gatewayWithReviews(): Promise<FakeGateway> {
     const gateway = new FakeGateway(aRepository());
-    gateway.pullRequests.set(1, aPullRequest({ headCommitId: APPROVED_HEAD, number: 1, title: "fix: approved" }));
-    gateway.pullRequests.set(2, aPullRequest({ headCommitId: WAITING_HEAD, number: 2, title: "chore: waiting" }));
-    gateway.pullRequests.set(3, aPullRequest({ headCommitId: RUNNING_HEAD, number: 3, title: "fix: running" }));
-    const externalId = formatCheckMarker({ baseCommitId: BASE_COMMIT, isAccepted: false });
-    const output = { summary: "", title: "Waiting for the owner" };
-    await gateway.createFinishedCheck({ commitId: APPROVED_HEAD, conclusion: "success", detailsUrl: "", externalId, output: { summary: "", title: "Approved" } });
-    await gateway.createFinishedCheck({ commitId: WAITING_HEAD, conclusion: "action_required", detailsUrl: "", externalId, output });
-    await gateway.createCheck({ commitId: RUNNING_HEAD, externalId, output });
+    gateway.branchHeads.set("develop", BASE_COMMIT);
+    for (const [index, title] of ["fix: approved", "chore: waiting", "fix: not reviewed", "fix: refused"].entries()) {
+        gateway.pullRequests.set(index + 1, aPullRequest({ headCommitId: headOf(index + 1), number: index + 1, title }));
+    }
+    await gateway.postReview(1, { body: "## Claude reviewer: Approved", commitId: headOf(1), event: "APPROVE" });
+    await gateway.postReview(2, { body: "## Claude reviewer: Waiting for the owner\n\n- A reason.", commitId: headOf(2), event: "COMMENT" });
+    await gateway.postReview(4, { body: "## Claude reviewer: Changes requested", commitId: headOf(4), event: "REQUEST_CHANGES" });
     return gateway;
 }
 
-test("waiting lists the pull requests whose check waits for the owner", async () => {
-    const gateway = await gatewayWithChecks();
+test("waiting lists the pull requests that wait for the owner, with the headline of their review", async () => {
+    const gateway = await gatewayWithReviews();
 
     const list = await listWaiting([gateway.repository], () => gateway);
 
     assert.equal(list.waiting.length, 1);
-    assert.match(list.waiting[0] ?? "", /#2 chore: waiting/);
+    assert.match(list.waiting[0] ?? "", /#2 chore: waiting\n {2}Waiting for the owner: /);
 });
 
 test("waiting lists an approved pull request that an open comment thread holds", async () => {
-    const gateway = await gatewayWithChecks();
+    const gateway = await gatewayWithReviews();
     gateway.openThreads.set(1, 2);
 
     const list = await listWaiting([gateway.repository], () => gateway);
@@ -41,8 +40,27 @@ test("waiting lists an approved pull request that an open comment thread holds",
     assert.match(list.heldByThreads[0] ?? "", /#1 fix: approved\n {2}Approved, held by 2 open comment thread\(s\)/);
 });
 
+test("a pull request that the owner accepted no longer waits", async () => {
+    const gateway = await gatewayWithReviews();
+    await acceptPullRequest(2, gateway, new ScriptedTerminal(true, ["2"]), takeAnyLock);
+
+    const list = await listWaiting([gateway.repository], () => gateway);
+
+    assert.deepEqual(list.waiting, []);
+});
+
+test("an approval of an older commit does not count for the newest one", async () => {
+    const gateway = await gatewayWithReviews();
+    gateway.openThreads.set(1, 2);
+    gateway.pullRequests.set(1, aPullRequest({ headCommitId: headOf(5), number: 1 }));
+
+    const list = await listWaiting([gateway.repository], () => gateway);
+
+    assert.deepEqual(list.heldByThreads, []);
+});
+
 test("an approved pull request with every thread resolved is not listed", async () => {
-    const gateway = await gatewayWithChecks();
+    const gateway = await gatewayWithReviews();
 
     const list = await listWaiting([gateway.repository], () => gateway);
 
@@ -50,7 +68,7 @@ test("an approved pull request with every thread resolved is not listed", async 
 });
 
 test("a thread count GitHub cannot give is reported, not hidden", async () => {
-    const gateway = await gatewayWithChecks();
+    const gateway = await gatewayWithReviews();
     gateway.failures.set("countOpenThreads", { category: "rejected", message: "GitHub's GraphQL API refused the review-thread query" });
 
     const list = await listWaiting([gateway.repository], () => gateway);
@@ -58,11 +76,11 @@ test("a thread count GitHub cannot give is reported, not hidden", async () => {
     assert.deepEqual(list.errors, ["paramorph-core#1: GitHub's GraphQL API refused the review-thread query"]);
 });
 
-test("a pull request whose check cannot be read is reported with its name", async () => {
-    const gateway = await gatewayWithChecks();
-    gateway.failures.set("readLatestReviewerCheck", { category: "unavailable", message: "GitHub is down" });
+test("a pull request whose reviews cannot be read is reported with its name", async () => {
+    const gateway = await gatewayWithReviews();
+    gateway.failures.set("readLatestReview", { category: "unavailable", message: "GitHub is down" });
 
     const list = await listWaiting([gateway.repository], () => gateway);
 
-    assert.deepEqual(list.errors, [1, 2, 3].map((number) => `paramorph-core#${number}: GitHub is down`));
+    assert.deepEqual(list.errors, [1, 2, 3, 4].map((number) => `paramorph-core#${number}: GitHub is down`));
 });

@@ -45,10 +45,10 @@ test("accept does nothing when the typed number does not match", async () => {
 
     assert.equal(accepted.isOk, false);
     assert.equal(gateway.checks.length, 0);
-    assert.equal(gateway.postedComments.length, 0);
+    assert.equal(gateway.postedReviews.length, 0);
 });
 
-test("accept passes the check as accepted by the owner and leaves a comment", async () => {
+test("accept passes the check as accepted by the owner", async () => {
     const gateway = gatewayWithPullRequest();
     const terminal = new ScriptedTerminal(true, [String(PULL_REQUEST_NUMBER)]);
 
@@ -59,8 +59,42 @@ test("accept passes the check as accepted by the owner and leaves a comment", as
     assert.equal(check?.conclusion, "success");
     assert.equal(check?.output.title, "Accepted by the owner");
     assert.match(check?.externalId ?? "", /;accepted$/);
-    assert.match(gateway.postedComments[0]?.body ?? "", /^Accepted by the owner/);
 });
+
+test("accept posts an approving review of the head commit that says who accepted it", async () => {
+    const { accept, gateway } = anAccept();
+
+    await accept();
+
+    const posted = gateway.postedReviews.map(({ pullRequestNumber, review }) => [pullRequestNumber, review.commitId, review.event]);
+    assert.deepEqual(posted, [[PULL_REQUEST_NUMBER, HEAD_COMMIT, "APPROVE"]]);
+    assert.match(gateway.postedReviews[0]?.review.body ?? "", /^## Claude reviewer: Accepted by the owner\n\nThe owner accepted head a{7} by hand/);
+});
+
+test("accept passes no check when its review cannot be posted", async () => {
+    const { accept, gateway } = anAccept();
+    gateway.failures.set("postReview", { category: "unavailable", message: "GitHub is down" });
+
+    const accepted = await accept();
+
+    assert.deepEqual([accepted, gateway.checks], [fail("unavailable", "GitHub is down"), []]);
+});
+
+for (const [situation, reviews, shown] of [
+    ["no review of the commit exists", [], "no review of this commit yet"],
+    ["the newest review waits for the owner", ["Approved", "Waiting for the owner"], "Waiting for the owner"],
+] as const) {
+    test(`accept shows what the reviewer says when ${situation}`, async () => {
+        const { accept, gateway, terminal } = anAccept();
+        for (const headline of reviews) {
+            await gateway.postReview(PULL_REQUEST_NUMBER, { body: `## Claude reviewer: ${headline}\n\n- A reason.`, commitId: HEAD_COMMIT, event: "COMMENT" });
+        }
+
+        await accept();
+
+        assert.ok(terminal.printed.join("\n").split("\n").includes(`Claude reviewer now says: ${shown}`));
+    });
+}
 
 test("accept refuses when the head moved while the change was shown", async () => {
     const gateway = gatewayWithPullRequest();
@@ -74,7 +108,7 @@ test("accept refuses when the head moved while the change was shown", async () =
     const accepted = await acceptPullRequest(PULL_REQUEST_NUMBER, gateway, terminal, takeAnyLock);
 
     assert.equal(accepted.isOk, false);
-    assert.equal(gateway.checks.length, 0);
+    assert.deepEqual([gateway.checks.length, gateway.postedReviews.length], [0, 0]);
 });
 
 test("accept says first that it will merge the pull request when auto-merge is on", async () => {
@@ -170,6 +204,7 @@ test("accept holds the head commit's lock while it writes the check", async () =
 });
 
 for (const [reason, breakGateway, failure] of [
+    ["the reviews cannot be read", (gateway: FakeGateway) => void gateway.failures.set("readLatestReview", { category: "unavailable", message: "GitHub is down" }), fail("unavailable", "GitHub is down")],
     ["the change cannot be listed", (gateway: FakeGateway) => void (gateway.listChangedFiles = async () => fail("unavailable", "GitHub is down")), fail("unavailable", "GitHub is down")],
     [
         "the pull request cannot be read again",
@@ -183,7 +218,7 @@ for (const [reason, breakGateway, failure] of [
 
         const accepted = await accept();
 
-        assert.deepEqual([accepted, gateway.checks], [failure, []]);
+        assert.deepEqual([accepted, gateway.checks, gateway.postedReviews], [failure, [], []]);
     });
 
     test(`accept gives the head commit's lock back when ${reason}`, async () => {

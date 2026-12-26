@@ -1,23 +1,24 @@
-import type { PullRequestFile, PullRequestSnapshot } from "../../models/pullRequest.ts";
+import type { PullRequest, PullRequestFile, PullRequestSnapshot } from "../../models/pullRequest.ts";
 import type { ReviewGateway } from "../../models/reviewGateway.ts";
 import { toPrintableLine } from "../../utils/printableText.ts";
 import type { Terminal } from "../../utils/terminal.ts";
 import { fail, type Result, succeed } from "../../utils/result.ts";
 import { formatCheckMarker } from "./checkMarker.ts";
 import { isSameSnapshot, readSnapshot } from "./pullRequestSnapshot.ts";
+import { formatReviewHeading, readReviewHeadline } from "./reviewHeading.ts";
 import type { CommitLocker } from "./reviewPullRequest.ts";
 
 const ACCEPTED_TITLE = "Accepted by the owner";
 const SHORT_COMMIT_LENGTH = 7;
 
-function describeChange(snapshot: PullRequestSnapshot, files: PullRequestFile[], checkTitle: string): string {
+function describeChange(snapshot: PullRequestSnapshot, files: PullRequestFile[], headline: string): string {
     const { pullRequest } = snapshot;
     const lines = [
         `#${pullRequest.number} ${pullRequest.title}`,
         pullRequest.url,
         `${pullRequest.headRepository}:${pullRequest.headBranch} into ${pullRequest.baseBranch}, by @${pullRequest.author}`,
         `Head commit ${pullRequest.headCommitId}`,
-        `Claude reviewer now says: ${checkTitle}`,
+        `Claude reviewer now says: ${headline}`,
         "",
         `${files.length} changed file(s):`,
         ...files.map((file) => `  ${file.status.padEnd(9)} +${file.additions} -${file.deletions}  ${file.path}`),
@@ -40,28 +41,34 @@ async function showChange(gateway: ReviewGateway, terminal: Terminal, snapshot: 
     if (!files.isOk) {
         return files;
     }
-    const latest = await gateway.readLatestReviewerCheck(snapshot.pullRequest.headCommitId);
+    const latest = await gateway.readLatestReview(snapshot.pullRequest.number, snapshot.pullRequest.headCommitId);
     if (!latest.isOk) {
         return latest;
     }
-    terminal.print(describeChange(snapshot, files.value, latest.value?.title ?? "no check yet"));
+    const headline = latest.value === null ? "no review of this commit yet" : readReviewHeadline(latest.value.body);
+    terminal.print(describeChange(snapshot, files.value, headline));
     return succeed(undefined);
+}
+
+function describeAccept(pullRequest: PullRequest): string {
+    return `The owner accepted head ${pullRequest.headCommitId.slice(0, SHORT_COMMIT_LENGTH)} by hand, in an interactive terminal.`;
+}
+
+async function postApproval(gateway: ReviewGateway, pullRequest: PullRequest): Promise<Result<void>> {
+    const body = `${formatReviewHeading(ACCEPTED_TITLE)}\n\n${describeAccept(pullRequest)} This approval counts for this commit only.`;
+    return gateway.postReview(pullRequest.number, { body, commitId: pullRequest.headCommitId, event: "APPROVE" });
 }
 
 async function passCheck(gateway: ReviewGateway, snapshot: PullRequestSnapshot): Promise<Result<void>> {
     const { pullRequest } = snapshot;
-    const shortCommit = pullRequest.headCommitId.slice(0, SHORT_COMMIT_LENGTH);
     const created = await gateway.createFinishedCheck({
         commitId: pullRequest.headCommitId,
         conclusion: "success",
         detailsUrl: pullRequest.url,
         externalId: formatCheckMarker({ baseCommitId: snapshot.baseCommitId, isAccepted: true }),
-        output: { summary: `The owner accepted head ${shortCommit} by hand, in an interactive terminal.`, title: ACCEPTED_TITLE },
+        output: { summary: describeAccept(pullRequest), title: ACCEPTED_TITLE },
     });
-    if (!created.isOk) {
-        return created;
-    }
-    return gateway.postComment(pullRequest.number, `${ACCEPTED_TITLE} at head ${shortCommit}. The "Claude reviewer" check passes for this commit only.`);
+    return created.isOk ? succeed(undefined) : created;
 }
 
 async function acceptShown(gateway: ReviewGateway, terminal: Terminal, shown: PullRequestSnapshot): Promise<Result<void>> {
@@ -80,18 +87,20 @@ async function acceptShown(gateway: ReviewGateway, terminal: Terminal, shown: Pu
     if (!isSameSnapshot(shown, current.value)) {
         return fail("rejected", "not accepted: the pull request changed while it was shown. Run accept again.");
     }
-    return passCheck(gateway, current.value);
+    // The review comes first, so the check never passes without the approval that a release looks for.
+    const posted = await postApproval(gateway, current.value.pullRequest);
+    return posted.isOk ? passCheck(gateway, current.value) : posted;
 }
 
 /**
- * Lets the owner pass the check by hand. It works only in an interactive terminal, shows the
- * change, says first when auto-merge would then merge it, and asks for the pull request's number
- * before it changes anything on GitHub.
+ * Lets the owner approve a pull request by hand, with a review and a passed check. It works only
+ * in an interactive terminal, shows the change, says first when auto-merge would then merge it,
+ * and asks for the pull request's number before it changes anything on GitHub.
  * @param pullRequestNumber The pull request.
  * @param gateway GitHub.
  * @param terminal The person at the keyboard.
  * @param lockCommit Takes the lock of the head commit, so no review replaces the check that the owner passes.
- * @returns Success once the check passed and the comment was posted, or a failure that says why not.
+ * @returns Success once the review was posted and the check passed, or a failure that says why not.
  */
 export async function acceptPullRequest(pullRequestNumber: number, gateway: ReviewGateway, terminal: Terminal, lockCommit: CommitLocker): Promise<Result<void>> {
     if (!terminal.isInteractive()) {
