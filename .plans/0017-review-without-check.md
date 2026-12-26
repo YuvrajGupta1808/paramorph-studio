@@ -34,7 +34,7 @@ So the merge script checks the approval, not GitHub. GitHub could check it only 
 - The rest of the parallel reviews before this plan's step 4: up to 12 reviews at once, together with the question before the lock, as one pull request. The owner asked for it early on 2026-12-26, so that reviews never become the bottleneck.
 - Pull request 39, which tries a review again when Claude is overloaded. An overload does not count as a failed attempt. It has its own count for each head commit, with a limit of 12, so an overload that never ends does not start reviews for ever.
 
-Until `develop` has both the parallel reviews and step 4, the bot on the owner's Mac stays the build that reviews 12 at once and still posts the check. So there is never a version in use that reviews one pull request at a time. Every version installed after that is exactly `develop`.
+The bot on the owner's Mac gets the version on `develop` as soon as the parallel reviews are in it, and again after step 4. The owner decided that on 2026-12-26, so that reviews show the new severities early. There is never a version in use that reviews one pull request at a time. Every version installed is exactly `develop`.
 
 ## Approach
 
@@ -124,7 +124,7 @@ Each step is one pull request into `develop`. Sizes are estimates of changed lin
 
 ### Phase 2: DevOps, scripts and standards
 
-It is built beside step 1 and merged after it, because the merge script needs an approving review for a change that the owner accepted. The installed bot posts none on `accept` until the rollout, so until then the owner merges such a pull request by hand.
+It is built beside step 1 and merged after it, because the merge script needs an approving review for a change that the owner accepted. The installed bot posts one on `accept` once a version with step 1 is installed. Until then the owner merges such a pull request by hand.
 
 - [ ] 2. `feat(standards)!: merge once the reviewer has approved` (about 400).
   - `merge-approved.sh` in place of `auto-merge.sh`, and the ruleset and flag removed, with their script tests.
