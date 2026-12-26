@@ -10,6 +10,7 @@ import { maskSecrets } from "../../utils/maskSecrets.ts";
 import { type Result, type ReviewerError, succeed } from "../../utils/result.ts";
 import { type Assessment, type AssessmentServices, assessChange } from "./assessChange.ts";
 import { formatCheckMarker, parseCheckMarker } from "./checkMarker.ts";
+import { CLOSED_TITLE, needsReview } from "./needsReview.ts";
 import { isSameSnapshot, readSnapshot } from "./pullRequestSnapshot.ts";
 import type { ReviewLedger } from "./reviewLedger.ts";
 import { buildReviewReport, type ReviewReport } from "./reviewReport.ts";
@@ -27,7 +28,7 @@ export type CommitLocker = (commitId: string) => Promise<Result<ReleaseLock>>;
 /** Which pull request to review, and whether to post the result. */
 export interface ReviewRequest {
     isDryRun: boolean;
-    /** Asked under the lock each time the review starts or starts again. Without it the review always runs. */
+    /** Asked under the lock each time the review starts or starts again. Without it, the first start always reviews and a later one asks needsReview. */
     isNeeded?: (snapshot: PullRequestSnapshot) => Promise<Result<boolean>>;
     lockCommit: CommitLocker;
     pullRequestNumber: number;
@@ -42,9 +43,6 @@ export type ReviewOutcome =
     | { error: ReviewerError; kind: "locked" }
     | { kind: "not-needed" }
     | { kind: "waiting-for-ci" };
-
-/** The check's title when the pull request was closed during its review. A poll reads it to review again if it is reopened. */
-export const CLOSED_TITLE = "The pull request was closed during its review";
 
 type AttemptOutcome = ReviewOutcome | { kind: "restart" };
 
@@ -81,7 +79,7 @@ async function prepareCheck(services: ReviewServices, snapshot: PullRequestSnaps
 }
 
 function reportFailure(services: ReviewServices, pullRequestNumber: number, error: ReviewerError): ReviewOutcome {
-    services.logger.error(`review failed on #${pullRequestNumber}: ${error.category}: ${error.message}`);
+    services.logger.error(`review failed on ${services.gateway.repository.name}#${pullRequestNumber}: ${error.category}: ${error.message}`);
     return { error, hasGivenUp: false, kind: "failed" };
 }
 
@@ -144,7 +142,7 @@ async function publish(services: ReviewServices, snapshot: PullRequestSnapshot, 
         return { kind: "closed" };
     }
     if (!isSameSnapshot(snapshot, current.value)) {
-        services.logger.info(`#${snapshot.pullRequest.number} moved during the review; starting again`);
+        services.logger.info(`${services.gateway.repository.name}#${snapshot.pullRequest.number} moved during the review; starting again`);
         return { kind: "restart" };
     }
     const number = snapshot.pullRequest.number;
@@ -220,17 +218,21 @@ async function attemptReview(request: ReviewRequest, services: ReviewServices): 
  * pull request that is closed by then ends it. One that is closed already gets no new check, and
  * a check that an earlier review left unfinished on its head commit fails. A dry run reviews a
  * closed pull request too. An error, timeout or plan limit never passes the check. Each start
- * holds the lock of its own head commit, and one that cannot take it writes nothing.
+ * holds the lock of its own head commit, and one that cannot take it writes nothing. No later start
+ * replaces an accepted check or repeats a finished review.
  * @param request The pull request, whether to post, whether a review is needed at all, and the lock.
  * @param services GitHub, the job folder opener, Claude, the ledger, the clock and the logger.
  * @returns How the review ended.
  */
 export async function reviewPullRequest(request: ReviewRequest, services: ReviewServices): Promise<ReviewOutcome> {
+    let { isNeeded } = request;
     for (let attempt = 0; attempt < RESTART_LIMIT; attempt += 1) {
-        const outcome = await attemptReview(request, services);
+        const outcome = await attemptReview({ ...request, isNeeded }, services);
         if (outcome.kind !== "restart") {
             return outcome;
         }
+        // While the review ran without the new head's lock, the owner can have accepted that commit, or a poll reviewed it.
+        isNeeded ??= (snapshot) => needsReview(snapshot, services.gateway);
     }
     return { kind: "kept-changing" };
 }

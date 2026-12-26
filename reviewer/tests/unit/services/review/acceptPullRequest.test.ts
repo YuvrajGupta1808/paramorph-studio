@@ -133,36 +133,57 @@ test("a finished accept gives the head commit's lock back", async () => {
     assert.equal(lock.isOk, true);
 });
 
-for (const [reason, breakAccept] of Object.entries<(gateway: FakeGateway, terminal: ScriptedTerminal) => void>({
-    "the change cannot be listed": (gateway) => {
-        gateway.listChangedFiles = async () => fail("unavailable", "GitHub is down");
-    },
-    "the pull request cannot be read again": (gateway) => {
-        gateway.onReadPullRequest = (readCount) => void (readCount === 2 && gateway.pullRequests.delete(PULL_REQUEST_NUMBER));
-    },
-    "the terminal ends in an exception": (_gateway, terminal) => {
-        terminal.ask = () => Promise.reject(new Error("a bug"));
-    },
-})) {
-    const acceptBroken = async () => {
-        const gateway = gatewayWithPullRequest();
-        const terminal = new ScriptedTerminal(true, [String(PULL_REQUEST_NUMBER)]);
-        const lockCommit = createLocks();
-        breakAccept(gateway, terminal);
-        await acceptPullRequest(PULL_REQUEST_NUMBER, gateway, terminal, lockCommit).catch(() => undefined);
-        return { gateway, lockCommit };
-    };
+/** @returns An accept that is ready to run, with the number already typed, and its fakes. */
+function anAccept() {
+    const gateway = gatewayWithPullRequest();
+    const lockCommit = createLocks();
+    const terminal = new ScriptedTerminal(true, [String(PULL_REQUEST_NUMBER)]);
+    return { accept: () => acceptPullRequest(PULL_REQUEST_NUMBER, gateway, terminal, lockCommit), gateway, lockCommit, terminal };
+}
 
-    test(`accept passes nothing when ${reason}`, async () => {
-        const { gateway } = await acceptBroken();
+for (const [reason, breakGateway, failure] of [
+    ["the change cannot be listed", (gateway: FakeGateway) => void (gateway.listChangedFiles = async () => fail("unavailable", "GitHub is down")), fail("unavailable", "GitHub is down")],
+    [
+        "the pull request cannot be read again",
+        (gateway: FakeGateway) => void (gateway.onReadPullRequest = (readCount) => void (readCount === 2 && gateway.pullRequests.delete(PULL_REQUEST_NUMBER))),
+        fail("not-found", "no such pull request"),
+    ],
+] as const) {
+    test(`accept says why and passes nothing when ${reason}`, async () => {
+        const { accept, gateway } = anAccept();
+        breakGateway(gateway);
 
-        assert.equal(gateway.checks.length, 0);
+        const accepted = await accept();
+
+        assert.deepEqual([accepted, gateway.checks], [failure, []]);
     });
 
     test(`accept gives the head commit's lock back when ${reason}`, async () => {
-        const { lockCommit } = await acceptBroken();
+        const { accept, gateway, lockCommit } = anAccept();
+        breakGateway(gateway);
+
+        const accepted = await accept();
 
         const lock = await lockCommit(HEAD_COMMIT);
-        assert.equal(lock.isOk, true);
+        assert.deepEqual([accepted, lock.isOk], [failure, true]);
     });
 }
+
+test("accept passes nothing when the terminal ends in an exception", async () => {
+    const { accept, gateway, terminal } = anAccept();
+    terminal.ask = () => Promise.reject(new Error("a bug"));
+
+    await assert.rejects(accept(), /a bug/);
+
+    assert.deepEqual(gateway.checks, []);
+});
+
+test("accept gives the head commit's lock back when the terminal ends in an exception", async () => {
+    const { accept, lockCommit, terminal } = anAccept();
+    terminal.ask = () => Promise.reject(new Error("a bug"));
+
+    await assert.rejects(accept(), /a bug/);
+
+    const lock = await lockCommit(HEAD_COMMIT);
+    assert.equal(lock.isOk, true);
+});

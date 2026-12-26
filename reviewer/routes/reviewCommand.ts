@@ -24,7 +24,7 @@ function describeOutcome(outcome: ReviewOutcome): string {
         case "locked":
             return `No review was posted: ${outcome.error.message}.`;
         case "not-needed":
-            return "No review was needed.";
+            return "The pull request changed during the review, and its head commit already has a finished check. No review was posted.";
         case "waiting-for-ci":
             return "Waiting for ci / passed. The check stays in progress until it finishes.";
     }

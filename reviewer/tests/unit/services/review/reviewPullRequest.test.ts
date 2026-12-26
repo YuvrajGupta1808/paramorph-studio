@@ -4,7 +4,8 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
 import type { PipelineState } from "../../../../models/reviewDecision.ts";
-import { CLOSED_TITLE, type CommitLocker, reviewPullRequest } from "../../../../services/review/reviewPullRequest.ts";
+import { CLOSED_TITLE } from "../../../../services/review/needsReview.ts";
+import { type CommitLocker, reviewPullRequest } from "../../../../services/review/reviewPullRequest.ts";
 import { toInlineCode } from "../../../../utils/markdownText.ts";
 import { fail } from "../../../../utils/result.ts";
 import {

@@ -250,7 +250,7 @@ for (const [reason, breakRead, message] of [
 
         await poll(world);
 
-        assert.ok(world.logger.lines.includes(`error review failed on #12: ${message}`));
+        assert.ok(world.logger.lines.includes(`error review failed on paramorph-core#12: ${message}`));
     });
 
     test(`a poll skips a pull request and goes on to the next one when ${reason}`, async () => {

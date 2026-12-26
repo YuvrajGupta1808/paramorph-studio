@@ -30,10 +30,10 @@ The reviewer never uses the `neutral` or `skipped` results, because GitHub count
 
 ### What restarts or redoes a review
 
-- Just before posting, the reviewer reads the pull request again. If the head commit, the target branch or that branch's tip has moved, it starts again, up to 3 times. After that the check stays in progress for the next poll. A poll does not start again when no review is needed any more, for example because the pull request became a draft or now targets a branch that polls do not review.
+- Just before posting, the reviewer reads the pull request again. If the head commit, the target branch or that branch's tip has moved, it starts again, up to 3 times. After that the check stays in progress for the next poll. A poll does not start again when no review is needed any more, for example because the pull request became a draft or now targets a branch that polls do not review. The check it had opened then stays in progress, and never passes, until a review runs on that commit again. A `review` by hand always runs once. It does not start again when the head commit got an accept or a finished review in the meantime, and it says so.
 - When the target branch moves after a review, the next poll reviews the head again.
 - When `ci / passed` failed and CI runs again on the same commit, the next poll puts the check back in progress and reviews once CI passes.
-- An owner's accept stands until the head commit changes.
+- An owner's accept stands until the head commit changes or somebody runs `review` on it by hand.
 - A pull request that is closed or merged during its review gets no review, and its check fails. One that is already closed when its review starts gets no review and no new check, and an unfinished check on its head commit fails.
 - A pull request that is closed between two polls while its check still waits, for example for CI, keeps an unfinished check, because a poll lists only open pull requests. The same is true of one that is closed during a review that then fails or reaches the plan limit. An unfinished check never passes.
 - If one of these closed pull requests is opened again, the next poll reviews it.
