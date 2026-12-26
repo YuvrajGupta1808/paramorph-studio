@@ -103,12 +103,22 @@ test("advice alone does not stop an approval", async () => {
 
 test("a protected file posts a comment and waits for the owner", async () => {
     const world = worldWith();
-    world.workspaces.changeSet = aChangeSet({ changedFiles: [aChangedFile({ path: "scripts/next-version.sh" })] });
+    world.workspaces.changeSet = aChangeSet({ changedFiles: [aChangedFile({ path: "reviewer/services/review/decideReview.ts" })] });
 
     await review(world);
 
     assert.equal(world.gateway.postedReviews[0]?.review.event, "COMMENT");
     assert.equal(world.gateway.latestCheckOn(HEAD_COMMIT)?.conclusion, "action_required");
+});
+
+test("a change to the Dev Bible without findings is approved", async () => {
+    const world = worldWith();
+    world.workspaces.changeSet = aChangeSet({ changedFiles: [aChangedFile({ path: "standards/dev-bible.md" })] });
+
+    await review(world);
+
+    assert.equal(world.gateway.postedReviews[0]?.review.event, "APPROVE");
+    assert.equal(world.gateway.latestCheckOn(HEAD_COMMIT)?.conclusion, "success");
 });
 
 test("a change over 3,000 lines waits for the owner", async () => {
@@ -191,9 +201,9 @@ test("a protected file that differs from the standards waits for the owner", asy
 
 test("an exact copy among other changes is not counted as protected", async () => {
     const world = worldWith();
-    world.workspaces.changeSet = aChangeSet({ changedFiles: [aChangedFile(), aChangedFile({ path: ".github/SECURITY.md" })] });
-    world.workspaces.files.set(`${HEAD_COMMIT}:.github/SECURITY.md`, "# Security\n");
-    world.gateway.standardsFiles.set("standards/sync-to-all-repos/.github/SECURITY.md", "# Security\n");
+    world.workspaces.changeSet = aChangeSet({ changedFiles: [aChangedFile(), aChangedFile({ path: "LICENSE" })] });
+    world.workspaces.files.set(`${HEAD_COMMIT}:LICENSE`, "MIT License\n");
+    world.gateway.standardsFiles.set("standards/sync-to-all-repos/LICENSE", "MIT License\n");
 
     await review(world);
 
@@ -206,7 +216,7 @@ test("a develop-to-main pull request of passed work is approved without Claude",
     world.gateway.pullRequests.set(PULL_REQUEST_NUMBER, aPullRequest({ baseBranch: "main", headBranch: "develop" }));
     world.gateway.commitIdsByPullRequest.set(PULL_REQUEST_NUMBER, [NEW_HEAD_COMMIT, MERGE_BASE_COMMIT]);
     world.gateway.passedCommits = new Set([NEW_HEAD_COMMIT, MERGE_BASE_COMMIT]);
-    world.workspaces.changeSet = aChangeSet({ changedFiles: [aChangedFile({ path: "standards/dev-bible.md" })] });
+    world.workspaces.changeSet = aChangeSet({ changedFiles: [aChangedFile({ path: ".github/workflows/ci.yml" })] });
 
     await review(world);
 
@@ -220,7 +230,7 @@ test("a develop-to-main pull request with one unreviewed commit gets a normal re
     world.gateway.pullRequests.set(PULL_REQUEST_NUMBER, aPullRequest({ baseBranch: "main", headBranch: "develop" }));
     world.gateway.commitIdsByPullRequest.set(PULL_REQUEST_NUMBER, [NEW_HEAD_COMMIT, MERGE_BASE_COMMIT]);
     world.gateway.passedCommits = new Set([NEW_HEAD_COMMIT]);
-    world.workspaces.changeSet = aChangeSet({ changedFiles: [aChangedFile({ path: "standards/dev-bible.md" })] });
+    world.workspaces.changeSet = aChangeSet({ changedFiles: [aChangedFile({ path: ".github/workflows/ci.yml" })] });
 
     await review(world);
 
