@@ -439,19 +439,20 @@ test_rulesets() {
 
 # Prints the shell script of the step named $2 in workflow $1, from a "run: |" block or a
 # one-line "run:". It stops at the next step, so a step with no run prints nothing.
-workflow_step_script() {
+print_workflow_step_script() {
     awk -v step="      - name: $2" '
         $0 == step { in_step = 1; next }
         in_step && /^      - / { exit }
         in_step && /^        run: \|$/ { in_run = 1; next }
         in_step && !in_run && /^        run: / { sub(/^        run: /, ""); print; exit }
         in_run && /^          / { sub(/^          /, ""); print; next }
+        in_run && /^$/ { print; next }
         in_run { exit }
     ' "$1"
 }
 
 # Prints one top-level env value of workflow $1, such as POLICY_SCRIPT.
-workflow_env_value() {
+print_workflow_env_value() {
     awk -v name="$2" '$1 == name ":" { print $2; exit }' "$1"
 }
 
@@ -459,25 +460,25 @@ workflow_env_value() {
 
 # Runs the policy step in a copy of main laid out as $1 ("new", "old" or "none"), with the
 # pull request title $2, and prints its exit code.
-policy_step_exit_code() {
+run_policy_step() {
     local layout="$1"
     local title="$2"
     local main_checkout="${WORK_DIRECTORY}/main-${layout}"
     local policy_script previous_policy_script bin_directory
-    policy_script="$(workflow_env_value "${REUSABLE_CI_WORKFLOW}" POLICY_SCRIPT)"
-    previous_policy_script="$(workflow_env_value "${REUSABLE_CI_WORKFLOW}" PREVIOUS_POLICY_SCRIPT)"
+    policy_script="$(print_workflow_env_value "${REUSABLE_CI_WORKFLOW}" POLICY_SCRIPT)"
+    previous_policy_script="$(print_workflow_env_value "${REUSABLE_CI_WORKFLOW}" PREVIOUS_POLICY_SCRIPT)"
     rm -rf "${main_checkout}"
     mkdir -p "${main_checkout}"
     case "${layout}" in
         new) mkdir -p "${main_checkout}/$(dirname "${policy_script}")" && cp "${POLICY}" "${main_checkout}/${policy_script}" ;;
         old) mkdir -p "${main_checkout}/$(dirname "${previous_policy_script}")" && cp "${POLICY}" "${main_checkout}/${previous_policy_script}" ;;
     esac
-    workflow_step_script "${REUSABLE_CI_WORKFLOW}" "Check branch name, title, plan and attribution" > "${WORK_DIRECTORY}/policy-step.sh"
+    print_workflow_step_script "${REUSABLE_CI_WORKFLOW}" "Check branch name, title, plan and attribution" > "${WORK_DIRECTORY}/policy-step.sh"
     bin_directory="$(install_fake_gh)"
-    if (cd "${main_checkout}" && PATH="${bin_directory}:${PATH}" FAKE_GH_LOG="${WORK_DIRECTORY}/gh.log" \
-        RUNNER_TEMP="${WORK_DIRECTORY}" GITHUB_REPOSITORY=example/child PR_NUMBER=1 PR_BODY="" PR_TITLE="${title}" \
-        BASE_REF=develop HEAD_REF=chore/example POLICY_SCRIPT="${policy_script}" \
-        PREVIOUS_POLICY_SCRIPT="${previous_policy_script}" bash -e "${WORK_DIRECTORY}/policy-step.sh") > /dev/null 2>&1; then
+    if (cd "${main_checkout}" && BASE_REF=develop FAKE_GH_LOG="${WORK_DIRECTORY}/gh.log" GITHUB_REPOSITORY=example/child \
+        HEAD_REF=chore/example PATH="${bin_directory}:${PATH}" POLICY_SCRIPT="${policy_script}" \
+        PR_BODY="" PR_NUMBER=1 PR_TITLE="${title}" PREVIOUS_POLICY_SCRIPT="${previous_policy_script}" \
+        RUNNER_TEMP="${WORK_DIRECTORY}" bash -e "${WORK_DIRECTORY}/policy-step.sh") > /dev/null 2>&1; then
         echo "${EXIT_PASS}"
     else
         echo "${EXIT_FAIL}"
@@ -488,18 +489,18 @@ test_policy_step() {
     local good_title="chore: tidy the standards"
     local bad_title="Tidy the standards"
 
-    assert_equals "the policy step finds the script at its new path" "${EXIT_PASS}" "$(policy_step_exit_code new "${good_title}")"
-    assert_equals "the policy step still fails a bad title at the new path" "${EXIT_FAIL}" "$(policy_step_exit_code new "${bad_title}")"
-    assert_equals "the policy step falls back to main's old path" "${EXIT_PASS}" "$(policy_step_exit_code old "${good_title}")"
-    assert_equals "the policy step still fails a bad title at the old path" "${EXIT_FAIL}" "$(policy_step_exit_code old "${bad_title}")"
-    assert_equals "the policy step fails when main has neither path" "${EXIT_FAIL}" "$(policy_step_exit_code none "${good_title}")"
+    assert_equals "the policy step finds the script at its new path" "${EXIT_PASS}" "$(run_policy_step new "${good_title}")"
+    assert_equals "the policy step still fails a bad title at the new path" "${EXIT_FAIL}" "$(run_policy_step new "${bad_title}")"
+    assert_equals "the policy step falls back to main's old path" "${EXIT_PASS}" "$(run_policy_step old "${good_title}")"
+    assert_equals "the policy step still fails a bad title at the old path" "${EXIT_FAIL}" "$(run_policy_step old "${bad_title}")"
+    assert_equals "the policy step fails when main has neither path" "${EXIT_FAIL}" "$(run_policy_step none "${good_title}")"
 }
 
 # --- .github/workflows/reusable-release.yml: the version step --------------
 
 # Runs the version step with a next-version.sh that is $1 ("working", "failing" or "missing"),
 # and prints its exit code, then what it wrote to GITHUB_OUTPUT.
-version_step_result() {
+run_version_step() {
     local script_state="$1"
     local studio_checkout="${WORK_DIRECTORY}/release-${script_state}"
     local output_file="${WORK_DIRECTORY}/release-${script_state}.output"
@@ -511,7 +512,7 @@ version_step_result() {
         working) printf 'echo 1.2.3\n' > "${studio_checkout}/standards/scripts/next-version.sh" ;;
         failing) printf 'exit 1\n' > "${studio_checkout}/standards/scripts/next-version.sh" ;;
     esac
-    workflow_step_script "${REUSABLE_RELEASE_WORKFLOW}" "Work out the next version" > "${WORK_DIRECTORY}/version-step.sh"
+    print_workflow_step_script "${REUSABLE_RELEASE_WORKFLOW}" "Work out the next version" > "${WORK_DIRECTORY}/version-step.sh"
     # Through env, because this file has its own read-only STANDARDS_DIRECTORY.
     env GITHUB_OUTPUT="${output_file}" STANDARDS_DIRECTORY="${studio_checkout}" \
         bash -e "${WORK_DIRECTORY}/version-step.sh" > /dev/null 2>&1 || exit_code="${EXIT_FAIL}"
@@ -519,9 +520,9 @@ version_step_result() {
 }
 
 test_version_step() {
-    assert_equals "the version step writes the version" "${EXIT_PASS} version=1.2.3" "$(version_step_result working)"
-    assert_equals "the version step fails when next-version.sh fails" "${EXIT_FAIL} " "$(version_step_result failing)"
-    assert_equals "the version step fails when next-version.sh is missing" "${EXIT_FAIL} " "$(version_step_result missing)"
+    assert_equals "the version step writes the version" "${EXIT_PASS} version=1.2.3" "$(run_version_step working)"
+    assert_equals "the version step fails when next-version.sh fails" "${EXIT_FAIL} " "$(run_version_step failing)"
+    assert_equals "the version step fails when next-version.sh is missing" "${EXIT_FAIL} " "$(run_version_step missing)"
 }
 
 # --- reviewer/ ----------------------------------------------------------------
