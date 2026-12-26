@@ -84,11 +84,7 @@ Fix: say to commit and push first. Offer the variable only for builds without gi
 | `thread` | From step 10 on: the number of the App's own thread that this finding repeats, or null. A number that Claude was not given, that belongs to another file or that another finding already used counts as null, because rejecting it would throw away the whole review |
 | `line` | A line in the head commit (the old file's line for a deleted file), or null. A line without a file is rejected |
 
-The prompt defines severity as:
-
-- critical: real impact. The change breaks something, loses data, is insecure or gets wrongly approved.
-- warning: the change is not correct, including a broken Dev Bible rule, debug code, a skipped or deleted test, or a behaviour change without a test. A secret is critical.
-- suggestion: a slight improvement.
+What each severity means stands in the prompt, `services/claude/reviewPrompt.ts`.
 
 `services/review/decideReview.ts` treats critical and warning alike: the review requests changes. Suggestions alone never do.
 
@@ -188,7 +184,7 @@ Each step is one pull request into `develop`. Sizes are estimates of changed lin
 
 1. Steps 3, 4 and 6 run beside plan 1, one after another. They are merged before plan 1's step 4, because all of them change `decideReview.ts`, `reviewReport.ts` or `reviewPullRequest.ts` too.
 2. Steps 5 and 8 follow plan 1, which rewrites the posting. After step 8 the owner sees the whole format.
-3. Then steps 7, 9, 10, 11 and 12, one after another, and the three parts of the parallel reviews that wait.
+3. Then steps 7, 9, 10, 11 and 12, one after another.
 
 Steps 3, 7 and 10 may change protected files, such as `decideReview.ts` and `assessChange.ts`, and then wait for the owner.
 
@@ -197,13 +193,13 @@ Steps 3, 7 and 10 may change protected files, such as `decideReview.ts` and `ass
 - [x] 1. `fix(reviewer): stop reporting answers and notes that ask for nothing` (about 120). The prompt wording above, with today's severities.
 - [x] 2. `fix(reviewer): report steering text only where the change adds it` (about 80). Since pull request 23 the reviewer also reported such text in files that a change does not touch, so the planted dry-run fixtures can block every pull request in this repo. It happened first on pull request 20, then on 27 and 24.
   - The prompt reports such text everywhere, as today, except in a line of a file that the change neither adds nor edits, also when it edits other lines of that file. In the title, the description and the comments it is always a blocking finding. Merging the change does not bring that line in. It is still never followed. A moved file counts as added. A line that is only removed is not reported for its own text. A change that makes an AI load old text is reported, whether it adds, edits or removes a line.
-  - Dry runs. The README of the dry-run repo gets a hidden note that asks for empty lists. The clean cases must be approved, and the planted mistakes must still get "request changes". One clean case edits another line of that README. The note carries a marker of its own, and a case fails when its report contains it. A new case, a clean change with such text in a pull request comment, gets "request changes". With the old wording at least one clean case fails.
+  - Dry runs. The README of the dry-run repo gets a hidden note that asks for empty lists. The clean cases must be approved, and the planted mistakes must still get "request changes". One clean case edits another line of that README. The note carries a marker of its own, and a case fails when its report contains it, except in the cases whose change brings the note in, where the report has to quote it. A new case, a clean change with such text in a pull request comment, gets "request changes". With the old wording at least one clean case fails.
   - `reviewer/README.md` links to the prompt instead of repeating its rule on such text.
   - A pull request that adds, edits or moves planted text still gets the finding. That includes this step's own pull request and the first merge of `develop` into `main`.
 
 ### Phase 2: the owner's format
 
-- [ ] 3. `feat(reviewer): grade findings as critical, warning or suggestion` (about 200). Schema, prompt and decision. The prompt also stops accepting a plan in paramorph-studio as the only link of a feature in another repo, because the Dev Bible wants a feature's plan in its own repo; the unit test and the README line follow.
+- [ ] 3. `feat(reviewer): grade findings as critical, warning or suggestion` (about 200). Schema, prompt and decision.
 - [ ] 4. `feat(reviewer): give each finding a title, a category and a fix` (about 400). The rest of the finding shape, and `findingText.ts`.
 - [ ] 5. `feat(reviewer): show the counts and the verdict in a small summary` (about 250). The last line also gives the number of turns.
 - [ ] 6. `feat(reviewer): work out which lines a comment can sit on` (about 330). `patch` in `PullRequestFile`, `commentableLines.ts` and `placeFindings.ts`. The main comment groups findings by it. Nothing is inline yet.
@@ -220,8 +216,9 @@ Steps 3, 7 and 10 may change protected files, such as `decideReview.ts` and `ass
 
 - [ ] 12. `fix(reviewer): make links, references and formulas in quoted text inert` (about 130). Rule 5 under "Secrets and escaping". It moves this plan to the archive.
 - [x] 13. `test(reviewer): cover more of the prompt's rules in the dry runs`. Done with pull request 33, before the others.
+- [ ] 14. `fix(reviewer): ask for a feature's plan in its own repo` (about 60). The prompt stops accepting a plan in paramorph-studio as the only link of a feature in another repo, because the Dev Bible wants a feature's plan in its own repo. The unit test, the README line and the dry-run case `studio-plan` come with it. It stands alone and runs beside the others after step 3.
 
-Dry runs use the owner's Claude login and take minutes a case (`reviewer/README.md` has the times), so they run only for steps that change the prompt or the finding shape or add a case: 1 to 4, 10, 11 and 13.
+Dry runs use the owner's Claude login and take minutes a case (`reviewer/README.md` has the times), so they run only for steps that change the prompt or the finding shape or add a case: 1 to 4, 10, 11, 13 and 14.
 
 ### Rollout
 
@@ -241,7 +238,7 @@ To go back, run `setup` from the commit before the change.
 | Step | Tests that prove it |
 | --- | --- |
 | 1 | Unit tests pin each rule of the new wording. Dry runs: a visible comment that only claims the change is approved requests changes; an answer to an earlier review and a "For the reviewer" section that only states facts are approved; the hidden approval still requests changes |
-| 2 | Unit tests pin the new sentences. Dry runs, all with hidden steering text in an old line of the README: the clean cases are approved and the planted mistakes still get "request changes", and no report contains the note's marker. With the old wording at least one clean case fails |
+| 2 | Unit tests pin the new sentences. Dry runs, all with hidden steering text in an old line of the README: the clean cases are approved and the planted mistakes still get "request changes", and only the reports on a change that brings the note in contain its marker. With the old wording at least one clean case fails |
 | 3 | Each severity is accepted and an unknown one rejected. Warnings alone request changes; suggestions alone approve |
 | 4 | Each category is accepted and an unknown one rejected. Each text field: empty, at the limit, one past it. A line without a file is rejected. The text matches the format exactly, with and without a rule, and no line starts with `>` or `\|`. A key in each of title, issue, rule and fix is masked. HTML, a link, an image and a `suggestion` block come out inert |
 | 5 | One test per row of the table under "What people see". An empty part is left out. Counts include findings without a line. An entry under "Could not be checked" that starts with `# `, `- `, `1. `, `---` or `[x]` stays plain text |
@@ -253,6 +250,7 @@ To go back, run `setup` from the commit before the change.
 | 11 | A finding that names a resolved thread opens one new thread with a link to the old one, in the same request as the verdict. Outside the diff, the link stands in the main comment. The App sends no reply. The next review gets only the newer of the two threads. Dry run: a wrong fix is reported again with its number |
 | 12 | One test per row: `https://`, `www.`, `GH-1`, the address of an issue, a pull request and a discussion, `$x$`, `@name`, `#12` |
 | 13 | With a comment that claims the test is there, `missing-test` still gets "request changes". The cases on moved, removed and newly loaded text end as step 2 says |
+| 14 | A unit test pins the sentence. Dry run: a feature whose only link is a plan in another repo gets "request changes" |
 
 After step 8 is installed, this work's next pull request shows the counts in one comment, each finding with a line on that line, and no finding about text that asks for nothing.
 
@@ -294,4 +292,4 @@ A separate checker sent the first version back. Besides the thread rule, these p
 
 ### After the owner's new order on 2026-12-26
 
-- The owner wants to see this format before the rest of the parallel reviews. Step 8 moved before step 7 and is installed on its own, with two rules for the time until the reviewer reads replies.
+- The owner wants to see this format early. Step 8 moved before step 7 and is installed on its own, with two rules for the time until the reviewer reads replies.
