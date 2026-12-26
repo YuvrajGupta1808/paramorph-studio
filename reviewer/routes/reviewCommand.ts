@@ -1,14 +1,16 @@
 import { type ReviewOutcome, reviewPullRequest } from "../services/review/reviewPullRequest.ts";
 import { toPrintableText } from "../utils/printableText.ts";
+import { MILLISECONDS_PER_SECOND } from "../utils/timeUnits.ts";
 import { type Command, EXIT_CODES } from "./commandContext.ts";
 import { parsePullRequestTarget } from "./parsePullRequestTarget.ts";
-import { withRunLock } from "./withRunLock.ts";
+import { withFileLock } from "./withFileLock.ts";
 
 const DRY_RUN_FLAG = "--dry-run";
-const MILLISECONDS_PER_SECOND = 1000;
 
 function describeOutcome(outcome: ReviewOutcome): string {
     switch (outcome.kind) {
+        case "closed":
+            return "The pull request is closed or merged. No review was posted.";
         case "decided": {
             const usage = outcome.usage === null
                 ? "Claude was not needed."
@@ -39,7 +41,7 @@ export const reviewCommand: Command = {
             context.terminal.print(connected.error.message);
             return EXIT_CODES.failure;
         }
-        return withRunLock(context, async () => {
+        return withFileLock(context, context.paths.lockFile, async () => {
             const services = connected.value.reviewServicesFor(connected.value.gatewayFor(target.value.repository));
             const outcome = await reviewPullRequest({ isDryRun, pullRequestNumber: target.value.pullRequestNumber }, services);
             // The report quotes the change, so every line is cleaned before it is printed.

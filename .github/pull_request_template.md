@@ -4,11 +4,11 @@
 
 ## Why
 
-Closes #
+<!-- The issue, as "Closes #" and its number. Without an issue, the plan below stands in for it. -->
 
 ## Plan
 
-<!-- For a feature: the path of its plan, for example .plans/0012-proof-match-score.md -->
+<!-- For a feature, or a change without an issue: the path of its plan, for example .plans/0012-proof-match-score.md -->
 
 ## Checklist
 

@@ -1,9 +1,10 @@
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { lstat, mkdtemp, readdir, readFile, rm, symlink, writeFile } from "node:fs/promises";
+import { lstat, mkdir, mkdtemp, readdir, readFile, rm, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, before, test } from "node:test";
+import { isProtectedPath } from "../../../../services/review/protectedPaths.ts";
 import { createWorkspaceOpener, type JobWorkspace } from "../../../../services/workspace/jobWorkspace.ts";
 import { runProcess } from "../../../../utils/runProcess.ts";
 
@@ -32,9 +33,12 @@ async function createOrigin(): Promise<OriginRepository> {
     await writeFile(join(directory, "CLAUDE.md"), "# Dev Bible on develop\n");
     await writeFile(join(directory, "LICENSE"), "MIT License\n");
     await writeFile(join(directory, "volume.ts"), "export const a = 1;\n");
+    await mkdir(join(directory, ".github", "workflows"), { recursive: true });
+    await writeFile(join(directory, ".github", "workflows", "ci.yml"), "name: CI\non: pull_request\n");
     git(directory, "add", ".");
     git(directory, "commit", "--quiet", "-m", "base");
     const baseCommitId = git(directory, "rev-parse", "HEAD");
+    git(directory, "mv", ".github/workflows/ci.yml", "ci.yml");
     await writeFile(join(directory, "volume.ts"), "export const a = 2;\nexport const b = 3;\n");
     await writeFile(join(directory, "CLAUDE.md"), "# Rewritten by the pull request\n");
     await writeFile(join(directory, "logo.png"), Buffer.from([0, 1, 2, 0, 255]));
@@ -86,9 +90,15 @@ test("a submodule is never fetched", async () => {
 test("the change lists every file with its status, and marks binary files", () => {
     const files = Object.fromEntries(workspace.changeSet.changedFiles.map((file) => [file.path, `${file.status}${file.isBinary ? " binary" : ""}`]));
 
-    assert.deepEqual(files, { "CLAUDE.md": "M", "logo.png": "A binary", "notes.md": "A", "vendor/library": "A", "volume.ts": "M" });
+    assert.deepEqual(files, { ".github/workflows/ci.yml": "D", "CLAUDE.md": "M", "ci.yml": "A", "logo.png": "A binary", "notes.md": "A", "vendor/library": "A", "volume.ts": "M" });
     assert.deepEqual(workspace.changeSet.changedFiles.filter((file) => file.isSubmodule).map((file) => file.path), ["vendor/library"]);
     assert.match(workspace.changeSet.diff, /\+export const b = 3;/);
+});
+
+test("a protected file that is moved away still counts under its old path", () => {
+    const protectedPaths = workspace.changeSet.changedFiles.map((file) => file.path).filter(isProtectedPath);
+
+    assert.deepEqual(protectedPaths, [".github/workflows/ci.yml"]);
 });
 
 test("the Dev Bible and license come from the target branch, not the pull request", () => {

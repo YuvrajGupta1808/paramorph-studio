@@ -1,6 +1,6 @@
 # Standards
 
-Everything about how the Paramorph repos are run lives in this folder: the shared files every repo carries, the GitHub settings, and the scripts that copy and apply them. Change a source here, run the matching command, and open one pull request per repo it changed. Paths in this file are relative to `standards/`; commands run from the root of paramorph-studio.
+How the Paramorph repos are run: the shared files every repo carries, the GitHub settings, and the scripts that copy and apply them. The pipeline they all call lives in [.github/workflows/](../.github/workflows/). Change a source here, run the matching command, and open one pull request per repo it changed. Paths in this file are relative to `standards/`; commands run from the root of paramorph-studio.
 
 | Folder or file | What it holds | Copied to other repos |
 | --- | --- | --- |
@@ -14,11 +14,14 @@ Everything about how the Paramorph repos are run lives in this folder: the share
 
 ## When something changes
 
-| You changed | Run |
+| You changed | Run, as the commands below give it |
 | --- | --- |
-| `dev-bible.md`, `sync-to-all-repos/` or `sync-to-non-forks/` | `bash standards/scripts/sync-standards.sh` |
-| `github-settings/` or `ci-variables/` | `bash standards/scripts/configure-github.sh` |
-| Anything in `scripts/` | `PARAMORPH_NODE_PATH=/opt/homebrew/opt/node@24/bin/node bash standards/scripts/tests/run.sh` |
+| `../.github/workflows/reusable-ci.yml` or `reusable-release.yml` | The script tests, which run some of their steps |
+| `config.sh` | The script tests, then whichever script reads the setting you changed. [The reviewer's list](../reviewer/models/paramorphRepositories.ts) repeats the owner and the forks, so change them there too. Then search the repo for the old value, because other files repeat the owner and the branch names |
+| `dev-bible.md`, `sync-to-all-repos/` or `sync-to-non-forks/` | `scripts/sync-standards.sh` |
+| `github-settings/claude-reviewer/ruleset.json` | `scripts/configure-github.sh --claude-reviewer` |
+| The rest of `github-settings/`, or `ci-variables/` | `scripts/configure-github.sh` |
+| Anything in `scripts/` | The script tests, `scripts/tests/run.sh`. After a change to what `sync-standards.sh` copies, change [the reviewer's copy of those rules](../reviewer/services/review/standardsCopy.ts) too |
 
 ## Commands
 
@@ -32,7 +35,7 @@ bash standards/scripts/sync-standards.sh --check
 # Apply the GitHub settings and rulesets to every repo.
 bash standards/scripts/configure-github.sh
 
-# Require the "Claude reviewer" check and allow auto-merge in every repo. Run once the App exists.
+# Require the "Claude reviewer" check and allow auto-merge in every repo. Run once the App exists, and again for each new repo.
 PARAMORPH_REVIEWER_APP_ID=<App ID> bash standards/scripts/configure-github.sh --claude-reviewer
 
 # Turn on auto-merge for one pull request, only where its target branch requires the "Claude reviewer" check.
@@ -46,7 +49,7 @@ PARAMORPH_NODE_PATH=/opt/homebrew/opt/node@24/bin/node bash standards/scripts/te
 ```
 
 - Every script is safe to run again at any time.
-- Never edit a synced file inside a repo. Change the source here, sync, and open one pull request per repo.
+- Never edit a synced file inside a repo: the next sync overwrites it.
 - The nightly run in paramorph-studio checks for drift and fails on any.
 
 ## How the sync writes CLAUDE.md
@@ -55,11 +58,14 @@ PARAMORPH_NODE_PATH=/opt/homebrew/opt/node@24/bin/node bash standards/scripts/te
 
 ## The pipeline
 
-- Every repo's workflows call `.github/workflows/reusable-ci.yml` and `reusable-release.yml` in paramorph-studio.
-- On a pull request: `policy` runs `scripts/check-pr-policy.sh`, and `dependency-review` blocks new high-severity vulnerabilities.
-- Per stack, when its files exist: `dotnet` (build with warnings as errors, format check, test), `node` (`npm ci`, then `lint`, `test`, `build`), and `scripts` (`scripts/tests/run.sh` on Node 24, which also runs Claude reviewer's unit tests).
+Paths in this section are from the root of a repo.
+
+- Every repo's workflows call `.github/workflows/reusable-ci.yml` in paramorph-studio. Every repo but the `app` fork also calls `reusable-release.yml` there.
+- On a pull request: `policy` runs `standards/scripts/check-pr-policy.sh` from paramorph-studio's `main`, and `dependency-review` blocks new high-severity vulnerabilities.
+- Per stack, when its files exist: `dotnet` (build with warnings as errors, format check, test), `node` (`npm ci`, then `lint`, `test`, `build`), and `scripts` (`standards/scripts/tests/run.sh` on Node 24, which also runs Claude reviewer's unit tests). Only paramorph-studio has that file, so the `scripts` job runs there alone, and the pipeline fails there when the file is missing.
+- On a push to `main`: `release` runs `standards/scripts/next-version.sh` from paramorph-studio's `main`, and tags a release when the commits call for one.
 - `ci / passed` reports the combined result. The `develop` and `main` rulesets require it from GitHub Actions only.
-- A repo tunes the pipeline through GitHub Actions variables kept in `ci-variables/<repo>.env`: `CI_DOTNET_VERSION` (default `10.0.x`), `CI_NODE_CHECKS` (default `lint,test,build`), `CI_NODE_VERSION` (default `lts/*`).
+- A repo tunes the pipeline through GitHub Actions variables kept in paramorph-studio's `standards/ci-variables/<repo>.env`: `CI_DOTNET_VERSION` (default `10.0.x`), `CI_NODE_CHECKS` (default `lint,test,build`), `CI_NODE_VERSION` (default `lts/*`).
 
 ## GitHub settings
 
@@ -82,14 +88,22 @@ The settings and rulesets live in `github-settings/`. The rulesets have no bypas
 1. With every repo on an up-to-date `develop`, run `bash standards/scripts/clear-archived-plans.sh`.
 2. In each repo it changed, land the deletions on `develop` through a pull request from `chore/clear-archived-plans` titled `chore(plans): clear archived plans`.
 3. In each repo with new work, open a pull request from `develop` into `main` titled `chore(release): weekly sync`.
-4. After CI passes, merge it with a merge commit. The release workflow tags the new version.
+4. Turn on auto-merge with `PARAMORPH_REVIEWER_APP_ID=<App ID> bash standards/scripts/auto-merge.sh <repo> <number>`, which makes a merge commit once the checks pass. The release workflow tags the new version.
 5. In paramorph-studio, move each submodule pin to its new `main` commit.
 
 ## Adding a repo
 
-1. Create it on GitHub with a `main` branch, and add it to paramorph-studio as a submodule.
-2. Create `develop` from `main` and push it.
-3. Run `bash standards/scripts/configure-github.sh <path>` before the first pull request, because dependency review needs the dependency graph it turns on.
-4. Run `bash standards/scripts/sync-standards.sh` and land the result through a pull request.
-5. Add the repo to the table in the [main README](../README.md#repositories).
-6. The first project of a new stack brings its tooling in the same pull request: for .NET a solution file, `Directory.Build.props` with warnings as errors and a `nuget` Dependabot entry; for Node a lock file, `lint`, `test` and `build` scripts and an `npm` entry.
+The order matters. The new repo's first pull request needs a reviewer and the GitHub settings, and the nightly drift check fails for a submodule whose `develop` lacks the shared files, so the submodule entry lands last.
+
+1. Create the repo on GitHub with a `main` branch, then create `develop` from `main` and push it.
+2. Add it to [the reviewer's list](../reviewer/models/paramorphRepositories.ts) through a pull request, install the reviewer's App on it, and run the reviewer's setup again, as described in [reviewer/README.md](../reviewer/README.md#set-it-up).
+3. On a new branch of paramorph-studio, add the repo as a submodule and check out its `develop`. Do not commit the entry yet: the next steps only need it on your machine, because the scripts read the repos from `.gitmodules`.
+4. Run `bash standards/scripts/configure-github.sh <path>`. Dependency review needs the dependency graph it turns on.
+5. Run `PARAMORPH_REVIEWER_APP_ID=<App ID> bash standards/scripts/configure-github.sh --claude-reviewer <path>` to require the "Claude reviewer" check and allow auto-merge.
+6. Run `bash standards/scripts/sync-standards.sh`, then land the result in the new repo in this order:
+   1. Every file but `CLAUDE.md`, through a pull request into its `develop`.
+   2. Its `develop` into `main`, as in the weekly sync.
+   3. `CLAUDE.md`, through a second pull request into `develop`. It waits for the owner, because the reviewer has no Dev Bible on the target branch to judge it against.
+7. Run step 4 again. CodeQL turns on only once `main` holds files it can scan.
+8. Point the submodule at the new `main` commit, add the repo to the table in the [main README](../README.md#repositories), and land both in paramorph-studio through one pull request.
+9. The first project of a new stack brings its tooling in the same pull request: for .NET a solution file, `Directory.Build.props` with warnings as errors and a `nuget` Dependabot entry; for Node a lock file, `lint`, `test` and `build` scripts and an `npm` entry.

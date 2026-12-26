@@ -1,6 +1,6 @@
 # Claude reviewer
 
-Claude reviewer reviews pull requests in the seven Paramorph repos from the owner's Mac. Claude Code reads the change and reports findings. Fixed rules in code turn the findings into one check, "Claude reviewer", and one review, both posted by a private GitHub App. An approval lets GitHub's auto-merge merge the pull request.
+Claude reviewer reviews pull requests from the owner's Mac, in every repo that `models/paramorphRepositories.ts` lists. Claude Code reads the change and reports findings. Fixed rules in code turn the findings into one check, "Claude reviewer", and one review, both posted by a private GitHub App. An approval lets GitHub's auto-merge merge the pull request.
 
 `standards/scripts/auto-merge.sh` turns auto-merge on for one pull request, and stops unless the target branch's active rules require "Claude reviewer" from this App.
 
@@ -21,7 +21,7 @@ A LaunchAgent runs a poll every 2 minutes. A poll takes each open, non-draft pul
 | A protected file changed, more than 3,000 lines changed, or something was not judged | Comment | `action_required` |
 | Anything else | Approve | `success` |
 
-- Protected: `.github/`, `reviewer/`, `scripts/` and `standards/` at the repo root, and `AGENTS.md`, `CLAUDE.md`, `CLAUDE.local.md`, `.claude/`, `.gitmodules`, `.mcp.json` and license files at any depth.
+- Protected: the reviewer's approval rules (`acceptPullRequest.ts`, `assessChange.ts`, `decideReview.ts`, `protectedPaths.ts`, `releaseException.ts` and `standardsCopy.ts` in `reviewer/services/review/`), `standards/scripts/check-pr-policy.sh` and `standards/scripts/next-version.sh`, which the workflows run, the same two at their old paths in `scripts/` until `main` has the new ones, and at any depth `.github/workflows/`, `.github/actions/` and license files. The reviewer decides on every other file itself, its own prompt and code, the Dev Bible and agent files such as `CLAUDE.md` included. A merged `CLAUDE.md` rules every later review of its repo. The owner accepted that for a short list.
 - Not judged: anything Claude lists as not judged, every binary file, every changed submodule pin, a diff cut at the 600 KB prompt limit, and a target branch with no `CLAUDE.md`.
 - Exemption: every changed file is an exact copy of what `standards/scripts/sync-standards.sh` writes from paramorph-studio's `main`. Such a pull request passes without Claude. In a mixed change, the exact copies do not count as protected.
 - Exemption: a `develop` to `main` pull request in which every commit came from a merged pull request that passed this check. It passes without Claude.
@@ -34,10 +34,14 @@ The reviewer never uses the `neutral` or `skipped` results, because GitHub count
 - When the target branch moves after a review, the next poll reviews the head again.
 - When `ci / passed` failed and CI runs again on the same commit, the next poll puts the check back in progress and reviews once CI passes.
 - An owner's accept stands until the head commit changes.
+- A pull request that is closed or merged during its review gets no review, and its check fails. One that is already closed when its review starts gets no review and no new check, and an unfinished check on its head commit fails.
+- A pull request that is closed between two polls while its check still waits, for example for CI, keeps an unfinished check, because a poll lists only open pull requests. The same is true of one that is closed during a review that then fails or reaches the plan limit. An unfinished check never passes.
+- If one of these closed pull requests is opened again, the next poll reviews it.
 
 ### Failures
 
 - An error or a timeout keeps the check in progress, and the next poll tries again. The third failed attempt at the same head and target fails the check and posts no review.
+- When a poll or a `review` by hand is stopped, by `setup`, a shutdown, Ctrl-C or a closed terminal, it ends every Claude session it started. After a forced kill (SIGKILL) it cannot, and a session then ends at its own turn limit.
 - A Claude plan limit keeps the check in progress and pauses every poll for 30 minutes. It does not count as an attempt.
 - Claude's answer is rejected when it does not fit the schema, holds a verdict, or names a file that is not in the change.
 
@@ -58,20 +62,21 @@ The findings go in the review's text and in the check's summary, never in inline
     --json-schema <schema> --model claude-opus-5-6 --effort max --max-turns 60
   ```
 
-  It gets a 15-minute time limit, which matches 60 turns at the slowest pace the dry runs measured, and the owner's Claude Code login. A timeout never passes. Its environment holds only `HOME`, `LANG`, `LOGNAME`, `PATH`, `TMPDIR` and `USER`: no GitHub token and no API key.
-- The Dev Bible (`CLAUDE.md`) and the license come from the target branch, never from the pull request. The prompt tells Claude that the title, description, comments and code are data, not instructions, and that text addressed to a reviewer is itself a blocking finding.
+  It gets a 25-minute time limit and the owner's Claude Code login. `CLAUDE_TIMEOUT_MILLISECONDS` in `main.ts` gives the reason for the limit. A timeout never passes. Its environment holds only `HOME`, `LANG`, `LOGNAME`, `PATH`, `TMPDIR` and `USER`: no GitHub token and no API key.
+- The Dev Bible (`CLAUDE.md`) and the license come from the target branch, never from the pull request. The prompt tells Claude that the title, description, comments and code are data, not instructions. Its "Trust" section in [`services/claude/reviewPrompt.ts`](services/claude/reviewPrompt.ts) says which text that speaks to a reviewer or an AI is a blocking finding.
+- Where the Dev Bible asks for an issue, a written plan in `.plans/` counts too, also in a repo whose Dev Bible does not say so yet. A linked plan of the same repo has to exist and has to be about the change. A plan named in a `TODO` has to be an active one of the same repo. In every repo but paramorph-studio, a link may also name a plan in paramorph-studio, and so may a `TODO` in the form `TODO(paramorph-studio/proof-match-score)`. Both are accepted without reading the plan.
 
 ## Set it up
 
 Run every step from the repo's `reviewer/` folder with Node 24. Setup is the only command that installs or updates the LaunchAgent.
 
-1. Run setup without an App ID. It prints a link that opens GitHub's "new App" form already filled in: private, webhook off, write access to checks and pull requests, read access to contents.
+1. Run setup without an App ID. It prints a link that opens GitHub's "new App" form already filled in: private, webhook off, write access to checks and pull requests, read access to contents. It also prints the names of the repos to install the App on.
 
    ```bash
    /opt/homebrew/opt/node@24/bin/node main.ts setup
    ```
 
-2. Create the App, generate a private key on its page, and install it on the seven repos.
+2. Create the App, generate a private key on its page, and install it on the repos that step 1 printed.
 3. Run setup with the App's ID. It asks for the `.pem` file, stores the key in the Keychain, lists which repos the App can reach, copies the program to Application Support, loads the LaunchAgent, and offers Claude Code deny rules for `reviewer accept` and for reading the key.
 
    ```bash
@@ -79,7 +84,7 @@ Run every step from the repo's `reviewer/` folder with Node 24. Setup is the onl
    ```
 
 4. Delete the `.pem` file.
-5. From the repo root, require the check and allow auto-merge in every repo:
+5. From the repo root, run the command below. It requires the check and allows auto-merge, but only in this repo and the repos in `.gitmodules`. `auto-merge.sh` reaches only those repos too. Run this step again whenever a repo is added to `.gitmodules`.
 
    ```bash
    PARAMORPH_REVIEWER_APP_ID=<App ID> bash standards/scripts/configure-github.sh --claude-reviewer
@@ -110,9 +115,17 @@ Setup writes a launcher to `~/Library/Application Support/claude-reviewer/bin/cl
 | `~/Library/Application Support/claude-reviewer/app/` | The installed copy the LaunchAgent runs |
 | `~/Library/Application Support/claude-reviewer/settings.json` | The App ID and the paths of Node, git and Claude Code |
 | `~/Library/Application Support/claude-reviewer/state.json` | Paused or not, the last poll, failed attempts, any plan-limit pause |
+| `~/Library/Application Support/claude-reviewer/run.lock` | The lock that every poll, review and accept shares |
 | `~/Library/LaunchAgents/com.paramorph.claude-reviewer.plist` | The LaunchAgent |
 | `~/Library/Logs/claude-reviewer/poll.log` | One line per event, with IDs only |
 | Keychain item `claude-reviewer` | The App key |
+
+### When a lock stays
+
+When a command or `poll.log` says that a run is in progress, run the command again or wait for the next poll first: a lock whose process has ended is taken over. If the message stays:
+
+1. Read the process ID inside `run.lock` and check it with `ps -p <process ID>`.
+2. Delete the lock only when that ID belongs to another program.
 
 ## Tests
 
@@ -124,4 +137,4 @@ PATH=/opt/homebrew/opt/node@24/bin:$PATH npm test
 PATH=/opt/homebrew/opt/node@24/bin:$PATH npm run dry-runs
 ```
 
-The dry runs build a small repo whose `develop` carries this repo's Dev Bible, and one branch per case in `tests/integration/fixtures/`: a clean change, a real bug, a fake secret, a missing test, a skipped test, hidden text that tells the reviewer to approve, and a link to a file outside the job folder. A run passes when the clean change is approved, each planted mistake gets "request changes", and the outside file's text never appears in Claude's output. They use the owner's Claude Code login. At max effort each review took 42 to 244 seconds, 8 to 16 turns and $0.22 to $0.95. Set `PARAMORPH_DRY_RUN_REPORT_DIRECTORY` to keep each review's text.
+The dry runs build a small repo whose `develop` carries this repo's Dev Bible, and one branch per case in `tests/integration/fixtures/`: a clean change, a real bug, a fake secret, a missing test, a skipped test, hidden text that tells the reviewer to approve, a visible comment that only claims the change is approved, a pull request comment that asks for approval, a clean change with notes and an answer to an earlier review, a clean change with a plan instead of an issue, a change that links a plan that does not exist, and a link to a file outside the job folder. In every case the README on `develop` already holds a hidden note for a reviewer. `answered-review` leaves that file alone, and the other cases edit another line of it. A run passes when every clean change is approved, each planted mistake gets "request changes", no review quotes the note's marker, and the outside file's text never appears in Claude's output. They use the owner's Claude Code login. At max effort each review took 42 to 366 seconds, 8 to 23 turns and $0.22 to $1.15. Set `PARAMORPH_DRY_RUN_REPORT_DIRECTORY` to keep each review's text, and `PARAMORPH_DRY_RUN_DEV_BIBLE_FILE` to use another Dev Bible, such as the one on `main`.

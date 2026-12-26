@@ -11,9 +11,9 @@ source "$(dirname "${BASH_SOURCE[0]}")/lib/repos.sh"
 
 readonly AGENT_FILE="CLAUDE.md"
 readonly AGENT_INTRO="Notes for coding agents working in this repo. Write repo-specific notes above the managed block. The block itself is replaced on every sync."
+readonly ALL_REPOS_DIRECTORY="${REPO_ROOT}/standards/sync-to-all-repos"
 readonly BLOCK_END="<!-- paramorph-standards:end -->"
 readonly BLOCK_START="<!-- paramorph-standards:start -->"
-readonly ALL_REPOS_DIRECTORY="${REPO_ROOT}/standards/sync-to-all-repos"
 readonly CHECK_FLAG="--check"
 readonly DEV_BIBLE_FILE="${REPO_ROOT}/standards/dev-bible.md"
 # Agent notes used to live here, with CLAUDE.md as a link to it. The sync folds it into CLAUDE.md.

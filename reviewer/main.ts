@@ -1,6 +1,6 @@
 // Claude reviewer's entry point. It only wires the parts together; see README.md.
 import { randomBytes } from "node:crypto";
-import { homedir, tmpdir } from "node:os";
+import { homedir, tmpdir, uptime } from "node:os";
 import type { RepositoryIdentity } from "./models/repositoryIdentity.ts";
 import type { ReviewerSettings } from "./models/reviewerSettings.ts";
 import type { ReviewGateway } from "./models/reviewGateway.ts";
@@ -17,19 +17,21 @@ import { loadSettings } from "./services/state/settingsStore.ts";
 import { StateStore } from "./services/state/stateStore.ts";
 import { createWorkspaceOpener } from "./services/workspace/jobWorkspace.ts";
 import { systemClock } from "./utils/clock.ts";
+import { acquireFileLock, calculateLastStartMilliseconds, type FileLocker } from "./utils/fileLock.ts";
 import { createStandardErrorLogger } from "./utils/logger.ts";
 import { reviewerPathsFor } from "./utils/reviewerPaths.ts";
 import { type Result, succeed } from "./utils/result.ts";
-import { runProcess } from "./utils/runProcess.ts";
+import { killRunningProcessesOnExit, runProcess } from "./utils/runProcess.ts";
 import { processTerminal } from "./utils/terminal.ts";
 
 const API_ATTEMPT_LIMIT = 4;
 const API_BASE_URL = "https://api.github.com";
 const API_RETRY_DELAY_MILLISECONDS = 2000;
 const API_TIMEOUT_MILLISECONDS = 30_000;
-// Dry runs at max effort took 42 to 244 seconds, at up to 15 seconds a turn. The 60-turn limit
-// at that pace is 15 minutes, so the timeout stops a run only after the turn limit would have.
-const CLAUDE_TIMEOUT_MILLISECONDS = 15 * 60 * 1000;
+// Dry runs at max effort took up to 21 seconds a turn. The 60-turn limit at that pace is 21
+// minutes, so the timeout stops a run only after the turn limit would have. The longest review
+// of a real pull request took 801 seconds, measured under the old limit of 15 minutes.
+const CLAUDE_TIMEOUT_MILLISECONDS = 25 * 60 * 1000;
 const FENCE_BYTES = 12;
 const GIT_TIMEOUT_MILLISECONDS = 10 * 60 * 1000;
 // security needs these to find the login Keychain.
@@ -41,6 +43,7 @@ if (userId === undefined) {
 }
 const paths = reviewerPathsFor(homedir());
 const logger = createStandardErrorLogger(() => systemClock.now());
+const takeFileLock: FileLocker = (lockFile) => acquireFileLock(lockFile, calculateLastStartMilliseconds(systemClock.now(), uptime()), logger);
 const stateStore = new StateStore(paths.stateFile, systemClock);
 const keyStore = new AppKeyStore(
     runProcess,
@@ -94,7 +97,9 @@ const context: CommandContext = {
     runProcess,
     sourceDirectory: import.meta.dirname,
     stateStore,
+    takeFileLock,
     terminal: processTerminal,
 };
 
+killRunningProcessesOnExit();
 process.exitCode = await runCommand(process.argv.slice(2), context);

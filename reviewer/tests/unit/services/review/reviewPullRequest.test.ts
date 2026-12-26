@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { PipelineState } from "../../../../models/reviewDecision.ts";
-import { reviewPullRequest } from "../../../../services/review/reviewPullRequest.ts";
+import { CLOSED_TITLE, reviewPullRequest } from "../../../../services/review/reviewPullRequest.ts";
 import { toInlineCode } from "../../../../utils/markdownText.ts";
 import { fail } from "../../../../utils/result.ts";
 import {
@@ -100,12 +100,22 @@ test("advice alone does not stop an approval", async () => {
 
 test("a protected file posts a comment and waits for the owner", async () => {
     const world = worldWith();
-    world.workspaces.changeSet = aChangeSet({ changedFiles: [aChangedFile({ path: "standards/scripts/next-version.sh" })] });
+    world.workspaces.changeSet = aChangeSet({ changedFiles: [aChangedFile({ path: "reviewer/services/review/decideReview.ts" })] });
 
     await review(world);
 
     assert.equal(world.gateway.postedReviews[0]?.review.event, "COMMENT");
     assert.equal(world.gateway.latestCheckOn(HEAD_COMMIT)?.conclusion, "action_required");
+});
+
+test("a change to the Dev Bible without findings is approved", async () => {
+    const world = worldWith();
+    world.workspaces.changeSet = aChangeSet({ changedFiles: [aChangedFile({ path: "standards/dev-bible.md" })] });
+
+    await review(world);
+
+    assert.equal(world.gateway.postedReviews[0]?.review.event, "APPROVE");
+    assert.equal(world.gateway.latestCheckOn(HEAD_COMMIT)?.conclusion, "success");
 });
 
 test("a change over 3,000 lines waits for the owner", async () => {
@@ -188,9 +198,9 @@ test("a protected file that differs from the standards waits for the owner", asy
 
 test("an exact copy among other changes is not counted as protected", async () => {
     const world = worldWith();
-    world.workspaces.changeSet = aChangeSet({ changedFiles: [aChangedFile(), aChangedFile({ path: ".github/SECURITY.md" })] });
-    world.workspaces.files.set(`${HEAD_COMMIT}:.github/SECURITY.md`, "# Security\n");
-    world.gateway.standardsFiles.set("standards/sync-to-all-repos/.github/SECURITY.md", "# Security\n");
+    world.workspaces.changeSet = aChangeSet({ changedFiles: [aChangedFile(), aChangedFile({ path: "LICENSE" })] });
+    world.workspaces.files.set(`${HEAD_COMMIT}:LICENSE`, "MIT License\n");
+    world.gateway.standardsFiles.set("standards/sync-to-all-repos/LICENSE", "MIT License\n");
 
     await review(world);
 
@@ -203,7 +213,7 @@ test("a develop-to-main pull request of passed work is approved without Claude",
     world.gateway.pullRequests.set(PULL_REQUEST_NUMBER, aPullRequest({ baseBranch: "main", headBranch: "develop" }));
     world.gateway.commitIdsByPullRequest.set(PULL_REQUEST_NUMBER, [NEW_HEAD_COMMIT, MERGE_BASE_COMMIT]);
     world.gateway.passedCommits = new Set([NEW_HEAD_COMMIT, MERGE_BASE_COMMIT]);
-    world.workspaces.changeSet = aChangeSet({ changedFiles: [aChangedFile({ path: "standards/dev-bible.md" })] });
+    world.workspaces.changeSet = aChangeSet({ changedFiles: [aChangedFile({ path: ".github/workflows/ci.yml" })] });
 
     await review(world);
 
@@ -217,7 +227,7 @@ test("a develop-to-main pull request with one unreviewed commit gets a normal re
     world.gateway.pullRequests.set(PULL_REQUEST_NUMBER, aPullRequest({ baseBranch: "main", headBranch: "develop" }));
     world.gateway.commitIdsByPullRequest.set(PULL_REQUEST_NUMBER, [NEW_HEAD_COMMIT, MERGE_BASE_COMMIT]);
     world.gateway.passedCommits = new Set([NEW_HEAD_COMMIT]);
-    world.workspaces.changeSet = aChangeSet({ changedFiles: [aChangedFile({ path: "standards/dev-bible.md" })] });
+    world.workspaces.changeSet = aChangeSet({ changedFiles: [aChangedFile({ path: ".github/workflows/ci.yml" })] });
 
     await review(world);
 
@@ -254,6 +264,71 @@ test("a target branch that moves before posting starts the review again", async 
     assert.equal(world.claude.prompts.length, 2);
     assert.equal(world.gateway.postedReviews.length, 1);
     assert.match(world.gateway.latestCheckOn(HEAD_COMMIT)?.externalId ?? "", new RegExp(NEW_BASE_COMMIT));
+});
+
+test("a pull request closed during its review ends it after one Claude run, with no review and a failed check", async () => {
+    const world = worldWith();
+    world.gateway.onReadPullRequest = (readCount) => {
+        if (readCount === 2) {
+            world.gateway.pullRequests.set(PULL_REQUEST_NUMBER, aPullRequest({ isOpen: false }));
+        }
+    };
+
+    const outcome = await review(world);
+
+    assert.equal(outcome.kind, "closed");
+    assert.equal(world.claude.prompts.length, 1);
+    assert.equal(world.gateway.postedReviews.length, 0);
+    assert.equal(world.gateway.latestCheckOn(HEAD_COMMIT)?.conclusion, "failure");
+});
+
+test("a pull request that is already closed gets no check, no Claude run and no review", async () => {
+    const world = worldWith();
+    world.gateway.pullRequests.set(PULL_REQUEST_NUMBER, aPullRequest({ isOpen: false }));
+
+    const outcome = await review(world);
+
+    assert.equal(outcome.kind, "closed");
+    assert.equal(world.gateway.checks.length, 0);
+    assert.equal(world.claude.prompts.length, 0);
+    assert.equal(world.gateway.postedReviews.length, 0);
+});
+
+test("a pull request closed while its check waits for CI gets that check failed, and no other one", async () => {
+    const world = worldWith("pending");
+    await review(world);
+    world.gateway.pullRequests.set(PULL_REQUEST_NUMBER, aPullRequest({ isOpen: false }));
+
+    const outcome = await review(world);
+
+    assert.equal(outcome.kind, "closed");
+    assert.deepEqual(world.gateway.checks.map(({ conclusion, output }) => [conclusion, output.title]), [["failure", CLOSED_TITLE]]);
+    assert.equal(world.gateway.postedReviews.length, 0);
+});
+
+test("a finished check stays as it is when its pull request is closed", async () => {
+    const world = worldWith();
+    await review(world);
+    const finished = structuredClone(world.gateway.checks);
+    world.gateway.pullRequests.set(PULL_REQUEST_NUMBER, aPullRequest({ isOpen: false }));
+
+    const outcome = await review(world);
+
+    assert.equal(outcome.kind, "closed");
+    assert.equal(finished[0]?.conclusion, "success");
+    assert.deepEqual(world.gateway.checks, finished);
+});
+
+test("a closed pull request whose check cannot be read ends as a failure and passes nothing", async () => {
+    const world = worldWith("pending");
+    await review(world);
+    world.gateway.pullRequests.set(PULL_REQUEST_NUMBER, aPullRequest({ isOpen: false }));
+    world.gateway.failures.set("readLatestReviewerCheck", { category: "unavailable", message: "GET /check-runs returned 502" });
+
+    const outcome = await review(world);
+
+    assert.equal(outcome.kind, "failed");
+    assert.equal(world.gateway.latestCheckOn(HEAD_COMMIT)?.status, "in_progress");
 });
 
 test("a pull request that keeps moving is never posted and its check stays in progress", async () => {
@@ -354,6 +429,18 @@ test("a dry run posts nothing and opens no check", async () => {
     assert.equal(outcome.kind, "decided");
     assert.equal(world.gateway.checks.length, 0);
     assert.equal(world.gateway.postedReviews.length, 0);
+});
+
+test("a dry run reviews a closed pull request and leaves its waiting check alone", async () => {
+    const world = worldWith("pending");
+    await review(world);
+    world.gateway.pullRequests.set(PULL_REQUEST_NUMBER, aPullRequest({ isOpen: false }));
+    world.gateway.pipelineStates.set(HEAD_COMMIT, "passed");
+
+    const outcome = await review(world, true);
+
+    assert.equal(outcome.kind, "decided");
+    assert.equal(world.gateway.latestCheckOn(HEAD_COMMIT)?.status, "in_progress");
 });
 
 test("the job folder is removed even when Claude fails", async () => {

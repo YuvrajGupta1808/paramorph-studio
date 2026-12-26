@@ -52,14 +52,14 @@ function assertNoKeyShows(body: string): void {
 }
 
 test("a protected file name that holds HTML is shown as code, so it cannot hide the names after it", () => {
-    const report = reportFor([".github/a<details>", LATER_FILE]);
+    const report = reportFor([".github/workflows/a<details>.yml", LATER_FILE]);
 
-    assert.ok(report.body.includes(`${toInlineCode(".github/a<details>")}, ${toInlineCode(LATER_FILE)}`));
+    assert.ok(report.body.includes(`${toInlineCode(".github/workflows/a<details>.yml")}, ${toInlineCode(LATER_FILE)}`));
     assert.doesNotMatch(report.body, /<details>/);
 });
 
 test("a name with backticks, even 80 in a row, or a line break cannot hide the names after it", () => {
-    const names = ["scripts/a`b.sh", `scripts/${"`".repeat(80)}<details>.sh`, "scripts/c\n<!--.sh", LATER_FILE];
+    const names = [".github/workflows/a`b.yml", `.github/workflows/${"`".repeat(80)}<details>.yml`, ".github/workflows/c\n<!--.yml", LATER_FILE];
 
     const report = reportFor(names);
 
@@ -82,7 +82,7 @@ test("finding names, rules, evidence and reasons cannot open HTML in the report"
 });
 
 test("a private key header in a file name masks only that name, never the names after it", () => {
-    const report = reportFor([".github/a-----BEGIN PRIVATE KEY-----", LATER_FILE, ".github/z-----END PRIVATE KEY-----"]);
+    const report = reportFor([".github/workflows/a-----BEGIN PRIVATE KEY-----", LATER_FILE, ".github/workflows/z-----END PRIVATE KEY-----"]);
 
     assert.ok(report.body.includes(toInlineCode(LATER_FILE)));
     assert.doesNotMatch(report.body, /BEGIN PRIVATE KEY|END PRIVATE KEY/);
@@ -122,8 +122,8 @@ test("a long real file name shows in the report, as a finding's file and as a pr
     // Advice, so the decision still lists the protected files.
     const findings = { findings: [{ ...findingAt(path, "evidence"), severity: "advice" as const }], notJudged: [] };
 
-    const report = reportFor([`.github/${path}`], findings);
+    const report = reportFor([`.github/workflows/${path}`], findings);
 
     assert.ok(report.body.includes(toInlineCode(`${path}:3`)));
-    assert.ok(report.body.includes(toInlineCode(`.github/${path}`)));
+    assert.ok(report.body.includes(toInlineCode(`.github/workflows/${path}`)));
 });

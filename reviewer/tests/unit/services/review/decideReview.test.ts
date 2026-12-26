@@ -14,19 +14,19 @@ test("a failed CI requests changes before anything else is weighed", () => {
 });
 
 test("a blocking finding requests changes before a protected file is weighed", () => {
-    const decision = decideReview(inputWith({ findings: [aFinding()], protectedPaths: ["CLAUDE.md"] }));
+    const decision = decideReview(inputWith({ findings: [aFinding()], protectedPaths: ["LICENSE"] }));
 
     assert.deepEqual([decision.reviewEvent, decision.checkConclusion], ["REQUEST_CHANGES", "failure"]);
 });
 
 test("an exemption passes a change that would otherwise wait", () => {
-    const decision = decideReview(inputWith({ changedLineCount: 9000, exemption: "release-of-passed-work", protectedPaths: ["scripts/run.sh"] }));
+    const decision = decideReview(inputWith({ changedLineCount: 9000, exemption: "release-of-passed-work", protectedPaths: ["standards/scripts/next-version.sh"] }));
 
     assert.deepEqual([decision.reviewEvent, decision.checkConclusion], ["APPROVE", "success"]);
 });
 
 test("a protected file, a large change and an unjudged part each wait for the owner", () => {
-    const inputs = [inputWith({ protectedPaths: [".claude/settings.json"] }), inputWith({ changedLineCount: 3001 }), inputWith({ notJudged: [{ file: null, reason: "binary" }] })];
+    const inputs = [inputWith({ protectedPaths: [".github/workflows/ci.yml"] }), inputWith({ changedLineCount: 3001 }), inputWith({ notJudged: [{ file: null, reason: "binary" }] })];
 
     const conclusions = inputs.map((input) => decideReview(input).checkConclusion);
 

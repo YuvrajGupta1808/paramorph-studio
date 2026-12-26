@@ -29,9 +29,9 @@ env:
   DEFAULT_DOTNET_VERSION: 10.0.x
   DEFAULT_NODE_VERSION: lts/*
   POLICY_SCRIPT: standards/scripts/check-pr-policy.sh
-  # Where main kept the policy script before the scripts moved into standards/. A pull
-  # request's own copy of this file runs against main's copy of the scripts, so until the
-  # release that carries the move, main still has them here.
+  # TODO(move-scripts-into-standards): remove this and its use below once main has POLICY_SCRIPT.
+  # A pull request's own copy of this file runs against main's copy of the scripts, so until
+  # the release that carries the move, main still has the policy script here.
   PREVIOUS_POLICY_SCRIPT: scripts/check-pr-policy.sh
   SCRIPTS_NODE_VERSION: "24"
   SCRIPTS_TEST_RUNNER: standards/scripts/tests/run.sh
@@ -55,6 +55,11 @@ jobs:
           has() {
             if [ -n "$(git ls-files -- "$@" | head -n 1)" ]; then echo true; else echo false; fi
           }
+          # A skipped job counts as passed, so a wrong path here would drop the script tests unnoticed.
+          if [ "${GITHUB_REPOSITORY}" = "${STANDARDS_REPOSITORY}" ] && [ ! -f "${SCRIPTS_TEST_RUNNER}" ]; then
+            echo "::error::${STANDARDS_REPOSITORY} has no ${SCRIPTS_TEST_RUNNER}, so its script tests would not run."
+            exit 1
+          fi
           {
             echo "dotnet=$(has '*.sln' '*.slnx' '*.csproj')"
             echo "node=$(has 'package.json')"
@@ -88,7 +93,7 @@ jobs:
           policy_script="${POLICY_SCRIPT}"
           if [ ! -f "${policy_script}" ]; then
             policy_script="${PREVIOUS_POLICY_SCRIPT}"
-            echo "::notice::main has not released the move into standards/ yet, so the policy runs from ${policy_script}."
+            echo "::notice::main has no ${POLICY_SCRIPT}, so the policy runs from ${policy_script}."
           fi
           bash "${policy_script}" "${changed_files}" "${commit_messages}"
 
