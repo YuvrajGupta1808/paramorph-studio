@@ -92,7 +92,7 @@ GitHub does not let the author of a pull request approve it, and agents open pul
 
 - the pull request is open, not a draft, and goes into `develop` or `main`,
 - no CI run of the head commit is queued or running. After the target branch is edited, the old green result stays the newest one for about 40 seconds,
-- the newest review by the App of the head commit has the state `APPROVED`. The App's login is a constant in `standards/config.sh`, and all pages of reviews are joined before the newest is taken.
+- the newest review by the App of the head commit has the state `APPROVED`. The App's login is a constant in the script itself, so a change to it waits for the owner too. All pages of reviews are joined before the newest is taken.
 
 It then squashes into `develop` or makes a merge commit into `main`. It stops when the branch holds commits of `main` that `develop` lacks, whether it is `main` itself or a work branch that brings `main` back after a conflict: the Dev Bible leaves those to the owner, with a merge commit. Each merge goes with `--match-head-commit`, so a push in between stops it. GitHub itself refuses while `ci / passed` is not green or a thread is open. The script never uses `--admin` or `--auto`.
 
