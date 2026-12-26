@@ -9,6 +9,8 @@ const DRY_RUN_FLAG = "--dry-run";
 
 function describeOutcome(outcome: ReviewOutcome): string {
     switch (outcome.kind) {
+        case "closed":
+            return "The pull request is closed or merged. No review was posted.";
         case "decided": {
             const usage = outcome.usage === null
                 ? "Claude was not needed."

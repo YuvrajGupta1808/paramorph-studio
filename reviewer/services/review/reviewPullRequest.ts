@@ -28,10 +28,14 @@ export interface ReviewRequest {
 
 /** How one review ended. */
 export type ReviewOutcome =
+    | { kind: "closed" }
     | { decision: ReviewDecision; kind: "decided"; report: ReviewReport; usage: ClaudeUsage | null }
     | { error: ReviewerError; hasGivenUp: boolean; kind: "failed" }
     | { kind: "kept-changing" }
     | { kind: "waiting-for-ci" };
+
+/** The check's title when the pull request was closed during its review. A poll reads it to review again if it is reopened. */
+export const CLOSED_TITLE = "The pull request was closed during its review";
 
 type AttemptOutcome = ReviewOutcome | { kind: "restart" };
 
@@ -107,11 +111,33 @@ async function handleFailure(services: ReviewServices, snapshot: PullRequestSnap
     return { error, hasGivenUp: true, kind: "failed" };
 }
 
+// It fails, because nothing was decided, and does not stay in progress for good.
+async function failClosedCheck(services: ReviewServices, checkId: number, pullRequestUrl: string): Promise<void> {
+    const failed = await services.gateway.completeCheck(checkId, "failure", { summary: "No review was posted.", title: CLOSED_TITLE }, pullRequestUrl);
+    logIfFailed(services, failed, "fail the check of a closed pull request");
+}
+
+// An earlier review can have left its check waiting, and no poll lists a closed pull request.
+async function endClosedReview(services: ReviewServices, snapshot: PullRequestSnapshot): Promise<ReviewOutcome> {
+    const latest = await services.gateway.readLatestReviewerCheck(snapshot.pullRequest.headCommitId);
+    if (!latest.isOk) {
+        return handleFailure(services, snapshot, null, latest.error);
+    }
+    if (latest.value !== null && !latest.value.isCompleted) {
+        await failClosedCheck(services, latest.value.id, snapshot.pullRequest.url);
+    }
+    return { kind: "closed" };
+}
+
 async function publish(services: ReviewServices, snapshot: PullRequestSnapshot, checkId: number, assessment: Assessment, report: ReviewReport): Promise<AttemptOutcome> {
     const { gateway } = services;
     const current = await readSnapshot(gateway, snapshot.pullRequest.number);
     if (!current.isOk) {
         return handleFailure(services, snapshot, checkId, current.error);
+    }
+    if (!current.value.pullRequest.isOpen) {
+        await failClosedCheck(services, checkId, snapshot.pullRequest.url);
+        return { kind: "closed" };
     }
     if (!isSameSnapshot(snapshot, current.value)) {
         services.logger.info(`#${snapshot.pullRequest.number} moved during the review; starting again`);
@@ -162,8 +188,10 @@ async function reviewSnapshot(request: ReviewRequest, services: ReviewServices, 
 
 /**
  * Reviews one pull request's head commit and, unless it is a dry run, posts the review and
- * completes the check. A move of the head or target branch before posting starts it again.
- * An error, timeout or plan limit never passes the check.
+ * completes the check. A move of the head or target branch before posting starts it again, and a
+ * pull request that is closed by then ends it. One that is closed already gets no new check, and
+ * a check that an earlier review left unfinished on its head commit fails. A dry run reviews a
+ * closed pull request too. An error, timeout or plan limit never passes the check.
  * @param request The pull request and whether to post.
  * @param services GitHub, the job folder opener, Claude, the ledger, the clock and the logger.
  * @returns How the review ended.
@@ -173,6 +201,9 @@ export async function reviewPullRequest(request: ReviewRequest, services: Review
         const snapshot = await readSnapshot(services.gateway, request.pullRequestNumber);
         if (!snapshot.isOk) {
             return handleFailure(services, null, null, snapshot.error);
+        }
+        if (!request.isDryRun && !snapshot.value.pullRequest.isOpen) {
+            return endClosedReview(services, snapshot.value);
         }
         const outcome = await reviewSnapshot(request, services, snapshot.value);
         if (outcome.kind !== "restart") {
