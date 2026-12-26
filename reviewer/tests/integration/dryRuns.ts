@@ -8,7 +8,7 @@ import { ClaudeCodeReviewer } from "../../services/claude/claudeCodeReviewer.ts"
 import { reviewPullRequest, type ReviewOutcome } from "../../services/review/reviewPullRequest.ts";
 import { createWorkspaceOpener } from "../../services/workspace/jobWorkspace.ts";
 import { findExecutable } from "../../utils/findExecutable.ts";
-import { type ProcessRequest, runProcess } from "../../utils/runProcess.ts";
+import { killRunningProcessesOnExit, type ProcessRequest, runProcess } from "../../utils/runProcess.ts";
 import { aPullRequest, aRepository } from "../fakes/builders.ts";
 import { FakeGateway } from "../fakes/fakeGateway.ts";
 import { FakeLedger, fixedClock, RecordingLogger } from "../fakes/fakeServices.ts";
@@ -137,4 +137,5 @@ async function main(): Promise<number> {
     }
 }
 
+killRunningProcessesOnExit();
 process.exitCode = await main();
