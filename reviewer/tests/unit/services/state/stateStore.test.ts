@@ -103,14 +103,27 @@ test("the ledger and the record of a poll report a state that stays taken, and n
     });
 });
 
-for (const [access, blockedSuffix] of [["read", ""], ["written", `.${process.pid}.partial`]] as const) {
-    test(`a state file that cannot be ${access} is a failure and changes nothing`, async () => {
-        await withStore(async (store, stateFile) => {
-            await mkdir(`${stateFile}${blockedSuffix}`);
+const DISK_FAILURE = { error: { category: "unavailable", message: "the state file cannot be used (EISDIR)" }, isOk: false };
 
-            const count = await store.recordAttempt("core#12");
+test("a state file that cannot be read is a failure", async () => {
+    await withStore(async (store, stateFile) => {
+        await mkdir(stateFile);
 
-            assert.deepEqual(count, { error: { category: "unavailable", message: "the state file cannot be used (EISDIR)" }, isOk: false });
-        });
+        const results = [await store.load(), await store.recordAttempt("core#12")];
+
+        assert.deepEqual(results, [DISK_FAILURE, DISK_FAILURE]);
     });
-}
+});
+
+test("a state file that cannot be written is a failure and keeps the old state", async () => {
+    await withStore(async (store, stateFile) => {
+        await store.recordAttempt("core#12");
+        await mkdir(`${stateFile}.${process.pid}.partial`);
+
+        const count = await store.recordAttempt("core#12");
+
+        const state = await store.load();
+        assert.deepEqual(count, DISK_FAILURE);
+        assert.deepEqual(state.isOk && state.value.attempts, { "core#12": 1 });
+    });
+});

@@ -7,7 +7,7 @@ import { LaunchAgentControl } from "../../services/install/launchAgent.ts";
 import { reviewerPathsFor } from "../../utils/reviewerPaths.ts";
 import { succeed } from "../../utils/result.ts";
 import { aProcessOutcome } from "./builders.ts";
-import { aReviewWorld, aStateStore, fixedClock, type FakeReviewWorld, RecordingLogger, ScriptedTerminal, takeFileLock } from "./fakeServices.ts";
+import { aReviewWorld, aStateStore, createFileLocker, fixedClock, type FakeReviewWorld, ScriptedTerminal } from "./fakeServices.ts";
 
 /** A command context over a fake world, with its files in a new temporary home. */
 export interface FakeCommandWorld {
@@ -32,12 +32,12 @@ export async function aCommandWorld(world: FakeReviewWorld = aReviewWorld()): Pr
         gatewayForSettings: () => world.gateway,
         keyStore: new AppKeyStore(runProcess, {}),
         launchAgent: new LaunchAgentControl(runProcess, 0),
-        logger: new RecordingLogger(),
+        logger: world.logger,
         paths,
         runProcess,
         sourceDirectory: "/repo/reviewer",
         stateStore: aStateStore(paths.stateFile),
-        takeFileLock,
+        takeFileLock: createFileLocker(world.logger),
         terminal,
     };
     return { context, remove: () => rm(homeDirectory, { force: true, recursive: true }), terminal, world };

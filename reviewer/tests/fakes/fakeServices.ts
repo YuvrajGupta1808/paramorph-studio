@@ -84,8 +84,13 @@ export const fixedClock: Clock = { now: () => new Date("2026-12-25T12:00:00Z") }
 // Long before any file a test writes, so only a test that sets a file's time has an older one.
 const LAST_START_MILLISECONDS = Date.parse("2020-01-01T11:00:00Z");
 
-/** Takes a real lock file on a machine that last started at 11:00 on 2020-01-01. */
-export const takeFileLock: FileLocker = (lockFile) => acquireFileLock(lockFile, LAST_START_MILLISECONDS);
+/** @returns What takes a real lock file on a machine that last started at 11:00 on 2020-01-01. */
+export function createFileLocker(logger: Logger): FileLocker {
+    return (lockFile) => acquireFileLock(lockFile, LAST_START_MILLISECONDS, logger);
+}
+
+/** Takes a real lock file, for a test that reads no log. */
+export const takeFileLock: FileLocker = (lockFile) => createFileLocker(new RecordingLogger())(lockFile);
 
 /** @returns A store on a real file, whose lock is the same path with .lock at its end. */
 export function aStateStore(stateFile: string, clock: Clock = fixedClock, sleep: Sleep = letOthersRun): StateStore {

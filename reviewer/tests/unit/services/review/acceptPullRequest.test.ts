@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { acceptPullRequest } from "../../../../services/review/acceptPullRequest.ts";
+import { fail } from "../../../../utils/result.ts";
 import { aPullRequest, BASE_COMMIT, HEAD_COMMIT, NEW_HEAD_COMMIT } from "../../../fakes/builders.ts";
 import { FakeGateway } from "../../../fakes/fakeGateway.ts";
 import { createLocks, ScriptedTerminal, takeAnyLock } from "../../../fakes/fakeServices.ts";
@@ -128,3 +129,28 @@ test("accept asks nothing and passes nothing while the head commit is locked, an
     assert.deepEqual([whileLocked.isOk, questionCount, checkCount], [false, 0, 0]);
     assert.deepEqual([afterwards.isOk, lockAfterwards.isOk], [true, true]);
 });
+
+for (const [reason, breakAccept] of Object.entries<(gateway: FakeGateway, terminal: ScriptedTerminal) => void>({
+    "the change cannot be listed": (gateway) => {
+        gateway.listChangedFiles = async () => fail("unavailable", "GitHub is down");
+    },
+    "the pull request cannot be read again": (gateway) => {
+        gateway.onReadPullRequest = (readCount) => void (readCount === 2 && gateway.pullRequests.delete(PULL_REQUEST_NUMBER));
+    },
+    "the terminal ends in an exception": (_gateway, terminal) => {
+        terminal.ask = () => Promise.reject(new Error("a bug"));
+    },
+})) {
+    test(`accept passes nothing and frees the head commit when ${reason}`, async () => {
+        const gateway = gatewayWithPullRequest();
+        const terminal = new ScriptedTerminal(true, [String(PULL_REQUEST_NUMBER)]);
+        const lockCommit = createLocks();
+        breakAccept(gateway, terminal);
+
+        const accepted = await acceptPullRequest(PULL_REQUEST_NUMBER, gateway, terminal, lockCommit).catch(() => null);
+
+        const lockAfterwards = await lockCommit(HEAD_COMMIT);
+        assert.notEqual(accepted?.isOk, true);
+        assert.deepEqual([gateway.checks.length, lockAfterwards.isOk], [0, true]);
+    });
+}

@@ -3,10 +3,15 @@ import { fail, type Result } from "./result.ts";
 /**
  * Reads the system code of an error, such as ENOSPC for a full disk.
  * @param error What was thrown.
- * @returns The code, or undefined for an error that did not come from the system.
+ * @returns The code, or undefined for anything that did not come from a system call.
  */
 export function errorCodeOf(error: unknown): string | undefined {
-    return (error as NodeJS.ErrnoException).code;
+    if (!(error instanceof Error)) {
+        return undefined;
+    }
+    const { code, syscall } = error as NodeJS.ErrnoException;
+    // Node's own argument errors have a code as well, but only a system error names its call.
+    return syscall === undefined ? undefined : code;
 }
 
 /**

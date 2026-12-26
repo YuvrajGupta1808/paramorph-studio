@@ -1,12 +1,12 @@
 import { type ReviewOutcome, reviewPullRequest } from "../services/review/reviewPullRequest.ts";
 import { toPrintableText } from "../utils/printableText.ts";
 import { pullRequestLockFileFor } from "../utils/reviewerPaths.ts";
+import { MILLISECONDS_PER_SECOND } from "../utils/timeUnits.ts";
 import { type Command, EXIT_CODES } from "./commandContext.ts";
 import { parsePullRequestTarget } from "./parsePullRequestTarget.ts";
 import { withFileLock } from "./withFileLock.ts";
 
 const DRY_RUN_FLAG = "--dry-run";
-const MILLISECONDS_PER_SECOND = 1000;
 
 function describeOutcome(outcome: ReviewOutcome): string {
     switch (outcome.kind) {

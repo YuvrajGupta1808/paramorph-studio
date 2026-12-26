@@ -123,6 +123,29 @@ test("a push and an accept between the list and the lock: the accept stands", as
     assert.equal(world.gateway.latestCheckOn(NEW_HEAD_COMMIT)?.output.title, "Accepted by the owner");
 });
 
+for (const [change, moveHead] of Object.entries<(world: FakeReviewWorld) => Promise<void>>({
+    "becomes a draft": async (world) => void world.gateway.pullRequests.set(12, aPullRequest({ headCommitId: NEW_HEAD_COMMIT, isDraft: true })),
+    "gets its new head accepted": async (world) => {
+        world.gateway.pullRequests.set(12, aPullRequest({ headCommitId: NEW_HEAD_COMMIT }));
+        await acceptHead(world, NEW_HEAD_COMMIT);
+    },
+})) {
+    test(`a pull request that moves and ${change} while Claude reviews gets no review and no new check`, async () => {
+        const world = worldWith([aPullRequest()]);
+        world.gateway.pipelineStates.set(NEW_HEAD_COMMIT, "passed");
+        const review = world.claude.review.bind(world.claude);
+        world.claude.review = async (prompt) => {
+            await moveHead(world);
+            return review(prompt);
+        };
+
+        await poll(world);
+
+        assert.deepEqual([world.claude.prompts.length, world.gateway.postedReviews.length], [1, 0]);
+        assert.deepEqual(world.gateway.checks.filter((check) => check.commitId === NEW_HEAD_COMMIT && check.output.title !== "Accepted by the owner"), []);
+    });
+}
+
 for (const [category, level] of [["held", "info"], ["unavailable", "error"]] as const) {
     test(`a pull request whose lock is ${category} is logged as ${level} and left unreviewed, and the next one is reviewed`, async () => {
         const world = worldWith([aPullRequest(), aPullRequest({ headCommitId: NEW_HEAD_COMMIT, number: 13 })]);
@@ -163,13 +186,29 @@ test("a review that ends in an exception releases its pull request's lock", asyn
     assert.deepEqual(events, ["take 12", "release 12"]);
 });
 
-test("a poll that cannot be recorded is logged and ends as usual", async () => {
+for (const [answer, summary] of [
+    [null, "polled every repo"],
+    [fail("plan-limit", "Claude Code reported a usage limit"), "stopped early: Claude's plan limit was reached"],
+] as const) {
+    test(`a poll that cannot be recorded is logged and ends as usual: ${summary}`, async () => {
+        const world = worldWith([aPullRequest()]);
+        world.claude.answer = answer ?? world.claude.answer;
+
+        const polled = await poll(world, IDLE_STATE, takeAnyLock, async () => fail("unavailable", "the state is locked"));
+
+        assert.equal(polled, summary);
+        assert.ok(world.logger.lines.includes("error the poll was not recorded: the state is locked"));
+    });
+}
+
+test("a pull request that needs no review leaves no line in the log", async () => {
     const world = worldWith([aPullRequest()]);
+    await poll(world);
+    world.logger.lines = [];
 
-    const summary = await poll(world, IDLE_STATE, takeAnyLock, async () => fail("unavailable", "the state is locked"));
+    await poll(world);
 
-    assert.equal(summary, "polled every repo");
-    assert.ok(world.logger.lines.includes("error the poll was not recorded: the state is locked"));
+    assert.deepEqual(world.logger.lines, []);
 });
 
 test("a pull request that cannot be read under its lock is logged, and the next one is reviewed", async () => {

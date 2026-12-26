@@ -1,12 +1,12 @@
 import { randomUUID } from "node:crypto";
 import { link, mkdir, readFile, rm, stat, writeFile } from "node:fs/promises";
-import { uptime } from "node:os";
-import { dirname } from "node:path";
-import { systemClock } from "./clock.ts";
+import { basename, dirname } from "node:path";
 import { errorCodeOf, failOnDiskError } from "./diskError.ts";
+import type { Logger } from "./logger.ts";
 import { fail, type Result, succeed } from "./result.ts";
+import { MILLISECONDS_PER_SECOND } from "./timeUnits.ts";
 
-/** Releases a lock taken with acquireFileLock. */
+/** Releases a lock taken with acquireFileLock. It never fails: the work under the lock is done by then. */
 export type ReleaseLock = () => Promise<void>;
 
 /** Takes the lock at a path, or fails the way acquireFileLock does. */
@@ -22,7 +22,7 @@ interface LockHolder {
     processId: number | null;
 }
 
-const MILLISECONDS_PER_SECOND = 1000;
+const LOCK_FILE_SUBJECT = "its lock file";
 const RETRY_DELAY_MILLISECONDS = 50;
 // With the delay above, a wait of 10 seconds.
 const RETRY_LIMIT = 200;
@@ -116,9 +116,14 @@ function describeHolder(holder: LockHolder | null): string {
     return `another reviewer run (process ${holder.processId ?? "unknown"}) is in progress`;
 }
 
-/** @returns When the Mac last started, worked out from the clock and the uptime. */
-export function readLastStartMilliseconds(): number {
-    return systemClock.now().getTime() - uptime() * MILLISECONDS_PER_SECOND;
+/**
+ * Works out when the Mac last started.
+ * @param now The current time.
+ * @param uptimeSeconds How long the Mac has been up.
+ * @returns The start, in milliseconds since 1970 like the time of a file.
+ */
+export function calculateLastStartMilliseconds(now: Date, uptimeSeconds: number): number {
+    return now.getTime() - uptimeSeconds * MILLISECONDS_PER_SECOND;
 }
 
 async function takeOrTakeOver(lockFile: string, lastStartMilliseconds: number): Promise<Result<ReleaseLock>> {
@@ -139,15 +144,24 @@ async function takeOrTakeOver(lockFile: string, lastStartMilliseconds: number): 
     return fail("held", describeHolder(await readHolder(lockFile, lastStartMilliseconds)));
 }
 
+async function releaseOrLog(release: ReleaseLock, lockFile: string, logger: Logger): Promise<void> {
+    const released = await failOnDiskError(async () => succeed(await release()), LOCK_FILE_SUBJECT);
+    if (!released.isOk) {
+        logger.error(`${basename(lockFile)} was not released: ${released.error.message}`);
+    }
+}
+
 /**
  * Takes a lock that keeps reviewer runs from overlapping. A lock left by a process that has died,
  * or from before the Mac's last start, is taken over.
  * @param lockFile Where the lock lives.
  * @param lastStartMilliseconds When the Mac last started.
+ * @param logger Records a lock that the disk does not release. A later run takes it over once this process has ended.
  * @returns A function that releases the lock, "held" while another run holds it, or "unavailable" when the file cannot be used.
  */
-export function acquireFileLock(lockFile: string, lastStartMilliseconds: number): Promise<Result<ReleaseLock>> {
-    return failOnDiskError(() => takeOrTakeOver(lockFile, lastStartMilliseconds), "its lock file");
+export async function acquireFileLock(lockFile: string, lastStartMilliseconds: number, logger: Logger): Promise<Result<ReleaseLock>> {
+    const lock = await failOnDiskError(() => takeOrTakeOver(lockFile, lastStartMilliseconds), LOCK_FILE_SUBJECT);
+    return lock.isOk ? succeed(() => releaseOrLog(lock.value, lockFile, logger)) : lock;
 }
 
 /**
