@@ -64,7 +64,11 @@ async function resolveAppId(services: SetupServices): Promise<Result<string>> {
 }
 
 async function storeKeyIfMissing(services: SetupServices): Promise<Result<void>> {
-    if (await services.keyStore.hasKey()) {
+    const hasKey = await services.keyStore.hasKey();
+    if (!hasKey.isOk) {
+        return hasKey;
+    }
+    if (hasKey.value) {
         services.terminal.print("The App key is already in the Keychain.");
         return succeed(undefined);
     }
