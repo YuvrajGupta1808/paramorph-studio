@@ -98,7 +98,7 @@ The `app` repo is a fork of Chili3D 0.8.0. This list comes from its menus and co
 | FORK-10 | Colors and materials | Paint a part or single faces, and edit materials | Use as is |
 | FORK-11 | Files | Opens STEP, IGES, BREP and STL. Saves those four, plus PLY and OBJ | Use as is |
 | FORK-12 | Documents | Several files open at once, a project tree, folders, groups, undo and redo. Saving needs the fixes in BASE-3 to BASE-5 | Use and fix |
-| FORK-13 | View and setup | Light and dark themes, and mouse styles from SOLIDWORKS, Creo, Revit and Blender. Comes in English, Chinese, Russian and Portuguese | **Decided.** Use, in English only |
+| FORK-13 | View and setup | Light and dark themes, and mouse styles from SOLIDWORKS, Creo, Revit and Blender. Comes in English, Chinese, Russian and Portuguese | **Decided.** Use, in English only (the other languages are already removed) |
 | FORK-14 | AI assistant | See the AI features below | Use and fix |
 | FORK-15 | Installing as an app | Keeps its files on the computer, and offers updates | Use as is |
 | FORK-16 | Plugins | Loads plugins from a link or a file. Comes with a macro editor and a visual programming editor | **Decided.** Remove (already removed) |
