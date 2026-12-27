@@ -138,7 +138,7 @@ It is built beside step 1 and merged after it, because the merge script needs an
 ### Phase 3: backend, the check goes
 
 - [x] 3. `fix(reviewer): post a review once and give up after three attempts` (about 350). "Posting once, and giving up", with exceptions counted as failed attempts, still beside the check. It is one pull request with plan 2's step 8, because both rewrite how a review is posted.
-- [x] 4. `feat(reviewer)!: review without a check or a size limit` (over 4,000, most of it tests).
+- [x] 4. `feat(reviewer)!: review without a check or a size limit` (about 3,900, most of it tests).
   - `needsReview`, `reviewPullRequest` and `accept` use reviews only, with one lock for each pull request. A failed or running CI posts nothing, so that branch leaves `decideReview.ts`.
   - A finished review stands when the target branch moves. Plan 2 calls that its step 15.
   - The check's functions and `checkMarker.ts` go. What reads `ci / passed` stays. The token and the form for a new App ask for `checks: read`.
