@@ -36,7 +36,7 @@ The summary is the review's body:
 Fix each finding in this pull request, or answer why not. Then resolve its thread.
 
 Could not be checked:
-- Whether the published app links to an exact commit: no workflow in this repo publishes a build.
+- The change: whether the published app links to an exact commit: no workflow in this repo publishes a build.
 
 Findings without a line in the diff:
 (only when there are any, each in the format below, under its file and line, its file alone, or "The change")

@@ -5,7 +5,7 @@ const HTML_PATTERN = /[&<>]/g;
 // What draws links from brackets, images, emphasis, strikethrough and tables inside a line, and the ":" of "://" and
 // the "." of "www.", which make GitHub link an address: there, a backslash before "_" would lead to a wrong page.
 // Prose keeps its other punctuation readable.
-const MARKDOWN_INLINE_PATTERN = /[!*[\\\]_|~]|:(?=\/\/)|(?<=www)\./gi;
+const MARKDOWN_INLINE_PATTERN = /[!*[\\\]_|~]|:(?=\/\/)|(?<=www)\./g;
 // CommonMark lets a backslash make any ASCII punctuation literal; HTML's own three use entities instead.
 const MARKDOWN_PUNCTUATION_PATTERN = /[!"#$%'()*+,\-./:;=?@[\\\]^_`{|}~]/g;
 

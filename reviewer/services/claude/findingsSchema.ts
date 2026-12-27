@@ -75,6 +75,10 @@ function isCategory(value: unknown): value is FindingCategory {
     return FINDING_CATEGORIES.some((category) => category === value);
 }
 
+function isChangedFileOrNull(value: unknown, changedPaths: ReadonlySet<string>): value is string | null {
+    return value === null || (typeof value === "string" && changedPaths.has(value));
+}
+
 function isLineNumber(value: unknown): value is number {
     return typeof value === "number" && Number.isInteger(value) && value >= 1 && value <= LINE_LIMIT;
 }
@@ -84,7 +88,7 @@ function isSeverity(value: unknown): value is FindingSeverity {
 }
 
 function readPlace(file: unknown, line: unknown, changedPaths: ReadonlySet<string>): Result<Pick<Finding, "file" | "line">> {
-    if (file !== null && (typeof file !== "string" || !changedPaths.has(file))) {
+    if (!isChangedFileOrNull(file, changedPaths)) {
         return fail("invalid-output", "a finding names a file that is not in the change");
     }
     if (line !== null && !isLineNumber(line)) {
@@ -125,7 +129,7 @@ function readUnjudged(value: unknown, changedPaths: ReadonlySet<string>): Result
         return fail("invalid-output", "a not-judged entry has missing or extra fields");
     }
     const { file, reason } = value;
-    if (file !== null && (typeof file !== "string" || !changedPaths.has(file))) {
+    if (!isChangedFileOrNull(file, changedPaths)) {
         return fail("invalid-output", "a not-judged entry names a file that is not in the change");
     }
     if (!isBoundedText(reason, REASON_LENGTH_LIMIT)) {
