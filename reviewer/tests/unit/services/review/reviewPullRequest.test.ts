@@ -617,6 +617,19 @@ test("a file list that cannot be read is logged", async () => {
     assert.ok(world.logger.lines.includes("error paramorph-core#12: could not read the lines of the diff: GitHub is down"));
 });
 
+test("a head that moves while the file list is read gets the only review", async () => {
+    const world = worldWith();
+    useClaude(world, new FakeClaude({ findings: [aFinding()], notJudged: [] }));
+    world.gateway.listChangedFiles = async () => {
+        world.gateway.pullRequests.set(PULL_REQUEST_NUMBER, aPullRequest({ headCommitId: NEW_HEAD_COMMIT }));
+        return succeed([aPullRequestFile()]);
+    };
+
+    await review(world);
+
+    assert.deepEqual(world.gateway.postedReviews.map((posted) => posted.review.commitId), [NEW_HEAD_COMMIT]);
+});
+
 test("a review without findings does not ask for the file list", async () => {
     const world = worldWith();
     let isListRead = false;
