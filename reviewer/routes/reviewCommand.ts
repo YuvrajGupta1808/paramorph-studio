@@ -13,7 +13,7 @@ function describeOutcome(outcome: ReviewOutcome): string {
         case "closed":
             return "The pull request is closed or merged. No review was posted.";
         case "decided":
-            return `${outcome.decision.reviewEvent}\n\n${outcome.report.body}`;
+            return `${outcome.decision.reviewEvent}\n\n${outcome.report.fullText}`;
         case "failed":
             return `The review failed (${outcome.error.category}): ${outcome.error.message}${outcome.hasGivenUp ? ". The pull request says so." : ". Nothing was posted."}`;
         case "kept-changing":

@@ -1,16 +1,17 @@
 import type { ClaudeUsage } from "../../models/claudeUsage.ts";
-import type { Finding } from "../../models/finding.ts";
+import type { ReviewFindings } from "../../models/finding.ts";
 import type { PullRequest } from "../../models/pullRequest.ts";
 import { pullRequestNameOf } from "../../models/repositoryIdentity.ts";
 import type { PipelineState, ReviewDecision } from "../../models/reviewDecision.ts";
 import type { Clock } from "../../utils/clock.ts";
 import type { ReleaseLock } from "../../utils/fileLock.ts";
-import { type Logger, logIfFailed, withName } from "../../utils/logger.ts";
-import type { Result, ReviewerError } from "../../utils/result.ts";
+import { type Logger, withName } from "../../utils/logger.ts";
+import { type Result, type ReviewerError, succeed } from "../../utils/result.ts";
 import { type AssessmentServices, assessChange } from "./assessChange.ts";
 import { clearFailureCounts, endWhenOutOfAttempts, type FailedReview, handleFailure, reportFailure } from "./failedReview.ts";
 import { isSameChange } from "./isSameChange.ts";
-import { type PlacedFindings, placeFindings } from "./placeFindings.ts";
+import { type PlacedFinding, placeFindings } from "./placeFindings.ts";
+import { postReport } from "./postReport.ts";
 import { summarizeReading } from "./readingSummary.ts";
 import { isReviewedBranch } from "./reviewedBranches.ts";
 import type { ReviewLedger } from "./reviewLedger.ts";
@@ -92,20 +93,19 @@ async function endBeforeStart(request: ReviewRequest, { gateway, logger }: Revie
 }
 
 // The list is read before publish asks whether the pull request changed, so its lines belong to the
-// reviewed commit. When it cannot be read, every finding goes in the main comment.
-async function placeOnDiff({ gateway, logger }: ReviewServices, pullRequestNumber: number, findings: Finding[]): Promise<PlacedFindings> {
-    if (findings.length === 0) {
-        return { inline: [], mainComment: [] };
+// reviewed commit.
+async function placeOnDiff({ gateway }: ReviewServices, pullRequestNumber: number, reported: ReviewFindings | null): Promise<Result<PlacedFinding[]>> {
+    if (reported === null || reported.findings.length === 0) {
+        return succeed([]);
     }
     const changedFiles = await gateway.listChangedFiles(pullRequestNumber);
-    logIfFailed(logger, changedFiles, "read the lines of the diff");
-    return placeFindings(findings, changedFiles.isOk ? changedFiles.value : []);
+    return changedFiles.isOk ? succeed(placeFindings(reported.findings, changedFiles.value)) : changedFiles;
 }
 
 async function publish(services: ReviewServices, pullRequest: PullRequest, review: DecidedReview): Promise<AttemptOutcome> {
     const { gateway, logger } = services;
-    const { headCommitId, number } = pullRequest;
-    const current = await gateway.readPullRequest(number);
+    const { headCommitId: commitId, number: pullRequestNumber } = pullRequest;
+    const current = await gateway.readPullRequest(pullRequestNumber);
     if (!current.isOk) {
         return handleFailure(services, pullRequest, current.error);
     }
@@ -114,7 +114,7 @@ async function publish(services: ReviewServices, pullRequest: PullRequest, revie
         logger.info("changed during the review; starting again");
         return { kind: "restart", pullRequest: current.value };
     }
-    const posted = await gateway.postReview(number, { body: review.report.body, commitId: headCommitId, event: review.decision.reviewEvent });
+    const posted = await postReport({ commitId, event: review.decision.reviewEvent, pullRequestNumber, report: review.report }, services);
     if (!posted.isOk) {
         return handleFailure(services, pullRequest, posted.error);
     }
@@ -140,8 +140,11 @@ async function assessAndPublish(request: ReviewRequest, services: ReviewServices
     }
     const { decision, findings, usage } = assessment.value;
     services.logger.info(summarizeReading(snapshot, usage));
-    const placedFindings = await placeOnDiff(services, pullRequest.number, findings?.findings ?? []);
-    const report = buildReviewReport({ decision, findings: findings === null ? null : { ...placedFindings, notJudged: findings.notJudged } });
+    const placedFindings = await placeOnDiff(services, pullRequest.number, findings);
+    if (!placedFindings.isOk) {
+        return endFailedReview(request, services, pullRequest, placedFindings.error);
+    }
+    const report = buildReviewReport({ decision, placedFindings: placedFindings.value, reported: findings });
     const review: DecidedReview = { decision, kind: "decided", report, usage };
     return request.isDryRun ? review : publish(services, pullRequest, review);
 }

@@ -3,6 +3,7 @@
  * its run (waitForFileLock tries again first). Once a review started, a plan limit and an overload
  * keep polls from starting reviews for a while, and every other failure counts as a failed attempt,
  * which polls repeat until the third one. A failure before that, or in a dry run, is not counted.
+ * A review that GitHub cannot process is first posted once more without its threads.
  */
 export type ErrorCategory =
     | "held"
@@ -13,7 +14,8 @@ export type ErrorCategory =
     | "plan-limit"
     | "rejected"
     | "timeout"
-    | "unavailable";
+    | "unavailable"
+    | "unprocessable";
 
 /** An expected failure. The message is safe to log and to print: it never holds a secret. */
 export interface ReviewerError {

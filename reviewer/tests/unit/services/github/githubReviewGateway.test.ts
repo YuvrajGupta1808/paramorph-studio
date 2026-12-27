@@ -3,9 +3,10 @@ import { test } from "node:test";
 import { GitHubApiClient } from "../../../../services/github/githubApiClient.ts";
 import { GitHubReviewGateway } from "../../../../services/github/githubReviewGateway.ts";
 import { InstallationTokens } from "../../../../services/github/installationTokens.ts";
+import { postReport } from "../../../../services/review/postReport.ts";
 import { fail, type Result, succeed } from "../../../../utils/result.ts";
 import { aRepository, HEAD_COMMIT, TEST_PRIVATE_KEY_PEM } from "../../../fakes/builders.ts";
-import { fixedClock } from "../../../fakes/fakeServices.ts";
+import { fixedClock, RecordingLogger } from "../../../fakes/fakeServices.ts";
 
 const APP_ID = "424242";
 const APP_LOGIN = "test-reviewer[bot]";
@@ -50,12 +51,13 @@ function gatewayWith(answers: Record<string, unknown> = {}, privateKey: Result<s
 
 const sentTo = (sent: SentRequest[], method: string, pathStart: string) => sent.filter((request) => request.method === method && request.path.startsWith(pathStart));
 
-test("a review is posted with the event the decision gave, on the head commit, with no inline comments", async () => {
+test("a review is posted with the event the decision gave, on the head commit, with its comments", async () => {
     const { gateway, sent } = gatewayWith({ "GET /repos/example/paramorph-core/pulls/12/reviews": [] });
+    const comments = [{ body: "A finding", line: 3, path: "src/volume.ts", side: "RIGHT" }] as const;
 
-    await gateway.postReview(12, { body: "text", commitId: HEAD_COMMIT, event: "REQUEST_CHANGES" });
+    await gateway.postReview(12, { body: "text", comments, commitId: HEAD_COMMIT, event: "REQUEST_CHANGES" });
 
-    assert.deepEqual(sentTo(sent, "POST", "/repos/example/paramorph-core/pulls/12/reviews")[0]?.body, { body: "text", commit_id: HEAD_COMMIT, event: "REQUEST_CHANGES" });
+    assert.deepEqual(sentTo(sent, "POST", "/repos/example/paramorph-core/pulls/12/reviews")[0]?.body, { body: "text", comments, commit_id: HEAD_COMMIT, event: "REQUEST_CHANGES" });
 });
 
 test("ci / passed counts only from GitHub Actions", async () => {
@@ -147,18 +149,23 @@ test("no review counts while GitHub does not name the App", async () => {
     assert.deepEqual(latest, fail("invalid-output", "the App installation of paramorph-core names no App"));
 });
 
-/** A GitHub that holds these reviews, and that loses the answer to each of the first posts. "stored" means that the review arrived all the same. */
-function gatewayThatLosesAnswers(lostPosts: ("dropped" | "stored")[], reviews: ReturnType<typeof aReview>[] = []) {
-    const store = () => reviews.push(aReview("APPROVED", "", reviews.length + 1));
+/**
+ * What happens to a post that does not simply succeed. The answer to a "dropped" and to a "stored" one is lost, and only
+ * the stored one arrived. A "refused" one gets a 422, and "refused-late" is one before which an earlier try arrived after all.
+ */
+type PostFate = "dropped" | "refused" | "refused-late" | "stored";
+
+/** A GitHub that holds these reviews, and that treats the first posts as listed. */
+function gatewayWithPostFates(postFates: PostFate[], reviews: ReturnType<typeof aReview>[] = []) {
     const answerPost = () => {
-        const lostPost = lostPosts.shift();
-        if (lostPost !== "dropped") {
-            store();
+        const fate = postFates.shift();
+        if (fate !== "dropped" && fate !== "refused") {
+            reviews.push(aReview("APPROVED", "", reviews.length + 1));
         }
-        if (lostPost !== undefined) {
+        if (fate === "dropped" || fate === "stored") {
             throw new TypeError("fetch failed");
         }
-        return {};
+        return fate === undefined ? {} : new Response("{}", { status: 422 });
     };
     return { ...gatewayWith({ [`GET ${REVIEWS_PATH}`]: () => reviews, [`POST ${REVIEWS_PATH}`]: answerPost }), reviews };
 }
@@ -173,7 +180,7 @@ for (const [situation, lostPosts, reviewsBefore, sentCount] of [
     ["that arrived only the second time is not sent a third time", ["dropped", "stored"], [], 2],
 ] as const) {
     test(`a review ${situation}`, async () => {
-        const { gateway, reviews, sent } = gatewayThatLosesAnswers([...lostPosts], [...reviewsBefore]);
+        const { gateway, reviews, sent } = gatewayWithPostFates([...lostPosts], [...reviewsBefore]);
 
         const posted = await gateway.postReview(7, REVIEW_TO_POST);
 
@@ -182,14 +189,14 @@ for (const [situation, lostPosts, reviewsBefore, sentCount] of [
 }
 
 test("a review that never arrives is sent three times, then reported", async () => {
-    const { gateway, sent } = gatewayThatLosesAnswers(["dropped", "dropped", "dropped", "dropped"]);
+    const { gateway, sent } = gatewayWithPostFates(["dropped", "dropped", "dropped", "dropped"]);
 
     const posted = await gateway.postReview(7, REVIEW_TO_POST);
 
     assert.deepEqual([posted, sentTo(sent, "POST", REVIEWS_PATH).length], [fail("unavailable", `POST ${REVIEWS_PATH} failed: TypeError`), 3]);
 });
 
-for (const [status, category] of [[404, "not-found"], [422, "rejected"]] as const) {
+for (const [status, category] of [[400, "rejected"], [404, "not-found"], [422, "unprocessable"]] as const) {
     test(`a review that GitHub refuses with ${status} is sent once`, async () => {
         const refuse = () => new Response("{}", { status });
         const { gateway, sent } = gatewayWith({ [`GET ${REVIEWS_PATH}`]: [], [`POST ${REVIEWS_PATH}`]: refuse });
@@ -199,6 +206,55 @@ for (const [status, category] of [[404, "not-found"], [422, "rejected"]] as cons
         assert.deepEqual([posted, sentTo(sent, "POST", REVIEWS_PATH).length], [fail(category, `POST ${REVIEWS_PATH} returned ${status}`), 1]);
     });
 }
+
+const THREADS = [{ body: "A finding", line: 3, path: "src/volume.ts", side: "RIGHT" }] as const;
+const WITH_THREADS = { body: "The summary", comments: THREADS };
+const WITHOUT_THREADS = { body: "Every finding", comments: [] };
+
+/** Posts a report with a thread, which GitHub treats this way, and returns what it was sent. */
+async function postThreads(postFates: PostFate[]) {
+    const { gateway, reviews, sent } = gatewayWithPostFates(postFates);
+    const report = { body: WITH_THREADS.body, comments: [...THREADS], fullText: WITHOUT_THREADS.body };
+    const posted = await postReport({ commitId: SOURCE_HEAD, event: "COMMENT", pullRequestNumber: 7, report }, { gateway, logger: new RecordingLogger() });
+    const sentForms = sentTo(sent, "POST", REVIEWS_PATH).map(({ body }) => ({ body: body?.body, comments: body?.comments }));
+    return { posted, reviews, sentForms };
+}
+
+// Posting once needs both the gateway and postReport, so these tests run the two together.
+for (const [situation, postFates, sentForms] of [
+    ["whose answer is lost arrived, so nothing more is sent", ["stored"], [WITH_THREADS]],
+    ["that did not arrive is sent again with its threads", ["dropped"], [WITH_THREADS, WITH_THREADS]],
+    ["whose threads are refused is sent once more without them", ["refused"], [WITH_THREADS, WITHOUT_THREADS]],
+    ["that is refused after it did not arrive is sent once more without its threads", ["dropped", "refused"], [WITH_THREADS, WITH_THREADS, WITHOUT_THREADS]],
+    ["that is refused because an earlier try arrived late is not sent without its threads", ["dropped", "refused-late"], [WITH_THREADS, WITH_THREADS]],
+    ["without its refused threads whose answer is lost arrived, so nothing more is sent", ["refused", "stored"], [WITH_THREADS, WITHOUT_THREADS]],
+    ["without its refused threads that did not arrive is sent again in the same form", ["refused", "dropped"], [WITH_THREADS, WITHOUT_THREADS, WITHOUT_THREADS]],
+] as const) {
+    test(`a review ${situation}`, async () => {
+        const outcome = await postThreads([...postFates]);
+
+        assert.deepEqual([outcome.posted.isOk, outcome.reviews.length, outcome.sentForms], [true, 1, sentForms]);
+    });
+}
+
+test("a refused review is not sent without its threads when it cannot be told whether an earlier try arrived", async () => {
+    let readCount = 0;
+    let postCount = 0;
+    const { gateway, sent } = gatewayWith({
+        [`GET ${REVIEWS_PATH}`]: () => {
+            readCount += 1;
+            return readCount > 2 ? new Response("{}", { status: 502 }) : [];
+        },
+        [`POST ${REVIEWS_PATH}`]: () => {
+            postCount += 1;
+            return new Response("{}", { status: postCount === 1 ? 502 : 422 });
+        },
+    });
+
+    const posted = await gateway.postReview(7, { ...REVIEW_TO_POST, comments: THREADS });
+
+    assert.deepEqual([posted, sentTo(sent, "POST", REVIEWS_PATH).length], [fail("unavailable", `GET ${REVIEWS_PATH} returned 502`), 2]);
+});
 
 function throwTimeout(): never {
     throw new DOMException("too slow", "TimeoutError");

@@ -2,8 +2,9 @@ import assert from "node:assert/strict";
 import { test, type TestContext } from "node:test";
 import { reviewCommand } from "../../../routes/reviewCommand.ts";
 import { fail } from "../../../utils/result.ts";
-import { aPullRequest, BASE_COMMIT, HEAD_COMMIT } from "../../fakes/builders.ts";
+import { aFinding, aPullRequest, aPullRequestFile, BASE_COMMIT, HEAD_COMMIT } from "../../fakes/builders.ts";
 import { aCommandWorld } from "../../fakes/fakeCommandContext.ts";
+import { FakeClaude } from "../../fakes/fakeServices.ts";
 
 /**
  * Opens pull request 12, whose CI passed.
@@ -17,7 +18,7 @@ async function aWorldToReview(t: TestContext) {
     world.gateway.branchHeads.set("develop", BASE_COMMIT);
     world.gateway.pipelineStates.set(HEAD_COMMIT, "passed");
     const review = (...flags: string[]) => reviewCommand.run(["core", "12", ...flags], context);
-    return { claude: world.claude, context, gateway: world.gateway, openedRepositories, review, terminal };
+    return { context, gateway: world.gateway, openedRepositories, review, terminal, world };
 }
 
 test("review works on the repo it is given", async (t) => {
@@ -73,8 +74,8 @@ test("review says that it does not review a pull request into another branch", a
 
 for (const [attempt, printedIndex, message] of [["second", 1, "The review failed (timeout): no answer. Nothing was posted."], ["third", 2, "The review failed (timeout): no answer. The pull request says so."]] as const) {
     test(`review says after the ${attempt} failed attempt whether the pull request shows it`, async (t) => {
-        const { claude, review, terminal } = await aWorldToReview(t);
-        claude.answer = fail("timeout", "no answer");
+        const { review, terminal, world } = await aWorldToReview(t);
+        world.claude.answer = fail("timeout", "no answer");
 
         await review();
         await review();
@@ -107,6 +108,16 @@ test("a dry run prints the whole review", async (t) => {
     await review("--dry-run");
 
     assert.match(terminal.printed[0] ?? "", /\n\n## Paramorph Code Reviewer: approved\n[\s\S]*\nReviewed locally by Claude\.$/);
+});
+
+test("a dry run prints a finding that would get a thread", async (t) => {
+    const { gateway, review, terminal, world } = await aWorldToReview(t);
+    gateway.changedFiles.set(12, [aPullRequestFile()]);
+    world.services.claude = new FakeClaude({ findings: [aFinding({ title: "The volume is wrong" })], notJudged: [] });
+
+    await review("--dry-run");
+
+    assert.match(terminal.printed[0] ?? "", /The volume is wrong/);
 });
 
 test("a dry run says that nothing was posted", async (t) => {

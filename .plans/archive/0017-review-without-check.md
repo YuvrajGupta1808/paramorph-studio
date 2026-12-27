@@ -137,7 +137,7 @@ It is built beside step 1 and merged after it, because the merge script needs an
 
 ### Phase 3: backend, the check goes
 
-- [x] 3. `fix(reviewer): post a review once and give up after three attempts` (about 350). "Posting once, and giving up", with exceptions counted as failed attempts, still beside the check.
+- [x] 3. `fix(reviewer): post a review once and give up after three attempts` (about 350). "Posting once, and giving up", with exceptions counted as failed attempts, still beside the check. It is one pull request with plan 2's step 8, because both rewrite how a review is posted.
 - [x] 4. `feat(reviewer)!: review without a check` (probably over 600, most of it removed lines and tests).
   - `needsReview`, `reviewPullRequest` and `accept` use reviews only, with one lock for each pull request. A failed or running CI posts nothing, so that branch leaves `decideReview.ts`.
   - A finished review stands when the target branch moves. Plan 2 calls that its step 15.
@@ -185,7 +185,7 @@ On GitHub: a pull request whose CI passed shows green checks only, and the bot's
 ## Decisions
 
 - The owner decided on 2026-12-26 that the bot is a reviewer and not part of CI, and that its approval is what lets a change go forward. This replaces the planned name `ci / code review` for the check.
-- The owner asked on 2026-12-27 that the reviewer leaves the list of checks as soon as possible. So steps 3 and 4 come before plan 2's step 8.
+- The owner asked on 2026-12-27 that the reviewer leaves the list of checks as soon as possible. So step 4 comes right after step 3 and plan 2's step 8, before plan 2's other steps.
 - An approval by an exemption stands when the target branch moves, like every other review. Checking it again would need a mark that says which reviews were exemptions.
 - The bot reviews each commit once: again only after a new push, or when somebody asks with `review`. The owner decided that on 2026-12-26. Before, every merge into `develop` made it review all other open pull requests again, although their code was the same: one commit of pull request 19 was reviewed four times. What is lost: a change is not read again against what was merged after its review.
 - A change to the merge script always waits for the owner, because the script is the only place that checks the approval. The owner decided that on 2026-12-26.

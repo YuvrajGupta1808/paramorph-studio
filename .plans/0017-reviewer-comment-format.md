@@ -95,7 +95,7 @@ The first row that fits decides:
 | --- | --- |
 | From step 7 on: it is a suggestion in a later review, not on a line that changed since the last one. One without a line counts as that | Nowhere, and it is not counted |
 | From step 10 on: it names a thread that is still open | Nowhere new: its thread is already there. The summary still counts it |
-| Its line can carry a comment | That line. Side `LEFT` when its file was deleted, else `RIGHT` |
+| Its line can carry a comment | That line. Side `LEFT` when the diff shows only removed lines of its file, as for a deleted one, else `RIGHT` |
 | Its file has a line that can carry a comment | The nearest such line. The thread starts with "About line 12 of this file.", or "About this file." when the finding has no line |
 | Everything else: no file, a file without a patch, a file outside the change | The first line of the change that can carry a comment. The thread starts with the file and line, or with "About the whole change." |
 | The change has no line that can carry a comment, such as one that only renames files | Main comment |
@@ -133,7 +133,7 @@ GitHub answers a comment on a line outside its diff with a 422 ([example](https:
 2. If GitHub refuses it with a 422, the reviewer posts the review once more with every finding in the main comment and none inline.
 3. If that also fails, the existing failure path runs: nothing is approved and the next poll tries again.
 
-A lost answer is not a refusal. "Posting once, and giving up" in [plan 1](archive/0017-review-without-check.md) covers it, so no comment appears twice.
+A lost answer is not a refusal. "Posting once, and giving up" in [plan 1](archive/0017-review-without-check.md) covers it: the same review goes out again, with its threads, only when the first one did not arrive. When a 422 follows a lost answer, the reviews are read again before the form without threads is posted.
 
 ### Threads and what holds a merge
 
@@ -180,7 +180,7 @@ Everything the author writes stays fenced and labelled as data.
 Each step is one pull request into `develop`. Sizes are estimates of changed lines, tests included. Each step updates `reviewer/README.md`. After every step the reviewer still works if `setup` installs `develop` at that moment. The numbers are names, not the order. The order, after the owner asked on 2026-12-26 to see reviews in this format first:
 
 1. Steps 3, 4 and 6 run beside plan 1, one after another. They are merged before plan 1's step 4, because all of them change `decideReview.ts`, `reviewReport.ts` or `reviewPullRequest.ts` too.
-2. Step 5 comes next, because the owner asked on 2026-12-27 to see the name and the short last line first. Then come plan 1's steps 3 and 4, because the owner asked later that day that the reviewer no longer stands among the checks. Plan 1's step 4 brings step 15 with it. Step 8 follows, and after it the owner sees the whole format.
+2. Step 5 comes next, because the owner asked on 2026-12-27 to see the name and the short last line first. Then comes step 8 in one pull request with plan 1's step 3, and plan 1's step 4 after it, because the owner asked later that day to get the threads and the end of the check at the same time. After step 8 the owner sees the whole format. Plan 1's step 4 brings step 15 with it.
 3. Then steps 7, 9, 10, 11 and 12, one after another.
 
 Steps 3, 7 and 10 may change protected files, such as `decideReview.ts` and `assessChange.ts`, and then wait for the owner.
@@ -201,8 +201,8 @@ Steps 3, 7 and 10 may change protected files, such as `decideReview.ts` and `ass
 - [x] 5. `feat(reviewer): show the counts and the verdict in a small summary` (about 400). The name "Paramorph Code Reviewer" wherever people read it, except in protected files and in the names of the folder, command, launchd job and Keychain item on the Mac. The last line is "Reviewed locally by Claude.", and commits, time and tokens go to the log only. Until step 8 the findings still stand under the counts.
 - [x] 6. `feat(reviewer): work out which lines a comment can sit on` (about 330). `patch` in `PullRequestFile`, `commentableLines.ts` and `placeFindings.ts`. The main comment groups findings by it. Nothing is inline yet.
 - [ ] 7. `feat(reviewer): limit later suggestions to changed lines` (about 250). From the second review of a pull request on, a suggestion counts only on a line that was added both between the last reviewed commit and the head, and in the pull request's own diff. That holds after a push, a merge of the target branch and a force-push. The last reviewed commit is that of the App's newest review that shows counts, so not "could not finish", an exemption or an accept. The old commit is fetched on its own, because one unknown commit fails a whole fetch. If it is gone, nothing is dropped. Critical findings and warnings are always reported.
-- [ ] 8. `feat(reviewer): post each finding on its line` (about 350). Every finding as a thread, and the fallback.
-- [x] 15. Review each commit once. A finished review stands when only the tip of the target branch moved, so a merge into `develop` does not open the threads of the other pull requests a second time. Done with plan 1's step 4.
+- [x] 8. `feat(reviewer): post each finding on its line` (about 350). Every finding as a thread, and the fallback. It is one pull request with plan 1's step 3.
+- [x] 15. Review each commit once. A finished review stands when only the tip of the target branch moved, so a merge into `develop` does not open the threads of the other pull requests a second time. Done with plan 1's step 4, and nothing of it is left.
 
 ### Phase 3: answers in the threads
 
@@ -220,7 +220,7 @@ Dry runs use the owner's Claude login and take minutes a case (`reviewer/README.
 
 ### Rollout
 
-After steps 5, 8, 7, 10, 11 and 12, in that order and while no review is running, install the new version as [Update the installed copy](../reviewer/README.md#update-the-installed-copy) in the README describes. Plan 1's step 4 has its own rollout. No GitHub setting changes.
+After step 5, after steps 8 and 15 together, and after steps 7, 10, 11 and 12, in that order and while no review is running, install the new version as [Update the installed copy](../reviewer/README.md#update-the-installed-copy) in the README describes. Step 15 comes with plan 1's step 4, whose rollout also says what happens to old checks. No GitHub setting changes.
 
 Between steps 8 and 10 the reviewer posts threads but cannot read the replies in them. Until step 10 is installed, two rules hold. Step 8 writes them into the README, and step 10 takes them out. The summary does not repeat them, because the owner wants it small. The cost: an agent in another repo that knows only the Dev Bible answers in the thread alone, so until step 10 a finding it rejected can come back in the next review.
 

@@ -4,9 +4,24 @@ import type { PullRequest, PullRequestComment, PullRequestFile } from "./pullReq
 import type { RepositoryIdentity } from "./repositoryIdentity.ts";
 import type { PipelineState, ReviewEvent } from "./reviewDecision.ts";
 
-/** A review to post. It carries no inline comments: an open thread would block the merge. */
+/** A line of the diff that a comment can stand on. */
+export interface CommentPlace {
+    line: number;
+    path: string;
+    /** As GitHub names it: LEFT is the old file, RIGHT the new one. */
+    side: "LEFT" | "RIGHT";
+}
+
+/** A comment on one line. It opens a thread, and a merge waits until that is resolved. */
+export interface ReviewComment extends CommentPlace {
+    body: string;
+}
+
+/** A review to post. */
 export interface ReviewToPost {
     body: string;
+    /** Left out when the review opens no thread. */
+    comments?: readonly ReviewComment[];
     commitId: string;
     event: ReviewEvent;
 }
