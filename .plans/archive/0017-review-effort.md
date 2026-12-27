@@ -31,9 +31,9 @@ A change is very important when one of these is true. The match ignores case, wi
 | Kind | How the code tells |
 | --- | --- |
 | Approval rules, workflows, licenses | `isProtectedPath` says so |
-| What reviews and merges follow | The root `CLAUDE.md`, `standards/dev-bible.md`, `standards/github-settings/` and `standards/scripts/configure-github.sh`. In `reviewer/services/`: `claude/`, `workspace/`, `install/claudeDenyRules.ts` and `review/chooseEffort.ts` |
+| What reviews and merges follow | The root `CLAUDE.md`, `standards/dev-bible.md`, `standards/ci-variables/`, `standards/github-settings/` and `standards/scripts/configure-github.sh`. In `reviewer/services/`: `claude/`, `workspace/`, `install/claudeDenyRules.ts` and `review/chooseEffort.ts` |
 | Sign-in and security, by repo | Every change in `paramorph-identity` (sign-in and accounts) and `paramorph-infra` (the cloud setup) |
-| Sign-in and security, by path | The path contains `auth`, `cookie`, `credential`, `crypt`, `csrf`, `forgery`, `jwt`, `keychain`, `login`, `password`, `permission`, `secret`, `secur`, `session`, `sign-in`, `signin`, `token` or `upload` |
+| Sign-in and security, by path | What the Dev Bible's security section names, and the settings of agents. The path contains `.claude/`, `.env`, `.mcp.json`, `api-key`, `apikey`, `auth`, `connectionstring`, `cookie`, `credential`, `crypt`, `csrf`, `forgery`, `jwt`, `keychain`, `login`, `logout`, `password`, `permission`, `saniti`, `secret`, `secur`, `session`, `sign-in`, `sign-out`, `signin`, `signout`, `token` or `upload` |
 | Lost data, by path | The path contains `backup`, `delet`, `migrat`, `save`, `serializ` or `storage`, has a folder `repositories`, or ends in `Repository.cs` or `.sql` |
 | Lost data, by content | The diff shows a statement that deletes stored data: SQL `DELETE FROM`, `DROP` with a word such as `TABLE`, `TRUNCATE TABLE`, or `TRUNCATE` alone in capitals only, because it is an ordinary word too, `File.Delete` or `Directory.Delete` in C#, or a deletion in browser storage such as `localStorage.clear`. Lines around a change count too, because a changed `WHERE` can stand under an unchanged `DELETE FROM` |
 

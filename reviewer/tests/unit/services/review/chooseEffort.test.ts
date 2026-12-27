@@ -15,7 +15,7 @@ const RULE_FILES = [
     "standards/dev-bible.md",
     "standards/scripts/configure-github.sh",
 ];
-const RULE_FOLDERS = ["reviewer/services/claude", "reviewer/services/workspace", "standards/github-settings"];
+const RULE_FOLDERS = ["reviewer/services/claude", "reviewer/services/workspace", "standards/ci-variables", "standards/github-settings"];
 
 function effortOf(changes: Partial<ChangeSet>) {
     return chooseEffort(aChangeSet(changes), aRepository());
@@ -53,15 +53,21 @@ test("a small change to approval rules, workflows, merge rules, sign-in, securit
     const paths = [
         ...RULE_FILES,
         ...RULE_FOLDERS.map((folder) => `${folder}/file`),
+        ".claude/settings.json",
+        ".env.example",
         ".github/workflows/ci.yml",
+        ".mcp.json",
         "LICENSE",
         "reviewer/services/review/decideReview.ts",
         "src/AntiforgeryOptions.cs",
         "src/Migrations/0002_AddParts.cs",
         "src/Services/PartRepository.cs",
+        "src/api-key.ts",
         "src/api/signIn.ts",
+        "src/apiKey.ts",
         "src/authorization.ts",
         "src/backup.ts",
+        "src/connectionString.cs",
         "src/cookies.ts",
         "src/credentials.ts",
         "src/csrf.ts",
@@ -70,16 +76,20 @@ test("a small change to approval rules, workflows, merge rules, sign-in, securit
         "src/jwt.ts",
         "src/keychain.ts",
         "src/login/form.ts",
+        "src/logout.ts",
         "src/objectStorage.ts",
         "src/passwordRules.ts",
         "src/permissions.ts",
         "src/repositories/parts.ts",
+        "src/sanitizeName.ts",
         "src/saveDocument.ts",
         "src/secrets.ts",
         "src/security.ts",
         "src/serializer.ts",
         "src/sessions.ts",
         "src/sign-in.ts",
+        "src/sign-out.ts",
+        "src/signOut.ts",
         "src/tokens.ts",
         "src/uploadStepFile.ts",
         "tables.sql",

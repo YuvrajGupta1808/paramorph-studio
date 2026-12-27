@@ -19,10 +19,16 @@ const RULE_FILES: readonly string[] = [
     "standards/dev-bible.md",
     "standards/scripts/configure-github.sh",
 ];
-const RULE_FOLDERS: readonly string[] = ["reviewer/services/claude/", "reviewer/services/workspace/", "standards/github-settings/"];
-// Words in the path. Cut short where one has several endings, such as secure and security. A false match costs only time.
+const RULE_FOLDERS: readonly string[] = ["reviewer/services/claude/", "reviewer/services/workspace/", "standards/ci-variables/", "standards/github-settings/"];
+// Words in the path, for what the Dev Bible's security section names and for the settings of agents. Cut short where one has several endings, such as secure and security. A false match costs only time.
 const SECURITY_WORDS: readonly string[] = [
+    ".claude/",
+    ".env",
+    ".mcp.json",
+    "api-key",
+    "apikey",
     "auth",
+    "connectionstring",
     "cookie",
     "credential",
     "crypt",
@@ -31,13 +37,17 @@ const SECURITY_WORDS: readonly string[] = [
     "jwt",
     "keychain",
     "login",
+    "logout",
     "password",
     "permission",
+    "saniti",
     "secret",
     "secur",
     "session",
     "sign-in",
+    "sign-out",
     "signin",
+    "signout",
     "token",
     "upload",
 ];
