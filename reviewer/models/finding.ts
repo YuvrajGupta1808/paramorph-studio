@@ -41,6 +41,7 @@ export interface Finding {
     /** The Dev Bible line the change breaks, or null when it breaks none. */
     rule: string | null;
     severity: FindingSeverity;
+    /** The problem in one short sentence. */
     title: string;
 }
 

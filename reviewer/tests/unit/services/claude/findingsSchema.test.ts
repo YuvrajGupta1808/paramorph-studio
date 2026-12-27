@@ -53,13 +53,18 @@ test("the schema given to Claude allows the three severities and no other", () =
     assert.deepEqual(FINDINGS_JSON_SCHEMA.properties.findings.items.properties.severity.enum, ["critical", "suggestion", "warning"]);
 });
 
-test("a finding with each known category is accepted, and one with any other rejects the whole answer", () => {
-    const knownMessages = FINDING_CATEGORIES.map((category) => readMessage({ category }));
-    const unknownMessages = ["Performance", "security", "", null].map((category) => readMessage({ category }));
+test("a finding with each of the 16 known categories is accepted", () => {
+    const messages = FINDING_CATEGORIES.map((category) => readMessage({ category }));
 
-    assert.equal(knownMessages.length, 16);
-    assert.ok(knownMessages.every((message) => message === "accepted"));
-    assert.ok(unknownMessages.every((message) => message === "a finding has an unknown category"));
+    assert.deepEqual(messages, Array.from({ length: 16 }, () => "accepted"));
+});
+
+test("a finding with an unknown category rejects the whole answer", () => {
+    const categories = ["Performance", "security", "", null];
+
+    const messages = categories.map((category) => readMessage({ category }));
+
+    assert.deepEqual(messages, categories.map(() => "a finding has an unknown category"));
 });
 
 test("the schema given to Claude allows the known categories and no other", () => {
@@ -89,10 +94,16 @@ test("the schema given to Claude lets only the file, the line and the rule be nu
     assert.deepEqual(fields.filter(([, field]) => field.type.includes("null")).map(([name]) => name), ["file", "line", "rule"]);
 });
 
-test("a finding may have no rule, no line, or neither file nor line, but no line without a file", () => {
-    const messages = [{ rule: null }, { line: null }, { file: null, line: null }, { file: null, line: 1 }].map(readMessage);
+test("a finding may have no rule, no line, or neither file nor line", () => {
+    const messages = [{ rule: null }, { line: null }, { file: null, line: null }].map(readMessage);
 
-    assert.deepEqual(messages, ["accepted", "accepted", "accepted", "a finding has a line without a file"]);
+    assert.deepEqual(messages, ["accepted", "accepted", "accepted"]);
+});
+
+test("a finding with a line but no file is rejected", () => {
+    const message = readMessage({ file: null, line: 1 });
+
+    assert.equal(message, "a finding has a line without a file");
 });
 
 test("a finding with a bad severity, line or extra field is rejected", () => {

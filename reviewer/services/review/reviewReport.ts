@@ -1,5 +1,5 @@
 import type { ClaudeUsage } from "../../models/claudeUsage.ts";
-import type { Finding, FindingSeverity, ReviewFindings } from "../../models/finding.ts";
+import type { Finding, FindingSeverity, ReviewFindings, UnjudgedArea } from "../../models/finding.ts";
 import type { ReviewDecision } from "../../models/reviewDecision.ts";
 import type { CheckOutput } from "../../models/reviewerCheck.ts";
 import { escapeHtml, toInlineCode } from "../../utils/markdownText.ts";
@@ -48,6 +48,12 @@ function describeFinding(finding: Finding): string {
     return `${showName(place)}\n\n${writeFinding(finding)}`;
 }
 
+// The line starts with words of its own, so that a reason cannot open a heading or a list.
+function describeUnjudged(area: UnjudgedArea): string {
+    const place = area.file === null ? "The change" : showName(area.file);
+    return `- ${place}: ${quoteProse(area.reason)}`;
+}
+
 function findingSections(findings: ReviewFindings): string[] {
     const sections: string[] = [];
     for (const [severity, heading] of SEVERITY_HEADINGS) {
@@ -57,9 +63,7 @@ function findingSections(findings: ReviewFindings): string[] {
         }
     }
     if (findings.notJudged.length > 0) {
-        // Each line starts with words of its own, so that a reason cannot open a heading or a list.
-        const lines = findings.notJudged.map((area) => `- ${area.file === null ? "The change" : showName(area.file)}: ${quoteProse(area.reason)}`);
-        sections.push(`### Not judged\n\n${lines.join("\n")}`);
+        sections.push(`### Not judged\n\n${findings.notJudged.map(describeUnjudged).join("\n")}`);
     }
     return sections;
 }

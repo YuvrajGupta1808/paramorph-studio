@@ -62,6 +62,11 @@ function findingAt(file: string, issue: string) {
     return aFinding({ file, issue });
 }
 
+function reportKeyParts(keyParts: string[]) {
+    const keyFindings = keyParts.map((keyPart, index) => findingAt(`src/key${index}.ts`, keyPart));
+    return reportFor([], { findings: [...keyFindings, findingAt("src/later.ts", "later issue")], notJudged: [] });
+}
+
 function assertNoKeyShows(body: string): void {
     for (const line of KEY_BODY_LINES) {
         assert.ok(!body.includes(line), `a line of the key shows: ${line}`);
@@ -118,18 +123,14 @@ test("a private key header in a file name masks only that name, never the names 
 });
 
 test("a key header with no end line masks the key and leaves the findings after it", () => {
-    const findings = { findings: [findingAt("src/key.ts", KEY_LINES.slice(0, 4).join("\n")), findingAt("src/later.ts", "later issue")], notJudged: [] };
-
-    const report = reportFor([], findings);
+    const report = reportKeyParts([KEY_LINES.slice(0, 4).join("\n")]);
 
     assertNoKeyShows(report.body);
     assert.match(report.body, /later issue/);
 });
 
 test("a whole key quoted in a finding is masked, and the findings after it still show", () => {
-    const findings = { findings: [findingAt("src/key.ts", KEY_PEM), findingAt("src/later.ts", "later issue")], notJudged: [] };
-
-    const report = reportFor([], findings);
+    const report = reportKeyParts([KEY_PEM]);
 
     assertNoKeyShows(report.body);
     assert.match(report.body, /later issue/);
@@ -138,9 +139,8 @@ test("a whole key quoted in a finding is masked, and the findings after it still
 test("a key split over several findings shows no part of itself", () => {
     const third = Math.ceil(KEY_LINES.length / 3);
     const parts = [KEY_LINES.slice(0, third), KEY_LINES.slice(third, 2 * third), KEY_LINES.slice(2 * third)].map((lines) => lines.join("\n"));
-    const findings = { findings: [...parts.map((part, index) => findingAt(`src/key${index}.ts`, part)), findingAt("src/later.ts", "later issue")], notJudged: [] };
 
-    const report = reportFor([], findings);
+    const report = reportKeyParts(parts);
 
     assertNoKeyShows(report.body);
     assert.match(report.body, /later issue/);
