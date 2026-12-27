@@ -432,8 +432,9 @@ test("a poll still fails at its end when the review after an exception succeeds"
     const { claude, waitForEnd } = await startPollWithNewHead();
 
     await claude.endAll();
+    const { hasFailed } = await waitForEnd();
 
-    assert.deepEqual(await waitForEnd(), { hasFailed: true, summary: "polled every repo; reviews running: 0" });
+    assert.equal(hasFailed, true);
 });
 
 test("a poll fails at its end when a review ended in an exception", async () => {
@@ -444,6 +445,34 @@ test("a poll fails at its end when a review ended in an exception", async () => 
     const { hasFailed } = await waitForEnd();
 
     assert.equal(hasFailed, true);
+});
+
+const FAILED_POLL_SUMMARY = "polled every repo; an exception was logged earlier in this poll; reviews running: 0";
+
+test("a poll says at its end that an exception was logged earlier", async () => {
+    const { claude, waitForEnd } = await startPollWithNewHead();
+
+    await claude.endAll();
+    const { summary } = await waitForEnd();
+
+    assert.equal(summary, FAILED_POLL_SUMMARY);
+});
+
+test("the last round of a poll records that an exception was logged earlier", async () => {
+    const { claude, state } = await startPollWithNewHead();
+
+    await claude.endAll();
+
+    assert.equal(state.lastPollSummary, FAILED_POLL_SUMMARY);
+});
+
+test("a poll whose only record throws says so at its end", async () => {
+    const { start } = await preparePoll([], { recordRound: () => Promise.reject(new Error("a bug")) });
+
+    const { waitForEnd } = await start();
+    const { summary } = await waitForEnd();
+
+    assert.equal(summary, FAILED_POLL_SUMMARY);
 });
 
 test("a review that ends in an exception is logged under its pull request's name", async () => {
@@ -556,8 +585,9 @@ test("a poll whose round threw fails at its end", async () => {
 
     await claude.end(1);
     await claude.end(2);
+    const { hasFailed } = await waitForEnd();
 
-    assert.deepEqual(await waitForEnd(), { hasFailed: true, summary: "polled every repo; reviews running: 0" });
+    assert.equal(hasFailed, true);
 });
 
 /** @returns A poll at work on pull request 1, in which every record of a round throws. */
@@ -580,8 +610,9 @@ test("a poll whose record throws fails at its end", async () => {
     const { claude, waitForEnd } = await startPollThatThrowsInRecord();
 
     await claude.end(1);
+    const { hasFailed } = await waitForEnd();
 
-    assert.deepEqual(await waitForEnd(), { hasFailed: true, summary: "polled every repo; reviews running: 0" });
+    assert.equal(hasFailed, true);
 });
 
 test("two reviews that end together both clear their failed attempts in the real state", async (t) => {

@@ -151,11 +151,13 @@ async function tryStartReviews(services: PollServices, pool: ReviewPool<Candidat
     }
 }
 
-function describeRound(stopReason: Result<string | null>, { leftOutNames, runningCount }: ReviewPool<Candidate>): string {
+function describeRound(stopReason: Result<string | null>, { leftOutNames, runningCount }: ReviewPool<Candidate>, { hasExceptions }: ExceptionLog): string {
     const reason = stopReason.isOk ? stopReason.value : stopReason.error.message;
     const workPhrase = reason === null ? "polled every repo" : `started nothing more: ${reason}`;
     const leftOutPhrase = leftOutNames.length === 0 ? "" : `; left out after an exception: ${leftOutNames.join(", ")}`;
-    return `${workPhrase}${leftOutPhrase}; reviews running: ${runningCount}`;
+    // The last round can go well hours after the exception that makes the poll fail.
+    const failurePhrase = runningCount === 0 && hasExceptions ? "; an exception was logged earlier in this poll" : "";
+    return `${workPhrase}${leftOutPhrase}${failurePhrase}; reviews running: ${runningCount}`;
 }
 
 // A round that cannot be recorded must not end the reviews that run.
@@ -187,10 +189,10 @@ export async function pollRepositories(services: PollServices): Promise<PollRepo
         const reviewEnd = pool.nextEnd;
         const stopReason = await tryStartReviews(services, pool, exceptionLog);
         const { runningCount } = pool;
-        const summary = describeRound(stopReason, pool);
-        await tryRecordRound(summary, services, exceptionLog);
+        await tryRecordRound(describeRound(stopReason, pool, exceptionLog), services, exceptionLog);
         if (runningCount === 0) {
-            return { hasFailed: exceptionLog.hasExceptions || !stopReason.isOk, summary };
+            // Described again, because the record itself can have thrown.
+            return { hasFailed: exceptionLog.hasExceptions || !stopReason.isOk, summary: describeRound(stopReason, pool, exceptionLog) };
         }
         await waitForNextRound(reviewEnd, services);
     }
