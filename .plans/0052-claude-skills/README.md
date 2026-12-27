@@ -35,7 +35,7 @@ The repo `paramorph-skills` holds the skills `pre-commit`, `review-plan` and `wr
 
 ## Out of scope
 
-- New lines in the Dev Bible. It goes on naming a single file and `TEMPLATE.md`, and both stay valid.
+- New lines in the Dev Bible, also in its section on planning. The owner decided this on 2026-12-27. It goes on naming a single file and `TEMPLATE.md`, and both stay valid. `.plans/README.md` says that a plan may also be a folder.
 - Commits that a person makes outside Claude Code. CI and the reviewer still check them.
 - Moving other skills into the new repo, such as `technical-writing`.
 - Plans that are already active. They keep their single file.
@@ -73,6 +73,7 @@ The repo `paramorph-skills` holds the skills `pre-commit`, `review-plan` and `wr
 - 2026-12-27: copies through the sync, not a plugin. A plugin has to be installed by hand in each clone and does not reach cloud sessions, and nothing reports when it is missing.
 - 2026-12-27: real git hooks, not a `PreToolUse` hook of Claude Code. In trials the latter saw an empty change for `git add x && git commit`, checked the wrong repo for `git -C folder commit`, and let the command through when it broke.
 - 2026-12-27: the script runs at each commit and the skill is required at each push. Pull requests 19 to 51 had 628 commits for 165 reviews, so a skill at each commit would run about four times as often. At the push it sees the whole branch, as the reviewer does.
-- 2026-12-27: the reviewer never uses these skills or their hooks, as the owner decided. It keeps its own way of working. Its flags already keep out every skill, hook and setting of the repo that it reads, and a test locks that in.
+- 2026-12-27: the push looks at every commit that no remote has yet, not at the newest one only. Otherwise a merged local branch could bring in commits that nobody checked.
+- 2026-12-27: the reviewer never uses these skills or their hooks, as the owner decided. It keeps its own way of working. Its flags already keep out every skill, hook and setting of the repo that it reads. A unit test checks that they are passed. That nothing gets in is shown by the second part of pull request 1.
 - 2026-12-27: the reviewer does review pull requests in `paramorph-skills`, as the owner decided. Nothing is merged there before its App reaches the repo and it has reviewed the change.
 - 2026-12-27: the script alone saves little. Of the reviewer's 164 blocking findings so far it would have caught none. The skill's own reading has to do that, and the hook makes sure that it happens.

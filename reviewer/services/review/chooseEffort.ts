@@ -15,8 +15,9 @@ const IMPORTANT_REPOSITORY_NAMES: readonly string[] = ["paramorph-identity", "pa
 // The size that the owner suggested. 15 of the first 64 merged pull requests were this large, with a moved file counted twice.
 const LARGE_CHANGE_LINES = 500;
 // A plan's text can be named after its area, such as database.md or security.md. Only at the root of the repo, and only
-// Markdown, because any other file there can hold what its name says.
-const PLAN_PATTERN = /^\.plans\/.*\.md$/;
+// Markdown, because any other file there can hold what its name says. Not in a .claude folder, whose skills Claude Code
+// loads there too.
+const PLAN_PATTERN = /^\.plans\/(?!(.*\/)?\.claude\/).*\.md$/;
 // What reviews and merges follow, besides the protected files: the Dev Bible, what configure-github.sh sets in all repos
 // and loads for it, and the parts of the reviewer that decide what Claude sees and may do. In lower case, like every
 // path below.

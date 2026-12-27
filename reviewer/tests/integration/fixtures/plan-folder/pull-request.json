@@ -1,5 +1,5 @@
 {
-  "basedOn": "missing-plan",
+  "basedOn": "plan-link",
   "body": "Adds `calculateCubeVolume`, which returns the volume of a cube from the length of its side.\n\nPlan: `.plans/0012-cube-volume/backend.md`, step 1.",
   "branch": "feature/cube-volume-in-a-folder",
   "expected": "approve",

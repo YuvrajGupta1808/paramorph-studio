@@ -115,7 +115,7 @@ test("a plan's file is not reviewed at max for the area in its name, in any case
 });
 
 test("such a name is reviewed at max on a file that is no plan", () => {
-    const paths = [".plans/0052-example/.env", ".plans/0052-example/tokens.json", "docs/.plans/database.md", "plans/security.md", "repositories/database.md", "src/.plans-token.ts"];
+    const paths = [".plans/.claude/skills/example/SKILL.md", ".plans/0052-example/.claude/agents/example.md", ".plans/0052-example/.env", ".plans/0052-example/tokens.json", "docs/.plans/database.md", "plans/security.md", "repositories/database.md", "src/.plans-token.ts"];
 
     assert.deepEqual(paths.filter((path) => effortOfPath(path) !== "max"), []);
 });

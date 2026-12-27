@@ -4,7 +4,9 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
 import type { Finding } from "../../../../models/finding.ts";
+import { SKILLS_REPOSITORY } from "../../../../models/paramorphRepositories.ts";
 import type { PullRequest } from "../../../../models/pullRequest.ts";
+import { fullNameOf } from "../../../../models/repositoryIdentity.ts";
 import type { PipelineState } from "../../../../models/reviewDecision.ts";
 import { attemptKeyOf, isOverloadKey } from "../../../../services/review/failureKeys.ts";
 import { writeFinding } from "../../../../services/review/findingText.ts";
@@ -82,6 +84,18 @@ for (const [description, repositoryName, path, expected] of [
         assert.deepEqual(world.claude.efforts, [expected]);
     });
 }
+
+test("the prompt gets the repo's name from the reviewer's own list, never from the pull request", async () => {
+    const skillsRepository = fullNameOf(SKILLS_REPOSITORY);
+    const world = worldWith();
+    world.gateway.pullRequests.set(PULL_REQUEST_NUMBER, aPullRequest({ baseRepository: skillsRepository, headRepository: skillsRepository }));
+
+    await review(world);
+
+    const prompt = world.claude.prompts.join("\n");
+    assert.match(prompt, /^Repository: example\/paramorph-core$/m);
+    assert.doesNotMatch(prompt, /skills\//);
+});
 
 for (const [description, change, isDryRun, expectedOutcome] of [
     ["a pull request whose ci / passed failed", { pipelineState: "failed" }, false, { kind: "ci-not-passed", pipelineState: "failed" }],

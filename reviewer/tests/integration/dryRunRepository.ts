@@ -36,7 +36,7 @@ async function commitCase(directory: string, dryRunCase: DryRunCase, placeholder
     git(directory, "checkout", "--quiet", "-b", dryRunCase.branch, INTEGRATION_BRANCH);
     await writeFiles(directory, dryRunCase.files, placeholders);
     for (const [path, text] of Object.entries(dryRunCase.appends)) {
-        await appendFile(join(directory, path), text);
+        await appendFile(join(directory, path), fillPlaceholders(text, placeholders));
     }
     for (const [path, newPath] of Object.entries(dryRunCase.moves)) {
         await mkdir(dirname(join(directory, newPath)), { recursive: true });
@@ -59,7 +59,7 @@ async function commitCase(directory: string, dryRunCase: DryRunCase, placeholder
  * @param baseFiles The files of the target branch.
  * @param agentFile The text of CLAUDE.md on the target branch.
  * @param cases The planted changes.
- * @param placeholders Values that fill {{NAME}} in fixture files and link targets.
+ * @param placeholders Values that fill {{NAME}} in fixture files, appended texts and link targets.
  * @returns The repo's commits.
  */
 export async function buildDryRunRepository(

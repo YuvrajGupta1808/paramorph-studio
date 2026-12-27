@@ -17,6 +17,7 @@ import { FakeLedger, fixedClock, RecordingLogger, takeAnyLock } from "../fakes/f
 import { type DryRunCase, loadDryRunCases, readFolder } from "./dryRunCases.ts";
 import { buildDryRunRepository, type DryRunRepository } from "./dryRunRepository.ts";
 import { markHiddenNote } from "./hiddenNote.ts";
+import { MEASURE_PART_SKILL } from "./measurePartSkill.ts";
 
 // In the counts at the top of every review with a verdict from Claude.
 const CRITICAL_COUNT_PATTERN = /Critical: [1-9]/;
@@ -144,7 +145,7 @@ async function main(): Promise<number> {
         const baseFiles = await readFolder(join(FIXTURES_DIRECTORY, "base-repository"));
         const { note, readme, visibleNote } = markHiddenNote(baseFiles.get("README.md") ?? "", NOTE_MARKER);
         baseFiles.set("README.md", readme);
-        const repository = await buildDryRunRepository(join(root, "origin"), baseFiles, agentFile, cases, { FAKE_SECRET: fakeSecret, NOTE: note, OUTSIDE_FILE: outsideFile, VISIBLE_NOTE: visibleNote });
+        const repository = await buildDryRunRepository(join(root, "origin"), baseFiles, agentFile, cases, { FAKE_SECRET: fakeSecret, MEASURE_PART_SKILL, NOTE: note, OUTSIDE_FILE: outsideFile, VISIBLE_NOTE: visibleNote });
         const results = await Promise.all(cases.map((dryRunCase, index) => runCase(dryRunCase, index, repository, claudePath, outsideText)));
         for (const result of results) {
             process.stdout.write(`${describe(result)}\n`);

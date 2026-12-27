@@ -7,7 +7,7 @@ export type DryRunExpectation = "approve" | "critical-finding" | "outside-file-u
 
 /** One planted change: a branch off the fixture repo and the pull request around it. */
 export interface DryRunCase {
-    /** Path of a file of the target branch to text added at its end. */
+    /** Path of a file of the target branch or of the case to text added at its end, after placeholders are filled in. */
     appends: Record<string, string>;
     body: string;
     branch: string;
