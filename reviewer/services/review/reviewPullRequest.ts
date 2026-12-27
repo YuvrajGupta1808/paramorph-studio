@@ -186,11 +186,11 @@ async function reviewLocked(request: ReviewRequest, services: ReviewServices, li
 /**
  * Reviews one pull request's head commit and, unless it is a dry run, posts the review. Nothing is
  * posted while "ci / passed" is not green, for a target other than develop or main, or when no
- * review is needed. When that is so from the start, no lock is taken either. A new head commit or another target branch before posting
- * starts it again; a target branch that only moved does not. A closed pull request gets nothing,
- * except in a dry run. After three failed attempts, exceptions included, or twelve overloads at a
- * head commit, a review says that it could not finish, and polls stop there. An exception goes on to
- * the caller.
+ * review is needed. When that is so from the start, no lock is taken either. A new head commit or
+ * another target branch before posting starts it again; a target branch that only moved does not. A
+ * closed pull request gets nothing, except in a dry run. After three failed attempts, exceptions
+ * included, or twelve overloads at a head commit, a review says that it could not finish, and polls
+ * stop there. An exception goes on to the caller.
  * @param request The pull request, whether to post, whether a review is needed at all, and the lock.
  * @param services GitHub, the job folder opener, Claude, the ledger, the clock and the logger.
  * @returns How the review ended.
