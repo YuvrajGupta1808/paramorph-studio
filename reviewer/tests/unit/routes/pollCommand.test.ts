@@ -61,11 +61,13 @@ test("a poll that ends gives the run lock back", async (t) => {
 });
 
 test("a poll that ends in an exception gives the run lock back", async (t) => {
-    const { context, remove, world } = await aCommandWorld();
+    const { context, remove } = await aCommandWorld();
     t.after(remove);
-    world.gateway.listOpenPullRequests = () => Promise.reject(new Error("a bug"));
+    const failToWrite = () => {
+        throw new Error("the log cannot be written");
+    };
 
-    await assert.rejects(pollCommand.run([], context), /a bug/);
+    await assert.rejects(pollCommand.run([], { ...context, logger: { error: failToWrite, info: failToWrite } }), /the log cannot be written/);
 
     const lock = await context.takeFileLock(context.paths.lockFile);
     assert.equal(lock.isOk, true);

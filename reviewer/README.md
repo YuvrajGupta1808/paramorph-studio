@@ -10,7 +10,7 @@ It is TypeScript for Node 24 with no packages: Node runs the `.ts` files directl
 
 A LaunchAgent starts a poll every 2 minutes, unless one still runs. A poll takes each open, non-draft pull request into `develop` or `main` whose branch is in the same repo. A pull request from a fork waits until the owner runs `review` on it.
 
-A poll reviews up to 12 pull requests at the same time. It looks for new work in rounds, every 2 minutes and each time a review ends, so a long review does not hold up a new pull request while a place is free. Pull requests that this poll has not reviewed yet go first. The same poll does not take a pull request again until 2 minutes after its review ended. The poll ends when no review runs, so a busy one can run for hours. Where this page says "the next poll", the next round of a poll that still runs counts too.
+A poll reviews up to 12 pull requests at the same time. It looks for new work in rounds, every 2 minutes and each time a review ends, so a long review does not hold up a new pull request while a place is free. Pull requests that this poll has not reviewed yet go first. The same poll does not take a pull request again until 2 minutes after its review ended. The poll ends when no review runs, so a busy one can run for hours. When a pull request is merged, every running review into the same branch of that repo loses its result and starts again, because the branch has moved: reviews side by side cost more Claude sessions then. Where this page says "the next poll", the next round of a poll that still runs counts too.
 
 1. The poll creates the check on the head commit, in progress.
 2. The check stays in progress until `ci / passed` from GitHub Actions has finished on that commit.
@@ -49,6 +49,7 @@ The reviewer never uses the `neutral` or `skipped` results, because GitHub count
 
 - An error or a timeout keeps the check in progress, and the next poll tries again. The third failed attempt at the same head and target fails the check and posts no review. So does the first one when `state.json` cannot be changed, because it cannot be counted.
 - A review that ends in an exception does not stop the others. The poll leaves that pull request out until it gets a new head commit, and `status` names it. At its end the poll exits with a failure, and the next one takes the pull request again.
+- An exception while a round lists pull requests, reads the state or is recorded does not stop the running reviews either. That round starts nothing more, the next one tries again, and the poll exits with a failure at its end.
 - A job folder that cannot be deleted is logged. A finished review still counts, and an error that came first stays the reason.
 - When a poll or a `review` by hand is stopped, by `setup`, a shutdown, Ctrl-C or a closed terminal, it ends every Claude session it started. After a forced kill (SIGKILL) it cannot, and a session then ends at its own turn limit.
 - A Claude plan limit keeps the check in progress and starts no review for 30 minutes. Reviews that already run may finish. It does not count as an attempt. If the pause cannot be saved in `state.json`, the next review asks Claude again.
@@ -139,7 +140,7 @@ Setup writes a launcher to `~/Library/Application Support/claude-reviewer/bin/cl
 | `~/Library/Application Support/claude-reviewer/state.json` | Paused or not, the last round of the poll, failed attempts and overloads, any wait for Claude |
 | `~/Library/Application Support/claude-reviewer/state.lock` | The lock of `state.json` |
 | `~/Library/LaunchAgents/com.paramorph.claude-reviewer.plist` | The LaunchAgent |
-| `~/Library/Logs/claude-reviewer/poll.log` | One line per event, with IDs only. The line about a review that ended in an exception also has the message and the place in the code. A line about a review starts with its pull request, for example `paramorph-core#12`. A lock that the disk does not release is logged under the name of its file, for example `state.lock`, and a job folder that stays under its own name |
+| `~/Library/Logs/claude-reviewer/poll.log` | One line per event, with IDs only. A line about an exception also has the message and the place in the code. A line about a review starts with its pull request, for example `paramorph-core#12`. A lock that the disk does not release is logged under the name of its file, for example `state.lock`, and a job folder that stays under its own name |
 | Keychain item `claude-reviewer` | The App key |
 
 ### When a lock stays

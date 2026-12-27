@@ -11,7 +11,7 @@ import { ROUND_INTERVAL_MILLISECONDS } from "../../../../services/review/reviewP
 import { fail, type Result, succeed } from "../../../../utils/result.ts";
 import { aPullRequest, aRepository, BASE_COMMIT, NEW_BASE_COMMIT, NEW_HEAD_COMMIT } from "../../../fakes/builders.ts";
 import { FakeGateway } from "../../../fakes/fakeGateway.ts";
-import { aRecordingLock, aReviewWorld, aStateStore, createLocks, FakeClaude, limitStateReads, takeAnyLock } from "../../../fakes/fakeServices.ts";
+import { aRecordingLock, aReviewWorld, aStateStore, createLocks, FakeClaude, limitWaits, takeAnyLock } from "../../../fakes/fakeServices.ts";
 
 // A stack frame in one of the reviewer's own files.
 const OWN_FRAME = `at readState (${new URL("../../../../services/state/stateStore.ts", import.meta.url).href}:1:2)`;
@@ -104,10 +104,10 @@ async function preparePoll(numbers: number[], overrides: Partial<PollServices> =
             repositories: [world.gateway.repository],
             reviewLimit: SMALL_REVIEW_LIMIT,
             reviewServicesFor: () => world.services,
-            sleep: clock.sleep,
+            sleep: limitWaits(clock.sleep),
             ...overrides,
         };
-        const runningPoll = pollRepositories({ ...services, loadState: limitStateReads(services.loadState) });
+        const runningPoll = pollRepositories(services);
         await letEverythingRun();
         return { waitForEnd: () => runningPoll };
     };
@@ -528,8 +528,70 @@ test("a round that cannot be recorded lets the running reviews finish", async ()
     const { waitForEnd } = await start();
 
     await claude.end(1);
-    await waitForEnd();
 
+    assert.deepEqual(await waitForEnd(), { hasFailed: false, summary: "polled every repo; reviews running: 0" });
+    assert.equal(gateway.postedReviews.length, 1);
+});
+
+/** @returns A poll at work on pull request 1, whose second round throws while it lists pull requests. */
+async function startPollThatThrowsInListing() {
+    const world = await preparePoll([1]);
+    const startedPoll = await world.start();
+    const listOpenPullRequests = world.gateway.listOpenPullRequests;
+    world.gateway.listOpenPullRequests = async () => {
+        world.gateway.listOpenPullRequests = listOpenPullRequests;
+        throw new Error("a bug");
+    };
+    world.open(2);
+    await world.clock.advance(ROUND_INTERVAL_MILLISECONDS);
+    return { ...world, ...startedPoll };
+}
+
+test("a round that throws while it lists pull requests starts nothing more and says so", async () => {
+    const { claude, state } = await startPollThatThrowsInListing();
+
+    assert.deepEqual(claude.runningNumbers, [1]);
+    assert.equal(state.lastPollSummary, "started nothing more: an exception, see the log; reviews running: 1");
+});
+
+test("a round that throws while it lists pull requests logs the exception", async () => {
+    const { logger } = await startPollThatThrowsInListing();
+
+    assert.ok(logger.lines.some((line) => line.startsWith("error the start of reviews ended in an exception: a bug (at ")));
+});
+
+test("a poll whose round threw lets the running reviews finish, and then fails", async () => {
+    const { claude, gateway, waitForEnd } = await startPollThatThrowsInListing();
+
+    await claude.end(1);
+    await claude.end(2);
+
+    assert.deepEqual(await waitForEnd(), { hasFailed: true, summary: "polled every repo; reviews running: 0" });
+    assert.equal(gateway.postedReviews.length, 2);
+});
+
+/** @returns A poll at work on pull request 1, in which every record of a round throws. */
+async function startPollThatThrowsInRecord() {
+    const world = await preparePoll([1], {
+        recordRound: async () => {
+            throw new Error("a bug");
+        },
+    });
+    return { ...world, ...(await world.start()) };
+}
+
+test("a round whose record throws logs the exception", async () => {
+    const { logger } = await startPollThatThrowsInRecord();
+
+    assert.ok(logger.lines.some((line) => line.startsWith("error the record of the round ended in an exception: a bug (at ")));
+});
+
+test("a poll whose record throws lets the running reviews finish, and then fails", async () => {
+    const { claude, gateway, waitForEnd } = await startPollThatThrowsInRecord();
+
+    await claude.end(1);
+
+    assert.deepEqual(await waitForEnd(), { hasFailed: true, summary: "polled every repo; reviews running: 0" });
     assert.equal(gateway.postedReviews.length, 1);
 });
 

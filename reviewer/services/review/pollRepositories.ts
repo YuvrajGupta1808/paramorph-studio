@@ -6,7 +6,7 @@ import type { ReviewGateway } from "../../models/reviewGateway.ts";
 import type { Clock } from "../../utils/clock.ts";
 import { logUntakenLock } from "../../utils/fileLock.ts";
 import { type Logger, logIfFailed, withName } from "../../utils/logger.ts";
-import { type Result, succeed } from "../../utils/result.ts";
+import { fail, type Result, succeed } from "../../utils/result.ts";
 import { isWaitInForce } from "../state/isWaitInForce.ts";
 import { needsReview } from "./needsReview.ts";
 import { type PooledPullRequest, type PooledReview, ReviewPool, ROUND_INTERVAL_MILLISECONDS } from "./reviewPool.ts";
@@ -30,7 +30,7 @@ export interface PollServices {
 
 /** What one poll did. */
 export interface PollReport {
-    /** True when a review ended in an exception, or when the state could not be read at the end. */
+    /** True when a review or a part of a round ended in an exception, or when the state could not be read at the end. */
     hasFailed: boolean;
     summary: string;
 }
@@ -139,11 +139,30 @@ async function startReviews(services: PollServices, pool: ReviewPool): Promise<R
     return stopReason;
 }
 
+// An exception here is a bug, and it must not end the reviews that run.
+async function tryStartReviews(services: PollServices, pool: ReviewPool): Promise<Result<string | null>> {
+    try {
+        return await startReviews(services, pool);
+    } catch (error) {
+        pool.recordException("the start of reviews", error);
+        return fail("unavailable", "an exception, see the log");
+    }
+}
+
 function describeRound(stopReason: Result<string | null>, { leftOutNames, runningCount }: ReviewPool): string {
     const reason = stopReason.isOk ? stopReason.value : stopReason.error.message;
     const workPhrase = reason === null ? "polled every repo" : `started nothing more: ${reason}`;
     const leftOutPhrase = leftOutNames.length === 0 ? "" : `; left out after an exception: ${leftOutNames.join(", ")}`;
     return `${workPhrase}${leftOutPhrase}; reviews running: ${runningCount}`;
+}
+
+// A round that cannot be recorded must not end the reviews that run.
+async function tryRecordRound(summary: string, services: PollServices, pool: ReviewPool): Promise<void> {
+    try {
+        logIfFailed(services.logger, await services.recordRound(summary), "record the round");
+    } catch (error) {
+        pool.recordException("the record of the round", error);
+    }
 }
 
 async function waitForNextRound(reviewEnd: Promise<void>, services: PollServices): Promise<void> {
@@ -154,8 +173,8 @@ async function waitForNextRound(reviewEnd: Promise<void>, services: PollServices
 
 /**
  * Runs one poll: rounds that start reviews in every repo, until no review runs. A round starts
- * nothing while the reviewer is paused or waits for Claude, or when the state cannot be read,
- * and running reviews finish.
+ * nothing while the reviewer is paused or waits for Claude, or when the state cannot be read, and
+ * nothing more after an exception. Running reviews finish.
  * @param services GitHub per repo, the state, the lock of each head commit, the clock and the logger.
  * @returns What the last round did, and whether the poll failed.
  */
@@ -163,11 +182,10 @@ export async function pollRepositories(services: PollServices): Promise<PollRepo
     const pool = new ReviewPool(services.clock, services.logger, services.reviewLimit);
     for (;;) {
         const reviewEnd = pool.nextEnd;
-        const stopReason = await startReviews(services, pool);
+        const stopReason = await tryStartReviews(services, pool);
         const { runningCount } = pool;
         const summary = describeRound(stopReason, pool);
-        // A round that cannot be recorded must not end the reviews that run.
-        logIfFailed(services.logger, await services.recordRound(summary), "record the round");
+        await tryRecordRound(summary, services, pool);
         if (runningCount === 0) {
             return { hasFailed: pool.hasFailed || !stopReason.isOk, summary };
         }

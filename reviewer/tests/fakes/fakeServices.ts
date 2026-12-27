@@ -104,23 +104,24 @@ export function aStateStore(stateFile: string, lockFile: string, sleep: Sleep = 
     return new StateStore(stateFile, fixedClock, () => waitForFileLock(() => takeFileLock(lockFile), sleep));
 }
 
-// More reads than any poll in a test needs.
-const STATE_READ_LIMIT = 100;
+// More waits than any poll in a test needs.
+const WAIT_LIMIT = 100;
 
 /**
- * Limits how often a poll reads the state, so a poll without an end fails its test. The time limit of
- * `npm test` cannot stop such a poll: with these fakes it never lets a timer run.
- * @param loadState Reads the state.
- * @returns The same reader, which throws after too many reads.
+ * Limits how often a poll waits for its next round, so a poll without an end fails its test. The time
+ * limit of `npm test` cannot stop such a poll: with these fakes it never lets a timer run.
+ * @param sleep Waits between two rounds.
+ * @returns The same wait, which throws after too many calls. It throws at once instead of rejecting, because
+ *     the poll takes whatever ends first and would never see a late rejection.
  */
-export function limitStateReads(loadState: PollServices["loadState"]): PollServices["loadState"] {
-    let readCount = 0;
-    return async () => {
-        readCount += 1;
-        if (readCount > STATE_READ_LIMIT) {
+export function limitWaits(sleep: PollServices["sleep"]): PollServices["sleep"] {
+    let waitCount = 0;
+    return (milliseconds, signal) => {
+        waitCount += 1;
+        if (waitCount > WAIT_LIMIT) {
             throw new Error("the poll does not end");
         }
-        return loadState();
+        return sleep(milliseconds, signal);
     };
 }
 

@@ -8,7 +8,7 @@ import type { CommitLocker } from "../../../../services/review/reviewPullRequest
 import { fail, succeed } from "../../../../utils/result.ts";
 import { aPullRequest, aRepository, BASE_COMMIT, HEAD_COMMIT, NEW_BASE_COMMIT, NEW_HEAD_COMMIT } from "../../../fakes/builders.ts";
 import { FakeGateway } from "../../../fakes/fakeGateway.ts";
-import { aRecordingLock, aReviewWorld, createLocks, type FakeReviewWorld, fixedClock, limitStateReads, takeAnyLock } from "../../../fakes/fakeServices.ts";
+import { aRecordingLock, aReviewWorld, createLocks, type FakeReviewWorld, fixedClock, limitWaits, takeAnyLock } from "../../../fakes/fakeServices.ts";
 
 const FIRST_AND_SECOND = [aPullRequest(), aPullRequest({ headCommitId: NEW_HEAD_COMMIT, number: 13 })];
 const IDLE_STATE: ReviewerState = { attempts: {}, lastPollFinishedAt: null, lastPollSummary: null, limitedUntil: null, paused: false };
@@ -35,13 +35,13 @@ function poll(
         clock: fixedClock,
         commitLockerFor: () => lockCommit,
         gatewayFor: () => world.gateway,
-        loadState: limitStateReads(async () => succeed({ ...state, limitedUntil: world.ledger.limitedUntil?.toISOString() ?? state.limitedUntil })),
+        loadState: async () => succeed({ ...state, limitedUntil: world.ledger.limitedUntil?.toISOString() ?? state.limitedUntil }),
         logger: world.logger,
         recordRound,
         repositories: [REPOSITORY],
         reviewServicesFor: () => world.services,
         // Each review here ends by itself, so no round has to start by time.
-        sleep: () => new Promise(() => undefined),
+        sleep: limitWaits(() => new Promise(() => undefined)),
     });
 }
 
