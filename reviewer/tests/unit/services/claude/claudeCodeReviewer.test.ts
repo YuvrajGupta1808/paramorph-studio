@@ -23,11 +23,11 @@ function successOutput(structuredOutput: unknown): string {
 /** @returns The review of a Claude Code run that ended this way. */
 function reviewRun(outcome: Partial<ProcessOutcome>) {
     const reviewer = new ClaudeCodeReviewer({ claudePath: "/claude", parentEnvironment: {}, runProcess: async () => aProcessOutcome(outcome), timeoutMilliseconds: 1 });
-    return reviewer.review("", "/", CHANGED);
+    return reviewer.review("", "/", CHANGED, "max");
 }
 
 test("Claude Code runs restricted, in safe mode, read-only, with no MCP servers and no saved session", () => {
-    const commandArguments = claudeArguments();
+    const commandArguments = claudeArguments("max");
 
     for (const flag of ["-p", "--restricted", "--safe-mode", "--strict-mcp-config", "--no-session-persistence"]) {
         assert.ok(commandArguments.includes(flag), flag);
@@ -37,6 +37,30 @@ test("Claude Code runs restricted, in safe mode, read-only, with no MCP servers 
         ["--tools", "--permission-mode", "--output-format", "--model", "--effort", "--max-turns"].map(valueOf),
         ["Read,Grep,Glob", "dontAsk", "json", "claude-opus-5-6", "max", "60"],
     );
+});
+
+test("Claude Code runs at the effort that the review asks for", async () => {
+    const efforts = ["max", "xhigh"] as const;
+    const passedEfforts: (string | undefined)[] = [];
+    const runProcess = async ({ arguments: commandArguments }: ProcessRequest) => {
+        passedEfforts.push(commandArguments[commandArguments.indexOf("--effort") + 1]);
+        return aProcessOutcome();
+    };
+    const reviewer = new ClaudeCodeReviewer({ claudePath: "/claude", parentEnvironment: {}, runProcess, timeoutMilliseconds: 1 });
+
+    for (const effort of efforts) {
+        await reviewer.review("", "/", CHANGED, effort);
+    }
+
+    assert.deepEqual(passedEfforts, efforts);
+});
+
+test("the message of a timeout names the effort", async () => {
+    const reviewer = new ClaudeCodeReviewer({ claudePath: "/claude", parentEnvironment: {}, runProcess: async () => aProcessOutcome({ isTimedOut: true }), timeoutMilliseconds: 1 });
+
+    const review = await reviewer.review("", "/", CHANGED, "xhigh");
+
+    assert.equal(!review.isOk && review.error.message, "Claude Code ran past its time limit at xhigh effort");
 });
 
 test("no GitHub token or API key reaches Claude Code", () => {
@@ -57,7 +81,7 @@ test("the prompt goes on standard input and Claude runs in the job's parent fold
         timeoutMilliseconds: 1000,
     });
 
-    const review = await reviewer.review("the prompt", "/job-parent", CHANGED);
+    const review = await reviewer.review("the prompt", "/job-parent", CHANGED, "max");
 
     assert.equal(review.isOk, true);
     assert.equal(requests[0]?.input, "the prompt");
@@ -68,7 +92,7 @@ test("the prompt goes on standard input and Claude runs in the job's parent fold
 test("usage adds up every model's tokens", async () => {
     const review = await reviewRun({ standardOutput: successOutput({ findings: [], notJudged: [] }) });
 
-    assert.deepEqual(review.isOk && review.value.usage, { costUsd: 0.25, durationMilliseconds: 1500, inputTokens: 35, outputTokens: 7, turnCount: 3 });
+    assert.deepEqual(review.isOk && review.value.usage, { costUsd: 0.25, durationMilliseconds: 1500, effort: "max", inputTokens: 35, outputTokens: 7, turnCount: 3 });
 });
 
 test("a timeout, a plan limit and a failed run are failures, never findings", async () => {
@@ -82,7 +106,7 @@ test("a timeout, a plan limit and a failed run are failures, never findings", as
 
     for (const outcome of outcomes) {
         const reviewer = new ClaudeCodeReviewer({ claudePath: "/claude", parentEnvironment: {}, runProcess: async () => outcome, timeoutMilliseconds: 1 });
-        const review = await reviewer.review("", "/", CHANGED);
+        const review = await reviewer.review("", "/", CHANGED, "max");
         categories.push(review.isOk ? "ok" : review.error.category);
     }
 
@@ -103,7 +127,7 @@ test("a run that printed an answer and then crashed or was killed never counts",
 
     for (const exitCode of [1, 137, null]) {
         const reviewer = new ClaudeCodeReviewer({ claudePath: "/claude", parentEnvironment: {}, runProcess: async () => aProcessOutcome({ exitCode, standardOutput: answer }), timeoutMilliseconds: 1 });
-        const review = await reviewer.review("", "/", CHANGED);
+        const review = await reviewer.review("", "/", CHANGED, "max");
         categories.push(review.isOk ? "ok" : review.error.category);
     }
 
@@ -125,7 +149,7 @@ test("each of Claude Code's limit messages pauses the review instead of failing 
     for (const message of messages) {
         const output = JSON.stringify({ is_error: true, result: message, subtype: "success", type: "result" });
         const reviewer = new ClaudeCodeReviewer({ claudePath: "/claude", parentEnvironment: {}, runProcess: async () => aProcessOutcome({ exitCode: 1, standardOutput: output }), timeoutMilliseconds: 1 });
-        const review = await reviewer.review("", "/", CHANGED);
+        const review = await reviewer.review("", "/", CHANGED, "max");
         categories.push(review.isOk ? "ok" : review.error.category);
     }
 
