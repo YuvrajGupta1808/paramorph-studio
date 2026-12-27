@@ -1025,11 +1025,11 @@ test("a finished review that cannot be posted counts as a failed attempt", async
 });
 
 /** @returns The fakes after a review with one finding, for which GitHub's file list could not be read. */
-async function reviewWithoutFileList() {
+async function reviewWithoutFileList(request: Partial<ReviewRequest> = {}) {
     const world = worldWith();
     world.gateway.failures.set("listChangedFiles", { category: "unavailable", message: "GitHub is down" });
     useClaude(world, new FakeClaude({ findings: [aFinding()], notJudged: [] }));
-    await review(world);
+    await review(world, request);
     return world;
 }
 
@@ -1043,6 +1043,12 @@ test("a review whose file list cannot be read counts as a failed attempt at its 
     const world = await reviewWithoutFileList();
 
     assert.deepEqual([...world.ledger.attempts], [[attemptKeyOf(world.gateway.repository, aPullRequest()), 1]]);
+});
+
+test("a dry run whose file list cannot be read counts no attempt", async () => {
+    const { ledger } = await reviewWithoutFileList({ isDryRun: true });
+
+    assert.equal(ledger.attempts.size, 0);
 });
 
 test("a head that moves while the file list is read gets the only review", async () => {
