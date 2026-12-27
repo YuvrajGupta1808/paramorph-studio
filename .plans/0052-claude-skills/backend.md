@@ -1,8 +1,10 @@
 # Backend: Paramorph Code Reviewer
 
-## Today
+## Before this plan
 
-`reviewer/services/claude/reviewPrompt.ts` knows a plan only as one file in `.plans/`. Its exception for text that instructs an AI covers `CLAUDE.md`, `.claude/` and prompts in code, but not a skill's source in `paramorph-skills`, and it does not say whether a `.claude/` folder deeper in the repo counts.
+`reviewer/services/claude/reviewPrompt.ts` knew a plan only as one file in `.plans/`. Its exception for text that instructs an AI covered `CLAUDE.md`, `.claude/` and prompts in code, but not a skill's source in `paramorph-skills`, and it did not say whether a `.claude/` folder deeper in the repo counts. The first part of pull request 1 changed that.
+
+## Today
 
 `claudeCodeReviewer.ts` starts Claude Code with flags that keep out every skill, hook and setting of the repo it reads. A unit test checks that `--restricted`, `--safe-mode` and `--strict-mcp-config` are passed. No test shows yet that nothing gets in.
 

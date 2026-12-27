@@ -52,7 +52,7 @@ In `standards/scripts/tests/run.sh`: the refresh, the empty submodule, the right
 
 With Claude Code itself, tried with version 2.1.358 and `claude -p`: a commit with a finding and a push without a mark are refused, also from a subagent, in a worktree and in a submodule. This holds after a session is resumed or compacted, and the setting is there only once.
 
-By hand, before the merge of 4: a new session in this repo and a desktop session show the path of the copy with `git config core.hooksPath`.
+By hand, before the merge of 4: in a test clone whose `refs/remotes/origin/develop` is set to the branch of 4, a new session in the terminal and one in the desktop app show the path of the copy with `git config core.hooksPath`. After the merge of 4 and a `git fetch`, a new session in this repo shows it too.
 
 ## What can go wrong
 

@@ -46,7 +46,7 @@ The repo `paramorph-skills` holds the skills `pre-commit`, `review-plan` and `wr
 - [ ] 1. `paramorph-studio`, in two pull requests. See [backend](backend.md)
   - [x] The reviewer knows plan folders and the skills repo
   - [ ] A test shows that a review loads no skill
-- [ ] 2. `paramorph-skills`: the shared files, then `CLAUDE.md`, as in "Adding a repo". Without a `CLAUDE.md` the reviewer judges nothing there
+- [x] 2. `paramorph-skills`: the shared files, then `CLAUDE.md`, as in "Adding a repo". Without a `CLAUDE.md` the reviewer judged nothing there
 - [ ] 3. `paramorph-skills`: the skill `pre-commit` with its scripts, its hooks and the settings that switch them on
 - [ ] 4. `paramorph-studio`: the submodule, its row in the README and its place in the reviewer's test, and the sync of the skills, the hooks and the settings
 - [ ] 5. `paramorph-skills`: the skill `review-plan`
@@ -54,7 +54,7 @@ The repo `paramorph-skills` holds the skills `pre-commit`, `review-plan` and `wr
 - [ ] 7. `paramorph-studio`: the last two skills through the sync
 - [ ] 8. `paramorph-studio`: this plan moves to the archive, once the weekly sync has brought the hooks to all repos
 
-1 and 2 do not wait for each other. 3 is built meanwhile and opened once both are merged and the reviewer is set up again. The other repos get everything with the weekly sync, paramorph-studio's `main` first.
+3 is built meanwhile as a draft. It goes to the reviewer once the first part of 1 is merged and the reviewer is set up again. The other repos get everything with the weekly sync, paramorph-studio's `main` first.
 
 ## Done when
 
