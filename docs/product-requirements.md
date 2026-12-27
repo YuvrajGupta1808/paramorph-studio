@@ -225,7 +225,7 @@ The third column says by which release each row is due. All three due dates fall
 
 **The Google setup is written as code.** Every server, database and setting on Google Cloud should come from files in a repo, so the whole setup can be rebuilt from them.
 
-- **Open source license:** Chili3D is under the [AGPL](https://choosealicense.com/licenses/agpl-3.0/), so anyone who uses a changed version online must be offered its source. This is a reading of the license, not legal advice. Of Paramorph’s repos, only `app` stays under it. On Dec 27, 2026, the [MIT license](../LICENSE) was chosen for all the others. The sync of the shared files brings it to every linked repo but `app`.
+- **Open source license:** Chili3D is under the [AGPL](https://choosealicense.com/licenses/agpl-3.0/), so anyone who uses a changed version online must be offered its source. This is a reading of the license, not legal advice. Of Paramorph’s repos, only `app` stays under it. On Dec 27, 2026, the [MIT license](../LICENSE) was chosen for all the others. The sync of the shared files brings it to every linked repo but `app`. Code from Chili3D stays in `app`, because it can’t be put under MIT.
 - **Sketch solver:** the part that solves sketch constraints isn’t open source. Its license allows free use only inside Chili3D and apps based on it.
 - **The checker isn’t fully independent:** it will use the same geometry engine as the app, Open CASCADE 8.0.1, so one engine fault could fool both. CHK-4 exists because that engine failed on nearly identical shapes on Dec 21, 2026.
 - **Imported parts have no history:** Paramorph changes their shape, but can’t give them editable steps.

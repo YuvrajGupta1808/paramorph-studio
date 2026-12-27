@@ -218,20 +218,28 @@ test_attribution_policy() {
 
 # --- sync-standards.sh -------------------------------------------------------
 
-# Builds a copy of the parent repo with one submodule, "child", that has the old
-# AGENTS.md layout, notes above the managed block and CLAUDE.md as a link to it,
-# SECURITY.md still at its root, and .coderabbit.yaml, which left the standard.
-new_studio_with_legacy_child() {
+# Builds a copy of the parent repo with one empty submodule of this name.
+new_studio_with_submodule() {
+    local name="$1"
     local studio
     studio="$(new_repository)"
     cp -R "${STANDARDS_DIRECTORY}" "${studio}/"
-    mkdir -p "${studio}/child"
-    git config --file "${studio}/.gitmodules" submodule.child.path child
-    git config --file "${studio}/.gitmodules" submodule.child.url https://github.com/example/child.git
-    git -C "${studio}/child" init --quiet
+    git config --file "${studio}/.gitmodules" "submodule.${name}.path" "${name}"
+    git config --file "${studio}/.gitmodules" "submodule.${name}.url" "https://github.com/example/${name}.git"
+    git init --quiet "${studio}/${name}"
+    echo "${studio}"
+}
+
+# Builds a copy of the parent repo with one submodule, "child", that has the old
+# AGENTS.md layout, notes above the managed block and CLAUDE.md as a link to it,
+# SECURITY.md still at its root, another license, and .coderabbit.yaml, which left the standard.
+new_studio_with_legacy_child() {
+    local studio
+    studio="$(new_studio_with_submodule child)"
     printf '# child\n\nChild-only note.\n\n<!-- paramorph-standards:start -->\nold rules\n<!-- paramorph-standards:end -->\n' \
         > "${studio}/child/AGENTS.md"
     ln -s AGENTS.md "${studio}/child/CLAUDE.md"
+    echo "Another license" > "${studio}/child/LICENSE"
     echo "# Security" > "${studio}/child/SECURITY.md"
     echo "reviews: {}" > "${studio}/child/.coderabbit.yaml"
     echo "${studio}"
@@ -254,6 +262,7 @@ test_sync_agent_file() {
     assert_equals "the sync removes SECURITY.md from the root" "absent" "$(path_state "${studio}/child/SECURITY.md")"
     assert_equals "the sync writes SECURITY.md into .github" "present" "$(path_state "${studio}/child/.github/SECURITY.md")"
     assert_equals "the sync removes a file that left the standard" "absent" "$(path_state "${studio}/child/.coderabbit.yaml")"
+    assert_equals "the sync replaces another license" "$(cat "${STANDARDS_DIRECTORY}/sync-to-non-forks/LICENSE")" "$(cat "${studio}/child/LICENSE")"
     assert_equals "the check passes after the sync" "${EXIT_PASS}" "$(sync_exit_code "${studio}" --check)"
 
     touch "${studio}/child/.coderabbit.yaml"
@@ -262,11 +271,7 @@ test_sync_agent_file() {
 
 test_sync_fork_license() {
     local studio
-    studio="$(new_repository)"
-    cp -R "${STANDARDS_DIRECTORY}" "${studio}/"
-    git config --file "${studio}/.gitmodules" submodule.app.path app
-    git config --file "${studio}/.gitmodules" submodule.app.url https://github.com/example/app.git
-    git init --quiet "${studio}/app"
+    studio="$(new_studio_with_submodule app)"
     echo "The fork's own license" > "${studio}/app/LICENSE"
 
     bash "${studio}/standards/scripts/sync-standards.sh" > /dev/null
@@ -279,11 +284,8 @@ test_sync_fork_license() {
 # active plan and an archived one beside the archive's .gitkeep.
 new_studio_with_archived_plan() {
     local studio
-    studio="$(new_repository)"
-    cp -R "${STANDARDS_DIRECTORY}" "${studio}/"
+    studio="$(new_studio_with_submodule child)"
     mkdir -p "${studio}/.plans/archive" "${studio}/child/.plans/archive"
-    git config --file "${studio}/.gitmodules" submodule.child.path child
-    git config --file "${studio}/.gitmodules" submodule.child.url https://github.com/example/child.git
     touch "${studio}/.plans/archive/.gitkeep" "${studio}/child/.plans/archive/.gitkeep"
     echo "# Proof score" > "${studio}/child/.plans/0013-proof-score.md"
     echo "# Upload" > "${studio}/child/.plans/archive/0012-upload.md"
