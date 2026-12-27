@@ -38,7 +38,7 @@ test("the author's text sits inside fences it cannot close", () => {
 });
 
 test("the reviewer's own comments are left out of the prompt", () => {
-    const prompt = promptWith("", [{ author: "paramorph-claude-reviewer[bot]", body: "Earlier review text.", isFromReviewer: true }]);
+    const prompt = promptWith("", [{ author: "paramorph-code-reviewer[bot]", body: "Earlier review text.", isFromReviewer: true }]);
 
     assert.doesNotMatch(prompt, /Earlier review text/);
 });

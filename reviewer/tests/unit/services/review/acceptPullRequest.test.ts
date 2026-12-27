@@ -68,7 +68,7 @@ test("accept posts an approving review of the head commit that says who accepted
 
     const posted = gateway.postedReviews.map(({ pullRequestNumber, review }) => [pullRequestNumber, review.commitId, review.event]);
     assert.deepEqual(posted, [[PULL_REQUEST_NUMBER, HEAD_COMMIT, "APPROVE"]]);
-    assert.match(gateway.postedReviews[0]?.review.body ?? "", /^## Claude reviewer: Accepted by the owner\n\nThe owner accepted head a{7} by hand/);
+    assert.match(gateway.postedReviews[0]?.review.body ?? "", /^## Paramorph Code Reviewer: accepted by the owner\n\nThe owner accepted head a{7} by hand/);
 });
 
 test("accept passes no check when its review cannot be posted", async () => {
@@ -92,12 +92,12 @@ test("accept says that its review is posted when the check cannot be passed", as
 
 for (const [situation, reviews, shown] of [
     ["no review of the commit exists", [], "no review of this commit yet"],
-    ["the newest review waits for the owner", ["Approved", "Waiting for the owner"], "Waiting for the owner"],
+    ["the newest review waits for the owner", ["approved", "waiting for the owner"], "waiting for the owner"],
 ] as const) {
     test(`accept shows what the reviewer says when ${situation}`, async () => {
         const { accept, gateway, terminal } = anAccept();
         for (const headline of reviews) {
-            await gateway.postReview(PULL_REQUEST_NUMBER, { body: `## Claude reviewer: ${headline}\n\n- A reason.`, commitId: HEAD_COMMIT, event: "COMMENT" });
+            await gateway.postReview(PULL_REQUEST_NUMBER, { body: `## Paramorph Code Reviewer: ${headline}\n\n- A reason.`, commitId: HEAD_COMMIT, event: "COMMENT" });
         }
 
         await accept();

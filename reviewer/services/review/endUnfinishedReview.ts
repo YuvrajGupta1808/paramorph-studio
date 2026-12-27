@@ -3,9 +3,11 @@ import type { ReviewGateway } from "../../models/reviewGateway.ts";
 import { type Result, succeed } from "../../utils/result.ts";
 import { formatReviewHeading, readReviewHeadline } from "./reviewHeading.ts";
 
+const CHECK_TITLE = "The review could not finish";
 // The error stays in the log, because it can name things that do not belong on a public page.
 const EXPLANATION = "Nothing was decided about this commit. The reviewer's log has the error. Run `review` on this pull request to try again, or push a new commit.";
-const HEADLINE = "The review could not finish";
+// Written the way readReviewHeadline returns it, or every poll would post this review again.
+const HEADLINE = "the review could not finish";
 
 async function postOnce(gateway: ReviewGateway, { headCommitId, number }: PullRequest): Promise<Result<void>> {
     const latest = await gateway.readLatestReview(number, headCommitId);
@@ -29,5 +31,5 @@ async function postOnce(gateway: ReviewGateway, { headCommitId, number }: PullRe
  */
 export async function endUnfinishedReview(gateway: ReviewGateway, pullRequest: PullRequest, checkId: number, checkSummary: string): Promise<Result<void>> {
     const posted = await postOnce(gateway, pullRequest);
-    return posted.isOk ? gateway.completeCheck(checkId, "failure", { summary: checkSummary, title: HEADLINE }, pullRequest.url) : posted;
+    return posted.isOk ? gateway.completeCheck(checkId, "failure", { summary: checkSummary, title: CHECK_TITLE }, pullRequest.url) : posted;
 }

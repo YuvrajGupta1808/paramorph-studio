@@ -14,6 +14,7 @@ import { clearFailureCounts, endWhenOutOfAttempts, type FailedReview, handleFail
 import { CLOSED_TITLE, needsReview } from "./needsReview.ts";
 import { type PlacedFindings, placeFindings } from "./placeFindings.ts";
 import { isSameSnapshot, readSnapshot } from "./pullRequestSnapshot.ts";
+import { summarizeReading } from "./readingSummary.ts";
 import type { ReviewLedger } from "./reviewLedger.ts";
 import { buildReviewReport, type ReviewReport } from "./reviewReport.ts";
 
@@ -165,18 +166,12 @@ async function assessAndPublish(services: ReviewServices, snapshot: PullRequestS
     if (assessment.value === null) {
         return { kind: "waiting-for-ci" };
     }
-    const { findings } = assessment.value;
-    const report = buildReviewReport({
-        baseBranch: snapshot.pullRequest.baseBranch,
-        baseCommitId: snapshot.baseCommitId,
-        decision: assessment.value.decision,
-        headCommitId: snapshot.pullRequest.headCommitId,
-        notJudged: findings?.notJudged ?? [],
-        placedFindings: await placeOnDiff(services, snapshot.pullRequest.number, findings?.findings ?? []),
-        usage: assessment.value.usage,
-    });
+    const { decision, findings, usage } = assessment.value;
+    services.logger.info(summarizeReading(snapshot, usage));
+    const placedFindings = await placeOnDiff(services, snapshot.pullRequest.number, findings?.findings ?? []);
+    const report = buildReviewReport({ decision, findings: findings === null ? null : { ...placedFindings, notJudged: findings.notJudged } });
     if (checkId === null) {
-        return { decision: assessment.value.decision, kind: "decided", report, usage: assessment.value.usage };
+        return { decision, kind: "decided", report, usage };
     }
     return publish(services, snapshot, checkId, assessment.value, report);
 }

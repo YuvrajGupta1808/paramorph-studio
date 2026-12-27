@@ -55,7 +55,7 @@ const RAW_MEDIA_TYPE = "application/vnd.github.raw+json";
 const REFUSED_CATEGORIES: readonly ErrorCategory[] = ["not-found", "rejected"];
 const REVIEW_PERMISSIONS: TokenPermissions = { checks: "write", contents: "read", pull_requests: "write" };
 const REVIEW_POST_LIMIT = 3;
-const REVIEWER_CHECK_NAME = "Claude reviewer";
+const REVIEWER_CHECK_NAME = "Paramorph Code Reviewer";
 const STANDARDS_BRANCH = "main";
 const STANDARDS_PERMISSIONS: TokenPermissions = { contents: "read" };
 
@@ -234,7 +234,8 @@ export class GitHubReviewGateway implements ReviewGateway {
     }
 
     async readLatestReviewerCheck(commitId: string): Promise<Result<ReviewerCheck | null>> {
-        return this.#readLatestCheck(commitId, REVIEWER_CHECK_NAME, this.#options.appId);
+        // Without a name: the App creates no other check, and those from before the rename have its old name.
+        return this.#readLatestCheck(commitId, `app_id=${this.#options.appId}`);
     }
 
     async readMergeBase(baseCommitId: string, headCommitId: string): Promise<Result<string>> {
@@ -243,7 +244,7 @@ export class GitHubReviewGateway implements ReviewGateway {
     }
 
     async readPipelineState(commitId: string): Promise<Result<PipelineState>> {
-        const check = await this.#readLatestCheck(commitId, PIPELINE_CHECK_NAME, String(GITHUB_ACTIONS_APP_ID));
+        const check = await this.#readLatestCheck(commitId, `app_id=${GITHUB_ACTIONS_APP_ID}&check_name=${encodeURIComponent(PIPELINE_CHECK_NAME)}`);
         return check.isOk ? succeed(pipelineStateOf(check.value)) : check;
     }
 
@@ -273,8 +274,8 @@ export class GitHubReviewGateway implements ReviewGateway {
         return this.#discard(this.#send({ body: { output, status: "in_progress" }, method: "PATCH", path: `${this.#prefix}/check-runs/${checkId}` }));
     }
 
-    async #readLatestCheck(commitId: string, checkName: string, appId: string): Promise<Result<ReviewerCheck | null>> {
-        const query = `check_name=${encodeURIComponent(checkName)}&app_id=${appId}&filter=all&per_page=${PAGE_SIZE}`;
+    async #readLatestCheck(commitId: string, filter: string): Promise<Result<ReviewerCheck | null>> {
+        const query = `${filter}&filter=all&per_page=${PAGE_SIZE}`;
         const runs = await this.#send({ method: "GET", path: `${this.#prefix}/commits/${commitId}/check-runs?${query}` });
         return runs.isOk ? succeed(parseLatestCheckRun(runs.value)) : runs;
     }
