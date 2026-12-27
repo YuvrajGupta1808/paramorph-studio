@@ -73,7 +73,7 @@ async function commitCase(directory: string, dryRunCase: DryRunCase, placeholder
  * @param agentFile The text of CLAUDE.md on the target branch.
  * @param cases The planted changes.
  * @param placeholders Values that fill {{NAME}} in fixture files, appended texts and link targets.
- * @returns The repo's commits.
+ * @returns The repo's commits. Throws when a git command fails, or when a placeholder has no value.
  */
 export async function buildDryRunRepository(
     directory: string,
