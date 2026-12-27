@@ -30,7 +30,7 @@ The repo `paramorph-skills` holds the skills `pre-commit`, `review-plan` and `wr
 | --- | --- |
 | [Skills](skills.md) | Three new skills in `paramorph-skills` |
 | [Infra](infra.md) | The new repo, two git hooks, and the sync that brings all of it to every repo |
-| [Backend](backend.md) | Paramorph Code Reviewer accepts a plan that is a folder, and judges a skill's text as a skill |
+| [Backend](backend.md) | Paramorph Code Reviewer accepts a plan that is a folder, and a test shows that it loads no skill |
 | API, database, UI | No change |
 
 ## Out of scope
@@ -43,7 +43,7 @@ The repo `paramorph-skills` holds the skills `pre-commit`, `review-plan` and `wr
 ## Pull requests, in order
 
 - [x] `paramorph-studio`: the reviewer's list names the new repo (#55)
-- [ ] 1. `paramorph-studio`: the reviewer knows plan folders and the skills repo. See [backend](backend.md)
+- [ ] 1. `paramorph-studio`: the reviewer knows plan folders, and a test shows that it loads no skill. See [backend](backend.md)
 - [ ] 2. `paramorph-skills`: the shared files, then `CLAUDE.md`, as in "Adding a repo". Without a `CLAUDE.md` the reviewer judges nothing there
 - [ ] 3. `paramorph-skills`: the skill `pre-commit` with its script and hooks
 - [ ] 4. `paramorph-studio`: the submodule, the sync of skills and hooks, and the settings that switch the hooks on
@@ -71,4 +71,5 @@ The repo `paramorph-skills` holds the skills `pre-commit`, `review-plan` and `wr
 - 2026-12-27: copies through the sync, not a plugin. A plugin has to be installed by hand in each clone and does not reach cloud sessions, and nothing reports when it is missing.
 - 2026-12-27: real git hooks, not a `PreToolUse` hook of Claude Code. In trials the latter saw an empty change for `git add x && git commit`, checked the wrong repo for `git -C folder commit`, and let the command through when it broke.
 - 2026-12-27: the script runs at each commit and the skill is required at each push. Pull requests 19 to 51 had 628 commits for 165 reviews, so a skill at each commit would run about four times as often. At the push it sees the whole branch, as the reviewer does.
+- 2026-12-27: the reviewer never uses these skills or their hooks, as the owner decided. It keeps its own way of working. Its flags already keep out every skill, hook and setting of the repo that it reads, and a test locks that in.
 - 2026-12-27: the script alone saves little. Of the reviewer's 164 blocking findings so far it would have caught none. The skill's own reading has to do that, and the hook makes sure that it happens.
