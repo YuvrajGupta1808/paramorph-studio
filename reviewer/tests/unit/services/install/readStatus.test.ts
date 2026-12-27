@@ -7,12 +7,12 @@ import { readStatus } from "../../../../services/install/readStatus.ts";
 import { attemptKeyOf, overloadKeyOf } from "../../../../services/review/failureKeys.ts";
 import { succeed } from "../../../../utils/result.ts";
 import { reviewerPathsFor } from "../../../../utils/reviewerPaths.ts";
-import { aProcessOutcome, aPullRequest, aRepository, BASE_COMMIT, IDLE_STATE, NEW_HEAD_COMMIT } from "../../../fakes/builders.ts";
+import { aProcessOutcome, aPullRequest, aRepository, IDLE_STATE, NEW_HEAD_COMMIT } from "../../../fakes/builders.ts";
 import { fixedClock } from "../../../fakes/fakeServices.ts";
 
-const NEW_SNAPSHOT = { baseCommitId: BASE_COMMIT, pullRequest: aPullRequest({ headCommitId: NEW_HEAD_COMMIT }) };
+const MOVED_PULL_REQUEST = aPullRequest({ headCommitId: NEW_HEAD_COMMIT });
+const PULL_REQUEST = aPullRequest();
 const REPOSITORY = aRepository();
-const SNAPSHOT = { baseCommitId: BASE_COMMIT, pullRequest: aPullRequest() };
 
 /** @returns The lines of status for this state, on a Mac without the reviewer's other files. */
 function readStatusLines(changes: Partial<ReviewerState>): Promise<string[]> {
@@ -27,7 +27,7 @@ function readStatusLines(changes: Partial<ReviewerState>): Promise<string[]> {
 }
 
 test("status counts reviews with failed attempts apart from head commits with overloads", async () => {
-    const attempts = { [attemptKeyOf(REPOSITORY, SNAPSHOT)]: 2, [overloadKeyOf(REPOSITORY, NEW_SNAPSHOT)]: 3, [overloadKeyOf(REPOSITORY, SNAPSHOT)]: 11 };
+    const attempts = { [attemptKeyOf(REPOSITORY, PULL_REQUEST)]: 2, [overloadKeyOf(REPOSITORY, MOVED_PULL_REQUEST)]: 3, [overloadKeyOf(REPOSITORY, PULL_REQUEST)]: 11 };
 
     const lines = await readStatusLines({ attempts });
 

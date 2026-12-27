@@ -1,12 +1,9 @@
-import type { CheckConclusion } from "./reviewerCheck.ts";
-
 /** The kinds of review the reviewer posts. */
 export type ReviewEvent = "APPROVE" | "COMMENT" | "REQUEST_CHANGES";
 
 /** The result plain code reached for one head commit. */
 export interface ReviewDecision {
-    checkConclusion: CheckConclusion;
-    headline: string;
+    /** What the review says when its findings do not explain the result. Empty when they do. */
     reasons: string[];
     reviewEvent: ReviewEvent;
 }

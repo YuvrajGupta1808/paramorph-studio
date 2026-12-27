@@ -48,7 +48,7 @@ export interface WorkspaceOptions {
 const DEV_BIBLE_PATH = "CLAUDE.md";
 /**
  * A diff past this size is cut in the prompt, and the cut is reported as not judged.
- * 600 KB holds a 3,000-line change with long lines, the size past which a person reviews anyway.
+ * 600 KB holds about 6,000 changed lines of this repo, at about 100 bytes each with the lines around them.
  */
 export const DIFF_LIMIT_BYTES = 600 * 1024;
 const FILE_LIMIT_BYTES = 1024 * 1024;

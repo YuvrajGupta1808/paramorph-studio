@@ -1,7 +1,7 @@
 import { acceptPullRequest } from "../services/review/acceptPullRequest.ts";
 import { type Command, EXIT_CODES } from "./commandContext.ts";
-import { commitLockerFor } from "./commitLocker.ts";
 import { parsePullRequestTarget } from "./parsePullRequestTarget.ts";
+import { pullRequestLockerFor } from "./pullRequestLocker.ts";
 
 /** accept <repo> <number>: the owner approves a pull request by hand, in an interactive terminal only. */
 export const acceptCommand: Command = {
@@ -21,9 +21,9 @@ export const acceptCommand: Command = {
             return EXIT_CODES.failure;
         }
         const { pullRequestNumber, repository } = target.value;
-        const accepted = await acceptPullRequest(pullRequestNumber, connected.value.gatewayFor(repository), context.terminal, commitLockerFor(context, repository));
-        context.terminal.print(accepted.isOk ? "Accepted by the owner: the review is posted and the check passed." : accepted.error.message);
-        return accepted.isOk ? EXIT_CODES.success : EXIT_CODES.failure;
+        const acceptResult = await acceptPullRequest(pullRequestNumber, connected.value.gatewayFor(repository), context.terminal, pullRequestLockerFor(context, repository));
+        context.terminal.print(acceptResult.isOk ? "Accepted by the owner: the approving review is posted." : acceptResult.error.message);
+        return acceptResult.isOk ? EXIT_CODES.success : EXIT_CODES.failure;
     },
     usage: "accept <repo> <number>",
 };

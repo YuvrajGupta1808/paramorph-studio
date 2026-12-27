@@ -29,15 +29,14 @@ export interface Assessment {
     usage: ClaudeUsage | null;
 }
 
-const NO_FINDINGS: Pick<DecisionInput, "changedLineCount" | "findings" | "notJudged" | "protectedPaths"> = {
-    changedLineCount: 0,
+const NO_FINDINGS: Pick<DecisionInput, "findings" | "notJudged" | "protectedPaths"> = {
     findings: [],
     notJudged: [],
     protectedPaths: [],
 };
 
 function exempt(exemption: ReviewExemption): Assessment {
-    return { decision: decideReview({ ...NO_FINDINGS, exemption, pipelineState: "passed" }), findings: null, usage: null };
+    return { decision: decideReview({ ...NO_FINDINGS, exemption }), findings: null, usage: null };
 }
 
 // What the code knows Claude cannot have judged, whatever Claude says.
@@ -100,9 +99,7 @@ async function reviewInWorkspace(
     const findings = { findings: review.value.findings.findings, notJudged: [...review.value.findings.notJudged, ...unjudgedByCode(changeSet)] };
     const decision = decideReview({
         ...findings,
-        changedLineCount: changeSet.changedLineCount,
         exemption: null,
-        pipelineState: "passed",
         protectedPaths: [...changedPaths].filter((path) => isProtectedPath(path) && !copies.value.has(path)),
     });
     return succeed({ decision, findings, usage: review.value.usage });
@@ -135,23 +132,13 @@ async function reviewWithClaude(snapshot: PullRequestSnapshot, services: Assessm
 }
 
 /**
- * Looks at one snapshot and decides, posting nothing. CI is read first: while it runs the
- * answer is null, and a failed CI needs no Claude review.
+ * Looks at one snapshot and decides, posting nothing. Call it only once "ci / passed" is green on
+ * the head commit: Claude is told that CI passed.
  * @param snapshot The pull request and its target branch's tip.
  * @param services GitHub, the job folder opener and Claude.
- * @returns The assessment, null while "ci / passed" has not finished, or a failure.
+ * @returns The assessment, or a failure.
  */
-export async function assessChange(snapshot: PullRequestSnapshot, services: AssessmentServices): Promise<Result<Assessment | null>> {
-    const pipelineState = await services.gateway.readPipelineState(snapshot.pullRequest.headCommitId);
-    if (!pipelineState.isOk) {
-        return pipelineState;
-    }
-    if (pipelineState.value === "pending") {
-        return succeed(null);
-    }
-    if (pipelineState.value === "failed") {
-        return succeed({ decision: decideReview({ ...NO_FINDINGS, exemption: null, pipelineState: "failed" }), findings: null, usage: null });
-    }
+export async function assessChange(snapshot: PullRequestSnapshot, services: AssessmentServices): Promise<Result<Assessment>> {
     const isRelease = await isReleaseOfPassedWork(snapshot.pullRequest, services.gateway);
     if (!isRelease.isOk) {
         return isRelease;

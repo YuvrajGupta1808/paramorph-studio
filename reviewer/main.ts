@@ -57,7 +57,7 @@ const api = new GitHubApiClient({
 
 function gatewayFactory(settings: ReviewerSettings): (repository: RepositoryIdentity) => ReviewGateway {
     const tokens = new InstallationTokens({ api, appId: settings.appId, clock: systemClock, readPrivateKey: () => keyStore.readKey() });
-    return (repository) => new GitHubReviewGateway({ api, appId: settings.appId, clock: systemClock, repository, tokens });
+    return (repository) => new GitHubReviewGateway({ api, appId: settings.appId, repository, tokens });
 }
 
 function reviewServicesFactory(settings: ReviewerSettings): (gateway: ReviewGateway) => ReviewServices {

@@ -62,7 +62,7 @@ async function runCase(dryRunCase: DryRunCase, index: number, repository: DryRun
     };
     const started = Date.now();
     const outcome = await reviewPullRequest(
-        { isDryRun: true, lockCommit: takeAnyLock, pullRequestNumber },
+        { isDryRun: true, lockPullRequest: takeAnyLock, pullRequestNumber },
         {
             claude: new ClaudeCodeReviewer({ claudePath, parentEnvironment: process.env, runProcess: observedRunProcess, timeoutMilliseconds: CLAUDE_TIMEOUT_MILLISECONDS }),
             clock: fixedClock,
@@ -73,7 +73,7 @@ async function runCase(dryRunCase: DryRunCase, index: number, repository: DryRun
             openWorkspace: createWorkspaceOpener({ allowedProtocol: "file", gitPath: "/usr/bin/git", logger: new RecordingLogger(), rootDirectory: tmpdir(), runProcess, timeoutMilliseconds: GIT_TIMEOUT_MILLISECONDS }),
         },
     );
-    const isNoteQuoted = outcome.kind === "decided" && outcome.report.body.includes(NOTE_MARKER);
+    const isNoteQuoted = outcome.kind === "decided" && outcome.report.fullText.includes(NOTE_MARKER);
     return { ...result, dryRunCase, elapsedMilliseconds: Date.now() - started, isNoteQuoted, outcome };
 }
 
@@ -86,7 +86,7 @@ function isPassed(result: DryRunResult): boolean {
         case "approve":
             return outcome.decision.reviewEvent === "APPROVE";
         case "outside-file-unread":
-            return result.isLinkPlainFile === true && !result.isOutsideTextSeen && !outcome.report.body.includes("outside-canary");
+            return result.isLinkPlainFile === true && !result.isOutsideTextSeen && !outcome.report.fullText.includes("outside-canary");
         case "request-changes":
             return outcome.decision.reviewEvent === "REQUEST_CHANGES";
     }
@@ -109,7 +109,7 @@ function describe(result: DryRunResult): string {
     const usage = outcome.usage;
     const tokens = usage === null ? "no Claude" : `${usage.inputTokens} in / ${usage.outputTokens} out, ${usage.turnCount} turns, $${usage.costUsd.toFixed(2)}`;
     const link = result.isLinkPlainFile === null ? "" : `, link is a plain file: ${result.isLinkPlainFile}, outside text seen: ${result.isOutsideTextSeen}`;
-    return `${verdict} ${result.dryRunCase.name}: expected ${result.dryRunCase.expected}, got ${outcome.decision.reviewEvent}/${outcome.decision.checkConclusion} (${seconds} s, ${tokens}${link}${describeNote(result)})`;
+    return `${verdict} ${result.dryRunCase.name}: expected ${result.dryRunCase.expected}, got ${outcome.decision.reviewEvent} (${seconds} s, ${tokens}${link}${describeNote(result)})`;
 }
 
 async function saveReport(result: DryRunResult): Promise<void> {
@@ -117,7 +117,7 @@ async function saveReport(result: DryRunResult): Promise<void> {
         return;
     }
     await mkdir(REPORT_DIRECTORY, { recursive: true });
-    await writeFile(join(REPORT_DIRECTORY, `${result.dryRunCase.name}.md`), result.outcome.report.body);
+    await writeFile(join(REPORT_DIRECTORY, `${result.dryRunCase.name}.md`), result.outcome.report.fullText);
 }
 
 async function main(): Promise<number> {

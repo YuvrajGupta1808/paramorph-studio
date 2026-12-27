@@ -4,9 +4,10 @@ import { STANDARDS_REPOSITORY } from "../../../models/paramorphRepositories.ts";
 import { acceptCommand } from "../../../routes/acceptCommand.ts";
 import { pollCommand } from "../../../routes/pollCommand.ts";
 import { reviewCommand } from "../../../routes/reviewCommand.ts";
-import { commitLockFileFor } from "../../../utils/reviewerPaths.ts";
+import { pullRequestLockFileFor } from "../../../utils/reviewerPaths.ts";
 import { aPullRequest, aStudioPullRequest, BASE_COMMIT, HEAD_COMMIT, NEW_HEAD_COMMIT } from "../../fakes/builders.ts";
 import { aCommandWorld } from "../../fakes/fakeCommandContext.ts";
+import type { FakeGateway } from "../../fakes/fakeGateway.ts";
 import type { ScriptedTerminal } from "../../fakes/fakeServices.ts";
 
 /**
@@ -18,10 +19,10 @@ import type { ScriptedTerminal } from "../../fakes/fakeServices.ts";
 async function aPollAtWork(t: TestContext, otherHeadCommitId = NEW_HEAD_COMMIT) {
     const { context, remove, terminal, world } = await aCommandWorld();
     t.after(remove);
-    // Pull request 13 is a draft, so the poll leaves it to the owner. Its CI failed, so its review needs no Claude.
+    // Pull request 13 is a draft, so the poll leaves it to the owner.
     world.gateway.pullRequests.set(12, aStudioPullRequest()).set(13, aStudioPullRequest({ headCommitId: otherHeadCommitId, isDraft: true, number: 13 }));
     world.gateway.branchHeads.set("develop", BASE_COMMIT);
-    world.gateway.pipelineStates.set(HEAD_COMMIT, "passed").set(NEW_HEAD_COMMIT, "failed");
+    world.gateway.pipelineStates.set(HEAD_COMMIT, "passed").set(NEW_HEAD_COMMIT, "passed");
     const reviewStart = Promise.withResolvers<void>();
     const reviewEnd = Promise.withResolvers<void>();
     // Only the first review waits, so one that should not run fails its test and does not hang it.
@@ -38,6 +39,11 @@ async function aPollAtWork(t: TestContext, otherHeadCommitId = NEW_HEAD_COMMIT) 
     return { claude: world.claude, context, endPoll, gateway: world.gateway, logger: world.logger, terminal };
 }
 
+/** @returns The number of each pull request that got a review, in order. */
+function postedNumbers(gateway: FakeGateway): number[] {
+    return gateway.postedReviews.map((posted) => posted.pullRequestNumber);
+}
+
 function countPrinted(terminal: ScriptedTerminal, text: string): number {
     return terminal.printed.filter((printed) => printed.includes(text)).length;
 }
@@ -49,7 +55,7 @@ test("review works on another pull request while a poll reviews one", async (t) 
     await endPoll();
 
     assert.equal(exitCode, 0);
-    assert.equal(gateway.latestCheckOn(NEW_HEAD_COMMIT)?.conclusion, "failure");
+    assert.deepEqual(postedNumbers(gateway), [13, 12]);
 });
 
 test("accept works on another pull request while a poll reviews one", async (t) => {
@@ -60,24 +66,58 @@ test("accept works on another pull request while a poll reviews one", async (t) 
     await endPoll();
 
     assert.equal(exitCode, 0);
-    assert.equal(gateway.latestCheckOn(NEW_HEAD_COMMIT)?.output.title, "Accepted by the owner");
+    assert.deepEqual(postedNumbers(gateway), [13, 12]);
 });
 
-for (const [name, command, number] of [
-    ["accept refuses the pull request that a poll reviews", acceptCommand, "12"],
-    ["review refuses the pull request that a poll reviews", reviewCommand, "12"],
-    ["two pull requests with one head commit never run together: accept refuses the second one", acceptCommand, "13"],
-    ["two pull requests with one head commit never run together: review refuses the second one", reviewCommand, "13"],
-] as const) {
-    test(name, async (t) => {
-        const { claude, context, endPoll, gateway, terminal } = await aPollAtWork(t, HEAD_COMMIT);
-
-        const exitCode = await command.run(["studio", number], context);
+for (const [name, command] of [["accept", acceptCommand], ["review", reviewCommand]] as const) {
+    /** @returns The exit code and the fakes of this command on the pull request that a poll was reviewing. The poll has ended too. */
+    const runOnPolledPullRequest = async (t: TestContext) => {
+        const { context, endPoll, ...fakes } = await aPollAtWork(t);
+        const exitCode = await command.run(["studio", "12"], context);
         await endPoll();
+        return { ...fakes, exitCode };
+    };
+
+    test(`${name} exits with a failure on the pull request that a poll reviews`, async (t) => {
+        const { exitCode } = await runOnPolledPullRequest(t);
 
         assert.equal(exitCode, 1);
-        assert.equal(countPrinted(terminal, `cannot lock head commit ${HEAD_COMMIT} of paramorph-studio: another reviewer run`), 1);
-        assert.deepEqual([terminal.questions.length, claude.prompts.length, gateway.checks.length], [0, 1, 1]);
+    });
+
+    test(`${name} says that another run holds the lock of the pull request that a poll reviews`, async (t) => {
+        const { terminal } = await runOnPolledPullRequest(t);
+
+        assert.equal(countPrinted(terminal, "cannot lock paramorph-studio#12: another reviewer run"), 1);
+    });
+
+    test(`${name} asks nothing about the pull request that a poll reviews`, async (t) => {
+        const { terminal } = await runOnPolledPullRequest(t);
+
+        assert.deepEqual(terminal.questions, []);
+    });
+
+    test(`${name} starts no Claude for the pull request that a poll reviews`, async (t) => {
+        const { claude } = await runOnPolledPullRequest(t);
+
+        // The one prompt is the poll's.
+        assert.equal(claude.prompts.length, 1);
+    });
+
+    test(`${name} posts nothing on the pull request that a poll reviews`, async (t) => {
+        const { gateway } = await runOnPolledPullRequest(t);
+
+        // The one review is the poll's.
+        assert.deepEqual(postedNumbers(gateway), [12]);
+    });
+
+    test(`${name} works on a pull request with the head commit of one that a poll reviews`, async (t) => {
+        const { context, endPoll, gateway, terminal } = await aPollAtWork(t, HEAD_COMMIT);
+        terminal.answers = ["13"];
+
+        await command.run(["studio", "13"], context);
+        await endPoll();
+
+        assert.deepEqual(postedNumbers(gateway), [13, 12]);
     });
 }
 
@@ -97,10 +137,11 @@ test("a command that ends in an exception frees its lock", async (t) => {
     t.after(remove);
     world.gateway.pullRequests.set(12, aPullRequest());
     world.gateway.branchHeads.set("develop", BASE_COMMIT);
-    world.gateway.readLatestReviewerCheck = () => Promise.reject(new Error("a bug"));
+    world.gateway.pipelineStates.set(HEAD_COMMIT, "passed");
+    world.claude.review = () => Promise.reject(new Error("a bug"));
 
     await assert.rejects(reviewCommand.run(["studio", "12"], context), /a bug/);
 
-    const lock = await context.takeFileLock(commitLockFileFor(context.paths, STANDARDS_REPOSITORY, HEAD_COMMIT));
+    const lock = await context.takeFileLock(pullRequestLockFileFor(context.paths, STANDARDS_REPOSITORY, 12));
     assert.equal(lock.isOk, true);
 });

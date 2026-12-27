@@ -4,7 +4,9 @@ import { fail, type Result, succeed } from "../../utils/result.ts";
 export interface ApiRequest {
     accept?: string;
     body?: unknown;
-    method: "GET" | "PATCH" | "POST" | "PUT";
+    /** True for a call that must not arrive twice. A failure can then mean that only the answer was lost. */
+    isSentOnce?: boolean;
+    method: "DELETE" | "GET" | "POST";
     path: string;
     /** "Bearer <token>". Never logged. */
     authorization: string;
@@ -33,6 +35,7 @@ const HTTP_NO_CONTENT = 204;
 const HTTP_NOT_FOUND = 404;
 const HTTP_SERVER_ERROR = 500;
 const HTTP_TOO_MANY_REQUESTS = 429;
+const HTTP_UNPROCESSABLE = 422;
 const JSON_CONTENT_TYPE_PATTERN = /^application\/json\b/i;
 const NEXT_LINK_PATTERN = /<([^>]+)>;\s*rel="next"/;
 // GitHub lists at most 3,000 files for a pull request, 100 a page.
@@ -73,7 +76,7 @@ function failureFor(request: ApiRequest, status: number): Result<ApiResponse> {
     if (status >= HTTP_SERVER_ERROR || RATE_LIMIT_STATUSES.includes(status)) {
         return fail("unavailable", where);
     }
-    return fail("rejected", where);
+    return fail(status === HTTP_UNPROCESSABLE ? "unprocessable" : "rejected", where);
 }
 
 /** Calls the GitHub REST API with a timeout and a limited number of retries. */
@@ -86,19 +89,20 @@ export class GitHubApiClient {
     }
 
     /**
-     * Sends one request, retrying network failures, timeouts, server errors and rate limits.
+     * Sends one request, retrying network failures, timeouts, server errors and rate limits unless it is sent once.
      * @param request The call.
      * @returns The response, or a failure that names the call and status but not its body.
      */
     async request(request: ApiRequest): Promise<Result<ApiResponse>> {
+        const attemptLimit = request.isSentOnce === true ? 1 : this.#options.attemptLimit;
         let outcome: AttemptOutcome = { isRetryable: true, result: fail("unavailable", "no attempt made") };
-        for (let attempt = 1; attempt <= this.#options.attemptLimit; attempt += 1) {
+        for (let attempt = 1; attempt <= attemptLimit; attempt += 1) {
             outcome = await this.#attempt(request);
             if (!outcome.isRetryable) {
                 return outcome.result;
             }
-            if (attempt < this.#options.attemptLimit) {
-                await this.#options.sleep(this.#options.retryDelayMilliseconds * 2 ** (attempt - 1));
+            if (attempt < attemptLimit) {
+                await this.waitBeforeRetry(attempt);
             }
         }
         return outcome.result;
@@ -127,6 +131,14 @@ export class GitHubApiClient {
             return fail("invalid-output", `${describe(request)} has more than ${PAGE_LIMIT} pages`);
         }
         return succeed(elements);
+    }
+
+    /**
+     * Waits before a call is made again. The wait doubles with each attempt.
+     * @param attempt The number of the attempt that failed, from 1.
+     */
+    waitBeforeRetry(attempt: number): Promise<void> {
+        return this.#options.sleep(this.#options.retryDelayMilliseconds * 2 ** (attempt - 1));
     }
 
     #nextPath(linkHeader: string | null): string | null {

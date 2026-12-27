@@ -35,7 +35,7 @@ const EFFORT = "max";
 // An ending whose list of errors can name an overload or a plan limit.
 // Source: https://code.claude.com/docs/en/agent-sdk/typescript#sdkresultmessage
 const EXECUTION_ERROR_SUBTYPE = "error_during_execution";
-// The causes that a text of Claude Code or a status can name, and how the log and the check say them.
+// The causes that a text of Claude Code or a status can name, and how the log says them.
 const LIMIT_MESSAGES: Partial<Record<ErrorCategory, string>> = {
     overloaded: "Claude Code reported an overload or a short limit on requests",
     "plan-limit": "Claude Code reported a usage limit",

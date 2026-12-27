@@ -4,5 +4,7 @@ export type PostedReviewState = "APPROVED" | "CHANGES_REQUESTED" | "COMMENTED";
 /** A review that the reviewer App posted, as GitHub reports it. */
 export interface PostedReview {
     body: string;
+    /** A later review of the same pull request has a higher one. */
+    id: number;
     state: PostedReviewState;
 }

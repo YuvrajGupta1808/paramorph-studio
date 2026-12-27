@@ -42,13 +42,13 @@ async function listRepository(gateway: ReviewGateway, list: WaitingList): Promis
         return;
     }
     for (const pullRequest of pullRequests.value) {
-        const latest = await gateway.readLatestReview(pullRequest.number, pullRequest.headCommitId);
-        if (!latest.isOk) {
-            list.errors.push(`${pullRequestNameOf(gateway.repository, pullRequest.number)}: ${latest.error.message}`);
+        const latestReview = await gateway.readLatestReview(pullRequest.number, pullRequest.headCommitId);
+        if (!latestReview.isOk) {
+            list.errors.push(`${pullRequestNameOf(gateway.repository, pullRequest.number)}: ${latestReview.error.message}`);
             continue;
         }
-        if (latest.value !== null) {
-            await sortPullRequest(gateway, pullRequest, latest.value, list);
+        if (latestReview.value !== null) {
+            await sortPullRequest(gateway, pullRequest, latestReview.value, list);
         }
     }
 }

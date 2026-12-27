@@ -22,15 +22,15 @@ test("waiting prints pull request titles with control codes shown as plain marks
     assert.ok(printed.split("\n").every((line) => !CONTROL_PATTERN.test(line)));
 });
 
-test("review prints why it failed with control codes shown as plain marks", async (t) => {
+test("review prints a branch name with control codes shown as plain marks", async (t) => {
     const { context, remove, terminal, world } = await aCommandWorld();
     t.after(remove);
-    const baseBranch = `develop${HIDING_CODES}`;
-    world.gateway.pullRequests.set(12, aPullRequest({ baseBranch }));
+    // The report itself replaces control codes in what Claude writes. The text about another target branch does not.
+    world.gateway.pullRequests.set(12, aPullRequest({ baseBranch: `develop${HIDING_CODES}` }));
 
     await reviewCommand.run(["core", "12", "--dry-run"], context);
 
     const printed = terminal.printed.join("\n");
-    assert.match(printed, /no branch develop/);
+    assert.match(printed, /goes into develop/);
     assert.ok(printed.split("\n").every((line) => !CONTROL_PATTERN.test(line)));
 });

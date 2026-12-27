@@ -105,6 +105,11 @@ export class StateStore implements ReviewLedger {
         });
     }
 
+    async readFailureCount(failureKey: string): Promise<Result<number>> {
+        const state = await this.load();
+        return state.isOk ? succeed(state.value.attempts[failureKey] ?? 0) : state;
+    }
+
     async recordFailure(failureKey: string): Promise<Result<number>> {
         const state = await this.update((current) => ({
             ...current,

@@ -4,6 +4,7 @@ import { GitHubApiClient } from "../../../../services/github/githubApiClient.ts"
 
 function clientWith(responses: (() => Response | Promise<Response>)[]) {
     const calls: { init: RequestInit | undefined; url: string }[] = [];
+    const waits: number[] = [];
     const client = new GitHubApiClient({
         attemptLimit: 3,
         baseUrl: "https://api.github.invalid",
@@ -16,10 +17,12 @@ function clientWith(responses: (() => Response | Promise<Response>)[]) {
             return next();
         },
         retryDelayMilliseconds: 1,
-        sleep: async () => undefined,
+        sleep: async (milliseconds) => {
+            waits.push(milliseconds);
+        },
         timeoutMilliseconds: 1000,
     });
-    return { calls, client };
+    return { calls, client, waits };
 }
 
 const json = (body: unknown, status = 200, headers: Record<string, string> = {}) => () =>
@@ -44,6 +47,22 @@ test("a network failure is retried a limited number of times, then reported", as
     assert.equal(calls.length, 3);
 });
 
+test("a call waits twice as long before each new try, and not after the last one", async () => {
+    const { client, waits } = clientWith([json({}, 502), json({}, 502), json({}, 502)]);
+
+    await client.request({ authorization: "Bearer x", method: "GET", path: "/repos/a/b" });
+
+    assert.deepEqual(waits, [1, 2]);
+});
+
+test("a call that is sent once is not retried after a server error", async () => {
+    const { calls, client } = clientWith([json({}, 502), json({ id: 7 })]);
+
+    const response = await client.request({ authorization: "Bearer x", isSentOnce: true, method: "POST", path: "/repos/a/b" });
+
+    assert.deepEqual([response.isOk, calls.length], [false, 1]);
+});
+
 test("a refusal is not retried, and its message holds no response body or token", async () => {
     const { calls, client } = clientWith([json({ message: "Bad credentials", token: "ghs_secret" }, 401)]);
 
@@ -60,6 +79,16 @@ test("a missing resource is reported as not found", async () => {
 
     assert.equal(response.isOk ? "" : response.error.category, "not-found");
 });
+
+for (const [status, category] of [[401, "rejected"], [422, "unprocessable"]] as const) {
+    test(`an answer of ${status} is reported as ${category}`, async () => {
+        const { client } = clientWith([json({}, status)]);
+
+        const response = await client.request({ authorization: "Bearer x", method: "POST", path: "/repos/a/b/pulls/1/reviews" });
+
+        assert.equal(response.isOk ? "" : response.error.category, category);
+    });
+}
 
 test("every page of a list is read by following the next link on the same host", async () => {
     const { client } = clientWith([

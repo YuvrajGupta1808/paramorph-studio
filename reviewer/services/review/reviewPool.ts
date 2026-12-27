@@ -95,8 +95,8 @@ export class ReviewPool<Candidate extends PooledPullRequest> {
      * Starts a review without waiting for its end. A review that throws is recorded.
      * @param pullRequest The pull request.
      * @param review The review.
-     * @returns Once the review has started, or has ended without a start: none was needed, the pull
-     * request or its check could not be read, its lock was taken, it is closed, or the review threw. Never rejects.
+     * @returns Once the review has started, or has ended without a start: none was needed, CI is not
+     * green, something could not be read, its lock was taken, it is closed, or the review threw. Never rejects.
      */
     start(pullRequest: PooledPullRequest, review: PooledReview): Promise<void> {
         const startSignal = Promise.withResolvers<void>();
