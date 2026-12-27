@@ -26,7 +26,7 @@ All paths are under `reviewer/` unless they start with another top-level folder.
 | Very important, as below | `max` |
 | Anything else | `xhigh` |
 
-A change is very important when one of these is true. The match ignores case, and a deleted or moved file counts under its old path too.
+A change is very important when one of these is true. The match ignores case, with the one exception in the last row, and a deleted or moved file counts under its old path too.
 
 | Kind | How the code tells |
 | --- | --- |
@@ -35,7 +35,7 @@ A change is very important when one of these is true. The match ignores case, an
 | Sign-in and security, by repo | Every change in `paramorph-identity` (sign-in and accounts) and `paramorph-infra` (the cloud setup) |
 | Sign-in and security, by path | The path contains `auth`, `cookie`, `credential`, `crypt`, `csrf`, `forgery`, `jwt`, `keychain`, `login`, `password`, `permission`, `secret`, `secur`, `session`, `sign-in`, `signin`, `token` or `upload` |
 | Lost data, by path | The path contains `backup`, `delet`, `migrat`, `save`, `serializ` or `storage`, has a folder `repositories`, or ends in `Repository.cs` or `.sql` |
-| Lost data, by content | The diff shows a statement that deletes stored data: SQL `DELETE FROM`, `DROP` with a word such as `TABLE`, or `TRUNCATE`, `File.Delete` or `Directory.Delete` in C#, or a deletion in browser storage such as `localStorage.clear`. Lines around a change count too, because a changed `WHERE` can stand under an unchanged `DELETE FROM` |
+| Lost data, by content | The diff shows a statement that deletes stored data: SQL `DELETE FROM`, `DROP` with a word such as `TABLE`, `TRUNCATE TABLE`, or `TRUNCATE` alone in capitals only, because it is an ordinary word too, `File.Delete` or `Directory.Delete` in C#, or a deletion in browser storage such as `localStorage.clear`. Lines around a change count too, because a changed `WHERE` can stand under an unchanged `DELETE FROM` |
 
 Code:
 

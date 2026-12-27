@@ -20,7 +20,7 @@ const RULE_FILES: readonly string[] = [
     "standards/scripts/configure-github.sh",
 ];
 const RULE_FOLDERS: readonly string[] = ["reviewer/services/claude/", "reviewer/services/workspace/", "standards/github-settings/"];
-// Cut short where a word has several endings, such as delete and deletion. A false match costs only time.
+// Words in the path. Cut short where one has several endings, such as secure and security. A false match costs only time.
 const SECURITY_WORDS: readonly string[] = [
     "auth",
     "cookie",
@@ -42,6 +42,7 @@ const SECURITY_WORDS: readonly string[] = [
     "upload",
 ];
 const STORED_DATA_PATH_PATTERN = /(^|\/)repositories\/|repository\.cs$|\.sql$/;
+// Cut short too, for example for delete and deletion.
 const STORED_DATA_WORDS: readonly string[] = ["backup", "delet", "migrat", "save", "serializ", "storage"];
 // PostgreSQL needs no TABLE after TRUNCATE. In capitals only, because truncate is an ordinary word too.
 const TRUNCATE_PATTERN = /\bTRUNCATE\s+["\w]/;

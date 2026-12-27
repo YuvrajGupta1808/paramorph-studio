@@ -3,6 +3,7 @@ import { existsSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 import type { ChangeSet } from "../../../../models/changeSet.ts";
+import { PARAMORPH_REPOSITORIES } from "../../../../models/paramorphRepositories.ts";
 import { chooseEffort } from "../../../../services/review/chooseEffort.ts";
 import { aChangedFile, aChangeSet, aRepository } from "../../../fakes/builders.ts";
 
@@ -16,8 +17,8 @@ const RULE_FILES = [
 ];
 const RULE_FOLDERS = ["reviewer/services/claude", "reviewer/services/workspace", "standards/github-settings"];
 
-function effortOf(changes: Partial<ChangeSet>, repositoryName = "paramorph-core") {
-    return chooseEffort(aChangeSet(changes), aRepository({ name: repositoryName }));
+function effortOf(changes: Partial<ChangeSet>) {
+    return chooseEffort(aChangeSet(changes), aRepository());
 }
 
 function effortOfPath(path: string) {
@@ -109,10 +110,10 @@ test("a small change to other files is reviewed at xhigh, the reviewer's other c
     assert.deepEqual(paths.filter((path) => effortOfPath(path) !== "xhigh"), []);
 });
 
-test("every change to the repos for sign-in and the cloud setup is reviewed at max", () => {
-    const efforts = ["paramorph-identity", "paramorph-infra", "paramorph-server"].map((name) => effortOf({}, name));
+test("of all repos, only those for sign-in and the cloud setup have every change reviewed at max", () => {
+    const names = PARAMORPH_REPOSITORIES.filter((repository) => chooseEffort(aChangeSet(), repository) === "max").map(({ name }) => name);
 
-    assert.deepEqual(efforts, ["max", "max", "xhigh"]);
+    assert.deepEqual(names, ["paramorph-identity", "paramorph-infra"]);
 });
 
 test("a small change that shows a deletion of stored data is reviewed at max, also when that line did not change", () => {
@@ -124,12 +125,15 @@ test("a small change that shows a deletion of stored data is reviewed at max, al
         "+    localStorage.removeItem(PART_KEY);",
         "+    sessionStorage.clear();",
         "+ALTER TABLE parts DROP COLUMN name;",
+        "+DROP DATABASE parts;",
+        "+DROP SCHEMA parts;",
         "+DROP TABLE parts;",
         "+Directory.Delete(folder, true);",
         "+File.Delete(path);",
         "+TRUNCATE  TABLE parts;",
         "+TRUNCATE parts;",
         "+indexedDB.deleteDatabase(name);",
+        "+truncate table parts;",
     ];
 
     assert.deepEqual(lines.filter((line) => effortOfLine(line) !== "max"), []);
