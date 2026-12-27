@@ -423,12 +423,16 @@ merge_exit_code() {
     fake_gh_exit_code "$(merge_responses "${1:-.}")" "${MERGE_APPROVED}" "${2:-studio}" "${3:-12}"
 }
 
-# Prints what the script says when it is asked to merge an approved pull request. Its errors land in merge-errors.log.
+# Prints what the script says about an approved pull request. $1 changes the answers, as in merge_responses, and the
+# script gets the other arguments. Its errors land in merge-errors.log and its calls in gh.log.
 merge_output() {
+    local responses="$1"
+    shift
     local bin_directory
     bin_directory="$(install_fake_gh)"
-    env FAKE_GH_LOG="${WORK_DIRECTORY}/gh.log" FAKE_GH_RESPONSES="$(merge_responses "$1")" PATH="${bin_directory}:${PATH}" \
-        bash "${MERGE_APPROVED}" studio 12 2> "${WORK_DIRECTORY}/merge-errors.log" || true
+    : > "${WORK_DIRECTORY}/gh.log"
+    env FAKE_GH_LOG="${WORK_DIRECTORY}/gh.log" FAKE_GH_RESPONSES="$(merge_responses "${responses}")" PATH="${bin_directory}:${PATH}" \
+        bash "${MERGE_APPROVED}" "$@" 2> "${WORK_DIRECTORY}/merge-errors.log" || true
 }
 
 # Checks that the script fails and merges nothing.
@@ -446,7 +450,6 @@ test_merge_approved() {
     assert_not_merged "a pull request from a fork" '.[$pull].head.repo.full_name = "someone/paramorph-studio"'
     assert_not_merged "a pull request from a fork that is gone" '.[$pull].head.repo = null'
     assert_not_merged "another target branch" '.[$pull].base.ref = "feature/other"'
-    assert_not_merged "a number that is not one" "." studio 12x
     assert_not_merged "a repo that does not exist" "." paramorph-unknown
     assert_equals "a repo name with a path in it stops before the first call" "${EXIT_FAIL} 0" "$(merge_exit_code . "studio/../paramorph-core") $(gh_log_count 'CALL')"
     for status in in_progress queued; do
@@ -474,13 +477,24 @@ test_merge_approved() {
     assert_not_merged "an approval by a person with the App's login" ".[\$reviews] = [$(review_of APPROVED "" "" User)]"
 }
 
+# The pull request is approved, so a script that ignored a third argument would merge it.
+test_merge_approved_arguments() {
+    local arguments
+    for arguments in "studio" "studio 12 --dry-run" "studio 12x"; do
+        # shellcheck disable=SC2086 # The words are separate arguments.
+        merge_output . ${arguments}
+        assert_equals "the arguments '${arguments}' stop the script with its usage, before the first call" \
+            "error: usage: merge-approved.sh <repo> <number> 0" "$(cat "${WORK_DIRECTORY}/merge-errors.log") $(gh_log_count 'CALL')"
+    done
+}
+
 test_merge_approved_refusal() {
     local refusal='."pr merge" = "unreadable"'
 
     assert_equals "the script fails when GitHub refuses the merge" "${EXIT_FAIL} 1" "$(merge_exit_code "${refusal}") $(gh_log_count 'CALL pr merge')"
-    assert_equals "it does not say that a refused pull request is merged" "" "$(merge_output "${refusal}")"
+    assert_equals "it does not say that a refused pull request is merged" "" "$(merge_output "${refusal}" studio 12)"
     assert_equals "it says how to find out whether the merge went through" "1" "$(grep -c 'run this again: "is not open"' "${WORK_DIRECTORY}/merge-errors.log" || true)"
-    assert_equals "it says that a merged pull request is merged" "Merged ${STUDIO_REPOSITORY}#12 into develop (squash)." "$(merge_output .)"
+    assert_equals "it says that a merged pull request is merged" "Merged ${STUDIO_REPOSITORY}#12 into develop (squash)." "$(merge_output . studio 12)"
 }
 
 test_merge_approved_repository() {
@@ -703,6 +717,7 @@ main() {
     test_clear_archived_plans
     test_configure_github
     test_merge_approved
+    test_merge_approved_arguments
     test_merge_approved_method
     test_merge_approved_refusal
     test_merge_approved_repository
