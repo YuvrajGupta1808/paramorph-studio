@@ -6,7 +6,7 @@ import { setupCommand } from "../../../routes/setupCommand.ts";
 import { aCommandWorld } from "../../fakes/fakeCommandContext.ts";
 
 // setup never runs here: if the refusal were lost, it would change the Mac that runs the tests.
-test("setup takes no arguments, so it refuses them as the others do", () => {
+test("the usage of setup names no argument, which makes runCommand refuse one", () => {
     assert.equal(setupCommand.usage, "setup");
 });
 
