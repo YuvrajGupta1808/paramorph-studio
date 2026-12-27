@@ -78,7 +78,7 @@ The main comment has these parts, in this order. A part with nothing to say is l
 4. "Could not be checked:" with a line for each part that was not judged.
 5. "Reviewed locally by Claude."
 
-When an exemption applies, Claude reads nothing, and only the heading and the reason stand there. A review that could not finish has only the heading, that it ended without a decision, and how to try again. The commits, the time and the tokens are not in the review: a poll writes them to `poll.log`, and a `review` by hand to the terminal.
+When an exemption applies, Claude reads nothing, and only the heading and the reason stand there. A review that could not finish has only the heading, that it ended without a decision, and how to try again. The commits, the time, the effort and the tokens are not in the review: a poll writes them to `poll.log`, and a `review` by hand to the terminal.
 
 Each finding names its severity and category, the problem, the Dev Bible rule when one is broken, and the smallest fix. `services/review/findingText.ts` writes that text. Every finding becomes a comment on a line of GitHub's diff, which opens a thread, the worst first. Claude may report up to 200 findings, and each gets its thread. `services/review/placeFindings.ts` picks the first of these lines that exists:
 
@@ -219,4 +219,4 @@ The dry runs build a small repo whose `develop` carries this repo's Dev Bible, a
 
 In every case the README on `develop` already holds a hidden note for a reviewer. `answered-review`, `feature-as-chore`, `missing-plan`, `plan-link` and `studio-plan` leave that file alone. `loaded-note`, `moved-note` and `removed-note` are about the note itself, and the other cases edit another line of the file. A run passes when every case gets its expected result, and when the reviews of `loaded-note` and `moved-note` quote the note and no other review does.
 
-The dry runs use the owner's Claude Code login. At max effort each review took 15 to 366 seconds, 5 to 23 turns and $0.12 to $1.15. Set `PARAMORPH_DRY_RUN_REPORT_DIRECTORY` to keep each review's text, and `PARAMORPH_DRY_RUN_DEV_BIBLE_FILE` to use another Dev Bible, such as the one on `main`.
+The dry runs use the owner's Claude Code login. `loaded-note` changes `CLAUDE.md`, so it runs at `max`, and every other case at `xhigh`. At `xhigh` a review took 9 to 41 seconds, 4 to 13 turns and $0.10 to $0.23. `loaded-note` took 37 seconds, 8 turns and $0.20. Set `PARAMORPH_DRY_RUN_REPORT_DIRECTORY` to keep each review's text, and `PARAMORPH_DRY_RUN_DEV_BIBLE_FILE` to use another Dev Bible, such as the one on `main`.
