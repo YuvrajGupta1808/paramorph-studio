@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { GitHubApiClient } from "../../../../services/github/githubApiClient.ts";
+import { fail } from "../../../../utils/result.ts";
 
 function clientWith(responses: (() => Response | Promise<Response>)[]) {
     const calls: { init: RequestInit | undefined; url: string }[] = [];
@@ -27,6 +28,24 @@ function clientWith(responses: (() => Response | Promise<Response>)[]) {
 
 const json = (body: unknown, status = 200, headers: Record<string, string> = {}) => () =>
     new Response(JSON.stringify(body), { headers: { "content-type": "application/json", ...headers }, status });
+
+/** An answer whose body breaks off with this error after its first characters. */
+const brokenBody = (error: Error) => () => {
+    let isStarted = false;
+    const body = new ReadableStream({
+        pull(controller) {
+            if (isStarted) {
+                controller.error(error);
+                return;
+            }
+            isStarted = true;
+            controller.enqueue(new TextEncoder().encode('{"id":'));
+        },
+    });
+    return new Response(body, { headers: { "content-type": "application/json" }, status: 200 });
+};
+const CUT_CONNECTION = new TypeError("terminated");
+const TIME_LIMIT = new DOMException("The operation was aborted due to timeout", "TimeoutError");
 
 test("a server error is retried, then the answer is returned", async () => {
     const { calls, client } = clientWith([json({}, 502), json({ id: 7 })]);
@@ -61,6 +80,48 @@ test("a call that is sent once is not retried after a server error", async () =>
     const response = await client.request({ authorization: "Bearer x", isSentOnce: true, method: "POST", path: "/repos/a/b" });
 
     assert.deepEqual([response.isOk, calls.length], [false, 1]);
+});
+
+for (const [description, error, category] of [["the time limit ends", TIME_LIMIT, "timeout"], ["a cut connection ends", CUT_CONNECTION, "unavailable"]] as const) {
+    test(`an answer that ${description} while its body is read is asked for again`, async () => {
+        const { calls, client } = clientWith([brokenBody(error), json({ id: 7 })]);
+
+        const response = await client.request({ authorization: "Bearer x", method: "GET", path: "/repos/a/b/compare/c...d" });
+
+        assert.deepEqual([response.isOk && response.value.body, calls.length], [{ id: 7 }, 2]);
+    });
+
+    test(`an answer that ${description} at every try is reported as ${category}, not as bad JSON`, async () => {
+        const { calls, client } = clientWith([brokenBody(error), brokenBody(error), brokenBody(error), json({ id: 7 })]);
+
+        const response = await client.request({ authorization: "Bearer x", method: "GET", path: "/repos/a/b/compare/c...d?per_page=1" });
+
+        assert.deepEqual([response, calls.length], [fail(category, `GET /repos/a/b/compare/c...d failed: ${error.name}`), 3]);
+    });
+
+    test(`a call that is sent once is not repeated when ${description} its answer`, async () => {
+        const { calls, client } = clientWith([brokenBody(error), json({ id: 7 })]);
+
+        const response = await client.request({ authorization: "Bearer x", isSentOnce: true, method: "POST", path: "/repos/a/b/pulls/1/reviews" });
+
+        assert.deepEqual([response.isOk ? "" : response.error.category, calls.length], [category, 1]);
+    });
+}
+
+test("a whole answer that is not JSON is reported at once and not asked for again", async () => {
+    const { calls, client } = clientWith([() => new Response('{"id":', { headers: { "content-type": "application/json" }, status: 200 }), json({ id: 7 })]);
+
+    const response = await client.request({ authorization: "Bearer x", method: "GET", path: "/repos/a/b" });
+
+    assert.deepEqual([response, calls.length], [fail("invalid-output", "GET /repos/a/b returned a body that is not JSON"), 1]);
+});
+
+test("an answer without content has no body", async () => {
+    const { client } = clientWith([() => new Response(null, { status: 204 })]);
+
+    const response = await client.request({ authorization: "Bearer x", method: "DELETE", path: "/repos/a/b/pulls/1/reviews/2" });
+
+    assert.deepEqual(response, { isOk: true, value: { body: null, linkHeader: null, status: 204 } });
 });
 
 test("a refusal is not retried, and its message holds no response body or token", async () => {

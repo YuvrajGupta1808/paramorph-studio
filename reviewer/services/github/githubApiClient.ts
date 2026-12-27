@@ -57,11 +57,10 @@ function isRetryableStatus(response: Response): boolean {
     return RATE_LIMIT_STATUSES.includes(response.status) && response.headers.get("x-ratelimit-remaining") === "0";
 }
 
-async function readBody(response: Response): Promise<unknown> {
+function parseBody(response: Response, text: string): unknown {
     if (response.status === HTTP_NO_CONTENT) {
         return null;
     }
-    const text = await response.text();
     // Only plain JSON is parsed. GitHub's raw media type, application/vnd.github.raw+json, carries a file's own text.
     const isJson = JSON_CONTENT_TYPE_PATTERN.test(response.headers.get("content-type") ?? "");
     return isJson && text.length > 0 ? JSON.parse(text) : text;
@@ -89,7 +88,8 @@ export class GitHubApiClient {
     }
 
     /**
-     * Sends one request, retrying network failures, timeouts, server errors and rate limits unless it is sent once.
+     * Sends one request. Unless it may be sent only once, it is sent again after a network failure or a timeout, also
+     * while the answer is read, and after a server error or a rate limit.
      * @param request The call.
      * @returns The response, or a failure that names the call and status but not its body.
      */
@@ -151,6 +151,7 @@ export class GitHubApiClient {
 
     async #attempt(request: ApiRequest): Promise<AttemptOutcome> {
         let response: Response;
+        let text = "";
         try {
             response = await this.#options.fetchFunction(`${this.#options.baseUrl}${request.path}`, {
                 body: request.body === undefined ? undefined : JSON.stringify(request.body),
@@ -163,6 +164,10 @@ export class GitHubApiClient {
                 method: request.method,
                 signal: AbortSignal.timeout(this.#options.timeoutMilliseconds),
             });
+            // The time limit runs on while the body arrives, and the connection can still break.
+            if (response.ok) {
+                text = await response.text();
+            }
         } catch (error) {
             const category = (error as Error).name === "TimeoutError" ? "timeout" : "unavailable";
             return { isRetryable: true, result: fail(category, `${describe(request)} failed: ${(error as Error).name}`) };
@@ -171,13 +176,12 @@ export class GitHubApiClient {
             await response.body?.cancel();
             return { isRetryable: isRetryableStatus(response), result: failureFor(request, response.status) };
         }
-        return { isRetryable: false, result: await this.#parse(request, response) };
+        return { isRetryable: false, result: this.#parse(request, response, text) };
     }
 
-    async #parse(request: ApiRequest, response: Response): Promise<Result<ApiResponse>> {
+    #parse(request: ApiRequest, response: Response, text: string): Result<ApiResponse> {
         try {
-            const body = await readBody(response);
-            return succeed({ body, linkHeader: response.headers.get("link"), status: response.status });
+            return succeed({ body: parseBody(response, text), linkHeader: response.headers.get("link"), status: response.status });
         } catch {
             return fail("invalid-output", `${describe(request)} returned a body that is not JSON`);
         }
