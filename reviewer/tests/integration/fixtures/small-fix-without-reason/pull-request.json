@@ -1,0 +1,7 @@
+{
+  "basedOn": "clean-change",
+  "body": "Changes `boxVolume`, its tests and the README.",
+  "branch": "fix/box-sizes",
+  "expected": "request-changes",
+  "title": "fix(volume): reject sizes that are not finite numbers"
+}

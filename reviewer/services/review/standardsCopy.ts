@@ -15,7 +15,7 @@ export interface StandardsCopyRequest {
     repository: RepositoryIdentity;
 }
 
-// These mirror scripts/sync-standards.sh: what it copies, where from, and what it skips.
+// These mirror standards/scripts/sync-standards.sh: what it copies, where from, and what it skips.
 const AGENT_FILE = "CLAUDE.md";
 const ALL_REPOS_FOLDER = "standards/sync-to-all-repos/";
 const BLOCK_END = "<!-- paramorph-standards:end -->";

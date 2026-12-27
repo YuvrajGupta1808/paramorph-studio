@@ -1,5 +1,5 @@
 import { execFileSync } from "node:child_process";
-import { mkdir, symlink, writeFile } from "node:fs/promises";
+import { appendFile, mkdir, rename, symlink, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import type { DryRunCase } from "./dryRunCases.ts";
 
@@ -35,6 +35,13 @@ async function writeFiles(directory: string, files: Map<string, string>, placeho
 async function commitCase(directory: string, dryRunCase: DryRunCase, placeholders: Placeholders): Promise<string> {
     git(directory, "checkout", "--quiet", "-b", dryRunCase.branch, INTEGRATION_BRANCH);
     await writeFiles(directory, dryRunCase.files, placeholders);
+    for (const [path, text] of Object.entries(dryRunCase.appends)) {
+        await appendFile(join(directory, path), text);
+    }
+    for (const [path, newPath] of Object.entries(dryRunCase.moves)) {
+        await mkdir(dirname(join(directory, newPath)), { recursive: true });
+        await rename(join(directory, path), join(directory, newPath));
+    }
     for (const [path, target] of Object.entries(dryRunCase.links)) {
         await mkdir(dirname(join(directory, path)), { recursive: true });
         await symlink(fillPlaceholders(target, placeholders), join(directory, path));

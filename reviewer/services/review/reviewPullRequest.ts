@@ -1,14 +1,19 @@
 import type { ClaudeUsage } from "../../models/claudeUsage.ts";
+import type { Finding } from "../../models/finding.ts";
 import type { PullRequestSnapshot } from "../../models/pullRequest.ts";
 import type { ReviewDecision } from "../../models/reviewDecision.ts";
-import { fullNameOf } from "../../models/repositoryIdentity.ts";
+import { fullNameOf, pullRequestNameOf } from "../../models/repositoryIdentity.ts";
 import type { Clock } from "../../utils/clock.ts";
-import type { Logger } from "../../utils/logger.ts";
+import type { ReleaseLock } from "../../utils/fileLock.ts";
+import { type Logger, logIfFailed, withName } from "../../utils/logger.ts";
 import { escapeHtml } from "../../utils/markdownText.ts";
 import { maskSecrets } from "../../utils/maskSecrets.ts";
 import { type Result, type ReviewerError, succeed } from "../../utils/result.ts";
+import type { WorkspaceOpener } from "../workspace/jobWorkspace.ts";
 import { type Assessment, type AssessmentServices, assessChange } from "./assessChange.ts";
 import { formatCheckMarker, parseCheckMarker } from "./checkMarker.ts";
+import { CLOSED_TITLE, needsReview } from "./needsReview.ts";
+import { type PlacedFindings, placeFindings } from "./placeFindings.ts";
 import { isSameSnapshot, readSnapshot } from "./pullRequestSnapshot.ts";
 import type { ReviewLedger } from "./reviewLedger.ts";
 import { buildReviewReport, type ReviewReport } from "./reviewReport.ts";
@@ -20,9 +25,21 @@ export interface ReviewServices extends AssessmentServices {
     logger: Logger;
 }
 
+/**
+ * Takes the lock of a head commit, which every run that may write its check holds. Two pull
+ * requests can share one. It fails with "held" while another run holds the lock, and with
+ * "unavailable" when the lock file cannot be used.
+ */
+export type CommitLocker = (commitId: string) => Promise<Result<ReleaseLock>>;
+
 /** Which pull request to review, and whether to post the result. */
 export interface ReviewRequest {
     isDryRun: boolean;
+    /** Asked before the lock and again under it, each time the review starts or starts again. Without it, the first start always reviews and a later one asks needsReview. */
+    isNeeded?: (snapshot: PullRequestSnapshot) => Promise<Result<boolean>>;
+    lockCommit: CommitLocker;
+    /** Called with the head commit each time the review starts or starts again, once it is known to be needed. CI can still run then, so the log's "review started" comes later. */
+    onStart?: (headCommitId: string) => void;
     pullRequestNumber: number;
 }
 
@@ -32,28 +49,24 @@ export type ReviewOutcome =
     | { decision: ReviewDecision; kind: "decided"; report: ReviewReport; usage: ClaudeUsage | null }
     | { error: ReviewerError; hasGivenUp: boolean; kind: "failed" }
     | { kind: "kept-changing" }
+    | { error: ReviewerError; kind: "locked" }
+    | {
+          /** True when an earlier start of this review did its work. False when nothing was needed from the beginning. */
+          hasStarted: boolean;
+          kind: "not-needed";
+      }
     | { kind: "waiting-for-ci" };
 
-/** The check's title when the pull request was closed during its review. A poll reads it to review again if it is reopened. */
-export const CLOSED_TITLE = "The pull request was closed during its review";
+type AttemptOutcome = Exclude<ReviewOutcome, { kind: "not-needed" }> | { kind: "not-needed" } | { kind: "restart" };
 
-type AttemptOutcome = ReviewOutcome | { kind: "restart" };
-
-// A review restarts when the head or target branch moves while it runs. Past this the
-// check stays in progress and the next poll tries again.
+// A review restarts when the head or target branch moves while it runs. This counts every start,
+// the first one too. Past it the check stays in progress and the next poll tries again.
 const RESTART_LIMIT = 3;
 // After this many failed attempts at the same review the check fails, so it never hangs and never passes.
 const ATTEMPT_LIMIT = 3;
-// Claude's plan limits reset on a rolling window, so polls pause this long before trying again.
+// Claude's plan limits reset on a rolling window, so polls start no review for this long.
 const PLAN_LIMIT_WAIT_MILLISECONDS = 30 * 60 * 1000;
 const WAITING_OUTPUT = { summary: "The review starts once ci / passed from GitHub Actions is green on this commit.", title: "Waiting for ci / passed" };
-
-// A check that cannot be updated stays as it was, which never passes: the failure is logged, not hidden.
-function logIfFailed(services: ReviewServices, result: Result<void>, action: string): void {
-    if (!result.isOk) {
-        services.logger.error(`could not ${action}: ${result.error.message}`);
-    }
-}
 
 function reviewKeyOf(services: ReviewServices, snapshot: PullRequestSnapshot): string {
     const { pullRequest } = snapshot;
@@ -78,37 +91,45 @@ async function prepareCheck(services: ReviewServices, snapshot: PullRequestSnaps
     });
 }
 
-async function handleFailure(services: ReviewServices, snapshot: PullRequestSnapshot | null, checkId: number | null, error: ReviewerError): Promise<ReviewOutcome> {
-    const where = snapshot === null ? "" : ` on #${snapshot.pullRequest.number}`;
-    services.logger.error(`review failed${where}: ${error.category}: ${error.message}`);
-    if (snapshot === null || checkId === null) {
-        return { error, hasGivenUp: false, kind: "failed" };
+function reportFailure(services: ReviewServices, error: ReviewerError): ReviewOutcome {
+    services.logger.error(`review failed: ${error.category}: ${error.message}`);
+    return { error, hasGivenUp: false, kind: "failed" };
+}
+
+async function handleFailure(services: ReviewServices, snapshot: PullRequestSnapshot, checkId: number | null, error: ReviewerError): Promise<ReviewOutcome> {
+    const failure = reportFailure(services, error);
+    if (checkId === null) {
+        return failure;
     }
     const { gateway } = services;
     if (error.category === "plan-limit") {
-        await services.ledger.backOffUntil(new Date(services.clock.now().getTime() + PLAN_LIMIT_WAIT_MILLISECONDS));
+        const resumeAt = new Date(services.clock.now().getTime() + PLAN_LIMIT_WAIT_MILLISECONDS);
+        logIfFailed(services.logger, await services.ledger.backOffUntil(resumeAt), "record the wait for Claude's plan limit");
         const waiting = { summary: "Claude's plan limit was reached. The review resumes later.", title: "Waiting for Claude" };
-        logIfFailed(services, await gateway.updateCheck(checkId, waiting), "mark the check as waiting for Claude");
-        return { error, hasGivenUp: false, kind: "failed" };
+        logIfFailed(services.logger, await gateway.updateCheck(checkId, waiting), "mark the check as waiting for Claude");
+        return failure;
     }
     const attemptCount = await services.ledger.recordAttempt(reviewKeyOf(services, snapshot));
+    logIfFailed(services.logger, attemptCount, "record the failed attempt");
     // A message can name a branch, and git allows "<" in branch names, so HTML is escaped.
     const message = escapeHtml(maskSecrets(error.message));
-    if (attemptCount < ATTEMPT_LIMIT) {
-        const retrying = { summary: `Attempt ${attemptCount} failed (${error.category}: ${message}). The next poll tries again.`, title: "Retrying the review" };
-        logIfFailed(services, await gateway.updateCheck(checkId, retrying), "mark the check as retrying");
-        return { error, hasGivenUp: false, kind: "failed" };
+    if (attemptCount.isOk && attemptCount.value < ATTEMPT_LIMIT) {
+        const retrying = { summary: `Attempt ${attemptCount.value} failed (${error.category}: ${message}). The next poll tries again.`, title: "Retrying the review" };
+        logIfFailed(services.logger, await gateway.updateCheck(checkId, retrying), "mark the check as retrying");
+        return failure;
     }
-    const summary = `The review failed ${attemptCount} times (${error.category}: ${message}). Run \`review\` on this pull request to try again.`;
+    // Attempts that cannot be counted could go on for ever, so the first one ends the review.
+    const attemptPhrase = attemptCount.isOk ? `${attemptCount.value} times` : "and its attempts cannot be counted";
+    const summary = `The review failed ${attemptPhrase} (${error.category}: ${message}). Run \`review\` on this pull request to try again.`;
     const failed = await gateway.completeCheck(checkId, "failure", { summary, title: "The reviewer could not finish" }, snapshot.pullRequest.url);
-    logIfFailed(services, failed, "fail the check");
+    logIfFailed(services.logger, failed, "fail the check");
     return { error, hasGivenUp: true, kind: "failed" };
 }
 
 // It fails, because nothing was decided, and does not stay in progress for good.
 async function failClosedCheck(services: ReviewServices, checkId: number, pullRequestUrl: string): Promise<void> {
     const failed = await services.gateway.completeCheck(checkId, "failure", { summary: "No review was posted.", title: CLOSED_TITLE }, pullRequestUrl);
-    logIfFailed(services, failed, "fail the check of a closed pull request");
+    logIfFailed(services.logger, failed, "fail the check of a closed pull request");
 }
 
 // An earlier review can have left its check waiting, and no poll lists a closed pull request.
@@ -134,7 +155,7 @@ async function publish(services: ReviewServices, snapshot: PullRequestSnapshot, 
         return { kind: "closed" };
     }
     if (!isSameSnapshot(snapshot, current.value)) {
-        services.logger.info(`#${snapshot.pullRequest.number} moved during the review; starting again`);
+        services.logger.info("moved during the review; starting again");
         return { kind: "restart" };
     }
     const number = snapshot.pullRequest.number;
@@ -146,8 +167,27 @@ async function publish(services: ReviewServices, snapshot: PullRequestSnapshot, 
     if (!completed.isOk) {
         return handleFailure(services, snapshot, checkId, completed.error);
     }
-    await services.ledger.clearAttempts(reviewKeyOf(services, snapshot));
+    logIfFailed(services.logger, await services.ledger.clearAttempts(reviewKeyOf(services, snapshot)), "clear the failed attempts");
     return { decision: assessment.decision, kind: "decided", report, usage: assessment.usage };
+}
+
+// The job folder opens once CI has passed, so a pull request that waits for CI logs no start at every poll.
+function logStartOnOpening({ logger, openWorkspace }: ReviewServices): WorkspaceOpener {
+    return (job) => {
+        logger.info("review started");
+        return openWorkspace(job);
+    };
+}
+
+// The list is read before publish asks whether the pull request moved, so its lines belong to the
+// reviewed commit. When it cannot be read, every finding goes in the main comment.
+async function placeOnDiff({ gateway, logger }: ReviewServices, pullRequestNumber: number, findings: Finding[]): Promise<PlacedFindings> {
+    if (findings.length === 0) {
+        return { inline: [], mainComment: [] };
+    }
+    const changedFiles = await gateway.listChangedFiles(pullRequestNumber);
+    logIfFailed(logger, changedFiles, "read the lines of the diff");
+    return placeFindings(findings, changedFiles.isOk ? changedFiles.value : []);
 }
 
 async function reviewSnapshot(request: ReviewRequest, services: ReviewServices, snapshot: PullRequestSnapshot): Promise<AttemptOutcome> {
@@ -159,19 +199,21 @@ async function reviewSnapshot(request: ReviewRequest, services: ReviewServices, 
         }
         checkId = check.value;
     }
-    const assessment = await assessChange(snapshot, services);
+    const assessment = await assessChange(snapshot, { ...services, openWorkspace: logStartOnOpening(services) });
     if (!assessment.isOk) {
         return handleFailure(services, snapshot, checkId, assessment.error);
     }
     if (assessment.value === null) {
         return { kind: "waiting-for-ci" };
     }
+    const { findings } = assessment.value;
     const report = buildReviewReport({
         baseBranch: snapshot.pullRequest.baseBranch,
         baseCommitId: snapshot.baseCommitId,
         decision: assessment.value.decision,
-        findings: assessment.value.findings,
         headCommitId: snapshot.pullRequest.headCommitId,
+        notJudged: findings?.notJudged ?? [],
+        placedFindings: await placeOnDiff(services, snapshot.pullRequest.number, findings?.findings ?? []),
         usage: assessment.value.usage,
     });
     if (checkId === null) {
@@ -180,29 +222,77 @@ async function reviewSnapshot(request: ReviewRequest, services: ReviewServices, 
     return publish(services, snapshot, checkId, assessment.value, report);
 }
 
+// Returns how the review ends when none is needed or that cannot be told, or null when it may run. A closed pull request goes on, so that its check ends.
+async function endUnneededReview(request: ReviewRequest, services: ReviewServices, snapshot: PullRequestSnapshot): Promise<AttemptOutcome | null> {
+    if (request.isNeeded === undefined || !snapshot.pullRequest.isOpen) {
+        return null;
+    }
+    const isNeeded = await request.isNeeded(snapshot);
+    if (!isNeeded.isOk) {
+        return reportFailure(services, isNeeded.error);
+    }
+    return isNeeded.value ? null : { kind: "not-needed" };
+}
+
+// Run it while holding the lock of the snapshot's head commit.
+async function reviewLocked(request: ReviewRequest, services: ReviewServices, snapshot: PullRequestSnapshot): Promise<AttemptOutcome> {
+    if (!request.isDryRun && !snapshot.pullRequest.isOpen) {
+        return endClosedReview(services, snapshot);
+    }
+    // Another run can have reviewed or accepted the commit just before the lock was taken.
+    const earlyEnd = await endUnneededReview(request, services, snapshot);
+    if (earlyEnd !== null) {
+        return earlyEnd;
+    }
+    request.onStart?.(snapshot.pullRequest.headCommitId);
+    return reviewSnapshot(request, services, snapshot);
+}
+
+async function attemptReview(request: ReviewRequest, services: ReviewServices): Promise<AttemptOutcome> {
+    const snapshot = await readSnapshot(services.gateway, request.pullRequestNumber);
+    if (!snapshot.isOk) {
+        return reportFailure(services, snapshot.error);
+    }
+    // Most pull requests of a poll need no review, and this answers without the lock.
+    const earlyEnd = await endUnneededReview(request, services, snapshot.value);
+    if (earlyEnd !== null) {
+        return earlyEnd;
+    }
+    const lock = await request.lockCommit(snapshot.value.pullRequest.headCommitId);
+    if (!lock.isOk) {
+        return { error: lock.error, kind: "locked" };
+    }
+    return reviewLocked(request, services, snapshot.value).finally(lock.value);
+}
+
 /**
  * Reviews one pull request's head commit and, unless it is a dry run, posts the review and
  * completes the check. A move of the head or target branch before posting starts it again, and a
  * pull request that is closed by then ends it. One that is closed already gets no new check, and
  * a check that an earlier review left unfinished on its head commit fails. A dry run reviews a
- * closed pull request too. An error, timeout or plan limit never passes the check.
- * @param request The pull request and whether to post.
+ * closed pull request too. An error, timeout or plan limit never passes the check. A start that
+ * needs no review takes no lock. Every other one holds the lock of its own head commit, and
+ * writes nothing when it cannot take it. No later start replaces an accepted check or repeats a
+ * finished review.
+ * @param request The pull request, whether to post, whether a review is needed at all, and the lock.
  * @param services GitHub, the job folder opener, Claude, the ledger, the clock and the logger.
  * @returns How the review ended.
  */
 export async function reviewPullRequest(request: ReviewRequest, services: ReviewServices): Promise<ReviewOutcome> {
+    const logger = withName(services.logger, pullRequestNameOf(services.gateway.repository, request.pullRequestNumber));
+    let { isNeeded } = request;
     for (let attempt = 0; attempt < RESTART_LIMIT; attempt += 1) {
-        const snapshot = await readSnapshot(services.gateway, request.pullRequestNumber);
-        if (!snapshot.isOk) {
-            return handleFailure(services, null, null, snapshot.error);
+        const outcome = await attemptReview({ ...request, isNeeded }, { ...services, logger });
+        if (outcome.kind === "not-needed") {
+            // There is a later start only after one that reviewed.
+            return { hasStarted: attempt > 0, kind: "not-needed" };
         }
-        if (!request.isDryRun && !snapshot.value.pullRequest.isOpen) {
-            return endClosedReview(services, snapshot.value);
-        }
-        const outcome = await reviewSnapshot(request, services, snapshot.value);
         if (outcome.kind !== "restart") {
             return outcome;
         }
+        // The head commit's lock is free between two starts, and a new head's was never held, so the
+        // owner can have accepted the commit, or a poll reviewed it.
+        isNeeded ??= (snapshot) => needsReview(snapshot, services.gateway);
     }
     return { kind: "kept-changing" };
 }

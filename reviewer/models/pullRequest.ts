@@ -34,6 +34,8 @@ export interface PullRequestComment {
 export interface PullRequestFile {
     additions: number;
     deletions: number;
+    /** The hunks of the diff. Null when GitHub gives none: a binary or very large file, or a rename without edits. */
+    patch: string | null;
     path: string;
     status: string;
 }

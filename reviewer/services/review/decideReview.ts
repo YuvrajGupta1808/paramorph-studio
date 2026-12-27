@@ -1,4 +1,4 @@
-import type { Finding, UnjudgedArea } from "../../models/finding.ts";
+import type { Finding, FindingSeverity, UnjudgedArea } from "../../models/finding.ts";
 import type { ReviewDecision } from "../../models/reviewDecision.ts";
 import { toInlineCode } from "../../utils/markdownText.ts";
 import { maskSecretsInName } from "../../utils/maskSecrets.ts";
@@ -24,12 +24,29 @@ export const CHANGED_LINES_LIMIT = 3000;
 export const PIPELINE_FAILED_HEADLINE = "Changes requested: ci / passed failed";
 
 const EXEMPTION_REASONS: Readonly<Record<ReviewExemption, string>> = {
-    "release-of-passed-work": "Every commit came from a pull request that passed this check.",
+    "release-of-passed-work": "Every commit came from a pull request that the reviewer approved.",
     "standards-copy": "Every changed file is an exact copy of the standards on paramorph-studio's main.",
 };
 
 function requestChanges(headline: string, reasons: string[]): ReviewDecision {
     return { checkConclusion: "failure", headline, reasons, reviewEvent: "REQUEST_CHANGES" };
+}
+
+function countOf(findings: Finding[], severity: FindingSeverity): number {
+    return findings.filter((finding) => finding.severity === severity).length;
+}
+
+function describeCounts(findings: Finding[]): string {
+    const criticalCount = countOf(findings, "critical");
+    const warningCount = countOf(findings, "warning");
+    const counts: string[] = [];
+    if (criticalCount > 0) {
+        counts.push(`${criticalCount} critical`);
+    }
+    if (warningCount > 0) {
+        counts.push(`${warningCount} ${warningCount === 1 ? "warning" : "warnings"}`);
+    }
+    return counts.join(", ");
 }
 
 function waitingReasons(input: DecisionInput): string[] {
@@ -50,9 +67,9 @@ function waitingReasons(input: DecisionInput): string[] {
 }
 
 /**
- * Turns the facts of one review into its result, in a fixed order: a failed CI or a blocking
- * finding requests changes; an exemption passes; a protected file, a large change or anything
- * not judged waits for the owner; everything else passes.
+ * Turns the facts of one review into its result, in a fixed order: a failed CI, a critical finding
+ * or a warning requests changes; an exemption passes; a protected file, a large change or anything
+ * not judged waits for the owner; everything else passes, also with suggestions.
  * @param input The facts.
  * @returns The review to post and the check's result. Never neutral or skipped.
  */
@@ -60,9 +77,8 @@ export function decideReview(input: DecisionInput): ReviewDecision {
     if (input.pipelineState === "failed") {
         return requestChanges(PIPELINE_FAILED_HEADLINE, ["The CI run on this commit failed."]);
     }
-    const blockingCount = input.findings.filter((finding) => finding.severity === "blocking").length;
-    if (blockingCount > 0) {
-        return requestChanges(`Changes requested: ${blockingCount} blocking finding(s)`, ["The review found blocking problems."]);
+    if (input.findings.some((finding) => finding.severity !== "suggestion")) {
+        return requestChanges(`Changes requested: ${describeCounts(input.findings)}`, ["Critical findings and warnings request changes."]);
     }
     if (input.exemption !== null) {
         return { checkConclusion: "success", headline: "Approved", reasons: [EXEMPTION_REASONS[input.exemption]], reviewEvent: "APPROVE" };
@@ -71,5 +87,5 @@ export function decideReview(input: DecisionInput): ReviewDecision {
     if (reasons.length > 0) {
         return { checkConclusion: "action_required", headline: "Waiting for the owner", reasons, reviewEvent: "COMMENT" };
     }
-    return { checkConclusion: "success", headline: "Approved", reasons: ["No blocking findings, and nothing needs the owner."], reviewEvent: "APPROVE" };
+    return { checkConclusion: "success", headline: "Approved", reasons: ["No critical findings and no warnings, and nothing needs the owner."], reviewEvent: "APPROVE" };
 }

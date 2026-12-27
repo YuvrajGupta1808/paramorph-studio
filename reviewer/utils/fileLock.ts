@@ -3,7 +3,7 @@ import { link, mkdir, readFile, rm, stat, writeFile } from "node:fs/promises";
 import { basename, dirname } from "node:path";
 import { errorCodeOf, failOnDiskError } from "./diskError.ts";
 import type { Logger } from "./logger.ts";
-import { fail, type Result, succeed } from "./result.ts";
+import { fail, type Result, type ReviewerError, succeed } from "./result.ts";
 import { MILLISECONDS_PER_SECOND } from "./timeUnits.ts";
 
 /** Releases a lock taken with acquireFileLock. It never fails: the work under the lock is done by then. */
@@ -11,6 +11,9 @@ export type ReleaseLock = () => Promise<void>;
 
 /** Takes the lock at a path, or fails the way acquireFileLock does. */
 export type FileLocker = (lockFile: string) => Promise<Result<ReleaseLock>>;
+
+/** Waits. Passed in so a test does not have to. */
+export type Sleep = (milliseconds: number) => Promise<unknown>;
 
 interface LockHolder {
     isGone: boolean;
@@ -20,6 +23,9 @@ interface LockHolder {
 }
 
 const LOCK_FILE_SUBJECT = "its lock file";
+const RETRY_DELAY_MILLISECONDS = 50;
+// With the delay above, a wait of 10 seconds.
+const RETRY_LIMIT = 200;
 // The uptime comes in whole seconds on macOS, so the last start is known only to about a second.
 const START_TOLERANCE_MILLISECONDS = 2000;
 const TAKEOVER_SUFFIX = ".takeover";
@@ -85,8 +91,11 @@ async function tryTake(lockFile: string, lastStartMilliseconds: number): Promise
 
 // Two runs can find the same dead lock. Only the one that holds the takeover file deletes it, and
 // only while it is still the same lock, so neither can delete the one the other has just taken.
-// One gap stays: a takeover file left by a run that died is read and then deleted, not in one step.
-// Several runs in that same moment could delete a live one, and two of them could hold the lock.
+// Two gaps stay, and in both two runs could hold the lock:
+// - A takeover file left by a run that died is read and then deleted, not in one step. Several runs
+//   in that same moment could delete a live one.
+// - A clock set forward by more than the time between the Mac's start and the lock makes a live lock
+//   look older than the start.
 async function removeDeadLock(lockFile: string, dead: LockHolder, lastStartMilliseconds: number): Promise<void> {
     const takeoverFile = `${lockFile}${TAKEOVER_SUFFIX}`;
     if (!(await tryCreate(takeoverFile))) {
@@ -146,7 +155,7 @@ async function releaseOrLog(release: ReleaseLock, lockFile: string, logger: Logg
 }
 
 /**
- * Takes a lock that keeps reviewer runs from overlapping. A lock left by a process that has died,
+ * Takes a lock that only one reviewer run can hold at a time. A lock left by a process that has died,
  * or from before the Mac's last start, is taken over.
  * @param lockFile Where the lock lives.
  * @param lastStartMilliseconds When the Mac last started.
@@ -156,4 +165,31 @@ async function releaseOrLog(release: ReleaseLock, lockFile: string, logger: Logg
 export async function acquireFileLock(lockFile: string, lastStartMilliseconds: number, logger: Logger): Promise<Result<ReleaseLock>> {
     const lock = await failOnDiskError(() => takeOrTakeOver(lockFile, lastStartMilliseconds), LOCK_FILE_SUBJECT);
     return lock.isOk ? succeed(() => releaseOrLog(lock.value, lockFile, logger)) : lock;
+}
+
+/**
+ * Takes a lock that others hold only for a moment, trying for up to 10 seconds.
+ * @param takeLock Tries once to take the lock.
+ * @param sleep Waits between two tries.
+ * @returns A function that releases the lock, or the last try's failure.
+ */
+export async function waitForFileLock(takeLock: () => Promise<Result<ReleaseLock>>, sleep: Sleep): Promise<Result<ReleaseLock>> {
+    let lock = await takeLock();
+    for (let retry = 0; !lock.isOk && retry < RETRY_LIMIT; retry += 1) {
+        await sleep(RETRY_DELAY_MILLISECONDS);
+        lock = await takeLock();
+    }
+    return lock;
+}
+
+/**
+ * Logs a lock that was not taken.
+ * @param logger Where the line goes.
+ * @param error Why the lock was not taken.
+ * @param consequence What does not happen without the lock, for example "poll not started".
+ */
+export function logUntakenLock(logger: Logger, error: ReviewerError, consequence: string): void {
+    // A lock that another run holds is no error, but one whose file cannot be used is.
+    const level = error.category === "held" ? "info" : "error";
+    logger[level](`${consequence}: ${error.message}`);
 }

@@ -1,6 +1,6 @@
 # The parent repo calls the pipeline from its own checkout, so a pull request
 # that changes the pipeline is tested with the changed version. The policy
-# script itself always comes from main; scripts/tests/run.sh covers changes to it.
+# script itself always comes from main; standards/scripts/tests/run.sh covers changes to it.
 name: CI
 
 on:

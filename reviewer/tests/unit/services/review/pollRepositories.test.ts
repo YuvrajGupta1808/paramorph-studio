@@ -3,14 +3,15 @@ import { test } from "node:test";
 import type { PullRequest } from "../../../../models/pullRequest.ts";
 import type { ReviewerState } from "../../../../models/reviewerSettings.ts";
 import { formatCheckMarker } from "../../../../services/review/checkMarker.ts";
-import { isPolledPullRequest, pollRepositories } from "../../../../services/review/pollRepositories.ts";
-import { fail, succeed } from "../../../../utils/result.ts";
-import { aPullRequest, aRepository, BASE_COMMIT, HEAD_COMMIT, NEW_BASE_COMMIT } from "../../../fakes/builders.ts";
+import { isPolledPullRequest, pollRepositories, type PollServices } from "../../../../services/review/pollRepositories.ts";
+import type { CommitLocker } from "../../../../services/review/reviewPullRequest.ts";
+import { fail } from "../../../../utils/result.ts";
+import { aPullRequest, aRepository, BASE_COMMIT, HEAD_COMMIT, IDLE_STATE, NEW_BASE_COMMIT, NEW_HEAD_COMMIT } from "../../../fakes/builders.ts";
 import { FakeGateway } from "../../../fakes/fakeGateway.ts";
-import { aReviewWorld, fixedClock, type FakeReviewWorld, RecordingLogger } from "../../../fakes/fakeServices.ts";
+import { aPollServices, aRecordingLock, aReviewWorld, createLocks, type FakeReviewWorld, fixedClock, takeAnyLock } from "../../../fakes/fakeServices.ts";
 
+const FIRST_AND_SECOND = [aPullRequest(), aPullRequest({ headCommitId: NEW_HEAD_COMMIT, number: 13 })];
 const REPOSITORY = aRepository();
-const IDLE_STATE: ReviewerState = { attempts: {}, lastPollFinishedAt: null, lastPollSummary: null, limitedUntil: null, paused: false };
 
 function worldWith(pullRequests: PullRequest[]): FakeReviewWorld {
     const world = aReviewWorld(new FakeGateway(REPOSITORY));
@@ -23,16 +24,8 @@ function worldWith(pullRequests: PullRequest[]): FakeReviewWorld {
     return world;
 }
 
-function poll(world: FakeReviewWorld, state: ReviewerState = IDLE_STATE) {
-    return pollRepositories({
-        clock: fixedClock,
-        gatewayFor: () => world.gateway,
-        loadState: async () => succeed(state),
-        logger: new RecordingLogger(),
-        recordPoll: async () => undefined,
-        repositories: [REPOSITORY],
-        reviewServicesFor: () => world.services,
-    });
+function poll(world: FakeReviewWorld, state: ReviewerState = IDLE_STATE, lockCommit: CommitLocker = takeAnyLock, overrides: Partial<PollServices> = {}) {
+    return pollRepositories(aPollServices(world, state, { commitLockerFor: () => lockCommit, ...overrides }));
 }
 
 test("a poll takes an open pull request from the same repo into develop or main", () => {
@@ -56,12 +49,21 @@ test("a poll reviews a new pull request and skips a fork", async () => {
     assert.deepEqual(world.gateway.postedReviews.map((posted) => posted.pullRequestNumber), [12]);
 });
 
+for (const [kind, overrides] of Object.entries({ draft: { isDraft: true }, fork: { headRepository: "stranger/paramorph-core" } })) {
+    test(`a poll does not even read a ${kind}`, async () => {
+        const world = worldWith([aPullRequest(overrides)]);
+
+        await poll(world);
+
+        assert.equal(world.gateway.readPullRequestCount, 0);
+    });
+}
+
 test("a paused reviewer polls nothing", async () => {
     const world = worldWith([aPullRequest()]);
 
-    const summary = await poll(world, { ...IDLE_STATE, paused: true });
+    await poll(world, { ...IDLE_STATE, paused: true });
 
-    assert.match(summary, /paused/);
     assert.equal(world.gateway.checks.length, 0);
 });
 
@@ -73,6 +75,14 @@ test("a poll waits while Claude's plan limit is in force", async () => {
     assert.equal(world.gateway.checks.length, 0);
 });
 
+test("a poll reviews again from the moment the plan limit ends", async () => {
+    const world = worldWith([aPullRequest()]);
+
+    await poll(world, { ...IDLE_STATE, limitedUntil: fixedClock.now().toISOString() });
+
+    assert.equal(world.gateway.postedReviews.length, 1);
+});
+
 test("a finished review is not repeated while the target branch stays put", async () => {
     const world = worldWith([aPullRequest()]);
 
@@ -80,6 +90,21 @@ test("a finished review is not repeated while the target branch stays put", asyn
     await poll(world);
 
     assert.equal(world.gateway.postedReviews.length, 1);
+});
+
+test("a poll reads the target branch's tip once for a pull request that needs no review", async () => {
+    const world = worldWith([aPullRequest()]);
+    await poll(world);
+    const readBranchHead = world.gateway.readBranchHead.bind(world.gateway);
+    let readCount = 0;
+    world.gateway.readBranchHead = async (branch) => {
+        readCount += 1;
+        return readBranchHead(branch);
+    };
+
+    await poll(world);
+
+    assert.equal(readCount, 1);
 });
 
 test("a review is redone when the target branch moves later", async () => {
@@ -93,15 +118,255 @@ test("a review is redone when the target branch moves later", async () => {
     assert.match(world.gateway.latestCheckOn(HEAD_COMMIT)?.externalId ?? "", new RegExp(NEW_BASE_COMMIT));
 });
 
-test("an owner's accept stands when the target branch moves", async () => {
-    const world = worldWith([aPullRequest()]);
+async function acceptHead(world: FakeReviewWorld, commitId: string): Promise<void> {
     await world.gateway.createFinishedCheck({
-        commitId: HEAD_COMMIT,
+        commitId,
         conclusion: "success",
         detailsUrl: "https://github.invalid",
         externalId: formatCheckMarker({ baseCommitId: BASE_COMMIT, isAccepted: true }),
         output: { summary: "", title: "Accepted by the owner" },
     });
+}
+
+// The poll reads the list first and the pull request itself second.
+function changeAfterList(world: FakeReviewWorld, overrides: Partial<PullRequest>): void {
+    world.gateway.onReadPullRequest = (readCount) => {
+        if (readCount === 1) {
+            world.gateway.pullRequests.set(12, aPullRequest(overrides));
+        }
+    };
+}
+
+test("a push and an accept between the list and the lock: the accept stands", async () => {
+    const world = worldWith([aPullRequest()]);
+    world.gateway.pipelineStates.set(NEW_HEAD_COMMIT, "passed");
+    changeAfterList(world, { headCommitId: NEW_HEAD_COMMIT });
+
+    await poll(world, IDLE_STATE, async () => {
+        await acceptHead(world, NEW_HEAD_COMMIT);
+        return takeAnyLock();
+    });
+
+    assert.equal(world.claude.prompts.length, 0);
+    assert.equal(world.gateway.latestCheckOn(NEW_HEAD_COMMIT)?.output.title, "Accepted by the owner");
+});
+
+for (const [change, moveHead] of Object.entries<(world: FakeReviewWorld) => Promise<void>>({
+    "becomes a draft": async (world) => void world.gateway.pullRequests.set(12, aPullRequest({ headCommitId: NEW_HEAD_COMMIT, isDraft: true })),
+    "gets its new head accepted": async (world) => {
+        world.gateway.pullRequests.set(12, aPullRequest({ headCommitId: NEW_HEAD_COMMIT }));
+        await acceptHead(world, NEW_HEAD_COMMIT);
+    },
+})) {
+    test(`a pull request that moves and ${change} while Claude reviews gets nothing written`, async () => {
+        const world = worldWith([aPullRequest()]);
+        world.gateway.pipelineStates.set(NEW_HEAD_COMMIT, "passed");
+        world.claude.onFirstReview = () => moveHead(world);
+
+        await poll(world);
+
+        assert.deepEqual([world.claude.prompts.length, world.gateway.postedReviews.length], [1, 0]);
+        assert.deepEqual(world.gateway.checks.filter((check) => check.commitId === NEW_HEAD_COMMIT && check.output.title !== "Accepted by the owner"), []);
+    });
+}
+
+test("a review that starts again and is not needed any more says so in the log", async () => {
+    const world = worldWith([aPullRequest()]);
+    world.claude.onFirstReview = async () => void world.gateway.pullRequests.set(12, aPullRequest({ headCommitId: NEW_HEAD_COMMIT, isDraft: true }));
+
+    await poll(world);
+
+    assert.equal(world.logger.lines.at(-1), "info paramorph-core#12: not-needed");
+});
+
+for (const [category, level] of [["held", "info"], ["unavailable", "error"]] as const) {
+    test(`a head commit's lock that is ${category} is logged as ${level}`, async () => {
+        const world = worldWith([aPullRequest()]);
+
+        await poll(world, IDLE_STATE, async () => fail(category, "no lock"));
+
+        assert.deepEqual(world.logger.lines, [`${level} paramorph-core#12: not reviewed: no lock`]);
+    });
+}
+
+test("a review that ends in an exception releases its head commit's lock", async () => {
+    const world = worldWith([aPullRequest()]);
+    world.claude.review = () => Promise.reject(new Error("a bug"));
+    const { events, lockCommit } = aRecordingLock();
+
+    await poll(world, IDLE_STATE, lockCommit);
+
+    assert.deepEqual(events, [`take ${HEAD_COMMIT}`, `release ${HEAD_COMMIT}`]);
+});
+
+test("a round that cannot be recorded is logged", async () => {
+    const world = worldWith([aPullRequest()]);
+
+    await poll(world, IDLE_STATE, takeAnyLock, { recordRound: async () => fail("unavailable", "the state is locked") });
+
+    assert.ok(world.logger.lines.includes("error could not record the round: the state is locked"));
+});
+
+test("a pull request that needs no review leaves no line in the log", async () => {
+    const world = worldWith([aPullRequest()]);
+    await poll(world);
+    world.logger.lines = [];
+
+    await poll(world);
+
+    assert.deepEqual(world.logger.lines, []);
+});
+
+test("the log says when a review started and how it ended", async () => {
+    const world = worldWith([aPullRequest()]);
+
+    await poll(world);
+
+    assert.deepEqual(world.logger.lines, ["info paramorph-core#12: review started", "info paramorph-core#12: decided"]);
+});
+
+for (const [pipelineState, outcome] of [["failed", "decided"], ["pending", "waiting-for-ci"]] as const) {
+    test(`a pull request whose CI is ${pipelineState} logs its outcome and no start`, async () => {
+        const world = worldWith([aPullRequest()]);
+        world.gateway.pipelineStates.set(HEAD_COMMIT, pipelineState);
+
+        await poll(world);
+
+        assert.deepEqual(world.logger.lines, [`info paramorph-core#12: ${outcome}`]);
+    });
+}
+
+test("a repo whose pull requests cannot be listed is logged", async () => {
+    const world = worldWith([aPullRequest()]);
+    world.gateway.failures.set("listOpenPullRequests", { category: "unavailable", message: "GitHub is down" });
+
+    await poll(world);
+
+    assert.deepEqual(world.logger.lines, ["error paramorph-core: GitHub is down"]);
+});
+
+// Only one read fails, so a review that went on regardless would open a check.
+function failCheckRead(world: FakeReviewWorld, failingReadNumber: number): void {
+    const readCheck = world.gateway.readLatestReviewerCheck.bind(world.gateway);
+    let readCount = 0;
+    world.gateway.readLatestReviewerCheck = async (commitId) => {
+        readCount += 1;
+        return readCount === failingReadNumber ? fail("unavailable", "GitHub is down") : readCheck(commitId);
+    };
+}
+
+function losePullRequestAfterList(world: FakeReviewWorld): void {
+    world.gateway.onReadPullRequest = (readCount) => void (readCount === 1 && world.gateway.pullRequests.delete(12));
+}
+
+for (const [reason, breakRead, message] of [
+    ["the pull request cannot be read", losePullRequestAfterList, "not-found: no such pull request"],
+    ["its check cannot be read before the lock", (world: FakeReviewWorld) => failCheckRead(world, 1), "unavailable: GitHub is down"],
+    ["its check cannot be read under the lock", (world: FakeReviewWorld) => failCheckRead(world, 2), "unavailable: GitHub is down"],
+] as const) {
+    test(`a review that cannot start because ${reason} is logged`, async () => {
+        const world = worldWith([aPullRequest()]);
+        breakRead(world);
+
+        await poll(world);
+
+        assert.ok(world.logger.lines.includes(`error paramorph-core#12: review failed: ${message}`));
+    });
+
+    test(`a poll skips a pull request and goes on to the next one when ${reason}`, async () => {
+        const world = worldWith(FIRST_AND_SECOND);
+        breakRead(world);
+
+        await poll(world);
+
+        // A later round of the same poll can take the first one again.
+        assert.equal(world.gateway.checks[0]?.commitId, NEW_HEAD_COMMIT);
+    });
+}
+
+test("a poll skips a pull request and goes on to the next one when its head commit is locked", async () => {
+    const world = worldWith(FIRST_AND_SECOND);
+    const lockCommit = createLocks();
+    await lockCommit(HEAD_COMMIT);
+
+    await poll(world, IDLE_STATE, lockCommit);
+
+    assert.deepEqual(world.gateway.checks.map((check) => check.commitId), [NEW_HEAD_COMMIT]);
+});
+
+test("a poll takes no lock for a pull request that needs no review", async () => {
+    const world = worldWith([aPullRequest()]);
+    await poll(world);
+    const { events, lockCommit } = aRecordingLock();
+
+    await poll(world, IDLE_STATE, lockCommit);
+
+    assert.deepEqual(events, []);
+});
+
+test("a poll asks again under the head commit's lock whether a review is needed", async () => {
+    const world = worldWith([aPullRequest()]);
+    const { events, lockCommit } = aRecordingLock();
+    const readCheck = world.gateway.readLatestReviewerCheck.bind(world.gateway);
+    world.gateway.readLatestReviewerCheck = async (commitId) => {
+        events.push("read the check");
+        return readCheck(commitId);
+    };
+
+    await poll(world, IDLE_STATE, lockCommit);
+
+    // The review itself reads the check once more before it opens its own.
+    assert.deepEqual(events, ["read the check", `take ${HEAD_COMMIT}`, "read the check", "read the check", `release ${HEAD_COMMIT}`]);
+});
+
+test("a commit the owner accepts just before a poll takes its lock is not reviewed", async () => {
+    const world = worldWith([aPullRequest()]);
+
+    await poll(world, IDLE_STATE, async () => {
+        await acceptHead(world, HEAD_COMMIT);
+        return takeAnyLock();
+    });
+
+    assert.equal(world.gateway.postedReviews.length, 0);
+});
+
+for (const [change, overrides] of Object.entries({ closed: { isOpen: false }, "made a draft": { isDraft: true }, retargeted: { baseBranch: "feature/other" } })) {
+    test(`a pull request that is ${change} after the list was read is not reviewed`, async () => {
+        const world = worldWith([aPullRequest()]);
+        world.gateway.branchHeads.set("feature/other", BASE_COMMIT);
+        changeAfterList(world, overrides);
+
+        await poll(world);
+
+        assert.equal(world.gateway.checks.length, 0);
+        assert.equal(world.claude.prompts.length, 0);
+    });
+}
+
+test("a pull request that closes after the list was read ends the check it left waiting", async () => {
+    const world = worldWith([aPullRequest()]);
+    world.gateway.pipelineStates.set(HEAD_COMMIT, "pending");
+    await poll(world);
+    world.gateway.onReadPullRequest = () => void world.gateway.pullRequests.set(12, aPullRequest({ isOpen: false }));
+
+    await poll(world);
+
+    assert.equal(world.gateway.latestCheckOn(HEAD_COMMIT)?.conclusion, "failure");
+});
+
+test("a poll goes on to the next pull request when a posted review cannot be recorded", async () => {
+    const second = aPullRequest({ headCommitId: "f".repeat(40), number: 13 });
+    const world = worldWith([aPullRequest(), second]);
+    world.ledger.clearAttempts = async () => fail("unavailable", "the state is locked");
+
+    await poll(world);
+
+    assert.deepEqual(world.gateway.postedReviews.map((posted) => posted.pullRequestNumber), [12, 13]);
+});
+
+test("an owner's accept stands when the target branch moves", async () => {
+    const world = worldWith([aPullRequest()]);
+    await acceptHead(world, HEAD_COMMIT);
     world.gateway.branchHeads.set("develop", NEW_BASE_COMMIT);
 
     await poll(world);
@@ -109,15 +374,14 @@ test("an owner's accept stands when the target branch moves", async () => {
     assert.equal(world.gateway.postedReviews.length, 0);
 });
 
-test("a poll stops early once Claude reports a plan limit", async () => {
-    const second = aPullRequest({ headCommitId: "f".repeat(40), number: 13 });
-    const world = worldWith([aPullRequest(), second]);
+test("a poll says that it stopped early for a plan limit", async () => {
+    const world = worldWith([aPullRequest()]);
     world.claude.answer = fail("plan-limit", "Claude Code reported a usage limit");
 
-    const summary = await poll(world);
+    const { summary } = await poll(world);
 
-    assert.match(summary, /plan limit/);
-    assert.equal(world.claude.prompts.length, 1);
+    const limitedUntil = world.ledger.limitedUntil?.toISOString();
+    assert.equal(summary, `started nothing more: waiting for Claude's plan limit until ${limitedUntil}; reviews running: 0`);
 });
 
 test("a pull request closed during its review is reviewed again once it is reopened", async () => {

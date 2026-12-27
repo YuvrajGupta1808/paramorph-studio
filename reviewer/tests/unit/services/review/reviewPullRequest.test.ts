@@ -1,21 +1,26 @@
 import assert from "node:assert/strict";
+import { mkdtemp, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { test } from "node:test";
 import type { PipelineState } from "../../../../models/reviewDecision.ts";
-import { CLOSED_TITLE, reviewPullRequest } from "../../../../services/review/reviewPullRequest.ts";
+import { CLOSED_TITLE } from "../../../../services/review/needsReview.ts";
+import { type CommitLocker, reviewPullRequest } from "../../../../services/review/reviewPullRequest.ts";
 import { toInlineCode } from "../../../../utils/markdownText.ts";
-import { fail } from "../../../../utils/result.ts";
+import { fail, succeed } from "../../../../utils/result.ts";
 import {
     aChangedFile,
     aChangeSet,
     aFinding,
     aPullRequest,
+    aPullRequestFile,
     BASE_COMMIT,
     HEAD_COMMIT,
     MERGE_BASE_COMMIT,
     NEW_BASE_COMMIT,
     NEW_HEAD_COMMIT,
 } from "../../../fakes/builders.ts";
-import { aReviewWorld, FakeClaude, type FakeReviewWorld } from "../../../fakes/fakeServices.ts";
+import { aRecordingLock, aReviewWorld, aStateStore, createLocks, FakeClaude, type FakeReviewWorld, takeAnyLock } from "../../../fakes/fakeServices.ts";
 
 const PULL_REQUEST_NUMBER = 12;
 
@@ -29,8 +34,16 @@ function worldWith(pipelineState: PipelineState = "passed"): FakeReviewWorld {
     return world;
 }
 
-function review(world: FakeReviewWorld, isDryRun = false) {
-    return reviewPullRequest({ isDryRun, pullRequestNumber: PULL_REQUEST_NUMBER }, world.services);
+function review(world: FakeReviewWorld, isDryRun = false, lockCommit: CommitLocker = takeAnyLock) {
+    return reviewPullRequest({ isDryRun, lockCommit, pullRequestNumber: PULL_REQUEST_NUMBER }, world.services);
+}
+
+function moveHeadDuringReview(world: FakeReviewWorld): void {
+    world.gateway.onReadPullRequest = (readCount) => {
+        if (readCount === 2) {
+            world.gateway.pullRequests.set(PULL_REQUEST_NUMBER, aPullRequest({ headCommitId: NEW_HEAD_COMMIT }));
+        }
+    };
 }
 
 function useClaude(world: FakeReviewWorld, claude: FakeClaude): void {
@@ -59,7 +72,7 @@ test("a failed CI requests changes and fails the check without asking Claude", a
     assert.equal(world.claude.prompts.length, 0);
 });
 
-test("a blocking finding requests changes and fails the check", async () => {
+test("a warning requests changes and fails the check", async () => {
     const world = worldWith();
     useClaude(world, new FakeClaude({ findings: [aFinding()], notJudged: [] }));
 
@@ -69,7 +82,7 @@ test("a blocking finding requests changes and fails the check", async () => {
     assert.equal(world.gateway.latestCheckOn(HEAD_COMMIT)?.conclusion, "failure");
 });
 
-test("a blocking finding requests changes even when a protected file also changed", async () => {
+test("a warning requests changes even when a protected file also changed", async () => {
     const world = worldWith();
     world.workspaces.changeSet = aChangeSet({ changedFiles: [aChangedFile(), aChangedFile({ path: ".github/workflows/ci.yml" })] });
     useClaude(world, new FakeClaude({ findings: [aFinding()], notJudged: [] }));
@@ -89,9 +102,9 @@ test("a clean change is approved and passes the check", async () => {
     assert.equal(world.gateway.latestCheckOn(HEAD_COMMIT)?.conclusion, "success");
 });
 
-test("advice alone does not stop an approval", async () => {
+test("suggestions alone do not stop an approval", async () => {
     const world = worldWith();
-    useClaude(world, new FakeClaude({ findings: [aFinding({ severity: "advice" })], notJudged: [] }));
+    useClaude(world, new FakeClaude({ findings: [aFinding({ severity: "suggestion" })], notJudged: [] }));
 
     await review(world);
 
@@ -100,12 +113,22 @@ test("advice alone does not stop an approval", async () => {
 
 test("a protected file posts a comment and waits for the owner", async () => {
     const world = worldWith();
-    world.workspaces.changeSet = aChangeSet({ changedFiles: [aChangedFile({ path: "scripts/next-version.sh" })] });
+    world.workspaces.changeSet = aChangeSet({ changedFiles: [aChangedFile({ path: "reviewer/services/review/decideReview.ts" })] });
 
     await review(world);
 
     assert.equal(world.gateway.postedReviews[0]?.review.event, "COMMENT");
     assert.equal(world.gateway.latestCheckOn(HEAD_COMMIT)?.conclusion, "action_required");
+});
+
+test("a change to the Dev Bible without findings is approved", async () => {
+    const world = worldWith();
+    world.workspaces.changeSet = aChangeSet({ changedFiles: [aChangedFile({ path: "standards/dev-bible.md" })] });
+
+    await review(world);
+
+    assert.equal(world.gateway.postedReviews[0]?.review.event, "APPROVE");
+    assert.equal(world.gateway.latestCheckOn(HEAD_COMMIT)?.conclusion, "success");
 });
 
 test("a change over 3,000 lines waits for the owner", async () => {
@@ -133,6 +156,15 @@ test("anything Claude could not judge waits for the owner", async () => {
     await review(world);
 
     assert.equal(world.gateway.latestCheckOn(HEAD_COMMIT)?.conclusion, "action_required");
+});
+
+test("a review names what Claude could not judge", async () => {
+    const world = worldWith();
+    useClaude(world, new FakeClaude({ findings: [], notJudged: [{ file: "src/volume.ts", reason: "Needs running to judge." }] }));
+
+    await review(world);
+
+    assert.match(world.gateway.postedReviews[0]?.review.body ?? "", /Needs running to judge\./);
 });
 
 test("a binary file waits for the owner even when Claude says nothing about it", async () => {
@@ -188,9 +220,9 @@ test("a protected file that differs from the standards waits for the owner", asy
 
 test("an exact copy among other changes is not counted as protected", async () => {
     const world = worldWith();
-    world.workspaces.changeSet = aChangeSet({ changedFiles: [aChangedFile(), aChangedFile({ path: ".github/SECURITY.md" })] });
-    world.workspaces.files.set(`${HEAD_COMMIT}:.github/SECURITY.md`, "# Security\n");
-    world.gateway.standardsFiles.set("standards/sync-to-all-repos/.github/SECURITY.md", "# Security\n");
+    world.workspaces.changeSet = aChangeSet({ changedFiles: [aChangedFile(), aChangedFile({ path: "LICENSE" })] });
+    world.workspaces.files.set(`${HEAD_COMMIT}:LICENSE`, "MIT License\n");
+    world.gateway.standardsFiles.set("standards/sync-to-all-repos/LICENSE", "MIT License\n");
 
     await review(world);
 
@@ -203,7 +235,7 @@ test("a develop-to-main pull request of passed work is approved without Claude",
     world.gateway.pullRequests.set(PULL_REQUEST_NUMBER, aPullRequest({ baseBranch: "main", headBranch: "develop" }));
     world.gateway.commitIdsByPullRequest.set(PULL_REQUEST_NUMBER, [NEW_HEAD_COMMIT, MERGE_BASE_COMMIT]);
     world.gateway.passedCommits = new Set([NEW_HEAD_COMMIT, MERGE_BASE_COMMIT]);
-    world.workspaces.changeSet = aChangeSet({ changedFiles: [aChangedFile({ path: "standards/dev-bible.md" })] });
+    world.workspaces.changeSet = aChangeSet({ changedFiles: [aChangedFile({ path: ".github/workflows/ci.yml" })] });
 
     await review(world);
 
@@ -217,7 +249,7 @@ test("a develop-to-main pull request with one unreviewed commit gets a normal re
     world.gateway.pullRequests.set(PULL_REQUEST_NUMBER, aPullRequest({ baseBranch: "main", headBranch: "develop" }));
     world.gateway.commitIdsByPullRequest.set(PULL_REQUEST_NUMBER, [NEW_HEAD_COMMIT, MERGE_BASE_COMMIT]);
     world.gateway.passedCommits = new Set([NEW_HEAD_COMMIT]);
-    world.workspaces.changeSet = aChangeSet({ changedFiles: [aChangedFile({ path: "standards/dev-bible.md" })] });
+    world.workspaces.changeSet = aChangeSet({ changedFiles: [aChangedFile({ path: ".github/workflows/ci.yml" })] });
 
     await review(world);
 
@@ -227,11 +259,7 @@ test("a develop-to-main pull request with one unreviewed commit gets a normal re
 
 test("a head that moves before posting starts the review again on the new head", async () => {
     const world = worldWith();
-    world.gateway.onReadPullRequest = (readCount) => {
-        if (readCount === 2) {
-            world.gateway.pullRequests.set(PULL_REQUEST_NUMBER, aPullRequest({ headCommitId: NEW_HEAD_COMMIT }));
-        }
-    };
+    moveHeadDuringReview(world);
 
     await review(world);
 
@@ -239,6 +267,15 @@ test("a head that moves before posting starts the review again on the new head",
     assert.equal(world.gateway.postedReviews[0]?.review.commitId, NEW_HEAD_COMMIT);
     assert.equal(world.gateway.latestCheckOn(HEAD_COMMIT)?.status, "in_progress");
     assert.equal(world.gateway.latestCheckOn(NEW_HEAD_COMMIT)?.conclusion, "success");
+});
+
+test("a review that starts again says so in the log, with the repo and the number", async () => {
+    const world = worldWith();
+    moveHeadDuringReview(world);
+
+    await review(world);
+
+    assert.equal(world.logger.lines[1], "info paramorph-core#12: moved during the review; starting again");
 });
 
 test("a target branch that moves before posting starts the review again", async () => {
@@ -254,6 +291,141 @@ test("a target branch that moves before posting starts the review again", async 
     assert.equal(world.claude.prompts.length, 2);
     assert.equal(world.gateway.postedReviews.length, 1);
     assert.match(world.gateway.latestCheckOn(HEAD_COMMIT)?.externalId ?? "", new RegExp(NEW_BASE_COMMIT));
+});
+
+test("a plan limit whose wait cannot be recorded is logged and leaves the check waiting", async () => {
+    const world = worldWith();
+    world.claude.answer = fail("plan-limit", "Claude Code reported a usage limit");
+    world.ledger.backOffUntil = async () => fail("unavailable", "the state is locked");
+
+    await review(world);
+
+    const check = world.gateway.latestCheckOn(HEAD_COMMIT);
+    assert.deepEqual([check?.status, check?.output.title], ["in_progress", "Waiting for Claude"]);
+    assert.ok(world.logger.lines.includes("error paramorph-core#12: could not record the wait for Claude's plan limit: the state is locked"));
+});
+
+for (const [category, action] of [["plan-limit", "mark the check as waiting for Claude"], ["timeout", "mark the check as retrying"]] as const) {
+    test(`a check that cannot be changed after a ${category} is logged`, async () => {
+        const world = worldWith();
+        world.claude.answer = fail(category, "no answer");
+        world.gateway.failures.set("updateCheck", { category: "unavailable", message: "GitHub is down" });
+
+        await review(world);
+
+        assert.equal(world.logger.lines.at(-1), `error paramorph-core#12: could not ${action}: GitHub is down`);
+    });
+}
+
+test("a posted review stands when its failed attempts cannot be cleared", async () => {
+    const world = worldWith();
+    world.ledger.clearAttempts = async () => fail("unavailable", "the state is locked");
+
+    const outcome = await review(world);
+
+    assert.equal(outcome.kind, "decided");
+    assert.equal(world.gateway.latestCheckOn(HEAD_COMMIT)?.conclusion, "success");
+    assert.ok(world.logger.lines.includes("error paramorph-core#12: could not clear the failed attempts: the state is locked"));
+});
+
+test("a failed attempt that cannot be recorded fails the check, so the review does not repeat for ever", async () => {
+    const world = worldWith();
+    world.claude.answer = fail("timeout", "Claude Code took too long");
+    world.ledger.recordAttempt = async () => fail("unavailable", "the state is locked");
+
+    const outcome = await review(world);
+
+    const check = world.gateway.latestCheckOn(HEAD_COMMIT);
+    assert.ok(outcome.kind === "failed" && outcome.hasGivenUp);
+    assert.deepEqual([check?.conclusion, check?.output.title], ["failure", "The reviewer could not finish"]);
+    assert.match(check?.output.summary ?? "", /^The review failed and its attempts cannot be counted \(timeout: Claude Code took too long\)/);
+    assert.equal(world.gateway.postedReviews.length, 0);
+    assert.ok(world.logger.lines.includes("error paramorph-core#12: could not record the failed attempt: the state is locked"));
+});
+
+test("a state file that the disk refuses fails the check of a failed review", async (t) => {
+    const stateDirectory = await mkdtemp(join(tmpdir(), "reviewer-state-test-"));
+    t.after(() => rm(stateDirectory, { force: true, recursive: true }));
+    const world = worldWith();
+    world.claude.answer = fail("timeout", "Claude Code took too long");
+    // A folder in place of the file, so the disk refuses to read it.
+    world.services.ledger = aStateStore(stateDirectory, `${stateDirectory}.lock`);
+
+    await review(world);
+
+    assert.equal(world.gateway.latestCheckOn(HEAD_COMMIT)?.conclusion, "failure");
+});
+
+test("a check that cannot be opened ends the review as a failure", async () => {
+    const world = worldWith();
+    const error = { category: "unavailable", message: "GitHub is down" } as const;
+    world.gateway.failures.set("createCheck", error);
+
+    const outcome = await review(world);
+
+    assert.deepEqual(outcome, { error, hasGivenUp: false, kind: "failed" });
+});
+
+test("a check that cannot be opened counts no attempt", async () => {
+    const world = worldWith();
+    world.gateway.failures.set("createCheck", { category: "unavailable", message: "GitHub is down" });
+
+    await review(world);
+
+    assert.equal(world.ledger.attempts.size, 0);
+});
+
+test("nothing is reviewed or written while another run holds the head commit's lock", async () => {
+    const world = worldWith();
+    const lockCommit = createLocks();
+    await lockCommit(HEAD_COMMIT);
+
+    const outcome = await review(world, false, lockCommit);
+
+    assert.equal(outcome.kind, "locked");
+    assert.deepEqual([world.claude.prompts.length, world.gateway.checks.length], [0, 0]);
+});
+
+test("a dry run does not start while another run holds the head commit's lock", async () => {
+    const world = worldWith();
+    const lockCommit = createLocks();
+    await lockCommit(HEAD_COMMIT);
+
+    const outcome = await review(world, true, lockCommit);
+
+    assert.deepEqual([outcome.kind, world.claude.prompts.length], ["locked", 0]);
+});
+
+test("a finished review gives its head commit's lock back", async () => {
+    const world = worldWith();
+    const lockCommit = createLocks();
+
+    await review(world, false, lockCommit);
+
+    const lock = await lockCommit(HEAD_COMMIT);
+    assert.equal(lock.isOk, true);
+});
+
+test("a review that starts again on a head commit another run holds writes nothing there", async () => {
+    const world = worldWith();
+    const lockCommit = createLocks();
+    await lockCommit(NEW_HEAD_COMMIT);
+    moveHeadDuringReview(world);
+
+    const outcome = await review(world, false, lockCommit);
+
+    assert.equal(outcome.kind, "locked");
+    assert.deepEqual([world.gateway.postedReviews.length, world.gateway.latestCheckOn(NEW_HEAD_COMMIT)], [0, undefined]);
+});
+
+test("a review that starts again gives back its old head commit's lock before it takes the new one's", async () => {
+    const world = worldWith();
+    moveHeadDuringReview(world);
+    const { events, lockCommit } = aRecordingLock();
+
+    await review(world, false, lockCommit);
+
+    assert.deepEqual(events, [`take ${HEAD_COMMIT}`, `release ${HEAD_COMMIT}`, `take ${NEW_HEAD_COMMIT}`, `release ${NEW_HEAD_COMMIT}`]);
 });
 
 test("a pull request closed during its review ends it after one Claude run, with no review and a failed check", async () => {
@@ -319,6 +491,21 @@ test("a closed pull request whose check cannot be read ends as a failure and pas
 
     assert.equal(outcome.kind, "failed");
     assert.equal(world.gateway.latestCheckOn(HEAD_COMMIT)?.status, "in_progress");
+});
+
+test("every log line about a review names its pull request", async () => {
+    const world = worldWith();
+    moveHeadDuringReview(world);
+    world.gateway.failures.set("completeCheck", { category: "unavailable", message: "GitHub is down" });
+
+    await review(world);
+
+    assert.deepEqual(world.logger.lines, [
+        "info paramorph-core#12: review started",
+        "info paramorph-core#12: moved during the review; starting again",
+        "info paramorph-core#12: review started",
+        "error paramorph-core#12: review failed: unavailable: GitHub is down",
+    ]);
 });
 
 test("a pull request that keeps moving is never posted and its check stays in progress", async () => {
@@ -399,10 +586,67 @@ test("findings go in the review body and never in inline comments", async () => 
     assert.equal(posted?.comments, undefined);
 });
 
+test("a finding on a line of the diff is told apart from one GitHub would refuse there", async () => {
+    const world = worldWith();
+    world.gateway.changedFiles.set(PULL_REQUEST_NUMBER, [aPullRequestFile()]);
+    useClaude(world, new FakeClaude({ findings: [aFinding({ line: 90, title: "Far away" }), aFinding({ title: "On its line" })], notJudged: [] }));
+
+    await review(world);
+
+    assert.match(world.gateway.postedReviews[0]?.review.body ?? "", /On its line[\s\S]*Findings without a line in the diff:[\s\S]*Far away/);
+});
+
+/** @returns The fakes after a review with one finding, for which GitHub's file list could not be read. */
+async function reviewWithoutFileList() {
+    const world = worldWith();
+    world.gateway.failures.set("listChangedFiles", { category: "unavailable", message: "GitHub is down" });
+    useClaude(world, new FakeClaude({ findings: [aFinding()], notJudged: [] }));
+    await review(world);
+    return world;
+}
+
+test("a review still posts its findings when GitHub's file list cannot be read", async () => {
+    const world = await reviewWithoutFileList();
+
+    assert.match(world.gateway.postedReviews[0]?.review.body ?? "", /Findings without a line in the diff:[\s\S]*The new volume has no test/);
+});
+
+test("a file list that cannot be read is logged", async () => {
+    const world = await reviewWithoutFileList();
+
+    assert.ok(world.logger.lines.includes("error paramorph-core#12: could not read the lines of the diff: GitHub is down"));
+});
+
+test("a head that moves while the file list is read gets the only review", async () => {
+    const world = worldWith();
+    useClaude(world, new FakeClaude({ findings: [aFinding()], notJudged: [] }));
+    world.gateway.listChangedFiles = async () => {
+        world.gateway.pullRequests.set(PULL_REQUEST_NUMBER, aPullRequest({ headCommitId: NEW_HEAD_COMMIT }));
+        return succeed([aPullRequestFile()]);
+    };
+
+    await review(world);
+
+    assert.deepEqual(world.gateway.postedReviews.map((posted) => posted.review.commitId), [NEW_HEAD_COMMIT]);
+});
+
+test("a review without findings does not ask for the file list", async () => {
+    const world = worldWith();
+    let isListRead = false;
+    world.gateway.listChangedFiles = async () => {
+        isListRead = true;
+        return succeed([]);
+    };
+
+    await review(world);
+
+    assert.equal(isListRead, false);
+});
+
 test("a secret quoted in a finding is masked before posting", async () => {
     const world = worldWith();
     const fakeKey = `AIza${"Q".repeat(35)}`;
-    useClaude(world, new FakeClaude({ findings: [aFinding({ evidence: `const key = "${fakeKey}";` })], notJudged: [] }));
+    useClaude(world, new FakeClaude({ findings: [aFinding({ issue: `const key = "${fakeKey}";` })], notJudged: [] }));
 
     await review(world);
 

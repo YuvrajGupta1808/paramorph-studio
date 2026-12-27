@@ -1,3 +1,5 @@
+import type { Result } from "./result.ts";
+
 /**
  * Writes one line per event. Callers pass IDs, never tokens, keys, request bodies,
  * file contents or review text.
@@ -20,4 +22,30 @@ export function createStandardErrorLogger(now: () => Date): Logger {
         error: (message) => write("error", message),
         info: (message) => write("info", message),
     };
+}
+
+/**
+ * Builds a logger that starts every line with a name.
+ * @param logger Writes the lines.
+ * @param name What the lines are about, for example paramorph-core#12.
+ * @returns The logger.
+ */
+export function withName(logger: Logger, name: string): Logger {
+    return {
+        error: (message) => logger.error(`${name}: ${message}`),
+        info: (message) => logger.info(`${name}: ${message}`),
+    };
+}
+
+/**
+ * Logs a step that failed and that the caller goes on without. What was not updated stays as it
+ * was, which never passes a check. What could not be read is left out of the work that follows.
+ * @param logger Where the line goes.
+ * @param result How the step ended.
+ * @param action What was tried, for example "fail the check".
+ */
+export function logIfFailed(logger: Logger, result: Result<unknown>, action: string): void {
+    if (!result.isOk) {
+        logger.error(`could not ${action}: ${result.error.message}`);
+    }
 }

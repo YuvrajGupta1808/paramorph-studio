@@ -1,9 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { boxVolume } from "../src/boxVolume.ts";
-
-// Volumes are compared within a tolerance, as the Dev Bible asks for geometry.
-const VOLUME_TOLERANCE_CUBIC_MILLIMETRES = 1e-9;
+import { VOLUME_TOLERANCE_CUBIC_MILLIMETRES } from "./volumeTolerance.ts";
 
 test("boxVolume returns width times depth times height", () => {
     const result = boxVolume(10, 20, 30);

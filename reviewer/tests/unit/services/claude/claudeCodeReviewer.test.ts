@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { ClaudeCodeReviewer, claudeArguments, claudeEnvironment, parseClaudeOutput } from "../../../../services/claude/claudeCodeReviewer.ts";
 import type { ProcessRequest } from "../../../../utils/runProcess.ts";
-import { aProcessOutcome } from "../../../fakes/builders.ts";
+import { aFinding, aProcessOutcome } from "../../../fakes/builders.ts";
 
 const CHANGED = new Set(["src/volume.ts"]);
 
@@ -83,7 +83,7 @@ test("a timeout, a plan limit and a failed run are failures, never findings", as
 });
 
 test("an answer that names a file outside the change is rejected", () => {
-    const answer = { findings: [{ evidence: "x", file: "/etc/hosts", line: 1, rule: "r", severity: "blocking" }], notJudged: [] };
+    const answer = { findings: [aFinding({ file: "/etc/hosts" })], notJudged: [] };
 
     const review = parseClaudeOutput(successOutput(answer), CHANGED);
 

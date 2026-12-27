@@ -1,9 +1,27 @@
 import { PARAMORPH_REPOSITORIES } from "../models/paramorphRepositories.ts";
 import { pollRepositories } from "../services/review/pollRepositories.ts";
-import { type Command, EXIT_CODES } from "./commandContext.ts";
-import { withFileLock } from "./withFileLock.ts";
+import { logUntakenLock } from "../utils/fileLock.ts";
+import { type Command, type CommandContext, type ConnectedServices, EXIT_CODES } from "./commandContext.ts";
+import { commitLockerFor } from "./commitLocker.ts";
 
-/** poll: one pass over every repo. The LaunchAgent runs this every 2 minutes. */
+// Run it while holding the run lock.
+async function runPoll(context: CommandContext, { gatewayFor, reviewServicesFor }: ConnectedServices): Promise<number> {
+    const { hasFailed, summary } = await pollRepositories({
+        clock: context.clock,
+        commitLockerFor: (repository) => commitLockerFor(context, repository),
+        gatewayFor,
+        loadState: () => context.stateStore.load(),
+        logger: context.logger,
+        recordRound: (summary) => context.stateStore.recordRound(summary),
+        repositories: PARAMORPH_REPOSITORIES,
+        reviewServicesFor,
+        sleep: context.sleep,
+    });
+    context.logger[hasFailed ? "error" : "info"](summary);
+    return hasFailed ? EXIT_CODES.failure : EXIT_CODES.success;
+}
+
+/** poll: reviews what waits in every repo, until no review runs. The LaunchAgent starts it every 2 minutes unless it still runs. */
 export const pollCommand: Command = {
     run: async (_commandArguments, context) => {
         const connected = await context.connect();
@@ -11,19 +29,12 @@ export const pollCommand: Command = {
             context.logger.error(`poll skipped: ${connected.error.message}`);
             return EXIT_CODES.failure;
         }
-        return withFileLock(context, context.paths.lockFile, async () => {
-            const summary = await pollRepositories({
-                clock: context.clock,
-                gatewayFor: connected.value.gatewayFor,
-                loadState: () => context.stateStore.load(),
-                logger: context.logger,
-                recordPoll: (text) => context.stateStore.recordPoll(text),
-                repositories: PARAMORPH_REPOSITORIES,
-                reviewServicesFor: connected.value.reviewServicesFor,
-            });
-            context.logger.info(summary);
-            return EXIT_CODES.success;
-        });
+        const lock = await context.takeFileLock(context.paths.lockFile);
+        if (!lock.isOk) {
+            logUntakenLock(context.logger, lock.error, "poll not started");
+            return EXIT_CODES.failure;
+        }
+        return runPoll(context, connected.value).finally(lock.value);
     },
     usage: "poll",
 };

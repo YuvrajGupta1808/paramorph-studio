@@ -1,9 +1,11 @@
 import assert from "node:assert/strict";
-import { utimesSync, writeFileSync } from "node:fs";
+import { readFileSync, utimesSync, writeFileSync } from "node:fs";
 import { mkdir, mkdtemp, readdir, readFile, rm, utimes, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { test, type TestContext } from "node:test";
+import { setImmediate as nextTurn } from "node:timers/promises";
+import { errorCodeOf } from "../../../utils/diskError.ts";
 import { calculateLastStartMilliseconds } from "../../../utils/fileLock.ts";
 import { createFileLocker, fixedClock, RecordingLogger, takeFileLock as acquire } from "../../fakes/fakeServices.ts";
 
@@ -85,6 +87,42 @@ test("a lock whose owner is still being written is never taken over", async (t) 
     const lock = await acquire(await aLockHolding(t, ""));
 
     assert.equal(lock.isOk ? null : lock.error.message, "another reviewer run (process unknown) is in progress");
+});
+
+/** @returns The file's text, or null while there is no file. */
+function readIfPresent(file: string): string | null {
+    try {
+        return readFileSync(file, "utf8");
+    } catch (error) {
+        if (errorCodeOf(error) === "ENOENT") {
+            return null;
+        }
+        throw error;
+    }
+}
+
+test("a lock never appears without its process ID", async (t) => {
+    const lockFile = join(dirname(await aLockHolding(t, "")), "core-12.lock");
+    const seenTexts = new Set<string | null>();
+    let isTaking = true;
+    const takeAndRelease = async () => {
+        for (let round = 0; round < 100; round += 1) {
+            const lock = await acquire(lockFile);
+            assert.ok(lock.isOk);
+            await lock.value();
+        }
+    };
+    // One read in each turn of the event loop falls between every two steps of a take.
+    const readEveryTurn = async () => {
+        while (isTaking) {
+            seenTexts.add(readIfPresent(lockFile));
+            await nextTurn();
+        }
+    };
+
+    await Promise.all([takeAndRelease().finally(() => (isTaking = false)), readEveryTurn()]);
+
+    assert.deepEqual(seenTexts, new Set([null, String(process.pid)]));
 });
 
 test("a lock of another user's live process is never taken over", async (t) => {

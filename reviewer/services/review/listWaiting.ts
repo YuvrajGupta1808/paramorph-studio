@@ -1,38 +1,33 @@
+import type { PostedReview } from "../../models/postedReview.ts";
 import type { PullRequest } from "../../models/pullRequest.ts";
-import type { RepositoryIdentity } from "../../models/repositoryIdentity.ts";
-import type { ReviewerCheck } from "../../models/reviewerCheck.ts";
+import { pullRequestNameOf, type RepositoryIdentity } from "../../models/repositoryIdentity.ts";
 import type { ReviewGateway } from "../../models/reviewGateway.ts";
+import { readReviewHeadline } from "./reviewHeading.ts";
 
 /** What waits for the owner, and the repos or pull requests that could not be read. */
 export interface WaitingList {
     errors: string[];
     /** Approved pull requests that an open review thread keeps from merging. */
     heldByThreads: string[];
-    /** Pull requests whose check waits for the owner. */
+    /** Pull requests that the reviewer leaves to the owner. */
     waiting: string[];
 }
 
-const APPROVED_CONCLUSION = "success";
-const WAITING_CONCLUSION = "action_required";
-
 function describe(gateway: ReviewGateway, pullRequest: PullRequest, detail: string): string {
-    return `${gateway.repository.name}#${pullRequest.number} ${pullRequest.title}\n  ${detail}: ${pullRequest.url}`;
+    return `${pullRequestNameOf(gateway.repository, pullRequest.number)} ${pullRequest.title}\n  ${detail}: ${pullRequest.url}`;
 }
 
-async function sortPullRequest(gateway: ReviewGateway, pullRequest: PullRequest, check: ReviewerCheck, list: WaitingList): Promise<void> {
-    if (!check.isCompleted) {
+async function sortPullRequest(gateway: ReviewGateway, pullRequest: PullRequest, review: PostedReview, list: WaitingList): Promise<void> {
+    if (review.state === "COMMENTED") {
+        list.waiting.push(describe(gateway, pullRequest, readReviewHeadline(review.body)));
         return;
     }
-    if (check.conclusion === WAITING_CONCLUSION) {
-        list.waiting.push(describe(gateway, pullRequest, check.title));
-        return;
-    }
-    if (check.conclusion !== APPROVED_CONCLUSION) {
+    if (review.state !== "APPROVED") {
         return;
     }
     const openThreads = await gateway.countOpenThreads(pullRequest.number);
     if (!openThreads.isOk) {
-        list.errors.push(`${gateway.repository.name}#${pullRequest.number}: ${openThreads.error.message}`);
+        list.errors.push(`${pullRequestNameOf(gateway.repository, pullRequest.number)}: ${openThreads.error.message}`);
         return;
     }
     if (openThreads.value > 0) {
@@ -47,9 +42,9 @@ async function listRepository(gateway: ReviewGateway, list: WaitingList): Promis
         return;
     }
     for (const pullRequest of pullRequests.value) {
-        const latest = await gateway.readLatestReviewerCheck(pullRequest.headCommitId);
+        const latest = await gateway.readLatestReview(pullRequest.number, pullRequest.headCommitId);
         if (!latest.isOk) {
-            list.errors.push(`${gateway.repository.name}#${pullRequest.number}: ${latest.error.message}`);
+            list.errors.push(`${pullRequestNameOf(gateway.repository, pullRequest.number)}: ${latest.error.message}`);
             continue;
         }
         if (latest.value !== null) {
@@ -59,7 +54,7 @@ async function listRepository(gateway: ReviewGateway, list: WaitingList): Promis
 }
 
 /**
- * Lists what waits for the owner: open pull requests whose "Claude reviewer" check waits for
+ * Lists what waits for the owner: open pull requests whose newest commit the reviewer leaves to
  * them, and approved ones that an open comment thread keeps from merging.
  * @param repositories The repos to look in.
  * @param gatewayFor GitHub, per repo.
