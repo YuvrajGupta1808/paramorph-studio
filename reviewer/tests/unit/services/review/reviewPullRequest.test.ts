@@ -4,6 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
 import type { PipelineState } from "../../../../models/reviewDecision.ts";
+import { isOverloadKey } from "../../../../services/review/failureKeys.ts";
 import { CLOSED_TITLE } from "../../../../services/review/needsReview.ts";
 import { type CommitLocker, reviewPullRequest } from "../../../../services/review/reviewPullRequest.ts";
 import { toInlineCode } from "../../../../utils/markdownText.ts";
@@ -406,6 +407,12 @@ for (const [category, failure, action] of [["overloaded", "an overload", "count 
     });
 }
 
+test("polls also wait after an overload that ends the review", async () => {
+    const { ledger } = await reviewWithoutCount("overloaded");
+
+    assert.equal(ledger.limitedUntil?.toISOString(), "2026-12-25T12:10:00.000Z");
+});
+
 test("a state file that the disk refuses fails the check of a failed review", async (t) => {
     const stateDirectory = await mkdtemp(join(tmpdir(), "reviewer-state-test-"));
     t.after(() => rm(stateDirectory, { force: true, recursive: true }));
@@ -554,6 +561,29 @@ test("a closed pull request whose check cannot be read ends as a failure and pas
 
     assert.equal(outcome.kind, "failed");
     assert.equal(world.gateway.latestCheckOn(HEAD_COMMIT)?.status, "in_progress");
+});
+
+test("a closed pull request whose check cannot be read counts no attempt", async () => {
+    const world = worldWith();
+    world.gateway.pullRequests.set(PULL_REQUEST_NUMBER, aPullRequest({ isOpen: false }));
+    world.gateway.failures.set("readLatestReviewerCheck", { category: "unavailable", message: "GET /check-runs returned 502" });
+
+    await review(world);
+
+    assert.equal(world.ledger.attempts.size, 0);
+});
+
+test("a pull request that cannot be read again before posting counts as a failed attempt", async () => {
+    const world = worldWith();
+    world.gateway.onReadPullRequest = (readCount) => {
+        if (readCount === 2) {
+            world.gateway.pullRequests.delete(PULL_REQUEST_NUMBER);
+        }
+    };
+
+    await review(world);
+
+    assert.match(world.gateway.latestCheckOn(HEAD_COMMIT)?.output.summary ?? "", /^Attempt 1 failed \(not-found: /);
 });
 
 test("every log line about a review names its pull request", async () => {
@@ -712,6 +742,49 @@ function reviewInPoll(world: FakeReviewWorld) {
     return reviewPullRequest({ isAttemptLimited: true, isDryRun: false, lockCommit: takeAnyLock, pullRequestNumber: PULL_REQUEST_NUMBER }, world.services);
 }
 
+test("a poll does not start Claude after a fourth failed attempt, by hand, either", async () => {
+    const world = await worldOutOfAttempts();
+    await review(world);
+
+    await reviewInPoll(world);
+
+    assert.equal(world.claude.prompts.length, 4);
+});
+
+/** @returns The outcome and the fakes of a poll at a commit whose attempts are used up, after its target branch moved. */
+async function pollAfterMovedTarget(category: "overloaded" | "timeout", failureCount: number) {
+    const world = worldWith();
+    world.claude.answer = fail(category, "no answer");
+    await reviewRepeatedly(world, failureCount);
+    world.gateway.branchHeads.set("develop", NEW_BASE_COMMIT);
+    const outcome = await reviewInPoll(world);
+    return { ...world, outcome };
+}
+
+for (const [category, failureCount, description] of [["overloaded", 12, "Claude was overloaded 12 times"], ["timeout", 3, "The review failed 3 times"]] as const) {
+    test(`a poll whose attempts are used up by ${category} says how many there were on the new check`, async () => {
+        const { gateway } = await pollAfterMovedTarget(category, failureCount);
+
+        assert.equal(gateway.latestCheckOn(HEAD_COMMIT)?.output.summary, `${description}. Run \`review\` on this pull request to try again.`);
+    });
+
+    test(`a poll whose attempts are used up by ${category} has given up`, async () => {
+        const { outcome } = await pollAfterMovedTarget(category, failureCount);
+
+        assert.deepEqual(outcome, { error: { category: "rejected", message: `${description} on this commit` }, hasGivenUp: true, kind: "failed" });
+    });
+}
+
+test("a commit with an older finished review still says that the new one could not finish", async () => {
+    const world = worldWith();
+    await review(world);
+    world.claude.answer = fail("timeout", "no answer");
+
+    await reviewRepeatedly(world, 3);
+
+    assert.deepEqual(world.gateway.postedReviews.map((posted) => posted.review.event), ["APPROVE", "COMMENT"]);
+});
+
 /** @returns The fakes after this many reviews in a row in which a bug threw. Claude answers again after them. */
 async function reviewWithExceptions(reviewCount: number): Promise<FakeReviewWorld> {
     const world = worldWith();
@@ -748,6 +821,80 @@ test("the third exception posts a review that only comments", async () => {
     const { gateway } = await reviewWithExceptions(3);
 
     assert.deepEqual(gateway.postedReviews.map((posted) => posted.review.event), ["COMMENT"]);
+});
+
+test("a fourth failed attempt, by hand, fails the check too", async () => {
+    const world = worldWith();
+    world.claude.answer = fail("timeout", "no answer");
+    for (let count = 0; count < 4; count += 1) {
+        await review(world);
+    }
+
+    assert.match(world.gateway.latestCheckOn(HEAD_COMMIT)?.output.summary ?? "", /^The review failed 4 times /);
+});
+
+test("the check of a first failed attempt says that the review is tried again", async () => {
+    const world = worldWith();
+    world.claude.answer = fail("timeout", "no answer");
+
+    await review(world);
+
+    assert.equal(world.gateway.latestCheckOn(HEAD_COMMIT)?.output.title, "Retrying the review");
+});
+
+for (const category of ["overloaded", "plan-limit", "timeout"] as const) {
+    test(`a first review that ends as ${category} has not given up`, async () => {
+        const world = worldWith();
+        world.claude.answer = fail(category, "no answer");
+
+        const outcome = await review(world);
+
+        assert.ok(outcome.kind === "failed" && !outcome.hasGivenUp);
+    });
+
+    test(`a dry run that ends as ${category} sets no wait`, async () => {
+        const world = worldWith();
+        world.claude.answer = fail(category, "no answer");
+
+        await review(world, true);
+
+        assert.equal(world.ledger.limitedUntil, null);
+    });
+
+    test(`a dry run that ends as ${category} counts nothing`, async () => {
+        const world = worldWith();
+        world.claude.answer = fail(category, "no answer");
+
+        await review(world, true);
+
+        assert.equal(world.ledger.attempts.size, 0);
+    });
+}
+
+test("the check of a review that gave up links to its pull request", async () => {
+    const { gateway } = await reviewWithoutCount("timeout");
+
+    assert.equal(gateway.latestCheckOn(HEAD_COMMIT)?.detailsUrl, aPullRequest().url);
+});
+
+test("a check that cannot be failed after the review gave up is logged", async () => {
+    const world = worldWith();
+    world.claude.answer = fail("timeout", "no answer");
+    world.ledger.recordFailure = failForLockedState;
+    world.gateway.failures.set("completeCheck", { category: "unavailable", message: "GitHub is down" });
+
+    await review(world);
+
+    assert.equal(world.logger.lines.at(-1), "error paramorph-core#12: could not say that the review could not finish: GitHub is down");
+});
+
+test("a secret in a failure message is masked whole on the check, also around a character of HTML", async () => {
+    const world = worldWith();
+    world.claude.answer = fail("unavailable", "password: not-real&not-real-either");
+
+    await review(world);
+
+    assert.equal(world.gateway.latestCheckOn(HEAD_COMMIT)?.output.summary, "Attempt 1 failed (unavailable: password: [masked secret]). The next poll tries again.");
 });
 
 test("a plan limit keeps the check in progress, waits, and counts no attempt", async () => {
@@ -865,6 +1012,19 @@ test("a finished review forgets the overloads", async () => {
     await review(world);
 
     assert.equal(world.ledger.attempts.size, 0);
+});
+
+test("a posted review whose check cannot be completed keeps the overloads", async () => {
+    const world = worldWith();
+    const { answer } = world.claude;
+    world.claude.answer = OVERLOAD;
+    await review(world);
+    world.claude.answer = answer;
+    world.gateway.failures.set("completeCheck", { category: "unavailable", message: "GitHub is down" });
+
+    await review(world);
+
+    assert.equal([...world.ledger.attempts.keys()].filter(isOverloadKey).length, 1);
 });
 
 for (const [category, resumeAt] of [["overloaded", "2026-12-25T12:10:00.000Z"], ["plan-limit", "2026-12-25T12:30:00.000Z"]] as const) {

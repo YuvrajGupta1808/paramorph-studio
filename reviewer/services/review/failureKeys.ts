@@ -4,7 +4,8 @@ import { fullNameOf, type RepositoryIdentity } from "../../models/repositoryIden
 const OVERLOAD_SUFFIX = ":overloaded";
 
 /**
- * Names the count of failed attempts at one head commit. Only a new head commit starts a new count.
+ * Names the count of failed attempts at one head commit of a pull request. A new head commit starts a new count, a moved
+ * target branch does not.
  * @param repository The pull request's repo.
  * @param pullRequest The pull request.
  * @returns The key in the ledger.
@@ -14,7 +15,7 @@ export function attemptKeyOf(repository: RepositoryIdentity, { headCommitId, num
 }
 
 /**
- * Names the count of overloads at one head commit.
+ * Names the count of overloads at one head commit of a pull request.
  * @param repository The pull request's repo.
  * @param pullRequest The pull request.
  * @returns The key in the ledger.

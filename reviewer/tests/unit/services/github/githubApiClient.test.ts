@@ -4,6 +4,7 @@ import { GitHubApiClient } from "../../../../services/github/githubApiClient.ts"
 
 function clientWith(responses: (() => Response | Promise<Response>)[]) {
     const calls: { init: RequestInit | undefined; url: string }[] = [];
+    const waits: number[] = [];
     const client = new GitHubApiClient({
         attemptLimit: 3,
         baseUrl: "https://api.github.invalid",
@@ -16,10 +17,12 @@ function clientWith(responses: (() => Response | Promise<Response>)[]) {
             return next();
         },
         retryDelayMilliseconds: 1,
-        sleep: async () => undefined,
+        sleep: async (milliseconds) => {
+            waits.push(milliseconds);
+        },
         timeoutMilliseconds: 1000,
     });
-    return { calls, client };
+    return { calls, client, waits };
 }
 
 const json = (body: unknown, status = 200, headers: Record<string, string> = {}) => () =>
@@ -42,6 +45,14 @@ test("a network failure is retried a limited number of times, then reported", as
 
     assert.equal(response.isOk, false);
     assert.equal(calls.length, 3);
+});
+
+test("a call waits twice as long before each new try, and not after the last one", async () => {
+    const { client, waits } = clientWith([json({}, 502), json({}, 502), json({}, 502)]);
+
+    await client.request({ authorization: "Bearer x", method: "GET", path: "/repos/a/b" });
+
+    assert.deepEqual(waits, [1, 2]);
 });
 
 test("a call that is sent once is not retried after a server error", async () => {
