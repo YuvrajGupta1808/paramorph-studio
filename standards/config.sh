@@ -8,4 +8,3 @@ readonly FORKED_TARGETS=("app")
 readonly GITHUB_OWNER="YuvrajGupta1808"
 readonly INTEGRATION_BRANCH="develop"
 readonly PARENT_REPOSITORY="paramorph-studio"
-readonly RELEASE_BRANCH="main"

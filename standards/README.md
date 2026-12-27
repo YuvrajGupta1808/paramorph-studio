@@ -5,7 +5,7 @@ How the Paramorph repos are run: the shared files every repo carries, the GitHub
 | Folder or file | What it holds | Copied to other repos |
 | --- | --- | --- |
 | `ci-variables/` | GitHub Actions variables per repo, as `<repo>.env` | No, `scripts/configure-github.sh` applies them |
-| `config.sh` | Settings the scripts share: the owner, the branch names and which repos are forks | No |
+| `config.sh` | Settings the scripts share: the owner, the name of this repo, the branch `develop` and which repos are forks | No |
 | `dev-bible.md` | The Dev Bible | Yes, into each repo's `CLAUDE.md` |
 | `github-settings/` | Repository settings and rulesets | No, `scripts/configure-github.sh` applies them |
 | `scripts/` | The scripts below, `lib/` for what they share and `tests/` for their tests | No |
@@ -17,7 +17,7 @@ How the Paramorph repos are run: the shared files every repo carries, the GitHub
 | You changed | Run, as the commands below give it |
 | --- | --- |
 | `../.github/workflows/reusable-ci.yml` or `reusable-release.yml` | The script tests, which run some of their steps |
-| `config.sh` | The script tests, then whichever script reads the setting you changed. [The reviewer's list](../reviewer/models/paramorphRepositories.ts) repeats the owner and the forks, so change them there too. Then search the repo for the old value, because other files repeat the owner and the branch names |
+| `config.sh` | The script tests, then whichever script reads the setting you changed. [The reviewer's list](../reviewer/models/paramorphRepositories.ts) repeats the owner and the forks, so change them there too. Then search the repo for the old value, because other files repeat the owner and the branch name |
 | `dev-bible.md`, `sync-to-all-repos/` or `sync-to-non-forks/` | `scripts/sync-standards.sh`. When you take a file out of `sync-to-all-repos/`, first add it to `RETIRED_FILES` in that script, so that the sync removes it from every repo. Delete a workflow, or a file that left `sync-to-non-forks/`, by hand in the repos that got it: paramorph-studio or the `app` fork has its own file of that name, and the sync would delete it too |
 | `github-settings/` or `ci-variables/` | `scripts/configure-github.sh` |
 | Anything in `scripts/` | The script tests, `scripts/tests/run.sh`. After a change to what `sync-standards.sh` copies, change [the reviewer's copy of those rules](../reviewer/services/review/standardsCopy.ts) too |
@@ -46,6 +46,7 @@ PARAMORPH_NODE_PATH=/opt/homebrew/opt/node@24/bin/node bash standards/scripts/te
 
 - Every script is safe to run again at any time.
 - `merge-approved.sh` stops for a draft, for a target branch other than `develop` or `main`, for a pull request that brings `main` back into `develop`, for one from a fork, and while CI runs on the newest commit. GitHub refuses the merge while `ci / passed` is not green or a thread is open.
+- `merge-approved.sh` ends each call to GitHub after 30 seconds. It tries a read three times and the merge once, because a merge can go through when only its answer is lost. After a failed merge, run it again: "is not open" then means that the pull request is merged or closed.
 - Never edit a synced file inside a repo: the next sync overwrites it.
 - The nightly run in paramorph-studio checks for drift and fails on any.
 
