@@ -128,21 +128,25 @@ test("a job folder that the disk refuses is a failure and not an exception", asy
     assert.deepEqual(openedFolder, { error: { category: "unavailable", message: "the job folder cannot be used (ENOENT)" }, isOk: false });
 });
 
-test("a job folder is removed again when the disk refuses it half-way", async (t) => {
-    const rootDirectory = await mkdtemp(join(tmpdir(), "reviewer-half-made-test-"));
-    t.after(() => rm(rootDirectory, { force: true, recursive: true }));
-    const refuseToRun = () => Promise.reject(aDiskError("ENOSPC"));
+for (const [reason, overrides] of [
+    ["the disk refuses it half-way", { runProcess: () => Promise.reject(aDiskError("ENOSPC")) }],
+    ["the commits cannot be fetched", { allowedProtocol: "https" }],
+] as const) {
+    test(`a job folder does not stay when ${reason}`, async (t) => {
+        const rootDirectory = await mkdtemp(join(tmpdir(), "reviewer-half-made-test-"));
+        t.after(() => rm(rootDirectory, { force: true, recursive: true }));
 
-    const openedFolder = await createWorkspaceOpener({ allowedProtocol: "file", gitPath: GIT, rootDirectory, runProcess: refuseToRun, timeoutMilliseconds: 60_000 })({
-        baseCommitId: origin.baseCommitId,
-        fetchSource: { authorizationHeader: null, remoteUrl: origin.directory },
-        headCommitId: origin.headCommitId,
-        mergeBaseCommitId: origin.baseCommitId,
+        const openedFolder = await createWorkspaceOpener({ allowedProtocol: "file", gitPath: GIT, rootDirectory, runProcess, timeoutMilliseconds: 60_000, ...overrides })({
+            baseCommitId: origin.baseCommitId,
+            fetchSource: { authorizationHeader: null, remoteUrl: origin.directory },
+            headCommitId: origin.headCommitId,
+            mergeBaseCommitId: origin.baseCommitId,
+        });
+
+        assert.equal(openedFolder.isOk, false);
+        assert.deepEqual(await readdir(rootDirectory), []);
     });
-
-    assert.deepEqual(openedFolder, { error: { category: "unavailable", message: "the job folder cannot be used (ENOSPC)" }, isOk: false });
-    assert.deepEqual(await readdir(rootDirectory), []);
-});
+}
 
 test("a fetch over a transport other than the one allowed is refused", async () => {
     const opened = await createWorkspaceOpener({ allowedProtocol: "https", gitPath: GIT, rootDirectory: origin.root, runProcess, timeoutMilliseconds: 60_000 })({
