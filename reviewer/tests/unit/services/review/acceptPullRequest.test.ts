@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { acceptPullRequest } from "../../../../services/review/acceptPullRequest.ts";
 import { fail } from "../../../../utils/result.ts";
-import { aPullRequest, BASE_COMMIT, HEAD_COMMIT, NEW_HEAD_COMMIT } from "../../../fakes/builders.ts";
+import { aPullRequest, aPullRequestFile, BASE_COMMIT, HEAD_COMMIT, NEW_HEAD_COMMIT } from "../../../fakes/builders.ts";
 import { FakeGateway } from "../../../fakes/fakeGateway.ts";
 import { createLocks, ScriptedTerminal, takeAnyLock } from "../../../fakes/fakeServices.ts";
 
@@ -12,7 +12,7 @@ function gatewayWithPullRequest(): FakeGateway {
     const gateway = new FakeGateway();
     gateway.pullRequests.set(PULL_REQUEST_NUMBER, aPullRequest());
     gateway.branchHeads.set("develop", BASE_COMMIT);
-    gateway.changedFiles.set(PULL_REQUEST_NUMBER, [{ additions: 4, deletions: 1, path: ".github/workflows/ci.yml", status: "modified" }]);
+    gateway.changedFiles.set(PULL_REQUEST_NUMBER, [aPullRequestFile({ additions: 4, deletions: 1, path: ".github/workflows/ci.yml" })]);
     return gateway;
 }
 
@@ -144,8 +144,8 @@ test("accept shows terminal control codes in names and titles as plain marks, so
     const gateway = gatewayWithPullRequest();
     gateway.pullRequests.set(PULL_REQUEST_NUMBER, aPullRequest({ title: "fix: tidy\r\u001b[2K" }));
     gateway.changedFiles.set(PULL_REQUEST_NUMBER, [
-        { additions: 1, deletions: 0, path: ".github/workflows/ci.yml", status: "modified" },
-        { additions: 1, deletions: 0, path: "src/a.ts\u001b[1A\u001b[2K", status: "modified" },
+        aPullRequestFile({ path: ".github/workflows/ci.yml" }),
+        aPullRequestFile({ path: "src/a.ts\u001b[1A\u001b[2K" }),
     ]);
     const terminal = new ScriptedTerminal(true, [""]);
 

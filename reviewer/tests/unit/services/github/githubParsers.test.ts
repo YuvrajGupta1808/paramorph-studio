@@ -1,6 +1,13 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { mergedHeadCommits, parseLatestReview, parseOpenThreadCount, parsePullRequest, pipelineStateOf } from "../../../../services/github/githubParsers.ts";
+import {
+    mergedHeadCommits,
+    parseLatestReview,
+    parseOpenThreadCount,
+    parsePullRequest,
+    parsePullRequestFile,
+    pipelineStateOf,
+} from "../../../../services/github/githubParsers.ts";
 import { HEAD_COMMIT } from "../../../fakes/builders.ts";
 
 const check = (isCompleted: boolean, conclusion: string | null) => ({ conclusion, externalId: "", id: 1, isCompleted, title: "" });
@@ -32,6 +39,20 @@ test("a deleted fork reads as an empty head repo, which a poll never takes", () 
     const parsed = parsePullRequest(pull);
 
     assert.equal(parsed.isOk && parsed.value.headRepository, "");
+});
+
+const LISTED_FILE = { additions: 1, deletions: 0, filename: "src/a.ts", status: "modified" };
+
+test("a changed file keeps its patch", () => {
+    const { patch } = parsePullRequestFile({ ...LISTED_FILE, patch: "@@ -0,0 +1 @@\n+a" });
+
+    assert.equal(patch, "@@ -0,0 +1 @@\n+a");
+});
+
+test("a changed file has no patch when GitHub leaves it out", () => {
+    const { patch } = parsePullRequestFile(LISTED_FILE);
+
+    assert.equal(patch, null);
 });
 
 test("only merged pull requests into the named branch count as sources of a commit", () => {

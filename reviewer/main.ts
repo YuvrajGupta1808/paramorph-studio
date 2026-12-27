@@ -62,7 +62,7 @@ function gatewayFactory(settings: ReviewerSettings): (repository: RepositoryIden
 
 function reviewServicesFactory(settings: ReviewerSettings): (gateway: ReviewGateway) => ReviewServices {
     const claude = new ClaudeCodeReviewer({ claudePath: settings.claudePath, parentEnvironment: process.env, runProcess, timeoutMilliseconds: CLAUDE_TIMEOUT_MILLISECONDS });
-    const openWorkspace = createWorkspaceOpener({ allowedProtocol: "https", gitPath: settings.gitPath, rootDirectory: tmpdir(), runProcess, timeoutMilliseconds: GIT_TIMEOUT_MILLISECONDS });
+    const openWorkspace = createWorkspaceOpener({ allowedProtocol: "https", gitPath: settings.gitPath, logger, rootDirectory: tmpdir(), runProcess, timeoutMilliseconds: GIT_TIMEOUT_MILLISECONDS });
     return (gateway) => ({
         claude,
         clock: systemClock,
@@ -92,6 +92,7 @@ const context: CommandContext = {
     logger,
     paths,
     runProcess,
+    sleep: (milliseconds, signal) => sleep(milliseconds, undefined, { signal }),
     sourceDirectory: import.meta.dirname,
     stateStore,
     takeFileLock,

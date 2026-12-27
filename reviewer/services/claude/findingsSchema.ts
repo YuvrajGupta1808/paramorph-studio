@@ -1,16 +1,17 @@
-import type { Finding, ReviewFindings, UnjudgedArea } from "../../models/finding.ts";
+import { type Finding, FINDING_CATEGORIES, type FindingCategory, type FindingSeverity, type ReviewFindings, type UnjudgedArea } from "../../models/finding.ts";
 import { fail, type Result, succeed } from "../../utils/result.ts";
 
-const EVIDENCE_LENGTH_LIMIT = 4000;
 const FINDING_COUNT_LIMIT = 200;
+const FINDING_KEYS = ["category", "file", "fix", "issue", "line", "rule", "severity", "title"];
+const FIX_LENGTH_LIMIT = 1000;
+const ISSUE_LENGTH_LIMIT = 1500;
 const LINE_LIMIT = 10_000_000;
 const REASON_LENGTH_LIMIT = 1000;
 const RULE_LENGTH_LIMIT = 500;
-const SEVERITIES: readonly string[] = ["critical", "suggestion", "warning"];
-const UNJUDGED_COUNT_LIMIT = 100;
-
-const FINDING_KEYS = ["evidence", "file", "line", "rule", "severity"];
+const SEVERITIES: readonly FindingSeverity[] = ["critical", "suggestion", "warning"];
+const TITLE_LENGTH_LIMIT = 200;
 const TOP_LEVEL_KEYS = ["findings", "notJudged"];
+const UNJUDGED_COUNT_LIMIT = 100;
 const UNJUDGED_KEYS = ["file", "reason"];
 
 /**
@@ -24,11 +25,14 @@ export const FINDINGS_JSON_SCHEMA = {
             items: {
                 additionalProperties: false,
                 properties: {
-                    evidence: { maxLength: EVIDENCE_LENGTH_LIMIT, minLength: 1, type: "string" },
-                    file: { minLength: 1, type: "string" },
-                    line: { maximum: LINE_LIMIT, minimum: 1, type: "integer" },
-                    rule: { maxLength: RULE_LENGTH_LIMIT, minLength: 1, type: "string" },
+                    category: { enum: FINDING_CATEGORIES, type: "string" },
+                    file: { minLength: 1, type: ["string", "null"] },
+                    fix: { maxLength: FIX_LENGTH_LIMIT, minLength: 1, type: "string" },
+                    issue: { maxLength: ISSUE_LENGTH_LIMIT, minLength: 1, type: "string" },
+                    line: { maximum: LINE_LIMIT, minimum: 1, type: ["integer", "null"] },
+                    rule: { maxLength: RULE_LENGTH_LIMIT, minLength: 1, type: ["string", "null"] },
                     severity: { enum: SEVERITIES, type: "string" },
+                    title: { maxLength: TITLE_LENGTH_LIMIT, minLength: 1, type: "string" },
                 },
                 required: FINDING_KEYS,
                 type: "object",
@@ -67,24 +71,57 @@ function isBoundedText(value: unknown, lengthLimit: number): value is string {
     return typeof value === "string" && value.trim().length > 0 && value.length <= lengthLimit;
 }
 
+function isCategory(value: unknown): value is FindingCategory {
+    return FINDING_CATEGORIES.some((category) => category === value);
+}
+
+function isChangedFileOrNull(value: unknown, changedPaths: ReadonlySet<string>): value is string | null {
+    return value === null || (typeof value === "string" && changedPaths.has(value));
+}
+
+function isLineNumber(value: unknown): value is number {
+    return typeof value === "number" && Number.isInteger(value) && value >= 1 && value <= LINE_LIMIT;
+}
+
+function isSeverity(value: unknown): value is FindingSeverity {
+    return SEVERITIES.some((severity) => severity === value);
+}
+
+function readPlace(file: unknown, line: unknown, changedPaths: ReadonlySet<string>): Result<Pick<Finding, "file" | "line">> {
+    if (!isChangedFileOrNull(file, changedPaths)) {
+        return fail("invalid-output", "a finding names a file that is not in the change");
+    }
+    if (line !== null && !isLineNumber(line)) {
+        return fail("invalid-output", `a finding has a line that is not a whole number from 1 to ${LINE_LIMIT}`);
+    }
+    if (file === null && line !== null) {
+        return fail("invalid-output", "a finding has a line without a file");
+    }
+    return succeed({ file, line });
+}
+
 function readFinding(value: unknown, changedPaths: ReadonlySet<string>): Result<Finding> {
     if (!isRecord(value) || !hasExactKeys(value, FINDING_KEYS)) {
         return fail("invalid-output", "a finding has missing or extra fields");
     }
-    const { evidence, file, line, rule, severity } = value;
-    if (typeof file !== "string" || !changedPaths.has(file)) {
-        return fail("invalid-output", "a finding names a file that is not in the change");
+    const { category, fix, issue, rule, severity, title } = value;
+    const place = readPlace(value.file, value.line, changedPaths);
+    if (!place.isOk) {
+        return place;
     }
-    if (!Number.isInteger(line) || (line as number) < 1 || (line as number) > LINE_LIMIT) {
-        return fail("invalid-output", "a finding has a line that is not a positive whole number");
-    }
-    if (typeof severity !== "string" || !SEVERITIES.includes(severity)) {
+    if (!isSeverity(severity)) {
         return fail("invalid-output", "a finding has a severity other than critical, suggestion or warning");
     }
-    if (!isBoundedText(rule, RULE_LENGTH_LIMIT) || !isBoundedText(evidence, EVIDENCE_LENGTH_LIMIT)) {
-        return fail("invalid-output", "a finding has an empty or overlong rule or evidence");
+    if (!isCategory(category)) {
+        return fail("invalid-output", "a finding has an unknown category");
     }
-    return succeed({ evidence, file, line: line as number, rule, severity: severity as Finding["severity"] });
+    if (!isBoundedText(title, TITLE_LENGTH_LIMIT) || !isBoundedText(issue, ISSUE_LENGTH_LIMIT) || !isBoundedText(fix, FIX_LENGTH_LIMIT)) {
+        return fail("invalid-output", "a finding has an empty or overlong title, issue or fix");
+    }
+    if (rule !== null && !isBoundedText(rule, RULE_LENGTH_LIMIT)) {
+        return fail("invalid-output", "a finding has an empty or overlong rule");
+    }
+    return succeed({ ...place.value, category, fix, issue, rule, severity, title });
 }
 
 function readUnjudged(value: unknown, changedPaths: ReadonlySet<string>): Result<UnjudgedArea> {
@@ -92,7 +129,7 @@ function readUnjudged(value: unknown, changedPaths: ReadonlySet<string>): Result
         return fail("invalid-output", "a not-judged entry has missing or extra fields");
     }
     const { file, reason } = value;
-    if (file !== null && (typeof file !== "string" || !changedPaths.has(file))) {
+    if (!isChangedFileOrNull(file, changedPaths)) {
         return fail("invalid-output", "a not-judged entry names a file that is not in the change");
     }
     if (!isBoundedText(reason, REASON_LENGTH_LIMIT)) {

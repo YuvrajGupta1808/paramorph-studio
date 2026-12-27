@@ -1,7 +1,7 @@
 import type { ClaudeUsage } from "../../models/claudeUsage.ts";
 import type { ReviewFindings } from "../../models/finding.ts";
 import { type ErrorCategory, fail, type Result, succeed } from "../../utils/result.ts";
-import type { ProcessRunner } from "../../utils/runProcess.ts";
+import type { ProcessOutcome, ProcessRunner } from "../../utils/runProcess.ts";
 import { FINDINGS_JSON_SCHEMA, validateFindings } from "./findingsSchema.ts";
 
 /** One finished Claude review. */
@@ -137,17 +137,19 @@ interface ParsedOutput {
     review: Result<ClaudeReview>;
 }
 
+function namesCause({ api_error_status: apiStatus, subtype }: Record<string, unknown>, category: ErrorCategory): boolean {
+    const isStatusClear = typeof apiStatus === "number" && apiStatus !== REQUEST_LIMIT_STATUS;
+    return category !== "unavailable" || isStatusClear || !UNEXPLAINED_SUBTYPES.includes(subtype);
+}
+
 function parseFailedRun(result: Record<string, unknown>): ParsedOutput {
     // api_error_status is the HTTP status of the API error that ended the run, and missing or null without one.
     // Source: https://code.claude.com/docs/en/agent-sdk/typescript#sdkresultmessage
     const { api_error_status: apiStatus, subtype } = result;
     const category = categoryOf(typeof result.result === "string" ? result.result : "", apiStatus);
-    const hasApiStatus = typeof apiStatus === "number";
     // An API error can carry the subtype "success", so its status says more.
-    const reason = hasApiStatus ? `API status ${apiStatus}` : String(subtype);
-    const isStatusClear = hasApiStatus && apiStatus !== REQUEST_LIMIT_STATUS;
-    const isCauseNamed = category !== "unavailable" || isStatusClear || !UNEXPLAINED_SUBTYPES.includes(subtype);
-    return { isCauseNamed, review: fail(category, `Claude Code ended with ${reason}`) };
+    const ending = typeof apiStatus === "number" ? `API status ${apiStatus}` : String(subtype);
+    return { isCauseNamed: namesCause(result, category), review: fail(category, `Claude Code ended with ${ending}`) };
 }
 
 function parseOutput(standardOutput: string, changedPaths: ReadonlySet<string>): ParsedOutput {
@@ -162,6 +164,19 @@ function parseOutput(standardOutput: string, changedPaths: ReadonlySet<string>):
     }
     const findings = validateFindings(result.structured_output, changedPaths);
     return { isCauseNamed: false, review: findings.isOk ? succeed({ findings: findings.value, usage: readUsage(result) }) : findings };
+}
+
+// Standard error counts only when the run failed and its answer does not say why.
+function readReview({ exitCode, standardError, standardOutput }: ProcessOutcome, changedPaths: ReadonlySet<string>): Result<ClaudeReview> {
+    const { isCauseNamed, review } = parseOutput(standardOutput, changedPaths);
+    if (exitCode === 0 || isCauseNamed) {
+        return review;
+    }
+    const category = categoryOf(standardError, null);
+    if (category !== "unavailable") {
+        return fail(category, category === "overloaded" ? "Claude Code reported a short limit on requests" : "Claude Code reported a usage limit");
+    }
+    return review.isOk ? fail("unavailable", `Claude Code printed an answer but exited with ${String(exitCode)}`) : review;
 }
 
 /** Runs the real Claude Code CLI with the user's own login. */
@@ -197,14 +212,6 @@ export class ClaudeCodeReviewer implements ClaudeReviewer {
         if (outcome.spawnError !== null) {
             return fail("unavailable", "Claude Code could not start");
         }
-        const { isCauseNamed, review } = parseOutput(outcome.standardOutput, changedPaths);
-        if (outcome.exitCode === 0 || isCauseNamed) {
-            return review;
-        }
-        const category = categoryOf(outcome.standardError, null);
-        if (category !== "unavailable") {
-            return fail(category, category === "overloaded" ? "Claude Code reported a short limit on requests" : "Claude Code reported a usage limit");
-        }
-        return review.isOk ? fail("unavailable", `Claude Code printed an answer but exited with ${String(outcome.exitCode)}`) : review;
+        return readReview(outcome, changedPaths);
     }
 }

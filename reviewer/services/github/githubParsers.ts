@@ -137,6 +137,7 @@ export function parsePullRequestFile(value: unknown): PullRequestFile {
     return {
         additions: asNumber(json.additions),
         deletions: asNumber(json.deletions),
+        patch: typeof json.patch === "string" ? json.patch : null,
         path: asString(json.filename),
         status: asString(json.status),
     };
