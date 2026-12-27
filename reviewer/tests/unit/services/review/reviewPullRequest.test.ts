@@ -275,7 +275,7 @@ test("a review that starts again says so in the log, with the repo and the numbe
 
     await review(world);
 
-    assert.equal(world.logger.lines[1], "info paramorph-core#12: moved during the review; starting again");
+    assert.ok(world.logger.lines.includes("info paramorph-core#12: moved during the review; starting again"));
 });
 
 test("a target branch that moves before posting starts the review again", async () => {
@@ -502,8 +502,10 @@ test("every log line about a review names its pull request", async () => {
 
     assert.deepEqual(world.logger.lines, [
         "info paramorph-core#12: review started",
+        "info paramorph-core#12: looked at head aaaaaaa, target develop at bbbbbbb: Claude took 90 s, 8 turns, 40000 input and 3000 output tokens",
         "info paramorph-core#12: moved during the review; starting again",
         "info paramorph-core#12: review started",
+        "info paramorph-core#12: looked at head ddddddd, target develop at bbbbbbb: Claude took 90 s, 8 turns, 40000 input and 3000 output tokens",
         "error paramorph-core#12: review failed: unavailable: GitHub is down",
     ]);
 });

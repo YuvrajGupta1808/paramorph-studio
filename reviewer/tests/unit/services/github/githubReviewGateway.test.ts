@@ -68,14 +68,31 @@ test("a review is posted with the event the decision gave, on the head commit, w
     assert.deepEqual(sentTo(sent, "POST", "/repos/example/paramorph-core/pulls/12/reviews")[0]?.body, { body: "text", commit_id: HEAD_COMMIT, event: "REQUEST_CHANGES" });
 });
 
-test("ci / passed counts only from GitHub Actions, and the reviewer's check only from this App", async () => {
+test("ci / passed counts only from GitHub Actions, and the reviewer's check only from this App, under any name", async () => {
     const { gateway, sent } = gatewayWith();
 
     await gateway.readPipelineState(HEAD_COMMIT);
     await gateway.readLatestReviewerCheck(HEAD_COMMIT);
 
     const queries = sentTo(sent, "GET", `/repos/example/paramorph-core/commits/${HEAD_COMMIT}/check-runs`).map((request) => new URL(request.path, "https://x.invalid").searchParams);
-    assert.deepEqual(queries.map((query) => [query.get("check_name"), query.get("app_id")]), [["ci / passed", "15368"], ["Claude reviewer", APP_ID]]);
+    assert.deepEqual(queries.map((query) => [query.get("check_name"), query.get("app_id")]), [["ci / passed", "15368"], [null, APP_ID]]);
+});
+
+test("every run of the reviewer's check is read, not only the latest that GitHub picks", async () => {
+    const { gateway, sent } = gatewayWith();
+
+    await gateway.readLatestReviewerCheck(HEAD_COMMIT);
+
+    const [request] = sentTo(sent, "GET", `/repos/example/paramorph-core/commits/${HEAD_COMMIT}/check-runs`);
+    assert.match(request?.path ?? "", /&filter=all&/);
+});
+
+test("the reviewer's check carries its name", async () => {
+    const { gateway, sent } = gatewayWith();
+
+    await gateway.createCheck({ commitId: HEAD_COMMIT, externalId: "id", output: { summary: "s", title: "t" } });
+
+    assert.equal(sentTo(sent, "POST", "/repos/example/paramorph-core/check-runs")[0]?.body?.name, "Paramorph Code Reviewer");
 });
 
 test("the token is limited to the one repo, can read code but never write it, and signs every call", async () => {

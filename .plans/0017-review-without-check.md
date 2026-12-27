@@ -163,7 +163,7 @@ The other repos get the new Dev Bible lines through the weekly merge and the syn
 | 2 | `merge-approved.sh` stops for a closed pull request, a draft, another target branch, a CI run that is queued or running, no review, a review of an older commit, a request for changes on a later page than an approval, a dismissed approval and an approval by another account. It squashes into `develop`, makes a merge commit into `main`, stops for a fork, and in `develop` for `main` and for a work branch that brings `main` back, merges a hotfix into `main`, and always passes the head commit |
 | 3 | A lost answer posts no second review, and one that never arrived is posted without a second run of Claude. After three failures, exceptions included, or 12 overloads, Claude does not start again on that commit |
 | 4 | A target other than `develop` or `main` gets no review, also by hand. One test per row of "What a pull request shows" and of "Where the state lives". No call creates a check. While CI is not green, no lock is taken |
-| 4, for the name | `git grep -i "claude reviewer"` finds only `.plans/` |
+| 4, for the name | `git grep -i "claude reviewer"` finds only `.plans/` and what reads the headings of reviews from before the rename |
 
 On GitHub: a pull request whose CI passed shows green checks only, and the bot's verdict stands under "Reviewers".
 
