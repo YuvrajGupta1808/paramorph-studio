@@ -3,9 +3,13 @@ import type { RepositoryIdentity } from "../../models/repositoryIdentity.ts";
 import type { ReviewEffort } from "../../models/reviewEffort.ts";
 import { isProtectedPath } from "./protectedPaths.ts";
 
+// Statements that delete stored data. Between two words only white space may stand: with .* there, one long
+// line could stop every review of the poll for minutes, because they share this process.
+const DATA_DELETION_PATTERN =
+    /\bDELETE\s+FROM\b|\bDROP\s+(COLUMN|DATABASE|SCHEMA|TABLE)\b|\bTRUNCATE\s+TABLE\b|\b(Directory|File)\.Delete\(|\b(local|session)Storage\.clear\(|\.(deleteDatabase|deleteObjectStore|removeItem)\(/i;
 // Sign-in and accounts, and the cloud setup.
 const IMPORTANT_REPOSITORY_NAMES: readonly string[] = ["paramorph-identity", "paramorph-infra"];
-// The size that the owner suggested. 15 of the first 64 merged pull requests were this large.
+// The size that the owner suggested. 15 of the first 64 merged pull requests were this large, with a moved file counted twice.
 const LARGE_CHANGE_LINES = 500;
 // What reviews and merges follow, besides the protected files. In lower case, like every path below.
 const RULE_FILES: readonly string[] = [
@@ -39,10 +43,8 @@ const SECURITY_WORDS: readonly string[] = [
 ];
 const STORED_DATA_PATH_PATTERN = /(^|\/)repositories\/|repository\.cs$|\.sql$/;
 const STORED_DATA_WORDS: readonly string[] = ["backup", "delet", "migrat", "save", "serializ", "storage"];
-// Statements that delete stored data. Between two words only white space may stand: with .* there, one long
-// line could stop every review of the poll for minutes, because they share this process.
-const DATA_DELETION_PATTERN =
-    /\bDELETE\s+FROM\b|\bDROP\s+(COLUMN|DATABASE|SCHEMA|TABLE)\b|\bTRUNCATE\s+TABLE\b|\b(Directory|File)\.Delete\(|\.(deleteDatabase|deleteObjectStore|removeItem)\(/i;
+// PostgreSQL needs no TABLE after TRUNCATE. In capitals only, because truncate is an ordinary word too.
+const TRUNCATE_PATTERN = /\bTRUNCATE\s+["\w]/;
 
 function isImportantPath(path: string): boolean {
     const lowerPath = path.toLowerCase();
@@ -57,7 +59,8 @@ function isImportantPath(path: string): boolean {
 
 // The lines around a change count too: a changed WHERE can stand under an unchanged DELETE FROM.
 function isImportantChange({ changedFiles, diff }: ChangeSet, repository: RepositoryIdentity): boolean {
-    return IMPORTANT_REPOSITORY_NAMES.includes(repository.name) || changedFiles.some(({ path }) => isImportantPath(path)) || DATA_DELETION_PATTERN.test(diff);
+    const isDeletingData = DATA_DELETION_PATTERN.test(diff) || TRUNCATE_PATTERN.test(diff);
+    return isDeletingData || IMPORTANT_REPOSITORY_NAMES.includes(repository.name) || changedFiles.some(({ path }) => isImportantPath(path));
 }
 
 /**

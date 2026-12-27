@@ -29,7 +29,7 @@ A review starts only once `ci / passed` from GitHub Actions is green on the head
 
 ### How hard Claude thinks
 
-The size and the subject of a change choose the effort, the `--effort` of Claude Code. Nothing else about the review depends on them. `services/review/chooseEffort.ts` holds the rules and their word lists. `max` applies when one of these is true, and `xhigh`, which is faster, to every other change:
+The size and the subject of a change choose the effort, the `--effort` of Claude Code. The effort changes nothing else about the review. `services/review/chooseEffort.ts` holds the rules and their word lists. `max` applies when one of these is true, and `xhigh`, which is faster, to every other change:
 
 - Large: at least 500 changed lines, additions and deletions together, or a diff cut at the 600 KB prompt limit. A moved file counts twice, once removed and once added.
 - Rules of reviews and merges: a protected file, the root `CLAUDE.md`, the Dev Bible, the GitHub settings in `standards/`, or the reviewer's prompt, job folder, deny rules or choice of effort.

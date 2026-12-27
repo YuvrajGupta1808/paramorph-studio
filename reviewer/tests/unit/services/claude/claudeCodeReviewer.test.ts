@@ -39,22 +39,28 @@ test("Claude Code runs restricted, in safe mode, read-only, with no MCP servers 
     );
 });
 
-test("Claude Code runs at the effort that the review asks for, and a timeout names it", async () => {
+test("Claude Code runs at the effort that the review asks for", async () => {
     const efforts = ["max", "xhigh"] as const;
     const passedEfforts: (string | undefined)[] = [];
-    const messages: string[] = [];
+    const runProcess = async ({ arguments: commandArguments }: ProcessRequest) => {
+        passedEfforts.push(commandArguments[commandArguments.indexOf("--effort") + 1]);
+        return aProcessOutcome();
+    };
+    const reviewer = new ClaudeCodeReviewer({ claudePath: "/claude", parentEnvironment: {}, runProcess, timeoutMilliseconds: 1 });
 
     for (const effort of efforts) {
-        const runProcess = async ({ arguments: commandArguments }: ProcessRequest) => {
-            passedEfforts.push(commandArguments[commandArguments.indexOf("--effort") + 1]);
-            return aProcessOutcome({ isTimedOut: true });
-        };
-        const review = await new ClaudeCodeReviewer({ claudePath: "/claude", parentEnvironment: {}, runProcess, timeoutMilliseconds: 1 }).review("", "/", CHANGED, effort);
-        messages.push(review.isOk ? "ok" : review.error.message);
+        await reviewer.review("", "/", CHANGED, effort);
     }
 
     assert.deepEqual(passedEfforts, efforts);
-    assert.deepEqual(messages, ["Claude Code ran past its time limit at max effort", "Claude Code ran past its time limit at xhigh effort"]);
+});
+
+test("the message of a timeout names the effort", async () => {
+    const reviewer = new ClaudeCodeReviewer({ claudePath: "/claude", parentEnvironment: {}, runProcess: async () => aProcessOutcome({ isTimedOut: true }), timeoutMilliseconds: 1 });
+
+    const review = await reviewer.review("", "/", CHANGED, "xhigh");
+
+    assert.equal(!review.isOk && review.error.message, "Claude Code ran past its time limit at xhigh effort");
 });
 
 test("no GitHub token or API key reaches Claude Code", () => {

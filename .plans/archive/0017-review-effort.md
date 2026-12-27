@@ -35,7 +35,7 @@ A change is very important when one of these is true. The match ignores case, an
 | Sign-in and security, by repo | Every change in `paramorph-identity` (sign-in and accounts) and `paramorph-infra` (the cloud setup) |
 | Sign-in and security, by path | The path contains `auth`, `cookie`, `credential`, `crypt`, `csrf`, `forgery`, `jwt`, `keychain`, `login`, `password`, `permission`, `secret`, `secur`, `session`, `sign-in`, `signin`, `token` or `upload` |
 | Lost data, by path | The path contains `backup`, `delet`, `migrat`, `save`, `serializ` or `storage`, has a folder `repositories`, or ends in `Repository.cs` or `.sql` |
-| Lost data, by content | The diff shows a statement that deletes stored data: SQL `DELETE FROM`, `DROP` or `TRUNCATE` of a named kind, `File.Delete` or `Directory.Delete` in C#, or a deletion in browser storage. Lines around a change count too, because a changed `WHERE` can stand under an unchanged `DELETE FROM` |
+| Lost data, by content | The diff shows a statement that deletes stored data: SQL `DELETE FROM`, `DROP` with a word such as `TABLE`, or `TRUNCATE`, `File.Delete` or `Directory.Delete` in C#, or a deletion in browser storage such as `localStorage.clear`. Lines around a change count too, because a changed `WHERE` can stand under an unchanged `DELETE FROM` |
 
 Code:
 
@@ -62,7 +62,7 @@ The new version works once the installed copy is updated, as the README's "Updat
 
 - 2026-12-27: all 20 dry runs passed in one run, 19 of them at `xhigh`. That shows no loss for the planted mistakes, and says little about mistakes in larger changes.
 - 2026-12-27: the owner asked for `xhigh` for small changes and `max` for large and very important ones, because most errors happen in large changes.
-- 2026-12-27: large starts at 500 lines, the owner's suggestion. 15 of the 64 pull requests merged so far in `paramorph-studio`, `paramorph-app` and `paramorph-core` have that many.
+- 2026-12-27: large starts at 500 lines, the owner's suggestion. 15 of the 64 pull requests merged so far in `paramorph-studio`, `paramorph-app` and `paramorph-core` have that many, counted as the reviewer counts: a moved file twice.
 - 2026-12-27: what reviews and merges follow is on the list, though the owner named only the approval rules. The Dev Bible, the prompt and the merge settings decide what gets approved and merged just as much. The cost: of the last 19 small pull requests in this repo, about 11 would get `max` instead of 4. All other code of the reviewer stays out, or nearly every small fix of it would get `max`.
 - 2026-12-27: the path and the diff decide, never the title, the description or the branch name, because the author could lower the effort with those. A false match costs only time. So exact copies of the standards count here too, although they do not count as protected.
 - 2026-12-27: a security change in a file whose path does not say so, outside the two repos, gets `xhigh` when it is small. A list of words for the content of security code would match almost everything.

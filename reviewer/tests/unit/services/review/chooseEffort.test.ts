@@ -120,12 +120,15 @@ test("a small change that shows a deletion of stored data is reviewed at max, al
         " DELETE FROM parts",
         "+    await connection.execute(`delete from parts where id = $1`, [partId]);",
         "+    database.deleteObjectStore(STORE_NAME);",
+        "+    localStorage.clear();",
         "+    localStorage.removeItem(PART_KEY);",
+        "+    sessionStorage.clear();",
         "+ALTER TABLE parts DROP COLUMN name;",
         "+DROP TABLE parts;",
         "+Directory.Delete(folder, true);",
         "+File.Delete(path);",
         "+TRUNCATE  TABLE parts;",
+        "+TRUNCATE parts;",
         "+indexedDB.deleteDatabase(name);",
     ];
 
@@ -133,7 +136,15 @@ test("a small change that shows a deletion of stored data is reviewed at max, al
 });
 
 test("words that only look like a deletion of stored data do not raise the effort", () => {
-    const lines = ["+canvas.on(\"drop\", placePart);", "+// Drop the table name.", "+await rm(temporaryDirectory);", "+const shortName = truncate(name);", "+undelete from the list"];
+    const lines = [
+        "+// Drop the table name.",
+        "+// Truncate long names.",
+        "+await rm(temporaryDirectory);",
+        "+canvas.on(\"drop\", placePart);",
+        "+const shortName = truncate(name);",
+        "+partsById.clear();",
+        "+undelete from the list",
+    ];
 
     assert.deepEqual(lines.filter((line) => effortOfLine(line) !== "xhigh"), []);
 });
