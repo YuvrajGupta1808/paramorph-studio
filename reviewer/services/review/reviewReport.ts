@@ -34,39 +34,47 @@ const SEVERITY_HEADINGS: readonly (readonly [FindingSeverity, string])[] = [
 const SHORT_COMMIT_LENGTH = 7;
 // GitHub caps a review body at 65,535 characters. The margin leaves room for the cut note.
 const TEXT_LIMIT = 65_000;
-const UNPLACED_LABEL = "Could not be placed on a line of the diff:";
+const UNPLACED_LABEL = "Findings without a line in the diff:";
 
 // Each name is masked on its own, so a key header in one cannot mask the rest of the report.
 function showName(text: string): string {
     return toInlineCode(maskSecretsInName(text));
 }
 
-function describeFinding(finding: Finding): string {
-    if (finding.file === null) {
-        return writeFinding(finding);
+// Text without a file says so, or it would seem to belong to the file named above it.
+function showPlace(file: string | null, line: number | null): string {
+    if (file === null) {
+        return "The change";
     }
-    const place = finding.line === null ? finding.file : `${finding.file}:${finding.line}`;
-    return `${showName(place)}\n\n${writeFinding(finding)}`;
+    return showName(line === null ? file : `${file}:${line}`);
 }
 
-function findingSections({ inline, mainComment }: PlacedFindings): string[] {
+function describeFinding(finding: Finding): string {
+    return `${showPlace(finding.file, finding.line)}\n\n${writeFinding(finding)}`;
+}
+
+// The line starts with words of its own, so that a reason cannot open a heading or a list.
+function describeUnjudged(area: UnjudgedArea): string {
+    return `- ${showPlace(area.file, null)}: ${quoteProse(area.reason)}`;
+}
+
+function writeFindingSections({ inline, mainComment }: PlacedFindings): string[] {
     const sections: string[] = [];
     for (const [severity, heading] of SEVERITY_HEADINGS) {
-        const onLines = inline.filter(({ finding }) => finding.severity === severity).map(({ finding }) => describeFinding(finding));
-        const others = mainComment.filter((finding) => finding.severity === severity).map(describeFinding);
-        if (onLines.length + others.length > 0) {
-            sections.push(`### ${heading}`, ...onLines, ...(others.length > 0 ? [UNPLACED_LABEL, ...others] : []));
+        const inlineTexts = inline.filter(({ finding }) => finding.severity === severity).map(({ finding }) => describeFinding(finding));
+        const mainCommentTexts = mainComment.filter((finding) => finding.severity === severity).map(describeFinding);
+        if (inlineTexts.length + mainCommentTexts.length > 0) {
+            sections.push(`### ${heading}`, ...inlineTexts, ...(mainCommentTexts.length > 0 ? [UNPLACED_LABEL, ...mainCommentTexts] : []));
         }
     }
     return sections;
 }
 
-function unjudgedSections(notJudged: UnjudgedArea[]): string[] {
+function writeUnjudgedSections(notJudged: UnjudgedArea[]): string[] {
     if (notJudged.length === 0) {
         return [];
     }
-    const lines = notJudged.map((area) => `- ${area.file === null ? "" : `${showName(area.file)}: `}${quoteProse(area.reason)}`);
-    return [`### Not judged\n\n${lines.join("\n")}`];
+    return [`### Not judged\n\n${notJudged.map(describeUnjudged).join("\n")}`];
 }
 
 function footer(input: ReportInput): string {
@@ -93,8 +101,8 @@ export function buildReviewReport(input: ReportInput): ReviewReport {
     const sections = [
         formatReviewHeading(input.decision.headline),
         reasons,
-        ...findingSections(input.placedFindings),
-        ...unjudgedSections(input.notJudged),
+        ...writeFindingSections(input.placedFindings),
+        ...writeUnjudgedSections(input.notJudged),
         footer(input),
     ];
     // Every value from the pull request was masked on its own above, never the report as a whole.

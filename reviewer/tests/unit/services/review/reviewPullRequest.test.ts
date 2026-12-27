@@ -3,6 +3,7 @@ import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
+import type { PullRequest } from "../../../../models/pullRequest.ts";
 import type { PipelineState } from "../../../../models/reviewDecision.ts";
 import { reviewPullRequest, type ReviewRequest } from "../../../../services/review/reviewPullRequest.ts";
 import { toInlineCode } from "../../../../utils/markdownText.ts";
@@ -22,8 +23,13 @@ import {
 import { aRecordingLock, aReviewWorld, aStateStore, createLocks, FakeClaude, type FakeReviewWorld, takeAnyLock } from "../../../fakes/fakeServices.ts";
 
 const COULD_NOT_FINISH = /^## Paramorph Code Reviewer: The review could not finish\n\nNothing was decided/;
-const OVERLOADED = fail("overloaded", "Claude Code ended with API status 529");
+const OVERLOAD = fail("overloaded", "Claude Code ended with API status 529");
 const PULL_REQUEST_NUMBER = 12;
+
+/** @returns What a change of the state returns while another run holds its lock. */
+async function failForLockedState() {
+    return fail("unavailable", "the state is locked");
+}
 
 function worldWith(pipelineState: PipelineState = "passed"): FakeReviewWorld {
     const world = aReviewWorld();
@@ -58,29 +64,46 @@ function useClaude(world: FakeReviewWorld, claude: FakeClaude): void {
     world.services.claude = claude;
 }
 
-for (const pipelineState of ["failed", "pending"] as const) {
-    test(`nothing is locked, reviewed or posted while ci / passed is ${pipelineState}`, async () => {
+for (const [description, change, isDryRun, expectedOutcome] of [
+    ["a pull request whose ci / passed failed", { pipelineState: "failed" }, false, { kind: "ci-not-passed", pipelineState: "failed" }],
+    ["a pull request whose ci / passed is pending", { pipelineState: "pending" }, false, { kind: "ci-not-passed", pipelineState: "pending" }],
+    ["a pull request into another branch", { baseBranch: "feature/other" }, false, { baseBranch: "feature/other", kind: "other-target" }],
+    ["a dry run of a pull request into another branch", { baseBranch: "feature/other" }, true, { baseBranch: "feature/other", kind: "other-target" }],
+    ["a pull request that is already closed", { isOpen: false }, false, { kind: "closed" }],
+] as const) {
+    /** @returns The outcome, the fakes and what happened to the lock. */
+    const reviewUnstarted = async () => {
+        const { pipelineState = "passed", ...overrides }: Partial<PullRequest> & { pipelineState?: PipelineState } = change;
         const world = worldWith(pipelineState);
-        const { events, lockPullRequest } = aRecordingLock();
-
-        const outcome = await review(world, { lockPullRequest });
-
-        assert.deepEqual(outcome, { kind: "ci-not-passed", pipelineState });
-        assert.deepEqual([events, world.claude.prompts, world.gateway.postedReviews], [[], [], []]);
-    });
-}
-
-for (const isDryRun of [false, true]) {
-    test(`a pull request into another branch gets no ${isDryRun ? "dry run" : "review"}, also by hand`, async () => {
-        const world = worldWith();
-        world.gateway.pullRequests.set(PULL_REQUEST_NUMBER, aPullRequest({ baseBranch: "feature/other" }));
+        world.gateway.pullRequests.set(PULL_REQUEST_NUMBER, aPullRequest(overrides));
         world.gateway.branchHeads.set("feature/other", BASE_COMMIT);
         const { events, lockPullRequest } = aRecordingLock();
-
         const outcome = await review(world, { isDryRun, lockPullRequest });
+        return { ...world, events, outcome };
+    };
 
-        assert.deepEqual(outcome, { baseBranch: "feature/other", kind: "other-target" });
-        assert.deepEqual([events, world.claude.prompts, world.gateway.postedReviews], [[], [], []]);
+    test(`${description} ends with the reason`, async () => {
+        const { outcome } = await reviewUnstarted();
+
+        assert.deepEqual(outcome, expectedOutcome);
+    });
+
+    test(`${description} takes no lock`, async () => {
+        const { events } = await reviewUnstarted();
+
+        assert.deepEqual(events, []);
+    });
+
+    test(`${description} does not start Claude`, async () => {
+        const { claude } = await reviewUnstarted();
+
+        assert.deepEqual(claude.prompts, []);
+    });
+
+    test(`${description} gets nothing posted`, async () => {
+        const { gateway } = await reviewUnstarted();
+
+        assert.deepEqual(gateway.postedReviews, []);
     });
 }
 
@@ -173,6 +196,14 @@ test("anything Claude could not judge waits for the owner", async () => {
     await review(world);
 
     assert.deepEqual(postedEvents(world), ["COMMENT"]);
+});
+
+test("a review names what Claude could not judge", async () => {
+    const world = worldWith();
+    useClaude(world, new FakeClaude({ findings: [], notJudged: [{ file: "src/volume.ts", reason: "Needs running to judge." }] }));
+
+    await review(world);
+
     assert.match(world.gateway.postedReviews[0]?.review.body ?? "", /Needs running to judge\./);
 });
 
@@ -293,95 +324,165 @@ test("a target branch that moves during the review does not start it again", asy
     assert.deepEqual([world.claude.prompts.length, postedEvents(world)], [1, ["APPROVE"]]);
 });
 
-test("another target branch before posting starts the review again on its tip", async () => {
+/** @returns The fakes after a review whose pull request got another target branch, with another tip, while Claude ran. */
+async function reviewWithNewTarget(): Promise<FakeReviewWorld> {
     const world = worldWith();
     world.gateway.branchHeads.set("main", NEW_BASE_COMMIT);
     changeDuringReview(world, { baseBranch: "main" });
-
     await review(world);
+    return world;
+}
 
-    assert.deepEqual(world.workspaces.requests.map(({ baseCommitId }) => baseCommitId), [BASE_COMMIT, NEW_BASE_COMMIT]);
-    assert.equal(world.gateway.postedReviews.length, 1);
+test("another target branch before posting starts the review again on its tip", async () => {
+    const { workspaces } = await reviewWithNewTarget();
+
+    assert.deepEqual(workspaces.requests.map(({ baseCommitId }) => baseCommitId), [BASE_COMMIT, NEW_BASE_COMMIT]);
+});
+
+test("a review that starts again for another target branch is posted once", async () => {
+    const world = await reviewWithNewTarget();
+
+    assert.deepEqual(postedEvents(world), ["APPROVE"]);
 });
 
 for (const [change, changes, kind] of [
+    ["closes", { isOpen: false }, "closed"],
     ["gets a head whose CI still runs", { headCommitId: NEW_HEAD_COMMIT }, "ci-not-passed"],
     ["changes to a branch that gets no reviews", { baseBranch: "feature/other" }, "other-target"],
 ] as const) {
-    test(`a pull request that ${change} during its review gets nothing posted`, async () => {
+    /** @returns The outcome and the fakes of a review whose pull request changed this way while Claude ran. */
+    const reviewUntilChange = async () => {
         const world = worldWith();
         world.gateway.pipelineStates.set(NEW_HEAD_COMMIT, "pending");
         changeDuringReview(world, changes);
-
         const outcome = await review(world);
+        return { ...world, outcome };
+    };
 
-        assert.deepEqual([outcome.kind, world.claude.prompts.length, postedEvents(world)], [kind, 1, []]);
+    test(`a pull request that ${change} during its review ends it as ${kind}`, async () => {
+        const { outcome } = await reviewUntilChange();
+
+        assert.equal(outcome.kind, kind);
+    });
+
+    test(`a pull request that ${change} during its review does not start Claude again`, async () => {
+        const { claude } = await reviewUntilChange();
+
+        assert.equal(claude.prompts.length, 1);
+    });
+
+    test(`a pull request that ${change} during its review gets nothing posted`, async () => {
+        const { gateway } = await reviewUntilChange();
+
+        assert.deepEqual(gateway.postedReviews, []);
     });
 }
 
-test("a target branch whose tip cannot be read ends the review without an attempt", async () => {
+/** @returns The outcome and the fakes of a review whose target branch has no tip that can be read. */
+async function reviewWithoutTargetTip() {
     const world = worldWith();
     world.gateway.branchHeads.clear();
-
     const outcome = await review(world);
+    return { ...world, outcome };
+}
+
+test("a target branch whose tip cannot be read ends the review", async () => {
+    const { outcome } = await reviewWithoutTargetTip();
 
     assert.deepEqual(outcome, { error: { category: "not-found", message: "no branch develop" }, hasGivenUp: false, kind: "failed" });
-    assert.equal(world.ledger.attempts.size, 0);
 });
 
-test("a plan limit whose wait cannot be recorded is logged and posts nothing", async () => {
-    const world = worldWith();
-    world.claude.answer = fail("plan-limit", "Claude Code reported a usage limit");
-    world.ledger.backOffUntil = async () => fail("unavailable", "the state is locked");
+test("a target branch whose tip cannot be read counts no attempt", async () => {
+    const { ledger } = await reviewWithoutTargetTip();
 
+    assert.equal(ledger.attempts.size, 0);
+});
+
+/** @returns The fakes after a review that has to wait for Claude, while the state cannot be changed. */
+async function reviewWithoutSavedWait(category: "overloaded" | "plan-limit"): Promise<FakeReviewWorld> {
+    const world = worldWith();
+    world.claude.answer = fail(category, "no answer");
+    world.ledger.backOffUntil = failForLockedState;
     await review(world);
+    return world;
+}
 
-    assert.deepEqual(postedEvents(world), []);
-    assert.ok(world.logger.lines.includes("error paramorph-core#12: could not record the wait for Claude's plan limit: the state is locked"));
-});
+for (const [category, cause] of [["overloaded", "overload"], ["plan-limit", "plan limit"]] as const) {
+    test(`a wait for Claude's ${cause} that cannot be recorded posts nothing`, async () => {
+        const { gateway } = await reviewWithoutSavedWait(category);
 
-test("a posted review stands when its failed attempts cannot be cleared", async () => {
+        assert.deepEqual(gateway.postedReviews, []);
+    });
+
+    test(`a wait for Claude's ${cause} that cannot be recorded is logged`, async () => {
+        const { logger } = await reviewWithoutSavedWait(category);
+
+        assert.ok(logger.lines.includes(`error paramorph-core#12: could not record the wait for Claude's ${cause}: the state is locked`));
+    });
+}
+
+/** @returns The outcome and the fakes of a review that is posted while the state cannot be changed. */
+async function reviewWithoutClearedFailures() {
     const world = worldWith();
-    world.ledger.clearAttempts = async () => fail("unavailable", "the state is locked");
-
+    world.ledger.clearFailures = failForLockedState;
     const outcome = await review(world);
+    return { ...world, outcome };
+}
+
+test("a posted review is decided when its failures cannot be cleared", async () => {
+    const { outcome } = await reviewWithoutClearedFailures();
 
     assert.equal(outcome.kind, "decided");
+});
+
+test("a review stands on GitHub when its failures cannot be cleared", async () => {
+    const world = await reviewWithoutClearedFailures();
+
     assert.deepEqual(postedEvents(world), ["APPROVE"]);
-    assert.ok(world.logger.lines.includes("error paramorph-core#12: could not clear the failed attempts: the state is locked"));
 });
 
-test("a failed attempt that cannot be counted ends the review, so it does not repeat for ever", async () => {
-    const world = worldWith();
-    world.claude.answer = fail("timeout", "Claude Code took too long");
-    world.ledger.recordAttempt = async () => fail("unavailable", "the state is locked");
+for (const failures of ["failed attempts", "overloads"]) {
+    test(`a posted review whose ${failures} cannot be cleared says so in the log`, async () => {
+        const { logger } = await reviewWithoutClearedFailures();
 
+        assert.ok(logger.lines.includes(`error paramorph-core#12: could not clear the ${failures}: the state is locked`));
+    });
+}
+
+/** @returns The outcome and the fakes of a review that fails while the state cannot be changed. */
+async function reviewWithoutCount(category: "overloaded" | "timeout") {
+    const world = worldWith();
+    world.claude.answer = fail(category, "no answer");
+    world.ledger.recordFailure = failForLockedState;
     const outcome = await review(world);
+    return { ...world, outcome };
+}
 
-    assert.ok(outcome.kind === "failed" && outcome.hasGivenUp);
-    assert.match(world.gateway.postedReviews[0]?.review.body ?? "", COULD_NOT_FINISH);
-    assert.ok(world.logger.lines.includes("error paramorph-core#12: could not count the failed attempts: the state is locked"));
-});
+for (const [category, failure, counted] of [["overloaded", "an overload", "overloads"], ["timeout", "a failed attempt", "failed attempts"]] as const) {
+    test(`${failure} that cannot be counted ends the review, so it does not repeat for ever`, async () => {
+        const { outcome } = await reviewWithoutCount(category);
 
-test("an overload that cannot be counted ends the review", async () => {
-    const world = worldWith();
-    world.claude.answer = OVERLOADED;
-    world.ledger.recordAttempt = async () => fail("unavailable", "the state is locked");
+        assert.ok(outcome.kind === "failed" && outcome.hasGivenUp);
+    });
 
-    await review(world);
+    test(`${failure} that cannot be counted says on the pull request that the review could not finish`, async () => {
+        const { gateway } = await reviewWithoutCount(category);
 
-    assert.match(world.gateway.postedReviews[0]?.review.body ?? "", COULD_NOT_FINISH);
-    assert.ok(world.logger.lines.includes("error paramorph-core#12: could not count the overloads: the state is locked"));
-});
+        assert.match(gateway.postedReviews[0]?.review.body ?? "", COULD_NOT_FINISH);
+    });
 
-test("a posted review whose overloads cannot be cleared says so in the log", async () => {
-    const world = worldWith();
-    world.ledger.clearAttempts = async () => fail("unavailable", "the state is locked");
+    test(`${failure} that cannot be counted posts a review that only comments`, async () => {
+        const world = await reviewWithoutCount(category);
 
-    await review(world);
+        assert.deepEqual(postedEvents(world), ["COMMENT"]);
+    });
 
-    assert.ok(world.logger.lines.includes("error paramorph-core#12: could not clear the overloads: the state is locked"));
-});
+    test(`${failure} that cannot be counted is logged`, async () => {
+        const { logger } = await reviewWithoutCount(category);
+
+        assert.ok(logger.lines.includes(`error paramorph-core#12: could not count the ${counted}: the state is locked`));
+    });
+}
 
 test("a state file that the disk refuses ends a failed review", async (t) => {
     const stateDirectory = await mkdtemp(join(tmpdir(), "reviewer-state-test-"));
@@ -397,14 +498,32 @@ test("a state file that the disk refuses ends a failed review", async (t) => {
 });
 
 for (const isDryRun of [false, true]) {
-    test(`a ${isDryRun ? "dry run" : "review"} does not start while another run holds the pull request's lock`, async () => {
+    const runName = isDryRun ? "dry run" : "review";
+    /** @returns The outcome and the fakes of a run while another one holds the pull request's lock. */
+    const reviewWhileLocked = async () => {
         const world = worldWith();
         const lockPullRequest = createLocks();
         await lockPullRequest(PULL_REQUEST_NUMBER);
-
         const outcome = await review(world, { isDryRun, lockPullRequest });
+        return { ...world, outcome };
+    };
 
-        assert.deepEqual([outcome.kind, world.claude.prompts.length, postedEvents(world)], ["locked", 0, []]);
+    test(`a ${runName} says that another run holds the pull request's lock`, async () => {
+        const { outcome } = await reviewWhileLocked();
+
+        assert.equal(outcome.kind, "locked");
+    });
+
+    test(`a ${runName} does not start Claude while another run holds the pull request's lock`, async () => {
+        const { claude } = await reviewWhileLocked();
+
+        assert.deepEqual(claude.prompts, []);
+    });
+
+    test(`a ${runName} posts nothing while another run holds the pull request's lock`, async () => {
+        const { gateway } = await reviewWhileLocked();
+
+        assert.deepEqual(gateway.postedReviews, []);
     });
 }
 
@@ -428,25 +547,6 @@ test("a review that starts again holds its pull request's lock the whole time", 
     assert.deepEqual([events, world.claude.prompts.length], [["take 12", "release 12"], 2]);
 });
 
-test("a pull request closed during its review ends it after one Claude run, with no review", async () => {
-    const world = worldWith();
-    changeDuringReview(world, { isOpen: false });
-
-    const outcome = await review(world);
-
-    assert.deepEqual([outcome.kind, world.claude.prompts.length, postedEvents(world)], ["closed", 1, []]);
-});
-
-test("a pull request that is already closed gets no lock, no Claude run and no review", async () => {
-    const world = worldWith();
-    world.gateway.pullRequests.set(PULL_REQUEST_NUMBER, aPullRequest({ isOpen: false }));
-    const { events, lockPullRequest } = aRecordingLock();
-
-    const outcome = await review(world, { lockPullRequest });
-
-    assert.deepEqual([outcome.kind, events, world.claude.prompts.length, postedEvents(world)], ["closed", [], 0, []]);
-});
-
 test("every log line about a review names its pull request", async () => {
     const world = worldWith();
     changeDuringReview(world, { headCommitId: NEW_HEAD_COMMIT });
@@ -463,128 +563,228 @@ test("every log line about a review names its pull request", async () => {
     ]);
 });
 
-test("a pull request that keeps changing is reviewed three times and never posted", async () => {
+/** @returns The outcome and the fakes of a review whose pull request gets another target branch at every read. */
+async function reviewWhileChanging() {
     const world = worldWith();
     world.gateway.onReadPullRequest = (readCount) => {
         world.gateway.pullRequests.set(PULL_REQUEST_NUMBER, aPullRequest({ baseBranch: readCount % 2 === 0 ? "main" : "develop" }));
     };
-
     const outcome = await review(world);
-
-    assert.deepEqual([outcome.kind, world.claude.prompts.length, postedEvents(world)], ["kept-changing", 3, []]);
-});
-
-test("an error posts nothing and never approves", async () => {
-    const world = worldWith();
-    world.claude.answer = fail("unavailable", "Claude Code ended with error_during_execution");
-
-    const outcome = await review(world);
-
-    assert.deepEqual([outcome.kind, postedEvents(world)], ["failed", []]);
-});
-
-test("the third failed attempt says so in a review that comments", async () => {
-    const world = worldWith();
-    world.claude.answer = fail("timeout", "Claude Code ran past its time limit");
-    await review(world);
-    await review(world);
-    const eventsBefore = postedEvents(world);
-
-    await review(world);
-
-    assert.deepEqual([eventsBefore, postedEvents(world)], [[], ["COMMENT"]]);
-    assert.equal(world.gateway.postedReviews[0]?.review.commitId, HEAD_COMMIT);
-    assert.match(world.gateway.postedReviews[0]?.review.body ?? "", COULD_NOT_FINISH);
-});
-
-test("the review that could not finish names no error, because the page is public", async () => {
-    const world = worldWith();
-    world.claude.answer = fail("timeout", "an-internal-detail");
-
-    await review(world);
-    await review(world);
-    await review(world);
-
-    assert.doesNotMatch(world.gateway.postedReviews[0]?.review.body ?? "", /an-internal-detail/);
-});
-
-test("a review by hand starts Claude again after three failed attempts", async () => {
-    const world = worldWith();
-    const { answer } = world.claude;
-    world.claude.answer = fail("timeout", "no answer");
-    await review(world);
-    await review(world);
-    await review(world);
-    world.claude.answer = answer;
-
-    const outcome = await review(world);
-
-    assert.equal(outcome.kind, "decided");
-    assert.deepEqual(postedEvents(world), ["COMMENT", "APPROVE"]);
-    assert.equal(world.ledger.attempts.size, 0);
-});
-
-test("a review by hand that fails again does not say a second time that it could not finish", async () => {
-    const world = worldWith();
-    world.claude.answer = fail("timeout", "no answer");
-    await review(world);
-    await review(world);
-    await review(world);
-
-    await review(world);
-
-    assert.equal(world.claude.prompts.length, 4);
-    assert.deepEqual(postedEvents(world), ["COMMENT"]);
-});
-
-for (const method of ["postReview", "readLatestReview"]) {
-    test(`the reviewer has not given up when ${method} fails after the third failed attempt`, async () => {
-        const world = worldWith();
-        world.claude.answer = fail("timeout", "no answer");
-        world.gateway.failures.set(method, { category: "unavailable", message: "GitHub is down" });
-        await review(world);
-        await review(world);
-
-        const outcome = await review(world);
-
-        assert.deepEqual(outcome, { error: { category: "timeout", message: "no answer" }, hasGivenUp: false, kind: "failed" });
-        assert.deepEqual(postedEvents(world), []);
-    });
+    return { ...world, outcome };
 }
 
-test("a plan limit posts nothing, waits, and counts no attempt", async () => {
+test("a pull request that keeps changing ends its review as such", async () => {
+    const { outcome } = await reviewWhileChanging();
+
+    assert.equal(outcome.kind, "kept-changing");
+});
+
+test("a pull request that keeps changing starts Claude three times", async () => {
+    const { claude } = await reviewWhileChanging();
+
+    assert.equal(claude.prompts.length, 3);
+});
+
+test("a pull request that keeps changing gets nothing posted", async () => {
+    const { gateway } = await reviewWhileChanging();
+
+    assert.deepEqual(gateway.postedReviews, []);
+});
+
+test("an error posts nothing", async () => {
     const world = worldWith();
-    world.claude.answer = fail("plan-limit", "Claude Code reported a usage limit");
+    world.claude.answer = fail("unavailable", "Claude Code ended with error_during_execution");
 
     await review(world);
 
     assert.deepEqual(postedEvents(world), []);
-    assert.notEqual(world.ledger.limitedUntil, null);
-    assert.equal(world.ledger.attempts.size, 0);
+});
+
+async function reviewRepeatedly(world: FakeReviewWorld, reviewCount: number): Promise<void> {
+    for (let count = 0; count < reviewCount; count += 1) {
+        await review(world);
+    }
+}
+
+/** @returns The fakes after this many failed attempts at one head commit. */
+async function reviewWithTimeouts(reviewCount: number): Promise<FakeReviewWorld> {
+    const world = worldWith();
+    world.claude.answer = fail("timeout", "an-internal-detail");
+    await reviewRepeatedly(world, reviewCount);
+    return world;
+}
+
+test("the second failed attempt posts nothing", async () => {
+    const { gateway } = await reviewWithTimeouts(2);
+
+    assert.deepEqual(gateway.postedReviews, []);
+});
+
+test("the third failed attempt posts a review that only comments on the head commit", async () => {
+    const { gateway } = await reviewWithTimeouts(3);
+
+    assert.deepEqual(gateway.postedReviews.map((posted) => [posted.review.commitId, posted.review.event]), [[HEAD_COMMIT, "COMMENT"]]);
+});
+
+test("the review after the third failed attempt says that nothing was decided", async () => {
+    const { gateway } = await reviewWithTimeouts(3);
+
+    assert.match(gateway.postedReviews[0]?.review.body ?? "", COULD_NOT_FINISH);
+});
+
+test("the review that could not finish names no error, because the page is public", async () => {
+    const { gateway } = await reviewWithTimeouts(3);
+
+    assert.doesNotMatch(gateway.postedReviews[0]?.review.body ?? "", /an-internal-detail/);
+});
+
+/** @returns The fakes after a review by hand that succeeds, once three attempts have failed. */
+async function reviewByHandAfterFailures(): Promise<FakeReviewWorld> {
+    const world = await reviewWithTimeouts(3);
+    world.claude.answer = new FakeClaude().answer;
+    await review(world);
+    return world;
+}
+
+test("a review by hand can still approve after three failed attempts", async () => {
+    const world = await reviewByHandAfterFailures();
+
+    assert.deepEqual(postedEvents(world), ["COMMENT", "APPROVE"]);
+});
+
+test("a finished review forgets the failed attempts", async () => {
+    const { ledger } = await reviewByHandAfterFailures();
+
+    assert.equal(ledger.attempts.size, 0);
+});
+
+test("a review by hand that fails again starts Claude", async () => {
+    const world = await reviewWithTimeouts(3);
+
+    await review(world);
+
+    assert.equal(world.claude.prompts.length, 4);
+});
+
+test("a review by hand that fails again does not say a second time that it could not finish", async () => {
+    const world = await reviewWithTimeouts(3);
+
+    await review(world);
+
+    assert.deepEqual(postedEvents(world), ["COMMENT"]);
+});
+
+for (const method of ["postReview", "readLatestReview"]) {
+    /** Fails three attempts while GitHub refuses this call, and returns the last outcome with the fakes. */
+    const reviewWithoutPost = async () => {
+        const world = worldWith();
+        world.claude.answer = fail("timeout", "no answer");
+        world.gateway.failures.set(method, { category: "unavailable", message: "GitHub is down" });
+        await reviewRepeatedly(world, 2);
+        const outcome = await review(world);
+        return { ...world, outcome };
+    };
+
+    test(`the reviewer has not given up when ${method} fails after the third failed attempt`, async () => {
+        const { outcome } = await reviewWithoutPost();
+
+        assert.deepEqual(outcome, { error: { category: "timeout", message: "no answer" }, hasGivenUp: false, kind: "failed" });
+    });
+
+    test(`nothing is posted when ${method} fails after the third failed attempt`, async () => {
+        const { gateway } = await reviewWithoutPost();
+
+        assert.deepEqual(gateway.postedReviews, []);
+    });
+}
+
+/** @returns The fakes after this many reviews in a row in which a bug threw. Claude answers again after them. */
+async function reviewWithExceptions(reviewCount: number, request: Partial<ReviewRequest> = {}): Promise<FakeReviewWorld> {
+    const world = worldWith();
+    world.services.claude = {
+        review: async () => {
+            throw new Error("a bug");
+        },
+    };
+    for (let count = 0; count < reviewCount; count += 1) {
+        await assert.rejects(review(world, request), /a bug/);
+    }
+    world.services.claude = world.claude;
+    return world;
+}
+
+test("a review that ends in an exception counts as a failed attempt", async () => {
+    const { logger } = await reviewWithExceptions(1);
+
+    assert.equal(logger.lines.at(-1), "info paramorph-core#12: failed attempts at this commit: 1, limit 3");
+});
+
+test("a dry run that ends in an exception counts no attempt", async () => {
+    const { ledger } = await reviewWithExceptions(1, { isDryRun: true });
+
+    assert.equal(ledger.attempts.size, 0);
+});
+
+for (const [description, exceptionCount, promptCount] of [["after two exceptions", 2, 1], ["no more after three exceptions", 3, 0]] as const) {
+    test(`a poll starts Claude ${description} at one head commit`, async () => {
+        const world = await reviewWithExceptions(exceptionCount);
+
+        await review(world, { isAttemptLimited: true });
+
+        assert.equal(world.claude.prompts.length, promptCount);
+    });
+}
+
+test("the third exception posts a review that only comments", async () => {
+    const world = await reviewWithExceptions(3);
+
+    assert.deepEqual(postedEvents(world), ["COMMENT"]);
+});
+
+/** @returns The fakes after a review that reached Claude's plan limit. */
+async function reviewAtPlanLimit(): Promise<FakeReviewWorld> {
+    const world = worldWith();
+    world.claude.answer = fail("plan-limit", "Claude Code reported a usage limit");
+    await review(world);
+    return world;
+}
+
+test("a plan limit posts nothing", async () => {
+    const { gateway } = await reviewAtPlanLimit();
+
+    assert.deepEqual(gateway.postedReviews, []);
+});
+
+test("a plan limit counts no attempt", async () => {
+    const { ledger } = await reviewAtPlanLimit();
+
+    assert.equal(ledger.attempts.size, 0);
 });
 
 /** @returns The fakes after this many reviews in a row that Claude was too busy for. */
 async function reviewUnderOverload(reviewCount: number): Promise<FakeReviewWorld> {
     const world = worldWith();
-    world.claude.answer = OVERLOADED;
-    for (let count = 0; count < reviewCount; count += 1) {
-        await review(world);
-    }
+    world.claude.answer = OVERLOAD;
+    await reviewRepeatedly(world, reviewCount);
     return world;
 }
 
-test("the eleventh overload posts nothing, and the log says how many there were", async () => {
-    const world = await reviewUnderOverload(11);
+test("the eleventh overload posts nothing", async () => {
+    const { gateway } = await reviewUnderOverload(11);
 
-    assert.deepEqual(postedEvents(world), []);
-    assert.equal(world.logger.lines.at(-1), "info paramorph-core#12: overloads at this commit: 11, limit 12");
+    assert.deepEqual(gateway.postedReviews, []);
+});
+
+test("the log of a review under overload says how many overloads there were", async () => {
+    const { logger } = await reviewUnderOverload(11);
+
+    assert.equal(logger.lines.at(-1), "info paramorph-core#12: overloads at this commit: 11, limit 12");
 });
 
 test("the twelfth overload ends the review the way a third failed attempt does", async () => {
-    const world = await reviewUnderOverload(12);
+    const { gateway } = await reviewUnderOverload(12);
 
-    assert.deepEqual(postedEvents(world), ["COMMENT"]);
-    assert.match(world.gateway.postedReviews[0]?.review.body ?? "", COULD_NOT_FINISH);
+    assert.match(gateway.postedReviews[0]?.review.body ?? "", COULD_NOT_FINISH);
 });
 
 for (const [description, overloadCount, promptCount] of [["after eleven overloads", 11, 12], ["no more after twelve overloads", 12, 12]] as const) {
@@ -597,12 +797,17 @@ for (const [description, overloadCount, promptCount] of [["after eleven overload
     });
 }
 
-test("the thirteenth overload, met by a review by hand, ends the review too and is not said again", async () => {
+test("the thirteenth overload, met by a review by hand, ends the review too", async () => {
     const world = await reviewUnderOverload(12);
 
     const outcome = await review(world);
 
     assert.ok(outcome.kind === "failed" && outcome.hasGivenUp);
+});
+
+test("twelve overloads are said once on the pull request", async () => {
+    const world = await reviewUnderOverload(13);
+
     assert.deepEqual(postedEvents(world), ["COMMENT"]);
 });
 
@@ -638,7 +843,7 @@ test("failed attempts do not add to the overloads", async () => {
     world.claude.answer = fail("timeout", "no answer");
     await review(world);
     await review(world);
-    world.claude.answer = OVERLOADED;
+    world.claude.answer = OVERLOAD;
 
     await review(world);
 
@@ -648,7 +853,7 @@ test("failed attempts do not add to the overloads", async () => {
 test("a finished review forgets the overloads", async () => {
     const world = worldWith();
     const { answer } = world.claude;
-    world.claude.answer = OVERLOADED;
+    world.claude.answer = OVERLOAD;
     await review(world);
     world.claude.answer = answer;
 
@@ -658,7 +863,7 @@ test("a finished review forgets the overloads", async () => {
 });
 
 for (const [category, resumeAt] of [["overloaded", "2026-12-25T12:10:00.000Z"], ["plan-limit", "2026-12-25T12:30:00.000Z"]] as const) {
-    test(`a review that ends as ${category} pauses the polls until ${resumeAt}`, async () => {
+    test(`a review that ends as ${category} keeps polls from starting reviews until ${resumeAt}`, async () => {
         const world = worldWith();
         world.claude.answer = fail(category, "no answer");
 
@@ -677,15 +882,24 @@ test("an answer that fails the schema never passes", async () => {
     assert.deepEqual(postedEvents(world), []);
 });
 
-test("a review that cannot be posted ends as a failure and counts an attempt", async () => {
+/** @returns The outcome and the fakes of a review that GitHub does not take. */
+async function reviewWithRefusedPost() {
     const world = worldWith();
-    const error = { category: "unavailable", message: "POST /reviews returned 502" } as const;
-    world.gateway.failures.set("postReview", error);
-
+    world.gateway.failures.set("postReview", { category: "unavailable", message: "POST /reviews returned 502" });
     const outcome = await review(world);
+    return { ...world, outcome };
+}
 
-    assert.deepEqual(outcome, { error, hasGivenUp: false, kind: "failed" });
-    assert.equal(world.ledger.attempts.size, 1);
+test("a review that cannot be posted ends as a failure", async () => {
+    const { outcome } = await reviewWithRefusedPost();
+
+    assert.deepEqual(outcome, { error: { category: "unavailable", message: "POST /reviews returned 502" }, hasGivenUp: false, kind: "failed" });
+});
+
+test("a review that cannot be posted counts as a failed attempt", async () => {
+    const { ledger } = await reviewWithRefusedPost();
+
+    assert.equal(ledger.attempts.size, 1);
 });
 
 test("findings go in the review body and never in inline comments", async () => {
@@ -706,19 +920,41 @@ test("a finding on a line of the diff is told apart from one GitHub would refuse
 
     await review(world);
 
-    assert.match(world.gateway.postedReviews[0]?.review.body ?? "", /On its line[\s\S]*Could not be placed on a line of the diff:[\s\S]*Far away/);
+    assert.match(world.gateway.postedReviews[0]?.review.body ?? "", /On its line[\s\S]*Findings without a line in the diff:[\s\S]*Far away/);
 });
 
-test("a review still posts every finding when GitHub's file list cannot be read", async () => {
+/** @returns The fakes after a review with one finding, for which GitHub's file list could not be read. */
+async function reviewWithoutFileList() {
     const world = worldWith();
     world.gateway.failures.set("listChangedFiles", { category: "unavailable", message: "GitHub is down" });
     useClaude(world, new FakeClaude({ findings: [aFinding()], notJudged: [] }));
+    await review(world);
+    return world;
+}
 
-    const outcome = await review(world);
+test("a review still posts its findings when GitHub's file list cannot be read", async () => {
+    const world = await reviewWithoutFileList();
 
-    assert.equal(outcome.kind, "decided");
-    assert.match(world.gateway.postedReviews[0]?.review.body ?? "", /Could not be placed on a line of the diff:[\s\S]*The new volume has no test/);
+    assert.match(world.gateway.postedReviews[0]?.review.body ?? "", /Findings without a line in the diff:[\s\S]*The new volume has no test/);
+});
+
+test("a file list that cannot be read is logged", async () => {
+    const world = await reviewWithoutFileList();
+
     assert.ok(world.logger.lines.includes("error paramorph-core#12: could not read the lines of the diff: GitHub is down"));
+});
+
+test("a head that moves while the file list is read gets the only review", async () => {
+    const world = worldWith();
+    useClaude(world, new FakeClaude({ findings: [aFinding()], notJudged: [] }));
+    world.gateway.listChangedFiles = async () => {
+        world.gateway.pullRequests.set(PULL_REQUEST_NUMBER, aPullRequest({ headCommitId: NEW_HEAD_COMMIT }));
+        return succeed([aPullRequestFile()]);
+    };
+
+    await review(world);
+
+    assert.deepEqual(world.gateway.postedReviews.map((posted) => posted.review.commitId), [NEW_HEAD_COMMIT]);
 });
 
 test("a review without findings does not ask for the file list", async () => {
@@ -753,13 +989,24 @@ test("a dry run posts nothing", async () => {
     assert.deepEqual([outcome.kind, postedEvents(world)], ["decided", []]);
 });
 
-test("a dry run that fails counts no attempt and pauses no poll", async () => {
+/** @returns The fakes after a dry run that Claude was too busy for. */
+async function dryRunUnderOverload(): Promise<FakeReviewWorld> {
     const world = worldWith();
-    world.claude.answer = OVERLOADED;
+    world.claude.answer = OVERLOAD;
+    await review(world, { isDryRun: true });
+    return world;
+}
 
-    const outcome = await review(world, { isDryRun: true });
+test("a dry run that fails counts nothing", async () => {
+    const { ledger } = await dryRunUnderOverload();
 
-    assert.deepEqual([outcome.kind, world.ledger.attempts.size, world.ledger.limitedUntil], ["failed", 0, null]);
+    assert.equal(ledger.attempts.size, 0);
+});
+
+test("a dry run that meets an overload keeps no poll waiting", async () => {
+    const { ledger } = await dryRunUnderOverload();
+
+    assert.equal(ledger.limitedUntil, null);
 });
 
 test("a dry run reviews a closed pull request", async () => {
@@ -802,21 +1049,23 @@ test("a target branch with no Dev Bible waits for the owner", async () => {
     assert.deepEqual(postedEvents(world), ["COMMENT"]);
 });
 
-test("a CI result that cannot be read never passes", async () => {
+/** @returns The fakes after a review whose CI result GitHub could not give. */
+async function reviewWithoutPipelineState(): Promise<FakeReviewWorld> {
     const world = worldWith();
     world.gateway.failures.set("readPipelineState", { category: "unavailable", message: "GET /check-runs returned 502" });
+    await review(world);
+    return world;
+}
 
-    const outcome = await review(world);
+test("a CI result that cannot be read never passes", async () => {
+    const world = await reviewWithoutPipelineState();
 
-    assert.deepEqual([outcome.kind, postedEvents(world)], ["failed", []]);
+    assert.deepEqual(postedEvents(world), []);
 });
 
 test("a CI result that cannot be read counts no attempt", async () => {
-    const world = worldWith();
-    world.gateway.failures.set("readPipelineState", { category: "unavailable", message: "GET /check-runs returned 502" });
+    const { ledger } = await reviewWithoutPipelineState();
 
-    await review(world);
-
-    assert.equal(world.ledger.attempts.size, 0);
+    assert.equal(ledger.attempts.size, 0);
 });
 

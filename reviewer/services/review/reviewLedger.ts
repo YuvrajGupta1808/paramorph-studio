@@ -5,12 +5,12 @@ import type { Result } from "../../utils/result.ts";
  * one; tests pass a fake. Each change fails, and changes nothing, when the state cannot be used.
  */
 export interface ReviewLedger {
-    /** Stops polls until this time, after Claude reported a plan limit or an overload. A later time that is already set stays. */
+    /** Keeps polls from starting reviews until this time, after Claude reported a plan limit or an overload. A later time that is already set stays. */
     backOffUntil(until: Date): Promise<Result<void>>;
     /** Forgets one count of failed attempts or overloads, once a review is posted. */
-    clearAttempts(failureKey: string): Promise<Result<void>>;
+    clearFailures(failureKey: string): Promise<Result<void>>;
     /** Gives one count of failed attempts or overloads, zero when there is none. */
-    readAttemptCount(failureKey: string): Promise<Result<number>>;
+    readFailureCount(failureKey: string): Promise<Result<number>>;
     /** Adds one to a count of failed attempts or overloads and returns the new count. The keys come from failureKeys.ts. */
-    recordAttempt(failureKey: string): Promise<Result<number>>;
+    recordFailure(failureKey: string): Promise<Result<number>>;
 }

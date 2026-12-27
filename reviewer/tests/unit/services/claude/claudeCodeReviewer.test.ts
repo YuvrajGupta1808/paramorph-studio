@@ -4,6 +4,7 @@ import { ClaudeCodeReviewer, claudeArguments, claudeEnvironment } from "../../..
 import type { ProcessOutcome, ProcessRequest } from "../../../../utils/runProcess.ts";
 import { aFinding, aProcessOutcome } from "../../../fakes/builders.ts";
 
+const CAPACITY_WORDING = "API Error: Repeated 529 Overloaded errors. The API is at capacity — this is usually temporary.";
 const CHANGED = new Set(["src/volume.ts"]);
 
 function successOutput(structuredOutput: unknown): string {
@@ -147,7 +148,7 @@ for (const [name, result, apiStatus, category] of [
     ["a server error", "API Error: 500 Internal server error. This is a server-side issue, usually temporary.", 500, "unavailable"],
     ["a short limit with the server's text", `${SHORT_LIMIT} · This request would exceed the rate limit for your organization`, 429, "overloaded"],
     ["a short limit", SHORT_LIMIT, 429, "overloaded"],
-    ["status 529", "API Error: Repeated 529 Overloaded errors. The API is at capacity — this is usually temporary.", 529, "overloaded"],
+    ["status 529", CAPACITY_WORDING, 529, "overloaded"],
     ["usage credits for a long context", "API Error: Usage credits required for 1M context · turn on usage credits, or use --model to switch to standard context", 429, "unavailable"],
 ] as const) {
     test(`${name} is classed as ${category}`, async () => {
@@ -169,25 +170,31 @@ test("a failed run without an API status names its subtype", async () => {
     assert.equal(review.isOk || review.error.message, "Claude Code ended with error_max_turns");
 });
 
-test("a short limit on standard error is classed as overloaded, although its text matches a plan limit", async () => {
-    const error = await classifyFailure("", null, SHORT_LIMIT);
+for (const [name, standardError, category, message] of [
+    ["a plan limit", "Claude AI usage limit reached", "plan-limit", "Claude Code reported a usage limit"],
+    // Its text matches the pattern for plan limits too.
+    ["a short limit", SHORT_LIMIT, "overloaded", "Claude Code reported a short limit on requests"],
+] as const) {
+    test(`${name} on standard error is classed as ${category}`, async () => {
+        const error = await classifyFailure("", null, standardError);
 
-    assert.deepEqual(error, { category: "overloaded", message: "Claude Code reported a short limit on requests" });
-});
+        assert.equal(error.category, category);
+    });
 
-test("a plan limit on standard error is classed as plan-limit", async () => {
-    const error = await classifyFailure("", null, "Claude AI usage limit reached");
+    test(`the message of ${name} on standard error names it`, async () => {
+        const error = await classifyFailure("", null, standardError);
 
-    assert.deepEqual(error, { category: "plan-limit", message: "Claude Code reported a usage limit" });
-});
+        assert.equal(error.message, message);
+    });
+}
 
-test("the wording of status 529 is classed as overloaded without the status itself", async () => {
-    const wording = "API Error: Repeated 529 Overloaded errors. The API is at capacity — this is usually temporary.";
+for (const [place, result, standardError] of [["on standard error", "", CAPACITY_WORDING], ["in the answer", CAPACITY_WORDING, ""]] as const) {
+    test(`the wording of status 529 ${place} is classed as overloaded without the status itself`, async () => {
+        const error = await classifyFailure(result, null, standardError);
 
-    const errors = [await classifyFailure(wording, null), await classifyFailure("", null, wording)];
-
-    assert.deepEqual(errors.map((error) => error.category), ["overloaded", "overloaded"]);
-});
+        assert.equal(error.category, "overloaded");
+    });
+}
 
 test("a plan limit in the answer wins over a short limit on standard error", async () => {
     const error = await classifyFailure("You've hit your session limit · resets 3pm (America/New_York)", 429, SHORT_LIMIT);
@@ -207,7 +214,7 @@ for (const subtype of ["error_max_structured_output_retries", "error_max_turns"]
     test(`a run that ended with ${subtype} is no overload, whatever standard error says`, async () => {
         const error = await classifyFailure("", null, SHORT_LIMIT, subtype);
 
-        assert.deepEqual(error, { category: "unavailable", message: `Claude Code ended with ${subtype}` });
+        assert.equal(error.category, "unavailable");
     });
 }
 

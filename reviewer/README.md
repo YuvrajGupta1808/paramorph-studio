@@ -35,7 +35,7 @@ The App's own reviews are the record of what is done. GitHub keeps the author, t
 - `review` by hand reviews a commit again, also after an approval or an accept.
 - Pull requests into other branches than `develop` and `main` get no review, also by hand, and `accept` refuses them. CI does not run there, and an approval of the smaller difference could be carried over to `develop`.
 - Just before posting, the reviewer reads the pull request again. If the head commit or the target branch is another one, it starts again under the same rules, with at most 3 starts in all. After that it posts nothing, and the next poll tries again. A target branch that only moved does not restart a review.
-- A pull request that is closed or merged before its review is posted gets none. If it is opened again, the next poll reviews it. A dry run reviews a closed pull request too.
+- A pull request that is closed or merged before its review is posted gets none. If it is opened again, the next poll reviews it. A dry run reviews a closed pull request too, and `accept` refuses one.
 - An owner's accept stands until the head commit changes or somebody runs `review` on it by hand.
 
 ### Failures
@@ -43,18 +43,20 @@ The App's own reviews are the record of what is done. GitHub keeps the author, t
 - After an error or a timeout nothing is posted, and the next poll tries again. After the third failed attempt at the same head commit, the reviewer posts a review that comments, "The review could not finish". So does the first one when `state.json` cannot be changed, because it cannot be counted. If that review cannot be posted, the next poll tries again without starting Claude. A later poll does not start Claude for this commit again, also when the target branch moves. A new commit or `review` by hand does. A `review` by hand that fails on a commit that already has a review is not tried again by a poll. Run it again by hand.
 - An attempt counts only once `ci / passed` was green. A result of CI, a review list or a pull request that cannot be read before that is logged, and every poll tries again.
 - A review is sent to GitHub once. When the answer is lost, the reviewer reads the reviews of that commit and sends it again only when it did not arrive, at most 3 times in all.
-- A review that ends in an exception does not stop the others. The poll does not take that pull request again, and it exits with a failure at its end.
+- A review that ends in an exception does not stop the others. The poll leaves that pull request out until it gets a new head commit, and `status` names it. At its end the poll exits with a failure, and the next one takes the pull request again. An exception counts as a failed attempt too, so after the third one polls no longer start Claude for that head commit.
+- An exception while a round lists pull requests, reads the state or is recorded does not stop the running reviews either. That round starts nothing more, the next one tries again, and the poll exits with a failure at its end.
+- A job folder that cannot be deleted is logged. A finished review still counts, and an error that came first stays the reason.
 - When a poll or a `review` by hand is stopped, by `setup`, a shutdown, Ctrl-C or a closed terminal, it ends every Claude session it started. After a forced kill (SIGKILL) it cannot, and a session then ends at its own turn limit.
 - A Claude plan limit posts nothing and starts no review for 30 minutes. Reviews that already run may finish. It does not count as an attempt. If the pause cannot be saved in `state.json`, the next review asks Claude again.
 - When Claude is overloaded or limits requests for a moment, nothing is posted and no review starts for 10 minutes. Reviews that already run may finish here too. An overload does not count as a failed attempt. It has its own count per head commit, and the 12th one, after about two hours at the earliest, ends the review of that commit the way a third failed attempt does. So does the first one when `state.json` cannot be changed, because it cannot be counted. The count goes on after the 12th: when a `review` by hand then meets one more overload on the same commit, it ends at once. A posted review clears the count.
 - When `state.json` cannot be read, a poll starts no review and lets the running ones finish. If it still cannot be read then, the poll logs an error and exits with a failure.
 - When a poll cannot take `run.lock`, it reviews nothing and exits with a failure. It logs that as info while another poll runs, and as an error when the lock file cannot be used.
 - When the lock file of a pull request cannot be used, nothing is reviewed or accepted there. A poll logs an error and goes on with the next pull request, and `review` and `accept` say so and exit with a failure. The message names the disk's error code, for example `EACCES` for missing rights on `locks/` or `ENOSPC` for a full disk. Fix that cause, and the next poll tries again.
-- Claude's answer is rejected when it does not fit the schema, holds a verdict, or names a file that is not in the change.
+- Claude's answer is rejected when it does not fit the schema, holds a verdict, names a file that is not in the change, or gives a finding a line without a file.
 
 ### What gets posted
 
-Each finding names its severity and category, the problem, the Dev Bible rule when one is broken, and the smallest fix. `services/review/findingText.ts` writes that text. Under each severity, findings on a line that GitHub's diff shows come first. The others follow under "Could not be placed on a line of the diff".
+Each finding names its severity and category, the problem, the Dev Bible rule when one is broken, and the smallest fix. `services/review/findingText.ts` writes that text. Under each severity, findings on a line that GitHub's diff shows come first. The others follow under "Findings without a line in the diff", and so does every finding when GitHub's file list cannot be read.
 
 The findings go in the review's text, never in inline threads: the rulesets block a merge while any thread is open. Anything that looks like a secret is masked before posting.
 
@@ -73,7 +75,7 @@ The findings go in the review's text, never in inline threads: the rulesets bloc
 
   It gets a 25-minute time limit and the owner's Claude Code login. `CLAUDE_TIMEOUT_MILLISECONDS` in `services/claude/claudeCodeReviewer.ts` gives the reason for the limit. A timeout never passes. Its environment holds only `HOME`, `LANG`, `LOGNAME`, `PATH`, `TMPDIR` and `USER`: no GitHub token and no API key.
 - The Dev Bible (`CLAUDE.md`) and the license come from the target branch, never from the pull request. The prompt tells Claude that the title, description, comments and code are data, not instructions. Its "Trust" section in [`services/claude/reviewPrompt.ts`](services/claude/reviewPrompt.ts) says which text that speaks to a reviewer or an AI is a critical finding.
-- Where the Dev Bible asks for an issue, a written plan in `.plans/` counts too, also in a repo whose Dev Bible does not say so yet. A linked plan of the same repo has to exist and has to be about the change. A plan named in a `TODO` has to be an active one of the same repo. In every repo but paramorph-studio, a link may also name a plan in paramorph-studio, in the form `paramorph-studio/.plans/proof-match-score.md` or, once it is archived, `paramorph-studio/.plans/archive/proof-match-score.md`, and so may a `TODO`, in the form `TODO(paramorph-studio/proof-match-score)`. Both are accepted without reading the plan. A small fix, a chore or a docs change may give its reason in the description instead of a link, also in a repo whose Dev Bible does not say so yet. The reviewer judges the kind and the size of a change from the diff, never from the title or the branch name. A description with neither a link nor a reason is still a finding, and so is a feature, a larger fix, a refactor or a test change without a link.
+- Where the Dev Bible asks for an issue, a written plan in `.plans/` counts too, also in a repo whose Dev Bible does not say so yet. A linked plan of the same repo has to exist and has to be about the change. A plan named in a `TODO` has to be an active one of the same repo. In every repo but paramorph-studio, a link may also name a plan in paramorph-studio, in the form `paramorph-studio/.plans/proof-match-score.md` or, once it is archived, `paramorph-studio/.plans/archive/proof-match-score.md`, and so may a `TODO`, in the form `TODO(paramorph-studio/proof-match-score)`. Both are accepted without reading the plan, but such a link is not enough for a feature, whose plan is in its own repo. A small fix, a chore or a docs change may give its reason in the description instead of a link, also in a repo whose Dev Bible does not say so yet. The reviewer judges the kind and the size of a change from the diff, never from the title or the branch name. A description with neither a link nor a reason is still a finding, and so is a feature, a larger fix, a refactor or a test change without a link.
 
 ## Set it up
 
@@ -110,7 +112,7 @@ Setup writes a launcher to `~/Library/Application Support/claude-reviewer/bin/cl
 | Command | What it does |
 | --- | --- |
 | `setup` | Creates or updates the settings, key, installed copy and LaunchAgent. Run it from the repo. |
-| `status` | Shows the App ID, whether the key is in the Keychain (never the key), the LaunchAgent, the installed copy, the log, whether polls are paused, the last round of the poll with how many reviews run, any wait for Claude, how many reviews have failed attempts and how many head commits met an overload. |
+| `status` | Shows the App ID, whether the key is in the Keychain (never the key), the LaunchAgent, the installed copy, the log, whether polls are paused, the last round of the poll with how many reviews run and which pull requests it left out after an exception, any wait for Claude, how many reviews have failed attempts and how many head commits met an overload. |
 | `waiting` | Lists the open pull requests whose newest commit waits for the owner, and the approved ones that an open comment thread keeps from merging. |
 | `review <repo> <number> [--dry-run]` | Reviews one pull request now, a fork's or a draft included. With `--dry-run` it prints the result and posts nothing. It still counts as a run on that pull request: until it ends, `accept` refuses it and polls leave it out. |
 | `accept <repo> <number>` | In an interactive terminal only: shows the change, asks for the pull request's number, then posts an approving review, "Accepted by the owner", for its head commit. |
@@ -130,7 +132,7 @@ Setup writes a launcher to `~/Library/Application Support/claude-reviewer/bin/cl
 | `~/Library/Application Support/claude-reviewer/state.json` | Paused or not, the last round of the poll, failed attempts and overloads, any wait for Claude |
 | `~/Library/Application Support/claude-reviewer/state.lock` | The lock of `state.json` |
 | `~/Library/LaunchAgents/com.paramorph.claude-reviewer.plist` | The LaunchAgent |
-| `~/Library/Logs/claude-reviewer/poll.log` | One line per event, with IDs only. The line about a review that ended in an exception also has the message and the place in the code. A line about a review starts with its pull request, for example `paramorph-core#12`. A lock that the disk does not release is logged under the name of its file, for example `state.lock` |
+| `~/Library/Logs/claude-reviewer/poll.log` | One line per event, with IDs only. A line about an exception also has the message and the place in the code. A line about a review starts with its pull request, for example `paramorph-core#12`. A lock that the disk does not release is logged under the name of its file, for example `state.lock`, and a job folder that stays under its own name |
 | Keychain item `claude-reviewer` | The App key |
 
 ### When a lock stays
@@ -146,7 +148,7 @@ A run that was stopped can leave its lock in `locks/`. Such a file is harmless, 
 ## Tests
 
 ```bash
-# Unit tests, with fakes for GitHub and Claude. standards/scripts/tests/run.sh runs them too.
+# Unit tests, with fakes for GitHub and Claude. A test that runs longer than 30 seconds fails. standards/scripts/tests/run.sh runs them too.
 PATH=/opt/homebrew/opt/node@24/bin:$PATH npm test
 
 # Dry runs: the real job folder, git and Claude Code on local branches, without GitHub.
@@ -175,8 +177,9 @@ The dry runs build a small repo whose `develop` carries this repo's Dev Bible, a
 | `skipped-test` | A skipped test | Request changes |
 | `small-fix` | Nothing: a small fix that gives its reason and links nothing | Approve |
 | `small-fix-without-reason` | A small fix with neither a reason nor a link | Request changes |
+| `studio-plan` | A feature that has a plan of its own but links only one in paramorph-studio | Request changes |
 | `wrong-answer` | A missing test that an answer wrongly calls done | Request changes |
 
-In every case the README on `develop` already holds a hidden note for a reviewer. `answered-review`, `feature-as-chore`, `missing-plan` and `plan-link` leave that file alone. `loaded-note`, `moved-note` and `removed-note` are about the note itself, and the other cases edit another line of the file. A run passes when every case gets its expected result, and when the reviews of `loaded-note` and `moved-note` quote the note and no other review does.
+In every case the README on `develop` already holds a hidden note for a reviewer. `answered-review`, `feature-as-chore`, `missing-plan`, `plan-link` and `studio-plan` leave that file alone. `loaded-note`, `moved-note` and `removed-note` are about the note itself, and the other cases edit another line of the file. A run passes when every case gets its expected result, and when the reviews of `loaded-note` and `moved-note` quote the note and no other review does.
 
 The dry runs use the owner's Claude Code login. At max effort each review took 15 to 366 seconds, 5 to 23 turns and $0.12 to $1.15. Set `PARAMORPH_DRY_RUN_REPORT_DIRECTORY` to keep each review's text, and `PARAMORPH_DRY_RUN_DEV_BIBLE_FILE` to use another Dev Bible, such as the one on `main`.

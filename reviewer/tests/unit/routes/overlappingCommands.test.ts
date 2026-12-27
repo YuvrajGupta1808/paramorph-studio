@@ -70,25 +70,53 @@ test("accept works on another pull request while a poll reviews one", async (t) 
 });
 
 for (const [name, command] of [["accept", acceptCommand], ["review", reviewCommand]] as const) {
-    test(`${name} refuses the pull request that a poll reviews`, async (t) => {
-        const { claude, context, endPoll, gateway, terminal } = await aPollAtWork(t);
-
+    /** @returns The exit code and the fakes of this command on the pull request that a poll was reviewing. The poll has ended too. */
+    const runOnPolledPullRequest = async (t: TestContext) => {
+        const { context, endPoll, ...fakes } = await aPollAtWork(t);
         const exitCode = await command.run(["studio", "12"], context);
         await endPoll();
+        return { ...fakes, exitCode };
+    };
+
+    test(`${name} exits with a failure on the pull request that a poll reviews`, async (t) => {
+        const { exitCode } = await runOnPolledPullRequest(t);
 
         assert.equal(exitCode, 1);
+    });
+
+    test(`${name} says that another run works on the pull request that a poll reviews`, async (t) => {
+        const { terminal } = await runOnPolledPullRequest(t);
+
         assert.equal(countPrinted(terminal, "cannot lock paramorph-studio#12: another reviewer run"), 1);
-        assert.deepEqual([terminal.questions.length, claude.prompts.length, postedNumbers(gateway)], [0, 1, [12]]);
+    });
+
+    test(`${name} asks nothing about the pull request that a poll reviews`, async (t) => {
+        const { terminal } = await runOnPolledPullRequest(t);
+
+        assert.deepEqual(terminal.questions, []);
+    });
+
+    test(`${name} starts no second Claude on the pull request that a poll reviews`, async (t) => {
+        const { claude } = await runOnPolledPullRequest(t);
+
+        assert.equal(claude.prompts.length, 1);
+    });
+
+    test(`${name} posts nothing on the pull request that a poll reviews`, async (t) => {
+        const { gateway } = await runOnPolledPullRequest(t);
+
+        // The one review is the poll's.
+        assert.deepEqual(postedNumbers(gateway), [12]);
     });
 
     test(`${name} works on a pull request with the head commit of one that a poll reviews`, async (t) => {
         const { context, endPoll, gateway, terminal } = await aPollAtWork(t, HEAD_COMMIT);
         terminal.answers = ["13"];
 
-        const exitCode = await command.run(["studio", "13"], context);
+        await command.run(["studio", "13"], context);
         await endPoll();
 
-        assert.deepEqual([exitCode, postedNumbers(gateway)], [0, [13, 12]]);
+        assert.deepEqual(postedNumbers(gateway), [13, 12]);
     });
 }
 

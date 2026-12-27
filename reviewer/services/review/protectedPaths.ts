@@ -28,8 +28,9 @@ const WORKFLOW_SCRIPT_FILES: readonly string[] = [
 ];
 
 /**
- * Says whether a change to this path waits for the owner: the reviewer's approval rules, the
- * GitHub Actions workflows with two scripts that they run, and the license files.
+ * Says whether a change to this path waits for the owner: the reviewer's approval rules, the script
+ * that merges what the reviewer approved, the GitHub Actions workflows with two scripts that they
+ * run, and the license files.
  * @param path A path relative to the repo root, as git reports it.
  * @returns True for a protected path. The match ignores case, so a look-alike name is caught too.
  */

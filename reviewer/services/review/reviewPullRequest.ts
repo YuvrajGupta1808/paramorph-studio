@@ -36,8 +36,8 @@ export interface ReviewRequest {
     /** Asked before the lock and again under it, each time the review starts or starts again. Without it, a review is always needed. */
     isNeeded?: (pullRequest: PullRequest) => Promise<Result<boolean>>;
     lockPullRequest: PullRequestLocker;
-    /** Called each time the review starts or starts again, once nothing stands in its way. */
-    onStart?: () => void;
+    /** Called with the head commit each time the review starts or starts again, once nothing stands in its way. */
+    onStart?: (headCommitId: string) => void;
     pullRequestNumber: number;
 }
 
@@ -121,7 +121,12 @@ async function publish(services: ReviewServices, pullRequest: PullRequest, revie
     return review;
 }
 
-async function reviewHead({ isDryRun }: ReviewRequest, services: ReviewServices, pullRequest: PullRequest): Promise<AttemptOutcome> {
+// A dry run counts nothing and posts nothing, also when it fails.
+async function endFailedReview({ isDryRun }: ReviewRequest, services: ReviewServices, pullRequest: PullRequest, error: ReviewerError): Promise<FailedReview> {
+    return isDryRun ? reportFailure(services.logger, error) : handleFailure(services, pullRequest, error);
+}
+
+async function assessAndPublish(request: ReviewRequest, services: ReviewServices, pullRequest: PullRequest): Promise<AttemptOutcome> {
     const { baseBranch, headCommitId, number } = pullRequest;
     const baseCommitId = await services.gateway.readBranchHead(baseBranch);
     if (!baseCommitId.isOk) {
@@ -130,7 +135,7 @@ async function reviewHead({ isDryRun }: ReviewRequest, services: ReviewServices,
     services.logger.info("review started");
     const assessment = await assessChange({ baseCommitId: baseCommitId.value, pullRequest }, services);
     if (!assessment.isOk) {
-        return isDryRun ? reportFailure(services.logger, assessment.error) : handleFailure(services, pullRequest, assessment.error);
+        return endFailedReview(request, services, pullRequest, assessment.error);
     }
     const { decision, findings, usage } = assessment.value;
     const report = buildReviewReport({
@@ -143,7 +148,17 @@ async function reviewHead({ isDryRun }: ReviewRequest, services: ReviewServices,
         usage,
     });
     const review: DecidedReview = { decision, kind: "decided", report, usage };
-    return isDryRun ? review : publish(services, pullRequest, review);
+    return request.isDryRun ? review : publish(services, pullRequest, review);
+}
+
+async function reviewHead(request: ReviewRequest, services: ReviewServices, pullRequest: PullRequest): Promise<AttemptOutcome> {
+    try {
+        return await assessAndPublish(request, services, pullRequest);
+    } catch (exception) {
+        // The same bug can come back at every try, so it counts like any other failure. The caller logs where it is.
+        await endFailedReview(request, services, pullRequest, { category: "unavailable", message: "an exception ended it" });
+        throw exception;
+    }
 }
 
 // Run it while holding the lock of the pull request.
@@ -152,7 +167,7 @@ async function attemptReview(request: ReviewRequest, services: ReviewServices, p
     if (earlyEnd !== null) {
         return earlyEnd;
     }
-    request.onStart?.();
+    request.onStart?.(pullRequest.headCommitId);
     const ended = request.isAttemptLimited === true ? await endWhenOutOfAttempts(services, pullRequest) : null;
     return ended ?? reviewHead(request, services, pullRequest);
 }
@@ -175,8 +190,9 @@ async function reviewLocked(request: ReviewRequest, services: ReviewServices, li
  * posted, and no lock is taken, while "ci / passed" is not green, for a target other than develop or
  * main, or when no review is needed. A new head commit or another target branch before posting
  * starts it again; a target branch that only moved does not. A closed pull request gets nothing,
- * except in a dry run. After three failed attempts or twelve overloads at a head commit, a review
- * says that it could not finish, and polls stop there.
+ * except in a dry run. After three failed attempts, exceptions included, or twelve overloads at a
+ * head commit, a review says that it could not finish, and polls stop there. An exception goes on to
+ * the caller.
  * @param request The pull request, whether to post, whether a review is needed at all, and the lock.
  * @param services GitHub, the job folder opener, Claude, the ledger, the clock and the logger.
  * @returns How the review ended.

@@ -6,7 +6,7 @@ import { aFinding } from "../../../fakes/builders.ts";
 
 const PROSE_FIELDS = ["fix", "issue", "rule", "title"] as const;
 
-function writtenWithEachField(text: string): string[] {
+function writeWithEachField(text: string): string[] {
     return PROSE_FIELDS.map((field) => writeFinding(aFinding({ [field]: text } as Partial<Finding>)));
 }
 
@@ -34,7 +34,7 @@ test("a suggestion starts with its own sign", () => {
 test("a key in the title, the issue, the rule or the fix is masked", () => {
     const fakeKey = `AIza${"Q".repeat(35)}`;
 
-    const texts = writtenWithEachField(`const estimator = "${fakeKey}";`);
+    const texts = writeWithEachField(`const estimator = "${fakeKey}";`);
 
     assert.ok(texts.every((text) => !text.includes(fakeKey) && text.includes("masked secret")));
 });
@@ -43,18 +43,24 @@ test("a key is masked before escaping could split it", () => {
     // The underscore gets a backslash, which would end the key's pattern early.
     const fakeKey = `AIza${"Q_".repeat(17)}Q`;
 
-    const texts = writtenWithEachField(fakeKey);
+    const texts = writeWithEachField(fakeKey);
 
     assert.ok(texts.every((text) => !text.includes("AIza")));
 });
 
 test("a line break in any field starts no heading, list, table or block quote", () => {
-    const texts = writtenWithEachField("first\n# heading\r\n- item\n> quote\n| cell |\n\n1. item");
+    const texts = writeWithEachField("first\n# heading\r\n- item\n> quote\n| cell |\n\n1. item");
 
     assert.ok(texts.every((text) => text.split("\n").every((line) => line === "" || /^(?:🟡|Issue: |Rule: |Fix: )/u.test(line))));
 });
 
-test("HTML, links, images, emphasis and tables come out as plain text", () => {
+test("the marks in the title, the issue, the rule or the fix come out as plain text", () => {
+    const texts = writeWithEachField("<b> *a* `c`");
+
+    assert.ok(texts.every((text) => text.includes("&lt;b&gt; \\*a\\* 'c'")));
+});
+
+test("HTML, links from brackets, images, emphasis and tables come out as plain text", () => {
     assert.equal(
         quoteProse("<b>x</b> & [a](b) ![i](u) *s* _e_ ~~d~~ a|b \\"),
         "&lt;b&gt;x&lt;/b&gt; &amp; \\[a\\](b) \\!\\[i\\](u) \\*s\\* \\_e\\_ \\~\\~d\\~\\~ a\\|b \\\\",

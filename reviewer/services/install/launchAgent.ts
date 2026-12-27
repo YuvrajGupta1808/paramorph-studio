@@ -13,14 +13,16 @@ export interface LaunchAgentDefinition {
     workingDirectory: string;
 }
 
-// Two minutes between polls. launchd never starts a job while its last run is still going,
-// and run.lock keeps a poll started by hand from running beside it.
-const POLL_INTERVAL_SECONDS = 120;
 const LAUNCHCTL_PATH = "/bin/launchctl";
-const OUTPUT_LIMIT_BYTES = 64 * 1024;
-const TIMEOUT_MILLISECONDS = 30_000;
 // Exit codes launchctl bootout gives when the job is not loaded (seen on macOS 13 to 15). That is fine before a first install.
 const NOT_LOADED_EXIT_CODES: readonly number[] = [3, 5, 36, 113];
+const OUTPUT_LIMIT_BYTES = 64 * 1024;
+/**
+ * How often the LaunchAgent starts a poll. launchd never starts a job while its last run is still going,
+ * and run.lock keeps a poll started by hand from running beside it.
+ */
+export const POLL_INTERVAL_SECONDS = 120;
+const TIMEOUT_MILLISECONDS = 30_000;
 
 function escapeXml(text: string): string {
     return text.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");

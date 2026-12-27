@@ -4,6 +4,7 @@ import { failOnDiskError } from "../../utils/diskError.ts";
 import type { ReleaseLock } from "../../utils/fileLock.ts";
 import { fail, type Result, succeed } from "../../utils/result.ts";
 import type { ReviewLedger } from "../review/reviewLedger.ts";
+import { isWaitInForce } from "./isWaitInForce.ts";
 import { readJsonFile, writeJsonFile } from "./jsonFile.ts";
 
 // Old counts of failed attempts and overloads are dropped past this many, so the file stays small.
@@ -53,7 +54,7 @@ export class StateStore implements ReviewLedger {
 
     /**
      * @param stateFile Where the state lives.
-     * @param clock Tells the time for the last poll.
+     * @param clock Tells when a round of a poll ended.
      * @param lockState Takes the lock that keeps two runs from changing the state at once, and waits for it.
      */
     constructor(stateFile: string, clock: Clock, lockState: () => Promise<Result<ReleaseLock>>) {
@@ -93,27 +94,23 @@ export class StateStore implements ReviewLedger {
     }
 
     backOffUntil(until: Date): Promise<Result<void>> {
-        return this.#save((state) => {
-            // A short wait after an overload must not end a longer one after a plan limit.
-            // A date that cannot be read is no wait: every comparison with it is false.
-            const hasLongerWait = state.limitedUntil !== null && Date.parse(state.limitedUntil) >= until.getTime();
-            return hasLongerWait ? state : { ...state, limitedUntil: until.toISOString() };
-        });
+        // A short wait after an overload must not end a longer one after a plan limit.
+        return this.#save((state) => (isWaitInForce(state.limitedUntil, until) ? state : { ...state, limitedUntil: until.toISOString() }));
     }
 
-    clearAttempts(failureKey: string): Promise<Result<void>> {
+    clearFailures(failureKey: string): Promise<Result<void>> {
         return this.#save((state) => {
             const { [failureKey]: _cleared, ...attempts } = state.attempts;
             return { ...state, attempts };
         });
     }
 
-    async readAttemptCount(failureKey: string): Promise<Result<number>> {
+    async readFailureCount(failureKey: string): Promise<Result<number>> {
         const state = await this.load();
         return state.isOk ? succeed(state.value.attempts[failureKey] ?? 0) : state;
     }
 
-    async recordAttempt(failureKey: string): Promise<Result<number>> {
+    async recordFailure(failureKey: string): Promise<Result<number>> {
         const state = await this.update((current) => ({
             ...current,
             attempts: { ...current.attempts, [failureKey]: (current.attempts[failureKey] ?? 0) + 1 },
@@ -123,10 +120,10 @@ export class StateStore implements ReviewLedger {
 
     /**
      * Records one round of a poll.
-     * @param summary One line on what the round did and how many reviews run.
+     * @param summary One line on what the round did, what it left out and how many reviews run.
      * @returns Success, or update's failure.
      */
-    recordPoll(summary: string): Promise<Result<void>> {
+    recordRound(summary: string): Promise<Result<void>> {
         return this.#save((state) => ({ ...state, lastPollFinishedAt: this.#clock.now().toISOString(), lastPollSummary: summary }));
     }
 

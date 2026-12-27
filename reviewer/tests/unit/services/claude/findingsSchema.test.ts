@@ -6,9 +6,13 @@ import { aFinding } from "../../../fakes/builders.ts";
 
 const CHANGED = new Set(["src/volume.ts"]);
 
-function messageFor(fields: Record<string, unknown>): string {
+function readMessage(fields: Record<string, unknown>): string {
     const findings = validateFindings({ findings: [{ ...aFinding(), ...fields }], notJudged: [] }, CHANGED);
     return findings.isOk ? "accepted" : findings.error.message;
+}
+
+function acceptsUnjudged(notJudged: unknown[]): boolean {
+    return validateFindings({ findings: [], notJudged }, CHANGED).isOk;
 }
 
 test("a well-formed answer is accepted", () => {
@@ -53,13 +57,18 @@ test("the schema given to Claude allows the three severities and no other", () =
     assert.deepEqual(FINDINGS_JSON_SCHEMA.properties.findings.items.properties.severity.enum, ["critical", "suggestion", "warning"]);
 });
 
-test("a finding with each known category is accepted, and one with any other rejects the whole answer", () => {
-    const known = FINDING_CATEGORIES.map((category) => messageFor({ category }));
-    const unknown = ["Performance", "security", "", null].map((category) => messageFor({ category }));
+test("a finding with each of the 16 known categories is accepted", () => {
+    const messages = FINDING_CATEGORIES.map((category) => readMessage({ category }));
 
-    assert.equal(known.length, 16);
-    assert.ok(known.every((message) => message === "accepted"));
-    assert.ok(unknown.every((message) => message === "a finding has an unknown category"));
+    assert.deepEqual(messages, Array.from({ length: 16 }, () => "accepted"));
+});
+
+test("a finding with an unknown category rejects the whole answer", () => {
+    const categories = ["Performance", "security", "", null];
+
+    const messages = categories.map((category) => readMessage({ category }));
+
+    assert.deepEqual(messages, categories.map(() => "a finding has an unknown category"));
 });
 
 test("the schema given to Claude allows the known categories and no other", () => {
@@ -68,19 +77,31 @@ test("the schema given to Claude allows the known categories and no other", () =
 
 test("each text of a finding is accepted up to its limit, and rejected when empty or one past it", () => {
     const limits = { fix: 1000, issue: 1500, rule: 500, title: 200 };
-    const texts = Object.entries(limits).flatMap(([field, limit]) => ["", " ", "x", "x".repeat(limit), "x".repeat(limit + 1)].map((text) => ({ [field]: text })));
+    const fieldChanges = Object.entries(limits).flatMap(([field, limit]) => ["", " ", "x", "x".repeat(limit), "x".repeat(limit + 1)].map((text) => ({ [field]: text })));
 
-    const messages = texts.map(messageFor);
+    const messages = fieldChanges.map(readMessage);
 
     const proseMessage = "a finding has an empty or overlong title, issue or fix";
-    const expectedFor = (message: string) => [message, message, "accepted", "accepted", message];
-    assert.deepEqual(messages, [proseMessage, proseMessage, "a finding has an empty or overlong rule", proseMessage].flatMap(expectedFor));
+    const listMessages = (message: string) => [message, message, "accepted", "accepted", message];
+    assert.deepEqual(messages, [proseMessage, proseMessage, "a finding has an empty or overlong rule", proseMessage].flatMap(listMessages));
 });
 
 test("the limits in the schema given to Claude are the limits of the check", () => {
-    const { fix, issue, rule, title } = FINDINGS_JSON_SCHEMA.properties.findings.items.properties;
+    const { findings, notJudged } = FINDINGS_JSON_SCHEMA.properties;
+    const { fix, issue, line, rule, title } = findings.items.properties;
 
-    assert.deepEqual([fix.maxLength, issue.maxLength, rule.maxLength, title.maxLength], [1000, 1500, 500, 200]);
+    assert.deepEqual([fix.maxLength, issue.maxLength, line.maximum, rule.maxLength, title.maxLength], [1000, 1500, 10_000_000, 500, 200]);
+    assert.deepEqual([findings.maxItems, notJudged.maxItems, notJudged.items.properties.reason.maxLength], [200, 100, 1000]);
+});
+
+test("the schema given to Claude allows no empty text and no line before the first", () => {
+    const { file, fix, issue, line, rule, title } = FINDINGS_JSON_SCHEMA.properties.findings.items.properties;
+
+    assert.deepEqual([file.minLength, fix.minLength, issue.minLength, line.minimum, rule.minLength, title.minLength], [1, 1, 1, 1, 1, 1]);
+});
+
+test("the schema given to Claude requires every field of a finding", () => {
+    assert.deepEqual(FINDINGS_JSON_SCHEMA.properties.findings.items.required, Object.keys(aFinding()).toSorted());
 });
 
 test("the schema given to Claude lets only the file, the line and the rule be null", () => {
@@ -89,10 +110,28 @@ test("the schema given to Claude lets only the file, the line and the rule be nu
     assert.deepEqual(fields.filter(([, field]) => field.type.includes("null")).map(([name]) => name), ["file", "line", "rule"]);
 });
 
-test("a finding may have no rule, no line, or neither file nor line, but no line without a file", () => {
-    const messages = [{ rule: null }, { line: null }, { file: null, line: null }, { file: null, line: 1 }].map(messageFor);
+test("a finding may have no rule, no line, or neither file nor line", () => {
+    const messages = [{ rule: null }, { line: null }, { file: null, line: null }].map(readMessage);
 
-    assert.deepEqual(messages, ["accepted", "accepted", "accepted", "a finding has a line without a file"]);
+    assert.deepEqual(messages, ["accepted", "accepted", "accepted"]);
+});
+
+test("a finding that misses one of its fields is rejected", () => {
+    const fieldNames = Object.keys(aFinding());
+
+    const answers = fieldNames.map((missingName) => {
+        const fields = Object.entries(aFinding()).filter(([name]) => name !== missingName);
+        return validateFindings({ findings: [Object.fromEntries(fields)], notJudged: [] }, CHANGED);
+    });
+
+    const messages = answers.map((findings) => (findings.isOk ? "accepted" : findings.error.message));
+    assert.deepEqual(messages, fieldNames.map(() => "a finding has missing or extra fields"));
+});
+
+test("a finding with a line but no file is rejected", () => {
+    const message = readMessage({ file: null, line: 1 });
+
+    assert.equal(message, "a finding has a line without a file");
 });
 
 test("a finding with a bad severity, line or extra field is rejected", () => {
@@ -113,10 +152,28 @@ test("an answer that is not an object, or misses a list, is rejected", () => {
     assert.deepEqual(answers.map((answer) => validateFindings(answer, CHANGED).isOk), [false, false, false, false, false]);
 });
 
-test("too many findings are rejected", () => {
-    const findings = validateFindings({ findings: Array.from({ length: 201 }, () => aFinding()), notJudged: [] }, CHANGED);
+test("a line is accepted up to its limit, and rejected one past it", () => {
+    const messages = [1, 10_000_000, 10_000_001].map((line) => readMessage({ line }));
 
-    assert.equal(findings.isOk, false);
+    assert.deepEqual(messages, ["accepted", "accepted", "a finding has a line that is not a whole number from 1 to 10000000"]);
+});
+
+test("up to 200 findings are accepted, and one more is rejected", () => {
+    const answers = [200, 201].map((length) => ({ findings: Array.from({ length }, () => aFinding()), notJudged: [] }));
+
+    assert.deepEqual(answers.map((answer) => validateFindings(answer, CHANGED).isOk), [true, false]);
+});
+
+test("up to 100 not-judged entries are accepted, and one more is rejected", () => {
+    const lists = [100, 101].map((length) => Array.from({ length }, () => ({ file: null, reason: "binary" })));
+
+    assert.deepEqual(lists.map(acceptsUnjudged), [true, false]);
+});
+
+test("the reason of a not-judged entry is accepted up to its limit, and rejected when empty or one past it", () => {
+    const reasons = ["", " ", "x", "x".repeat(1000), "x".repeat(1001)];
+
+    assert.deepEqual(reasons.map((reason) => acceptsUnjudged([{ file: null, reason }])), [false, false, true, true, false]);
 });
 
 test("the schema given to Claude has no field for a verdict", () => {

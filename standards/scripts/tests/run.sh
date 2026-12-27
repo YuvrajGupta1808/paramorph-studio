@@ -304,7 +304,9 @@ test_clear_archived_plans() {
 # Puts a fake gh first on the PATH. It logs every call and its input. For "gh api <path>" it
 # answers from FAKE_GH_RESPONSES, a JSON object of path to body, applying any --jq filter,
 # so the scripts run without GitHub. With --paginate it also answers "<path>&page=2", as real gh
-# does: each page through the filter on its own. The body "unreadable" makes the call fail.
+# does: each page through the filter on its own. The path "pr merge" stands for the merge itself.
+# The body "unreadable" makes the call fail and "hanging" keeps it from ending. A body with a first_answer
+# gives its later_answer from the second call of that path on. A fake sleep logs each wait and takes no time.
 install_fake_gh() {
     local bin_directory="${WORK_DIRECTORY}/fake-bin"
     mkdir -p "${bin_directory}"
@@ -328,29 +330,52 @@ for argument in "$@"; do
     fi
     previous="${argument}"
 done
+if [ "$1 $2" = "pr merge" ]; then
+    path="pr merge"
+fi
+call_number="$(grep -cF -- " ${path} " "${FAKE_GH_LOG}")"
 for page in "${pages[@]}"; do
-    body="$(jq --compact-output --arg path "${path}${page}" '.[$path] // empty' <<< "${FAKE_GH_RESPONSES:-{\}}")"
-    if [ "${body}" = '"unreadable"' ]; then
-        exit 1
-    fi
-    if [ -n "${body}" ]; then
-        jq --raw-output "${filter:-.}" <<< "${body}"
-    fi
+    body="$(jq --compact-output --arg path "${path}${page}" --argjson call_number "${call_number}" '
+        .[$path] // empty
+        | if type != "object" or (has("first_answer") | not) then . elif $call_number == 1 then .first_answer else .later_answer end
+    ' <<< "${FAKE_GH_RESPONSES:-{\}}")"
+    case "${body}" in
+        '"hanging"') exec /bin/sleep 60 ;;
+        '"unreadable"') exit 1 ;;
+        ?*) jq --raw-output "${filter:-.}" <<< "${body}" ;;
+    esac
 done
 FAKE_GH
-    chmod +x "${bin_directory}/gh"
+    cat > "${bin_directory}/sleep" <<'FAKE_SLEEP'
+#!/usr/bin/env bash
+printf 'WAIT %s\n' "$*" >> "${FAKE_GH_LOG}"
+FAKE_SLEEP
+    chmod +x "${bin_directory}/gh" "${bin_directory}/sleep"
     echo "${bin_directory}"
 }
 
-# Runs a script with the fake gh and prints its exit code. The calls land in gh.log.
-fake_gh_exit_code() {
+# Saves its input as a command named $1 and prints the directory, to be put on the PATH.
+install_fake_command() {
+    local directory
+    directory="$(mktemp -d "${WORK_DIRECTORY}/fake-command.XXXXXX")"
+    cat > "${directory}/$1"
+    chmod +x "${directory}/$1"
+    echo "${directory}"
+}
+
+# Runs a script with the fake gh, which answers from $1. Its calls land in gh.log, which starts empty.
+run_with_fake_gh() {
     local responses="$1"
     shift
     local bin_directory
     bin_directory="$(install_fake_gh)"
     : > "${WORK_DIRECTORY}/gh.log"
-    print_exit_code env FAKE_GH_LOG="${WORK_DIRECTORY}/gh.log" FAKE_GH_RESPONSES="${responses}" \
-        PATH="${bin_directory}:${PATH}" bash "$@"
+    env FAKE_GH_LOG="${WORK_DIRECTORY}/gh.log" FAKE_GH_RESPONSES="${responses}" PATH="${bin_directory}:${PATH}" bash "$@"
+}
+
+# Prints the exit code of a script that runs with the fake gh.
+fake_gh_exit_code() {
+    print_exit_code run_with_fake_gh "$@"
 }
 
 gh_log_count() {
@@ -399,7 +424,16 @@ merge_responses() {
 }
 
 merge_exit_code() {
-    fake_gh_exit_code "$(merge_responses "${1:-.}")" "${MERGE_APPROVED}" "${2:-studio}" "${3:-12}"
+    fake_gh_exit_code "$(merge_responses "${1:-.}")" "${MERGE_APPROVED}" "${2:-studio}" 12
+}
+
+# Prints what the script says about an approved pull request. $1 changes the answers, as in merge_responses, and the
+# script gets the other arguments. Its errors land in merge-errors.log and its calls in gh.log.
+merge_output() {
+    local responses
+    responses="$(merge_responses "$1")"
+    shift
+    run_with_fake_gh "${responses}" "${MERGE_APPROVED}" "$@" 2> "${WORK_DIRECTORY}/merge-errors.log" || true
 }
 
 # Checks that the script fails and merges nothing.
@@ -410,15 +444,15 @@ assert_not_merged() {
 }
 
 test_merge_approved() {
-    local status
+    local broken_sort status
     assert_not_merged "a closed pull request" '.[$pull].state = "closed"'
     assert_not_merged "a draft" '.[$pull].draft = true'
     assert_not_merged "a pull request that cannot be read" '.[$pull] = "unreadable"'
     assert_not_merged "a pull request from a fork" '.[$pull].head.repo.full_name = "someone/paramorph-studio"'
     assert_not_merged "a pull request from a fork that is gone" '.[$pull].head.repo = null'
     assert_not_merged "another target branch" '.[$pull].base.ref = "feature/other"'
-    assert_not_merged "a number that is not one" "." studio 12x
-    assert_not_merged "a repo that is not linked" "." paramorph-unknown
+    assert_not_merged "a repo that does not exist" "." paramorph-unknown
+    assert_equals "a repo name with a path in it stops before the first call" "${EXIT_FAIL} 0" "$(merge_exit_code . "studio/../paramorph-core") $(gh_log_count 'CALL')"
     for status in in_progress queued; do
         assert_not_merged "a CI run that is ${status}" ".[\$runs].workflow_runs += [{ status: \"${status}\" }]"
     done
@@ -430,6 +464,8 @@ test_merge_approved() {
     assert_not_merged "a work branch with main's commit on a later page" '.[$more_head_commits] = { commits: [{ sha: $release_commit }] }'
     assert_not_merged "commits of the branch that cannot be read" '.[$head_commits] = "unreadable"'
     assert_not_merged "commits of main that cannot be read" '.[$release_commits] = "unreadable"'
+    broken_sort="$(printf '#!/usr/bin/env bash\nexit 1\n' | install_fake_command sort)"
+    PATH="${broken_sort}:${PATH}" assert_not_merged "commits that cannot be sorted"
 
     assert_not_merged "no review" '.[$reviews] = []'
     assert_not_merged "a review of an older commit" ".[\$reviews] = [$(review_of APPROVED "${OLD_COMMIT}")]"
@@ -440,6 +476,60 @@ test_merge_approved() {
     assert_not_merged "an approval by another account" ".[\$reviews] = [$(review_of APPROVED "" "someone" User)]"
     assert_not_merged "an approval by another bot" ".[\$reviews] = [$(review_of APPROVED "" "other[bot]")]"
     assert_not_merged "an approval by a person with the App's login" ".[\$reviews] = [$(review_of APPROVED "" "" User)]"
+}
+
+# The pull request is approved, so a script that ignored a third argument would merge it.
+test_merge_approved_arguments() {
+    local arguments
+    for arguments in "studio" "studio 12 --dry-run" "studio 12x"; do
+        # shellcheck disable=SC2086 # The words are separate arguments.
+        merge_output . ${arguments}
+        assert_equals "the arguments '${arguments}' stop the script with its usage, before the first call" \
+            "error: usage: merge-approved.sh <repo> <number> 0" "$(cat "${WORK_DIRECTORY}/merge-errors.log") $(gh_log_count 'CALL')"
+    done
+}
+
+test_merge_approved_refusal() {
+    local refusal='."pr merge" = "unreadable"'
+
+    assert_equals "the script fails when GitHub refuses the merge" "${EXIT_FAIL} 1" "$(merge_exit_code "${refusal}") $(gh_log_count 'CALL pr merge')"
+    assert_equals "it does not say that a refused pull request is merged" "" "$(merge_output "${refusal}" studio 12)"
+    assert_equals "it says how to find out whether the merge went through" "1" "$(grep -c 'run this again: "is not open"' "${WORK_DIRECTORY}/merge-errors.log" || true)"
+    assert_equals "it says that a merged pull request is merged" "Merged ${STUDIO_REPOSITORY}#12 into develop (squash)." "$(merge_output . studio 12)"
+}
+
+test_merge_approved_repository() {
+    local core_responses name
+    core_responses="$(merge_responses)"
+    core_responses="${core_responses//paramorph-studio/paramorph-core}"
+
+    for name in core paramorph-core; do
+        assert_equals "the name ${name} is known" "${EXIT_PASS}" "$(fake_gh_exit_code "${core_responses}" "${MERGE_APPROVED}" "${name}" 12)"
+        assert_equals "the name ${name} leads to paramorph-core" "1" "$(gh_log_count 'CALL pr merge 12 --repo YuvrajGupta1808/paramorph-core ')"
+    done
+}
+
+test_merge_approved_retries() {
+    local path
+    for path in head_commits pull release_commits reviews runs; do
+        assert_equals "a merge goes on when the read of ${path} fails once" "${EXIT_PASS} 1" \
+            "$(merge_exit_code ".[\$${path}] |= { first_answer: \"unreadable\", later_answer: . }") $(gh_log_count 'WAIT')"
+    done
+    assert_equals "a page that was read before a failure does not count twice" "${EXIT_PASS}" \
+        "$(merge_exit_code '.[$more_head_commits] = { first_answer: "unreadable", later_answer: { commits: [] } }')"
+    assert_equals "a read that always fails is tried three times, with a wait in between" "${EXIT_FAIL} 3 2" \
+        "$(merge_exit_code '.[$pull] = "unreadable"') $(gh_log_count 'CALL') $(gh_log_count 'WAIT')"
+}
+
+test_merge_approved_time_limit() {
+    local short_limit
+    # The script gives perl "-e", the program, the seconds and the command. This perl changes the seconds to 2.
+    short_limit="$(printf '#!/usr/bin/env bash\nexec /usr/bin/perl "$1" "$2" 2 "${@:4}"\n' | install_fake_command perl)"
+
+    assert_equals "a read that hangs is ended and tried again" "${EXIT_PASS} 1" \
+        "$(PATH="${short_limit}:${PATH}" merge_exit_code '.[$pull] |= { first_answer: "hanging", later_answer: . }') $(gh_log_count 'WAIT')"
+    assert_equals "a merge that hangs is ended and not tried again" "${EXIT_FAIL} 1" \
+        "$(PATH="${short_limit}:${PATH}" merge_exit_code '."pr merge" = "hanging"') $(gh_log_count 'CALL pr merge')"
 }
 
 test_merge_approved_method() {
@@ -609,14 +699,16 @@ test_version_step() {
 test_reviewer() {
     local node_command="${PARAMORPH_NODE_PATH:-node}"
     local log="${WORK_DIRECTORY}/reviewer-tests.log"
-    local major exit_code
+    local major exit_code node_directory
     major="$("${node_command}" --print 'process.versions.node.split(".")[0]' 2> /dev/null || echo 0)"
     if [ "${major}" -lt "${REVIEWER_NODE_MAJOR}" ]; then
         assert_equals "Node ${REVIEWER_NODE_MAJOR} or later runs the reviewer's tests (set PARAMORPH_NODE_PATH)" "${REVIEWER_NODE_MAJOR}" "${major}"
         return
     fi
     exit_code="${EXIT_PASS}"
-    (cd "${REVIEWER_DIRECTORY}" && "${node_command}" --test "tests/unit/**/*.test.ts") > "${log}" 2>&1 || exit_code="${EXIT_FAIL}"
+    # npm test holds the time limit of the tests, and npm runs the first node on the PATH.
+    node_directory="$(dirname "$(command -v "${node_command}")")"
+    (cd "${REVIEWER_DIRECTORY}" && PATH="${node_directory}:${PATH}" npm test) > "${log}" 2>&1 || exit_code="${EXIT_FAIL}"
     if [ "${exit_code}" != "${EXIT_PASS}" ]; then
         cat "${log}"
     fi
@@ -628,7 +720,12 @@ main() {
     test_clear_archived_plans
     test_configure_github
     test_merge_approved
+    test_merge_approved_arguments
     test_merge_approved_method
+    test_merge_approved_refusal
+    test_merge_approved_repository
+    test_merge_approved_retries
+    test_merge_approved_time_limit
     test_next_version
     test_policy
     test_policy_step

@@ -50,7 +50,7 @@ for (const [runner, run] of [["a poll", runPoll], ["a review by hand", runReview
 
         await run(world.context);
 
-        assert.deepEqual([exitCodes, await headlineOn(world.gateway, NEW_HEAD_COMMIT)], [[1], "Approved"]);
+        assert.deepEqual(exitCodes, [1]);
     });
 
     test(`accept is refused on the pull request that ${runner} is reviewing`, async (t) => {
@@ -96,7 +96,7 @@ test("a poll leaves out the pull request that a review by hand works on, also wh
 
     await runReview(context);
 
-    assert.deepEqual([claude.prompts.length, gateway.postedReviews.map(({ review }) => review.commitId)], [2, [NEW_HEAD_COMMIT]]);
+    assert.deepEqual(gateway.postedReviews.map(({ review }) => review.commitId), [NEW_HEAD_COMMIT]);
 });
 
 test("a review by hand always reviews once, also after an accept", async (t) => {

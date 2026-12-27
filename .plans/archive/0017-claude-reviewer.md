@@ -27,7 +27,6 @@ Every pull request into `develop` or `main` in every repo that `reviewer/models/
 - [x] Unit tests with fakes for every decision
 - [x] Dry runs on local branches with planted mistakes
 - [x] Ruleset, `configure-github.sh` flag, CI on Node 24, Dev Bible and README changes
-- [x] Up to 12 reviews at the same time in one poll
 - [x] The owner creates the App and runs setup
 - Dropped: `configure-github.sh --claude-reviewer`. No repo ever got the ruleset, and the plan that replaces this one removes it.
 - Moved to the plan that replaces this one: the Dev Bible in every linked repo
@@ -49,6 +48,3 @@ Every pull request into `develop` or `main` in every repo that `reviewer/models/
 - A default `configure-github.sh` run leaves `allow_auto_merge` alone; only `--claude-reviewer` sets it, once its ruleset is active.
 - `waiting` counts open review threads through GitHub's GraphQL API, the only API that says whether a thread is resolved.
 - No TypeScript compiler in CI: it would be a package. The type check was run by hand during development.
-- One poll reviews up to 12 pull requests at the same time, so a long review does not hold up the others. `reviewPool.ts` says what the number is based on. It is a constant and not a setting, because one Mac runs the reviewer.
-- One poll process runs all of its reviews, and `run.lock` still keeps a second poll away. Each head commit has its own lock, so `review` and `accept` work beside the poll on other commits.
-- A pause, a plan limit or an unreadable state starts no more reviews, and running ones finish, because a review that is stopped halfway has used its tokens for nothing.

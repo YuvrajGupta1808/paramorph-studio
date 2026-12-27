@@ -4,31 +4,36 @@
 # to the repo. See "Branches and pull requests" in standards/dev-bible.md.
 #
 # Usage: merge-approved.sh <repo> <number>
-#   repo     "studio" or "." for the parent repo, or a submodule such as "core" or "paramorph-core"
+#   repo     "studio", or another repo such as "core" or "paramorph-core"
 #   number   the pull request's number
 # It squashes into develop and makes a merge commit into main. It stops for a pull request that brings
 # main back into develop and for one from a fork, because the owner merges those by hand.
 # GitHub itself refuses while "ci / passed" is not green or a thread is open.
+#
+# It loads no other file, not even config.sh, because a change to this file waits for the owner and a
+# change to one that it loads would not.
 set -euo pipefail
 
-# shellcheck source=lib/repos.sh
-source "$(dirname "${BASH_SOURCE[0]}")/lib/repos.sh"
-
 readonly APPROVED_STATE="APPROVED"
+# Long enough for a merge or several pages of reviews, and short enough for somebody who waits for it.
+readonly CALL_TIME_LIMIT_SECONDS=30
 readonly CI_WORKFLOW_FILE="ci.yml"
 readonly COMPLETED_STATUS="completed"
+readonly GITHUB_OWNER="YuvrajGupta1808"
+readonly INTEGRATION_BRANCH="develop"
+readonly NAME_PATTERN='^[a-z]+(-[a-z]+)*$'
 readonly NUMBER_PATTERN='^[1-9][0-9]*$'
 readonly OPEN_STATE="open"
 # The most that GitHub returns on one page.
 readonly PAGE_SIZE=100
+readonly READ_ATTEMPT_LIMIT=3
+readonly READ_RETRY_WAIT_SECONDS=2
+readonly RELEASE_BRANCH="main"
 readonly REPOSITORY_PREFIX="paramorph-"
 readonly REVIEWER_ACCOUNT_TYPE="Bot"
-# The login of the reviewer's GitHub App. It stands here and not in config.sh, because a change to
-# this file waits for the owner.
+# The login of the reviewer's GitHub App.
 readonly REVIEWER_LOGIN="paramorph-code-reviewer[bot]"
-readonly STUDIO_ALIAS="studio"
 
-# Its own, and not fail from lib/repos.sh, so that every check here ends the script by code that waits for the owner.
 stop() {
     echo "error: $*" >&2
     exit 1
@@ -38,14 +43,43 @@ usage() {
     stop "usage: merge-approved.sh <repo> <number>"
 }
 
-# Turns "studio", "core" or "paramorph-core" into a target that lib/repos.sh knows.
-target_for() {
+# Runs a command, and ends it and fails when its time is up. Perl keeps the time, because macOS has no
+# timeout command. It kills the command itself, because gh ignores the signal of a bare alarm.
+run_within_time_limit() {
+    # shellcheck disable=SC2016 # The dollar signs are Perl's.
+    perl -e '
+        my ($seconds, @command) = @ARGV;
+        my $child = fork() // die "cannot start a process: $!\n";
+        if ($child == 0) {
+            exec { $command[0] } @command or die "cannot run $command[0]: $!\n";
+        }
+        $SIG{ALRM} = sub { warn "no answer within $seconds seconds\n"; kill "KILL", $child };
+        alarm $seconds;
+        waitpid $child, 0;
+        exit($? == 0 ? 0 : 1);
+    ' "${CALL_TIME_LIMIT_SECONDS}" "$@"
+}
+
+# Prints the answer to one "gh api" call that changes nothing. A failed attempt prints none of its pages,
+# because the next attempt starts again at the first one.
+read_github() {
+    local answer attempt
+    for ((attempt = 1; attempt <= READ_ATTEMPT_LIMIT; attempt++)); do
+        if answer="$(run_within_time_limit gh api "$@")"; then
+            echo "${answer}"
+            return
+        fi
+        if [ "${attempt}" -lt "${READ_ATTEMPT_LIMIT}" ]; then
+            sleep "${READ_RETRY_WAIT_SECONDS}"
+        fi
+    done
+    stop "GitHub could not be read in ${READ_ATTEMPT_LIMIT} attempts: $1"
+}
+
+# Turns "studio", "core" or "paramorph-core" into the repo's full name on GitHub.
+repository_for() {
     local name="$1"
-    if [ "${name}" = "${STUDIO_ALIAS}" ] || [ "${name}" = "${PARENT_REPOSITORY}" ]; then
-        echo "${PARENT_TARGET}"
-        return
-    fi
-    echo "${name#"${REPOSITORY_PREFIX}"}"
+    echo "${GITHUB_OWNER}/${REPOSITORY_PREFIX}${name#"${REPOSITORY_PREFIX}"}"
 }
 
 merge_method_for() {
@@ -63,7 +97,7 @@ merge_method_for() {
 commits_missing_from_develop() {
     local repository="$1"
     local head="$2"
-    gh api --paginate "repos/${repository}/compare/${INTEGRATION_BRANCH}...${head}?per_page=${PAGE_SIZE}" --jq '.commits[].sha'
+    read_github "repos/${repository}/compare/${INTEGRATION_BRANCH}...${head}?per_page=${PAGE_SIZE}" --paginate --jq '.commits[].sha'
 }
 
 # A squash would leave main's commits out of develop. It compares commits and not branch names,
@@ -74,7 +108,8 @@ require_no_release_commits() {
     local head_commits release_commits shared_commits
     head_commits="$(commits_missing_from_develop "${repository}" "${head_commit}")"
     release_commits="$(commits_missing_from_develop "${repository}" "${RELEASE_BRANCH}")"
-    shared_commits="$(comm -12 <(sort <<< "${head_commits}") <(sort <<< "${release_commits}"))"
+    # No commit stands twice in one list, so one that does in both together is in each of them.
+    shared_commits="$(sort <<< "${head_commits}"$'\n'"${release_commits}" | uniq -d)"
     if [ -n "${shared_commits}" ]; then
         stop "${head_commit} brings ${RELEASE_BRANCH} back into ${INTEGRATION_BRANCH}; the owner merges it by hand, with a merge commit"
     fi
@@ -85,7 +120,7 @@ require_finished_ci() {
     local repository="$1"
     local head_commit="$2"
     local unfinished_count
-    unfinished_count="$(gh api "repos/${repository}/actions/workflows/${CI_WORKFLOW_FILE}/runs?head_sha=${head_commit}&per_page=${PAGE_SIZE}" \
+    unfinished_count="$(read_github "repos/${repository}/actions/workflows/${CI_WORKFLOW_FILE}/runs?head_sha=${head_commit}&per_page=${PAGE_SIZE}" \
         --jq "[.workflow_runs[] | select(.status != \"${COMPLETED_STATUS}\")] | length")"
     if [ "${unfinished_count}" != "0" ]; then
         stop "a CI run of ${head_commit} is queued or running; try again when it has finished"
@@ -97,7 +132,7 @@ newest_review_state() {
     local repository="$1"
     local number="$2"
     local head_commit="$3"
-    gh api --paginate "repos/${repository}/pulls/${number}/reviews?per_page=${PAGE_SIZE}" --jq "
+    read_github "repos/${repository}/pulls/${number}/reviews?per_page=${PAGE_SIZE}" --paginate --jq "
         .[] | select(.user.type == \"${REVIEWER_ACCOUNT_TYPE}\" and .user.login == \"${REVIEWER_LOGIN}\" and .commit_id == \"${head_commit}\")
         | .state" \
         | tail -n 1
@@ -114,14 +149,25 @@ require_approval() {
     fi
 }
 
+# It asks only once, because a merge can go through when only its answer is lost.
+merge_pull_request() {
+    local repository="$1"
+    local number="$2"
+    local method="$3"
+    local head_commit="$4"
+    if ! run_within_time_limit gh pr merge "${number}" --repo "${repository}" "${method}" --match-head-commit "${head_commit}"; then
+        stop "the merge of ${repository}#${number} failed, or it went through and its answer was lost; run this again: \"is not open\" means that it is merged or closed"
+    fi
+}
+
 main() {
-    if [ "$#" -ne 2 ] || [[ ! "$2" =~ ${NUMBER_PATTERN} ]]; then
+    if [ "$#" -ne 2 ] || [[ ! "$1" =~ ${NAME_PATTERN} ]] || [[ ! "$2" =~ ${NUMBER_PATTERN} ]]; then
         usage
     fi
     local number="$2"
     local repository pull state is_draft base head_repository head_commit method
-    repository="$(github_repository_for "$(target_for "$1")")"
-    pull="$(gh api "repos/${repository}/pulls/${number}" --jq '"\(.state) \(.draft) \(.base.ref) \(.head.repo.full_name) \(.head.sha)"')"
+    repository="$(repository_for "$1")"
+    pull="$(read_github "repos/${repository}/pulls/${number}" --jq '"\(.state) \(.draft) \(.base.ref) \(.head.repo.full_name) \(.head.sha)"')"
     read -r state is_draft base head_repository head_commit <<< "${pull}"
     if [ "${state}" != "${OPEN_STATE}" ]; then
         stop "${repository}#${number} is not open"
@@ -138,7 +184,7 @@ main() {
     fi
     require_finished_ci "${repository}" "${head_commit}"
     require_approval "${repository}" "${number}" "${head_commit}"
-    gh pr merge "${number}" --repo "${repository}" "${method}" --match-head-commit "${head_commit}"
+    merge_pull_request "${repository}" "${number}" "${method}" "${head_commit}"
     echo "Merged ${repository}#${number} into ${base} (${method#--})."
 }
 

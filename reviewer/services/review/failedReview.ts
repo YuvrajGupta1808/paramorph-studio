@@ -39,7 +39,7 @@ const OVERLOAD_LIMIT = 12;
 // Shorter than the wait for a plan limit, because an overload usually passes in minutes. Not shorter
 // still, because each new review starts from the beginning and spends its tokens again.
 const OVERLOAD_WAIT_MILLISECONDS = 10 * 60 * 1000;
-// Claude's plan limits reset on a rolling window, so polls pause this long before trying again.
+// Claude's plan limits reset on a rolling window, so polls start no review for this long.
 const PLAN_LIMIT_WAIT_MILLISECONDS = 30 * 60 * 1000;
 const WAITS = {
     overloaded: { cause: "overload", milliseconds: OVERLOAD_WAIT_MILLISECONDS },
@@ -65,8 +65,8 @@ export function reportFailure(logger: Logger, error: ReviewerError): FailedRevie
     return { error, hasGivenUp: false, kind: "failed" };
 }
 
-// It pauses polls, because every review that starts now would meet the same limit.
-async function pausePolls({ clock, ledger, logger }: FailedReviewServices, category: keyof typeof WAITS): Promise<void> {
+// Every review that starts before the wait ends would meet the same limit, so polls start none.
+async function recordWait({ clock, ledger, logger }: FailedReviewServices, category: keyof typeof WAITS): Promise<void> {
     const { cause, milliseconds } = WAITS[category];
     const resumeAt = new Date(clock.now().getTime() + milliseconds);
     logIfFailed(logger, await ledger.backOffUntil(resumeAt), `record the wait for Claude's ${cause}`);
@@ -78,11 +78,11 @@ async function giveUp({ gateway, logger }: FailedReviewServices, pullRequest: Pu
     return { error, hasGivenUp: ended.isOk, kind: "failed" };
 }
 
-async function countFailure(services: FailedReviewServices, pullRequest: PullRequest, error: ReviewerError): Promise<FailedReview> {
+async function handleCountedFailure(services: FailedReviewServices, pullRequest: PullRequest, error: ReviewerError): Promise<FailedReview> {
     const { ledger, logger } = services;
     const { attempts, overloads } = countsOf(services, pullRequest);
     const { failureKey, limit, logName } = error.category === "overloaded" ? overloads : attempts;
-    const count = await ledger.recordAttempt(failureKey);
+    const count = await ledger.recordFailure(failureKey);
     if (!count.isOk) {
         logIfFailed(logger, count, `count the ${logName}`);
         // Failures that cannot be counted could go on for ever, so the first one ends the review.
@@ -93,8 +93,9 @@ async function countFailure(services: FailedReviewServices, pullRequest: PullReq
 }
 
 /**
- * Ends a review that failed: a plan limit and an overload pause the polls, and every failure but a
- * plan limit counts for the head commit. At the limit the pull request gets a review that says so.
+ * Ends a review that failed: a plan limit and an overload keep polls from starting reviews, and
+ * every failure but a plan limit counts for the head commit. At the limit the pull request gets a
+ * review that says so.
  * @param services GitHub, the ledger, the clock and the logger.
  * @param pullRequest The pull request, with the head commit that was reviewed.
  * @param error What failed.
@@ -103,9 +104,9 @@ async function countFailure(services: FailedReviewServices, pullRequest: PullReq
 export async function handleFailure(services: FailedReviewServices, pullRequest: PullRequest, error: ReviewerError): Promise<FailedReview> {
     const failure = reportFailure(services.logger, error);
     if (error.category === "plan-limit" || error.category === "overloaded") {
-        await pausePolls(services, error.category);
+        await recordWait(services, error.category);
     }
-    return error.category === "plan-limit" ? failure : countFailure(services, pullRequest, error);
+    return error.category === "plan-limit" ? failure : handleCountedFailure(services, pullRequest, error);
 }
 
 /**
@@ -117,7 +118,7 @@ export async function handleFailure(services: FailedReviewServices, pullRequest:
 export async function endWhenOutOfAttempts(services: FailedReviewServices, pullRequest: PullRequest): Promise<FailedReview | null> {
     const { attempts, overloads } = countsOf(services, pullRequest);
     for (const { failureKey, limit, phrase } of [attempts, overloads]) {
-        const count = await services.ledger.readAttemptCount(failureKey);
+        const count = await services.ledger.readFailureCount(failureKey);
         if (!count.isOk) {
             return reportFailure(services.logger, count.error);
         }
@@ -135,6 +136,6 @@ export async function endWhenOutOfAttempts(services: FailedReviewServices, pullR
  */
 export async function clearFailureCounts(services: FailedReviewServices, pullRequest: PullRequest): Promise<void> {
     for (const { failureKey, logName } of Object.values(countsOf(services, pullRequest))) {
-        logIfFailed(services.logger, await services.ledger.clearAttempts(failureKey), `clear the ${logName}`);
+        logIfFailed(services.logger, await services.ledger.clearFailures(failureKey), `clear the ${logName}`);
     }
 }

@@ -7,21 +7,21 @@ import { readStatus } from "../../../../services/install/readStatus.ts";
 import { attemptKeyOf, overloadKeyOf } from "../../../../services/review/failureKeys.ts";
 import { succeed } from "../../../../utils/result.ts";
 import { reviewerPathsFor } from "../../../../utils/reviewerPaths.ts";
-import { aProcessOutcome, aPullRequest, aRepository, NEW_HEAD_COMMIT } from "../../../fakes/builders.ts";
+import { aProcessOutcome, aPullRequest, aRepository, IDLE_STATE, NEW_HEAD_COMMIT } from "../../../fakes/builders.ts";
 import { fixedClock } from "../../../fakes/fakeServices.ts";
 
 const MOVED_PULL_REQUEST = aPullRequest({ headCommitId: NEW_HEAD_COMMIT });
 const PULL_REQUEST = aPullRequest();
 const REPOSITORY = aRepository();
 
-/** @returns What status prints for this state, on a Mac without the reviewer's other files. */
-function printStatus(changes: Partial<ReviewerState>): Promise<string[]> {
+/** @returns The lines of status for this state, on a Mac without the reviewer's other files. */
+function readStatusLines(changes: Partial<ReviewerState>): Promise<string[]> {
     const runProcess = async () => aProcessOutcome({ exitCode: 1 });
     return readStatus({
         clock: fixedClock,
         keyStore: new AppKeyStore(runProcess, {}),
         launchAgent: new LaunchAgentControl(runProcess, 0),
-        loadState: async () => succeed({ attempts: {}, lastPollFinishedAt: null, lastPollSummary: null, limitedUntil: null, paused: false, ...changes }),
+        loadState: async () => succeed({ ...IDLE_STATE, ...changes }),
         paths: reviewerPathsFor("/nonexistent/ada"),
     });
 }
@@ -29,7 +29,7 @@ function printStatus(changes: Partial<ReviewerState>): Promise<string[]> {
 test("status counts reviews with failed attempts apart from head commits with overloads", async () => {
     const attempts = { [attemptKeyOf(REPOSITORY, PULL_REQUEST)]: 2, [overloadKeyOf(REPOSITORY, MOVED_PULL_REQUEST)]: 3, [overloadKeyOf(REPOSITORY, PULL_REQUEST)]: 11 };
 
-    const lines = await printStatus({ attempts });
+    const lines = await readStatusLines({ attempts });
 
     assert.deepEqual(lines.slice(-2), ["Reviews with failed attempts: 1", "Head commits with overloads: 2"]);
 });
@@ -40,7 +40,7 @@ for (const [situation, limitedUntil, shown] of [
     ["was never set", null, "not waiting"],
 ] as const) {
     test(`status says "${shown}" for a wait that ${situation}`, async () => {
-        const lines = await printStatus({ limitedUntil });
+        const lines = await readStatusLines({ limitedUntil });
 
         assert.ok(lines.includes(`Waiting for Claude until: ${shown}`));
     });

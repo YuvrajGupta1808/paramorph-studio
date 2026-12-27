@@ -68,8 +68,8 @@ test("ci / passed counts only from GitHub Actions", async () => {
 });
 
 test("the newest run of ci / passed decides", async () => {
-    const check_runs = [{ conclusion: "success", id: 2, status: "completed" }, { conclusion: "failure", id: 1, status: "completed" }];
-    const { gateway } = gatewayWith({ [`GET /repos/example/paramorph-core/commits/${HEAD_COMMIT}/check-runs`]: { check_runs } });
+    const checkRuns = [{ conclusion: "success", id: 2, status: "completed" }, { conclusion: "failure", id: 1, status: "completed" }];
+    const { gateway } = gatewayWith({ [`GET /repos/example/paramorph-core/commits/${HEAD_COMMIT}/check-runs`]: { check_runs: checkRuns } });
 
     const pipelineState = await gateway.readPipelineState(HEAD_COMMIT);
 

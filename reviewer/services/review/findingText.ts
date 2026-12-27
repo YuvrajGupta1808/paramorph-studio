@@ -12,7 +12,9 @@ const SEVERITY_LABELS: Readonly<Record<FindingSeverity, string>> = {
 /**
  * Makes one piece of Claude's prose safe to post, because it quotes the pull request.
  * @param text The text of one field.
- * @returns The text on one line, with secrets masked and nothing GitHub reads as HTML or Markdown.
+ * @returns The text on one line, with secrets masked, and with HTML, links from brackets, web addresses,
+ *     images, emphasis and tables as plain text. A mark at the start, such as "#" or "-", still opens a heading or
+ *     a list, so the caller puts words of its own in front. GitHub still draws a few things: see escapeMarkdown.
  */
 export function quoteProse(text: string): string {
     // Masking comes first, before any other step can split a secret in two.

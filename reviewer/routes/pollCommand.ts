@@ -1,4 +1,3 @@
-import { setTimeout as sleep } from "node:timers/promises";
 import { PARAMORPH_REPOSITORIES } from "../models/paramorphRepositories.ts";
 import { pollRepositories } from "../services/review/pollRepositories.ts";
 import { logUntakenLock } from "../utils/fileLock.ts";
@@ -13,10 +12,10 @@ async function runPoll(context: CommandContext, { gatewayFor, reviewServicesFor 
         loadState: () => context.stateStore.load(),
         logger: context.logger,
         pullRequestLockerFor: (repository) => pullRequestLockerFor(context, repository),
-        recordPoll: (text) => context.stateStore.recordPoll(text),
+        recordRound: (summary) => context.stateStore.recordRound(summary),
         repositories: PARAMORPH_REPOSITORIES,
         reviewServicesFor,
-        sleep: (milliseconds, signal) => sleep(milliseconds, undefined, { signal }),
+        sleep: context.sleep,
     });
     context.logger[hasFailed ? "error" : "info"](summary);
     return hasFailed ? EXIT_CODES.failure : EXIT_CODES.success;

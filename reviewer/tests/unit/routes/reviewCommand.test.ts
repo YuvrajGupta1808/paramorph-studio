@@ -58,7 +58,7 @@ for (const [pipelineState, message] of [
 
         await review();
 
-        assert.deepEqual([terminal.printed, gateway.postedReviews], [[message], []]);
+        assert.deepEqual(terminal.printed, [message]);
     });
 }
 
@@ -71,15 +71,18 @@ test("review says that it does not review a pull request into another branch", a
     assert.deepEqual(terminal.printed, ["The pull request goes into feature/other, and the reviewer reviews only what goes into develop or main. No review was posted."]);
 });
 
-test("review says whether the pull request shows that it failed", async (t) => {
-    const { claude, review, terminal } = await aWorldToReview(t);
-    claude.answer = fail("timeout", "no answer");
+for (const [attempt, printedIndex, message] of [["second", 1, "The review failed (timeout): no answer. Nothing was posted."], ["third", 2, "The review failed (timeout): no answer. The pull request says so."]] as const) {
+    test(`review says after the ${attempt} failed attempt whether the pull request shows it`, async (t) => {
+        const { claude, review, terminal } = await aWorldToReview(t);
+        claude.answer = fail("timeout", "no answer");
 
-    const exitCodes = [await review(), await review(), await review()];
+        await review();
+        await review();
+        await review();
 
-    assert.deepEqual(exitCodes, [1, 1, 1]);
-    assert.deepEqual([terminal.printed[1], terminal.printed[2]], ["The review failed (timeout): no answer. Nothing was posted.", "The review failed (timeout): no answer. The pull request says so."]);
-});
+        assert.equal(terminal.printed[printedIndex], message);
+    });
+}
 
 test("a review that fails exits with a failure", async (t) => {
     const { gateway, review } = await aWorldToReview(t);

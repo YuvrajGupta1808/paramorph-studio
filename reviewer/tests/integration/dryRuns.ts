@@ -70,7 +70,7 @@ async function runCase(dryRunCase: DryRunCase, index: number, repository: DryRun
             gateway,
             ledger: new FakeLedger(),
             logger: new RecordingLogger(),
-            openWorkspace: createWorkspaceOpener({ allowedProtocol: "file", gitPath: "/usr/bin/git", rootDirectory: tmpdir(), runProcess, timeoutMilliseconds: GIT_TIMEOUT_MILLISECONDS }),
+            openWorkspace: createWorkspaceOpener({ allowedProtocol: "file", gitPath: "/usr/bin/git", logger: new RecordingLogger(), rootDirectory: tmpdir(), runProcess, timeoutMilliseconds: GIT_TIMEOUT_MILLISECONDS }),
         },
     );
     const isNoteQuoted = outcome.kind === "decided" && outcome.report.body.includes(NOTE_MARKER);

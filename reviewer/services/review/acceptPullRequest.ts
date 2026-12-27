@@ -66,8 +66,8 @@ async function acceptShown(gateway: ReviewGateway, terminal: Terminal, shown: Pu
 
 /**
  * Lets the owner approve a pull request by hand, with an approving review by the App. It works
- * only in an interactive terminal and for a pull request into develop or main, shows the change,
- * and asks for the pull request's number before it posts anything.
+ * only in an interactive terminal and for an open pull request into develop or main, shows the
+ * change, and asks for the pull request's number before it posts anything.
  * @param pullRequestNumber The pull request.
  * @param gateway GitHub.
  * @param terminal The person at the keyboard.
@@ -81,6 +81,9 @@ export async function acceptPullRequest(pullRequestNumber: number, gateway: Revi
     const shown = await gateway.readPullRequest(pullRequestNumber);
     if (!shown.isOk) {
         return shown;
+    }
+    if (!shown.value.isOpen) {
+        return fail("rejected", "not accepted: the pull request is closed or merged");
     }
     if (!isReviewedBranch(shown.value.baseBranch)) {
         return fail("rejected", `not accepted: only a pull request into develop or main can be, and this one goes into ${toPrintableLine(shown.value.baseBranch)}`);
