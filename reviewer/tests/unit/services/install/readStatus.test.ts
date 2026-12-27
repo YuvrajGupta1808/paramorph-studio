@@ -7,16 +7,18 @@ import { readStatus } from "../../../../services/install/readStatus.ts";
 import { attemptKeyOf, overloadKeyOf } from "../../../../services/review/failureKeys.ts";
 import { succeed } from "../../../../utils/result.ts";
 import { reviewerPathsFor } from "../../../../utils/reviewerPaths.ts";
+import type { ProcessOutcome } from "../../../../utils/runProcess.ts";
 import { aProcessOutcome, aPullRequest, aRepository, IDLE_STATE, NEW_HEAD_COMMIT } from "../../../fakes/builders.ts";
 import { fixedClock } from "../../../fakes/fakeServices.ts";
 
+const MISSING_ITEM = { exitCode: 44 };
 const MOVED_PULL_REQUEST = aPullRequest({ headCommitId: NEW_HEAD_COMMIT });
 const PULL_REQUEST = aPullRequest();
 const REPOSITORY = aRepository();
 
 /** @returns The lines of status for this state, on a Mac without the reviewer's other files. */
-function readStatusLines(changes: Partial<ReviewerState>): Promise<string[]> {
-    const runProcess = async () => aProcessOutcome({ exitCode: 1 });
+function readStatusLines(changes: Partial<ReviewerState>, processOutcome: Partial<ProcessOutcome> = MISSING_ITEM): Promise<string[]> {
+    const runProcess = async () => aProcessOutcome(processOutcome);
     return readStatus({
         clock: fixedClock,
         keyStore: new AppKeyStore(runProcess, {}),
@@ -39,6 +41,18 @@ test("status shows no folder of the owner", async () => {
 
     assert.doesNotMatch(lines.join("\n"), /ada|Library/);
 });
+
+for (const [situation, processOutcome, shown] of [
+    ["is there", {}, "yes"],
+    ["is not there", MISSING_ITEM, "no"],
+    ["could not be looked for in time", { exitCode: null, isTimedOut: true }, "unknown, the Keychain did not answer within 30 seconds"],
+] as const) {
+    test(`status says "${shown}" for an App key that ${situation}`, async () => {
+        const lines = await readStatusLines({}, processOutcome);
+
+        assert.ok(lines.includes(`App key in the Keychain: ${shown}`));
+    });
+}
 
 for (const [situation, limitedUntil, shown] of [
     ["ends later", "2026-12-25T12:10:00.000Z", "2026-12-25T12:10:00.000Z"],
