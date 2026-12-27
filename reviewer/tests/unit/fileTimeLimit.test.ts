@@ -3,7 +3,7 @@ import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { test } from "node:test";
 import { runProcess } from "../../utils/runProcess.ts";
-import { startFileTimeLimit } from "../fileTimeLimit.ts";
+import { failFile, startFileTimeLimit } from "../fileTimeLimit.ts";
 
 const OPEN_TEST_FILE = "tests/fakes/openTestFile.ts";
 const REVIEWER_DIRECTORY = join(import.meta.dirname, "..", "..");
@@ -32,6 +32,24 @@ test("a test file that something holds open is ended after 120 seconds, and not 
     t.mock.timers.tick(1);
 
     assert.deepEqual([earlyEndCount, endCount], [0, 1]);
+});
+
+test("a file past its limit exits as failed, and only once its results are written", (t) => {
+    let finishResults: () => void = () => undefined;
+    const exit = t.mock.method(process, "exit", (() => undefined) as unknown as typeof process.exit);
+    t.mock.method(process.stderr, "write", (_text: string, onWritten: () => void) => onWritten());
+    t.mock.method(process.stdout, "write", (_text: string, onWritten: () => void) => {
+        finishResults = onWritten;
+    });
+
+    failFile();
+    const earlyExitCount = exit.mock.callCount();
+    finishResults();
+    const exitCodes = exit.mock.calls.map((call) => call.arguments[0]);
+    // The test's own result goes to standard output too.
+    t.mock.restoreAll();
+
+    assert.deepEqual([earlyExitCount, exitCodes], [0, [1]]);
 });
 
 /**

@@ -14,8 +14,12 @@ export function startFileTimeLimit(endProcess: () => void): void {
     setTimeout(endProcess, FILE_LIMIT_SECONDS * MILLISECONDS_PER_SECOND).unref();
 }
 
-function failFile(): void {
-    process.stderr.write(`${process.argv[1]} did not end within ${FILE_LIMIT_SECONDS} seconds\n`, () => process.exit(1));
+/** Says which file ran too long and ends its process with a failure, once its results so far are written. */
+export function failFile(): void {
+    process.stderr.write(`${process.argv[1]} did not end within ${FILE_LIMIT_SECONDS} seconds\n`, () => {
+        // The results go to standard output, and an empty write calls back once all of them are out.
+        process.stdout.write("", () => process.exit(1));
+    });
 }
 
 // Node sets this variable in the process of each file, but not in the one that waits for them all.
