@@ -781,14 +781,14 @@ test("a failed review of an approved commit does not claim that the pull request
     assert.ok(outcome.kind === "failed" && !outcome.hasGivenUp);
 });
 
-/** @returns The fakes after three failed attempts, with this change during the last one. */
-async function changeDuringThirdAttempt(change: (world: FakeReviewWorld) => void): Promise<FakeReviewWorld> {
+/** @returns The outcome and the fakes after three failed attempts, with this change during the last one. */
+async function changeDuringThirdAttempt(change: (world: FakeReviewWorld) => void) {
     const world = worldWith();
     world.claude.answer = fail("timeout", "no answer");
     await reviewRepeatedly(world, 2);
     useClaude(world, Object.assign(new FakeClaude(), { answer: world.claude.answer, onFirstReview: async () => change(world) }));
-    await review(world);
-    return world;
+    const outcome = await review(world);
+    return { ...world, outcome };
 }
 
 for (const [change, changes] of [
@@ -796,10 +796,10 @@ for (const [change, changes] of [
     ["gets a new head commit", { headCommitId: NEW_HEAD_COMMIT }],
     ["gets another target branch", { baseBranch: "main" }],
 ] as const) {
-    test(`a pull request that ${change} during the third attempt gets no review`, async () => {
+    test(`a pull request that ${change} during the third attempt gets no review, and none is claimed`, async () => {
         const world = await changeDuringThirdAttempt(({ gateway }) => gateway.pullRequests.set(PULL_REQUEST_NUMBER, aPullRequest(changes)));
 
-        assert.deepEqual(postedEvents(world), []);
+        assert.deepEqual([postedEvents(world), world.outcome.kind === "failed" && world.outcome.hasGivenUp], [[], false]);
     });
 }
 
