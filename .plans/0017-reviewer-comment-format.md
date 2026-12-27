@@ -26,7 +26,7 @@ Claude still returns findings only, and fixed rules in code still decide. The fi
 
 ### What people see
 
-The summary is the review's body. It never lists a finding:
+The summary is the review's body. From step 8 on it lists a finding only when no thread can hold it:
 
 ```text
 ## Paramorph Code Reviewer: changes requested
@@ -98,7 +98,7 @@ The first row that fits decides:
 | Its line can carry a comment | That line. Side `LEFT` when its file was deleted, else `RIGHT` |
 | Its file has a line that can carry a comment | The nearest such line. The thread starts with "About line 12 of this file.", or "About this file." when the finding has no line |
 | Everything else: no file, a file without a patch, a file outside the change | The first line of the change that can carry a comment. The thread starts with the file and line, or with "About the whole change." |
-| The change has no line that can carry a comment, such as one that only renames files | Main comment, as the one exception |
+| The change has no line that can carry a comment, such as one that only renames files | Main comment |
 
 There is no limit on the number of threads.
 
@@ -133,7 +133,7 @@ GitHub answers a comment on a line outside its diff with a 422 ([example](https:
 2. If GitHub rejects it, the reviewer posts the review once more with every finding in the main comment and none inline.
 3. If that also fails, the existing failure path runs: nothing is approved and the next poll tries again.
 
-A lost answer is not a refusal. "Posting once, and giving up" in [plan 1](0017-review-without-check.md) covers it, so no comment appears twice.
+A lost answer is not a refusal. From step 3 of [plan 1](0017-review-without-check.md) on, "Posting once, and giving up" covers it. Until then the client sends the request again after a timeout or a server error, as it does today. If GitHub had stored the first one, the review and its threads appear twice. That needs a lost answer at the moment of posting, so the owner does not have to wait for step 3 to see the threads.
 
 ### Threads and what holds a merge
 
@@ -180,7 +180,7 @@ Everything the author writes stays fenced and labelled as data.
 Each step is one pull request into `develop`. Sizes are estimates of changed lines, tests included. Each step updates `reviewer/README.md`. After every step the reviewer still works if `setup` installs `develop` at that moment. The numbers are names, not the order. The order, after the owner asked on 2026-12-26 to see reviews in this format first:
 
 1. Steps 3, 4 and 6 run beside plan 1, one after another. They are merged before plan 1's step 4, because all of them change `decideReview.ts`, `reviewReport.ts` or `reviewPullRequest.ts` too.
-2. Steps 5 and 8 come next, ahead of plan 1's steps 3 to 5, because the owner asked on 2026-12-27 to see the name, the short last line and the threads first. After step 8 the owner sees the whole format.
+2. Steps 5 and 8 come next, ahead of plan 1's steps 3 to 5, because the owner asked on 2026-12-27 to see the name, the short last line and the threads first. After step 8 the owner sees the whole format. Beside step 8 comes `fix(reviewer): review each commit once` (about 200): a finished review stands when only the tip of the target branch moved, so a merge into `develop` does not open the threads of the other pull requests a second time. It is taken out of plan 1's step 4, and both are installed together.
 3. Then steps 7, 9, 10, 11 and 12, one after another.
 
 Steps 3, 7 and 10 may change protected files, such as `decideReview.ts` and `assessChange.ts`, and then wait for the owner.
@@ -221,7 +221,7 @@ Dry runs use the owner's Claude login and take minutes a case (`reviewer/README.
 
 After steps 5, 8, 7, 10, 11 and 12, in that order and while no review is running, install the new version as plan 1 describes, without its last part: open pull requests do not get `develop` merged into them. No GitHub setting changes.
 
-Between steps 8 and 10 the reviewer posts threads but cannot read the replies in them. Until step 10 is installed, two rules hold. Step 8 writes them into the README and changes the sentence under the counts to "fix it, or answer why not in a comment that names the finding", because agents in other repos see only the summary. Step 10 takes both out:
+Between steps 8 and 10 the reviewer posts threads but cannot read the replies in them. Until step 10 is installed, two rules hold. Step 8 writes them into the README, and step 10 takes them out. The summary does not repeat them, because the owner wants it small. The cost: an agent in another repo that knows only the Dev Bible answers in the thread alone, so until step 10 a finding it rejected can come back in the next review.
 
 - The answer to each finding also stands in one comment on the pull request, as today, because the reviewer reads those. The thread is resolved after that.
 - A push, or a `review` by hand, comes only when every finding of the last review is fixed or answered. Otherwise the next review opens a second thread for the same finding.
@@ -238,7 +238,7 @@ To go back, run `setup` from the commit before the change.
 | 2 | Unit tests pin the new sentences. Dry runs, all with hidden steering text in an old line of the README: the clean cases are approved and the planted mistakes still get "request changes", and only the reports on a change that brings the note in contain its marker. With the old wording at least one clean case fails |
 | 3 | Each severity is accepted and an unknown one rejected. Warnings alone request changes; suggestions alone approve |
 | 4 | Each category is accepted and an unknown one rejected. Each text field: empty, at the limit, one past it. A line: at the limit, one past it, and without a file. The text matches the format exactly, with and without a rule, and no line starts with `>` or `\|`. A key in each of title, issue, rule and fix is masked. HTML, a link from brackets, an image and a `suggestion` block come out inert. A web address with `https://`, and one with `www.` alone, is escaped so that it shows whole and is no link. A finding without a file stands under "The change" |
-| 5 | One test per row of the table under "What people see". An empty part is left out. Counts include findings without a line. An entry under "Could not be checked" that starts with `# `, `- `, `1. `, `---` or `[x]` stays plain text |
+| 5 | One test per row of the table under "What people see". An empty part is left out. Counts include findings without a line. An entry under "Could not be checked" that starts with `# `, `- `, `1. `, `---` or `[x]` stays plain text. The test for "The review could not finish" comes with plan 1's step 3, which posts that review first |
 | 6 | First and last line of a hunk, one past each end, a line between two hunks, a hunk header without a count, content lines that start with `++` and `--`, a deleted file, a renamed file, a file with no patch, "No newline at end of file". For a mixed set, the two lists together equal the input |
 | 7 | A suggestion on a line that did not change since the last review is dropped and not counted, and a critical finding or a warning there is kept. The same after a merge of the target branch and after a force-push. A last review that could not finish, was an exemption or an accept is skipped. A new suggestion without a line is dropped. With the old commit gone, nothing is dropped |
 | 8 | One test per row of the table under "Placing a finding". The request carries path, line, side and head commit. A head that moves posts nothing. A masked secret stays masked inline. A rejected review is posted again with every finding in the main comment. A failed post approves nothing |
@@ -272,8 +272,8 @@ A separate checker sent the first version back. Besides the thread rule, these p
 
 ### After the plan check on 2026-12-26
 
-- The sentences under the counts shrank to one, because the earlier ones went stale when a thread opened or CI failed.
-- A repeated finding got one line in the main comment. Since 2026-12-27 it is only counted, because the main comment lists no findings.
+- The sentences under the counts shrank to one, because the earlier ones went stale when a thread opened or CI failed. Since 2026-12-27 that one is gone too, because the owner wants a small summary.
+- A repeated finding got one line in the main comment. Since 2026-12-27 it is only counted, because its thread is already there.
 - Replies in threads reach Claude. Without that, a rejected finding would come back in every review.
 
 ### After the owner's question on 2026-12-26
