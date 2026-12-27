@@ -6,7 +6,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { SKILLS_REPOSITORY } from "../../models/paramorphRepositories.ts";
 import { CLAUDE_TIMEOUT_MILLISECONDS, ClaudeCodeReviewer } from "../../services/claude/claudeCodeReviewer.ts";
-import { reviewPullRequest, type ReviewOutcome } from "../../services/review/reviewPullRequest.ts";
+import { type ReviewOutcome, reviewPullRequest } from "../../services/review/reviewPullRequest.ts";
 import { createWorkspaceOpener } from "../../services/workspace/jobWorkspace.ts";
 import { findExecutable } from "../../utils/findExecutable.ts";
 import { killRunningProcessesOnExit, type ProcessRequest, runProcess } from "../../utils/runProcess.ts";
