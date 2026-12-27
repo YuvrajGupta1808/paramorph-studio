@@ -4,6 +4,7 @@ import type { PostedReview } from "../../models/postedReview.ts";
 import type { RepositoryIdentity } from "../../models/repositoryIdentity.ts";
 import type { PipelineState } from "../../models/reviewDecision.ts";
 import type { FetchSource, ReviewGateway, ReviewToPost } from "../../models/reviewGateway.ts";
+import type { ReviewThread } from "../../models/reviewThread.ts";
 import { isCommitId } from "../../utils/commitId.ts";
 import { type ErrorCategory, fail, type Result, succeed } from "../../utils/result.ts";
 import type { ApiRequest, GitHubApiClient } from "./githubApiClient.ts";
@@ -15,12 +16,13 @@ import {
     parseLatestCheckRun,
     parseLatestReview,
     parseMergeBase,
-    parseOpenThreadCount,
     parsePullRequest,
     parsePullRequestFile,
     pipelineStateOf,
 } from "./githubParsers.ts";
 import type { InstallationTokens, TokenPermissions } from "./installationTokens.ts";
+import { PAGE_SIZE } from "./readAllPages.ts";
+import { readReviewThreads } from "./readReviewThreads.ts";
 
 /** What the App has on a pull request. */
 interface AppReviews {
@@ -42,11 +44,7 @@ const GITHUB_ACTIONS_APP_ID = 15368;
 // GitHub lists at most 250 commits for a pull request, so a longer list cannot be checked whole.
 const COMMIT_LIST_LIMIT = 250;
 const GRAPHQL_PATH = "/graphql";
-// The first 100 threads are counted; a pull request with more open threads than that is held either way.
-const OPEN_THREADS_QUERY =
-    "query($owner: String!, $name: String!, $number: Int!) { repository(owner: $owner, name: $name) { pullRequest(number: $number) { reviewThreads(first: 100) { nodes { isResolved } } } } }";
 const INTEGRATION_BRANCH = "develop";
-const PAGE_SIZE = 100;
 const PIPELINE_CHECK_NAME = "ci / passed";
 const RAW_MEDIA_TYPE = "application/vnd.github.raw+json";
 // With these the answer itself says that nothing was posted. Any other failure can hide a review that arrived.
@@ -73,12 +71,6 @@ export class GitHubReviewGateway implements ReviewGateway {
         this.#prefix = `/repos/${options.repository.owner}/${options.repository.name}`;
     }
 
-    async countOpenThreads(pullRequestNumber: number): Promise<Result<number>> {
-        const variables = { name: this.repository.name, number: pullRequestNumber, owner: this.repository.owner };
-        const response = await this.#send({ body: { query: OPEN_THREADS_QUERY, variables }, method: "POST", path: GRAPHQL_PATH });
-        return response.isOk ? parseOpenThreadCount(response.value) : response;
-    }
-
     async isCommitFromPassedPullRequest(commitId: string): Promise<Result<boolean>> {
         const pulls = await this.#send({ method: "GET", path: `${this.#prefix}/commits/${commitId}/pulls` });
         if (!pulls.isOk) {
@@ -102,12 +94,8 @@ export class GitHubReviewGateway implements ReviewGateway {
     }
 
     async listComments(pullRequestNumber: number): Promise<Result<PullRequestComment[]>> {
-        const comments = await this.#send({ method: "GET", path: `${this.#prefix}/issues/${pullRequestNumber}/comments?per_page=${PAGE_SIZE}` });
-        if (!comments.isOk) {
-            return comments;
-        }
-        const list = Array.isArray(comments.value) ? comments.value : [];
-        return succeed(list.map((comment) => parseComment(comment, this.#options.appId)));
+        const comments = await this.#sendAllPages(`${this.#prefix}/issues/${pullRequestNumber}/comments?per_page=${PAGE_SIZE}`);
+        return comments.isOk ? succeed(comments.value.map((comment) => parseComment(comment, this.#options.appId))) : comments;
     }
 
     async listCommitIds(pullRequestNumber: number): Promise<Result<string[] | null>> {
@@ -139,6 +127,11 @@ export class GitHubReviewGateway implements ReviewGateway {
             parsed.push(pullRequest.value);
         }
         return succeed(parsed);
+    }
+
+    listReviewThreads(pullRequestNumber: number): Promise<Result<ReviewThread[]>> {
+        const sendQuery = (query: string, variables: Record<string, unknown>) => this.#send({ body: { query, variables }, method: "POST", path: GRAPHQL_PATH });
+        return readReviewThreads(sendQuery, this.repository, pullRequestNumber);
     }
 
     async postReview(pullRequestNumber: number, review: ReviewToPost): Promise<Result<void>> {
