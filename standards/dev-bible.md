@@ -63,7 +63,6 @@ How every Paramorph repo is built. It binds every person and every coding agent.
 - Assume an uploaded STEP file is hostile. Limit its size, parse it in a process that can be killed, set a time limit, and never build a file path from a user-supplied name.
 - Assume AI output is hostile. Validate it against a schema, never run it as code or a shell command, and never let text inside a file change what an agent may do.
 - Assume every repo is public. Anyone can read every line and every commit.
-- Every repo is under the MIT licence, except `app`: as a fork of Chili3D it stays under AGPL-3.0. Never copy code from `app` or Chili3D into another repo, because AGPL-3.0 does not let it be passed on under MIT.
 
 ## Functions
 
