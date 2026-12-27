@@ -109,7 +109,7 @@ test("a small change to approval rules, workflows, merge rules, sign-in, securit
 });
 
 test("a plan's file is not reviewed at max for the area in its name, in any case", () => {
-    const paths = [".plans/0052-example/database.md", ".plans/0052-example/security.md", ".plans/token-refresh.md", ".plans/archive/0052-example/DATABASE.md"];
+    const paths = [".plans/0052-example/database.md", ".plans/0052-example/security.md", ".plans/archive/0052-example/DATABASE.md", ".plans/token-refresh.md"];
 
     assert.deepEqual(paths.filter((path) => effortOfPath(path) !== "xhigh"), []);
 });
