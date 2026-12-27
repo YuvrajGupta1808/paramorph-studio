@@ -94,6 +94,16 @@ test("the limits in the schema given to Claude are the limits of the check", () 
     assert.deepEqual([findings.maxItems, notJudged.maxItems, notJudged.items.properties.reason.maxLength], [200, 100, 1000]);
 });
 
+test("the schema given to Claude allows no empty text and no line before the first", () => {
+    const { file, fix, issue, line, rule, title } = FINDINGS_JSON_SCHEMA.properties.findings.items.properties;
+
+    assert.deepEqual([file.minLength, fix.minLength, issue.minLength, line.minimum, rule.minLength, title.minLength], [1, 1, 1, 1, 1, 1]);
+});
+
+test("the schema given to Claude requires every field of a finding", () => {
+    assert.deepEqual(FINDINGS_JSON_SCHEMA.properties.findings.items.required, Object.keys(aFinding()).toSorted());
+});
+
 test("the schema given to Claude lets only the file, the line and the rule be null", () => {
     const fields = Object.entries(FINDINGS_JSON_SCHEMA.properties.findings.items.properties);
 
@@ -104,6 +114,18 @@ test("a finding may have no rule, no line, or neither file nor line", () => {
     const messages = [{ rule: null }, { line: null }, { file: null, line: null }].map(readMessage);
 
     assert.deepEqual(messages, ["accepted", "accepted", "accepted"]);
+});
+
+test("a finding that misses one of its fields is rejected", () => {
+    const fieldNames = Object.keys(aFinding());
+
+    const answers = fieldNames.map((missingName) => {
+        const fields = Object.entries(aFinding()).filter(([name]) => name !== missingName);
+        return validateFindings({ findings: [Object.fromEntries(fields)], notJudged: [] }, CHANGED);
+    });
+
+    const messages = answers.map((findings) => (findings.isOk ? "accepted" : findings.error.message));
+    assert.deepEqual(messages, fieldNames.map(() => "a finding has missing or extra fields"));
 });
 
 test("a finding with a line but no file is rejected", () => {

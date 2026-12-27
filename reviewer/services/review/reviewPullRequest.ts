@@ -1,4 +1,5 @@
 import type { ClaudeUsage } from "../../models/claudeUsage.ts";
+import type { Finding } from "../../models/finding.ts";
 import type { PullRequestSnapshot } from "../../models/pullRequest.ts";
 import { pullRequestNameOf } from "../../models/repositoryIdentity.ts";
 import type { ReviewDecision } from "../../models/reviewDecision.ts";
@@ -11,6 +12,7 @@ import { type Assessment, type AssessmentServices, assessChange } from "./assess
 import { formatCheckMarker, parseCheckMarker } from "./checkMarker.ts";
 import { clearFailureCounts, endWhenOutOfAttempts, type FailedReview, handleFailure, reportFailure } from "./failedReview.ts";
 import { CLOSED_TITLE, needsReview } from "./needsReview.ts";
+import { type PlacedFindings, placeFindings } from "./placeFindings.ts";
 import { isSameSnapshot, readSnapshot } from "./pullRequestSnapshot.ts";
 import type { ReviewLedger } from "./reviewLedger.ts";
 import { buildReviewReport, type ReviewReport } from "./reviewReport.ts";
@@ -37,8 +39,8 @@ export interface ReviewRequest {
     /** Asked before the lock and again under it, each time the review starts or starts again. Without it, the first start always reviews and a later one asks needsReview. */
     isNeeded?: (snapshot: PullRequestSnapshot) => Promise<Result<boolean>>;
     lockCommit: CommitLocker;
-    /** Called each time the review starts or starts again, once it is known to be needed. CI can still run then, so the log's "review started" comes later. */
-    onStart?: () => void;
+    /** Called with the head commit each time the review starts or starts again, once it is known to be needed. CI can still run then, so the log's "review started" comes later. */
+    onStart?: (headCommitId: string) => void;
     pullRequestNumber: number;
 }
 
@@ -144,6 +146,17 @@ async function endBeforeStart(request: ReviewRequest, services: ReviewServices, 
     return pipelineState.isOk ? null : reportFailure(services.logger, pipelineState.error);
 }
 
+// The list is read before publish asks whether the pull request moved, so its lines belong to the
+// reviewed commit. When it cannot be read, every finding goes in the main comment.
+async function placeOnDiff({ gateway, logger }: ReviewServices, pullRequestNumber: number, findings: Finding[]): Promise<PlacedFindings> {
+    if (findings.length === 0) {
+        return { inline: [], mainComment: [] };
+    }
+    const changedFiles = await gateway.listChangedFiles(pullRequestNumber);
+    logIfFailed(logger, changedFiles, "read the lines of the diff");
+    return placeFindings(findings, changedFiles.isOk ? changedFiles.value : []);
+}
+
 async function assessAndPublish(services: ReviewServices, snapshot: PullRequestSnapshot, checkId: number | null): Promise<AttemptOutcome> {
     const assessment = await assessChange(snapshot, { ...services, openWorkspace: logStartOnOpening(services) });
     if (!assessment.isOk) {
@@ -152,12 +165,14 @@ async function assessAndPublish(services: ReviewServices, snapshot: PullRequestS
     if (assessment.value === null) {
         return { kind: "waiting-for-ci" };
     }
+    const { findings } = assessment.value;
     const report = buildReviewReport({
         baseBranch: snapshot.pullRequest.baseBranch,
         baseCommitId: snapshot.baseCommitId,
         decision: assessment.value.decision,
-        findings: assessment.value.findings,
         headCommitId: snapshot.pullRequest.headCommitId,
+        notJudged: findings?.notJudged ?? [],
+        placedFindings: await placeOnDiff(services, snapshot.pullRequest.number, findings?.findings ?? []),
         usage: assessment.value.usage,
     });
     if (checkId === null) {
@@ -210,7 +225,7 @@ async function reviewLocked(request: ReviewRequest, services: ReviewServices, sn
     if (earlyEnd !== null) {
         return earlyEnd;
     }
-    request.onStart?.();
+    request.onStart?.(snapshot.pullRequest.headCommitId);
     return reviewSnapshot(request, services, snapshot);
 }
 
@@ -238,9 +253,10 @@ async function attemptReview(request: ReviewRequest, services: ReviewServices): 
  * a check that an earlier review left unfinished on its head commit fails. A dry run reviews a
  * closed pull request too. An error, timeout, overload or plan limit never passes the check. After
  * three failed attempts, exceptions included, or twelve overloads at a head commit, a review says
- * that it could not finish, and polls stop there. An exception goes on to the caller. A start that needs no review takes no lock. Every other one holds
- * the lock of its own head commit, and writes nothing when it cannot take it. No later start
- * replaces an accepted check or repeats a finished review.
+ * that it could not finish, and polls stop there. An exception goes on to the caller. A start that
+ * needs no review takes no lock. Every other one holds the lock of its own head commit, and writes
+ * nothing when it cannot take it. No later start replaces an accepted check or repeats a finished
+ * review.
  * @param request The pull request, whether to post, whether a review is needed at all, and the lock.
  * @param services GitHub, the job folder opener, Claude, the ledger, the clock and the logger.
  * @returns How the review ended.

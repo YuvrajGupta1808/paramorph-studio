@@ -1,15 +1,16 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import type { ReviewFindings } from "../../../../models/finding.ts";
 import { decideReview } from "../../../../services/review/decideReview.ts";
 import { writeFinding } from "../../../../services/review/findingText.ts";
+import { placeFindings } from "../../../../services/review/placeFindings.ts";
 import { buildReviewReport } from "../../../../services/review/reviewReport.ts";
 import { toInlineCode } from "../../../../utils/markdownText.ts";
-import { aFinding, aUsage, BASE_COMMIT, HEAD_COMMIT, TEST_PRIVATE_KEY_PEM } from "../../../fakes/builders.ts";
+import { aFinding, aPullRequestFile, aUsage, BASE_COMMIT, HEAD_COMMIT, TEST_PRIVATE_KEY_PEM } from "../../../fakes/builders.ts";
 
 function reportWith(issue: string) {
     const findings = { findings: [aFinding({ severity: "suggestion" }), aFinding({ issue }), aFinding({ severity: "critical" })], notJudged: [{ file: "docs/logo.png", reason: "binary" }] };
-    const decision = decideReview({ changedLineCount: 10, exemption: null, findings: findings.findings, notJudged: findings.notJudged, pipelineState: "passed", protectedPaths: [] });
-    return buildReviewReport({ baseBranch: "develop", baseCommitId: BASE_COMMIT, decision, findings, headCommitId: HEAD_COMMIT, usage: aUsage() });
+    return reportFor([], findings);
 }
 
 test("the report lists critical findings, warnings, suggestions and what was not judged, in that order", () => {
@@ -25,14 +26,20 @@ test("a severity without findings gets no heading", () => {
     assert.deepEqual(report.body.match(/^### .*$/gm), ["### Warnings"]);
 });
 
-test("a finding stands under its file and line, under its file alone, or under words for the whole change", () => {
+test("findings without a line in the diff come after the others, each under its place", () => {
     const findings = [aFinding({ title: "First" }), aFinding({ line: null, title: "Second" }), aFinding({ file: null, line: null, title: "Third" })];
 
     const report = reportFor([], { findings, notJudged: [] });
 
     const warnings = report.body.slice(report.body.indexOf("### Warnings"), report.body.indexOf("<sub>")).trim();
     const texts = findings.map(writeFinding);
-    assert.equal(warnings, `### Warnings\n\n${toInlineCode("src/volume.ts:3")}\n\n${texts[0]}\n\n${toInlineCode("src/volume.ts")}\n\n${texts[1]}\n\nThe change\n\n${texts[2]}`);
+    assert.equal(warnings, `### Warnings\n\n${toInlineCode("src/volume.ts:3")}\n\n${texts[0]}\n\nFindings without a line in the diff:\n\n${toInlineCode("src/volume.ts")}\n\n${texts[1]}\n\nThe change\n\n${texts[2]}`);
+});
+
+test("a severity whose findings all have a line in the diff has no part for the others", () => {
+    const report = reportFor([], { findings: [aFinding()], notJudged: [] });
+
+    assert.doesNotMatch(report.body, /without a line in the diff/);
 });
 
 test("the report masks a private key quoted in an issue", () => {
@@ -47,9 +54,9 @@ test("the report is cut to GitHub's size limit", () => {
     assert.ok(report.body.length < 65_535);
 });
 
-function reportFor(protectedPaths: string[], findings: Parameters<typeof buildReviewReport>[0]["findings"] = null, baseBranch = "develop") {
-    const decision = decideReview({ changedLineCount: 10, exemption: null, findings: findings?.findings ?? [], notJudged: findings?.notJudged ?? [], pipelineState: "passed", protectedPaths });
-    return buildReviewReport({ baseBranch, baseCommitId: BASE_COMMIT, decision, findings, headCommitId: HEAD_COMMIT, usage: null });
+function reportFor(protectedPaths: string[], findings: ReviewFindings = { findings: [], notJudged: [] }, baseBranch = "develop") {
+    const decision = decideReview({ changedLineCount: 10, exemption: null, findings: findings.findings, notJudged: findings.notJudged, pipelineState: "passed", protectedPaths });
+    return buildReviewReport({ baseBranch, baseCommitId: BASE_COMMIT, decision, headCommitId: HEAD_COMMIT, notJudged: findings.notJudged, placedFindings: placeFindings(findings.findings, [aPullRequestFile()]), usage: aUsage() });
 }
 
 const KEY_PEM = TEST_PRIVATE_KEY_PEM.trim();
@@ -91,7 +98,7 @@ test("a name with backticks, even 80 in a row, or a line break cannot hide the n
 
 test("finding names, texts and reasons cannot open HTML in the report", () => {
     const findings = {
-        findings: [aFinding({ file: "src/a<details>.ts", issue: "<!-- the rest is hidden", title: "<details><summary>x</summary>" }), findingAt("src/later.ts", "later issue")],
+        findings: [aFinding({ file: "src/a<details>.ts", fix: "<img src=x>", issue: "<!-- the rest is hidden", rule: "<details>", title: "<details><summary>x</summary>" }), findingAt("src/later.ts", "later issue")],
         notJudged: [{ file: "docs/b`c.md", reason: "<img src=x>" }],
     };
 
@@ -107,6 +114,12 @@ test("a link from brackets and emphasis in a reason come out as plain text", () 
     const report = reportFor([], { findings: [], notJudged: [{ file: "docs/logo.png", reason: "[x](y) *z*" }] });
 
     assert.ok(report.body.includes(`- ${toInlineCode("docs/logo.png")}: \\[x\\](y) \\*z\\*`));
+});
+
+test("each entry that was not judged stands on a line of its own", () => {
+    const report = reportFor([], { findings: [], notJudged: [{ file: null, reason: "first" }, { file: null, reason: "second" }] });
+
+    assert.ok(report.body.includes("### Not judged\n\n- The change: first\n- The change: second\n\n"));
 });
 
 test("a reason without a file stands behind fixed words, so it cannot open a heading", () => {

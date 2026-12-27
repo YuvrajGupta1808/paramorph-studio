@@ -3,6 +3,7 @@ import type { ReviewerSettings } from "../models/reviewerSettings.ts";
 import type { ReviewGateway } from "../models/reviewGateway.ts";
 import type { AppKeyStore } from "../services/install/keychain.ts";
 import type { LaunchAgentControl } from "../services/install/launchAgent.ts";
+import type { PollServices } from "../services/review/pollRepositories.ts";
 import type { ReviewServices } from "../services/review/reviewPullRequest.ts";
 import type { StateStore } from "../services/state/stateStore.ts";
 import type { Clock } from "../utils/clock.ts";
@@ -32,6 +33,8 @@ export interface CommandContext {
     logger: Logger;
     paths: ReviewerPaths;
     runProcess: ProcessRunner;
+    /** The wait between two rounds of a poll. */
+    sleep: PollServices["sleep"];
     /** The folder main.ts runs from: the repo's reviewer/ for setup, the installed copy otherwise. */
     sourceDirectory: string;
     stateStore: StateStore;

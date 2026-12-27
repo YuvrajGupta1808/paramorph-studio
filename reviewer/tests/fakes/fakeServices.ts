@@ -219,7 +219,7 @@ export function aReviewWorld(gateway: FakeGateway = new FakeGateway()): FakeRevi
 }
 
 /** A wait for a poll whose reviews all end by themselves, so that no round has to start by time. */
-const waitForever = () => new Promise(() => undefined);
+export const waitForever = () => new Promise(() => undefined);
 
 /**
  * Wires a poll over the world's repo.

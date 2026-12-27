@@ -10,8 +10,11 @@ export interface PooledPullRequest {
     name: string;
 }
 
-/** Does one review. It calls reportStart once it knows that the review is needed. */
-export type PooledReview = (reportStart: () => void) => Promise<void>;
+/**
+ * Does one review. It calls reportStart each time the review starts or starts again, once it is
+ * known to be needed, with the head commit it reviews: a push can make that newer than the listed one.
+ */
+export type PooledReview = (reportStart: (headCommitId: string) => void) => Promise<void>;
 
 // Measured on the owner's Mac: one Claude session uses 94 to 148 MB, so 12 use at most about 1.8 GB
 // of its 16 GB. A session mostly waits for Claude, so it uses little of the 10 cores.
@@ -29,7 +32,7 @@ export class ReviewPool<Candidate extends PooledPullRequest> {
     #clock: Clock;
     #endedAtMilliseconds = new Map<string, number>();
     #exceptionLog: ExceptionLog;
-    // The head commit whose review ended in an exception, by the pull request's name.
+    // The head commit whose review ended in an exception, by the pull request's name. The listed one when the review threw before any start.
     #failedHeads = new Map<string, string>();
     #nextEnd = Promise.withResolvers<void>();
     #reviewLimit: number;
@@ -105,17 +108,25 @@ export class ReviewPool<Candidate extends PooledPullRequest> {
         return this.#failedHeads.get(name) === headCommitId;
     }
 
-    async #run({ headCommitId, name }: PooledPullRequest, review: PooledReview, reportStart: () => void): Promise<void> {
+    // The review has just read this head commit, so it is newer than the list. A round that lists nothing, for example during a pause, still needs it.
+    #updateHead(name: string, headCommitId: string): void {
+        this.#candidates = this.#candidates.map((candidate) => (candidate.name === name ? { ...candidate, headCommitId } : candidate));
+    }
+
+    async #run({ headCommitId: listedHeadCommitId, name }: PooledPullRequest, review: PooledReview, reportStart: () => void): Promise<void> {
         let hasStarted = false;
+        let reviewedHeadCommitId = listedHeadCommitId;
         this.#failedHeads.delete(name);
         this.#runningNames.add(name);
         try {
-            await review(() => {
+            await review((headCommitId) => {
                 hasStarted = true;
+                reviewedHeadCommitId = headCommitId;
+                this.#updateHead(name, headCommitId);
                 reportStart();
             });
         } catch (error) {
-            this.#failedHeads.set(name, headCommitId);
+            this.#failedHeads.set(name, reviewedHeadCommitId);
             this.#exceptionLog.record(`${name}: the review`, error);
         }
         this.#runningNames.delete(name);

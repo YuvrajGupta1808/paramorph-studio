@@ -401,6 +401,15 @@ test("a round names the pull request it leaves out after an exception", async ()
     assert.equal(state.lastPollSummary, "polled every repo; left out after an exception: paramorph-core#1; reviews running: 1");
 });
 
+test("a round that starts another review still names the pull request it leaves out", async () => {
+    const { clock, open, state } = await startPollWithException();
+
+    open(3);
+    await clock.advance(ROUND_INTERVAL_MILLISECONDS);
+
+    assert.equal(state.lastPollSummary, "polled every repo; left out after an exception: paramorph-core#1; reviews running: 2");
+});
+
 test("a round does not name a pull request that was closed after an exception", async () => {
     const { clock, open, state } = await startPollWithException();
 
@@ -440,12 +449,58 @@ test("a round no longer names a pull request that is reviewed again", async () =
     assert.equal(state.lastPollSummary, "polled every repo; reviews running: 2");
 });
 
+/** @returns A poll at work on pull requests 1 and 2, after a push made the review of pull request 1 start again. */
+async function startPollWithPush() {
+    const world = await preparePoll([1, 2]);
+    await world.start();
+    world.open(1, { headCommitId: NEW_HEAD_COMMIT });
+    await world.claude.end(1);
+    return world;
+}
+
+test("a round names a pull request whose review ended in an exception after a push", async () => {
+    const { claude, state } = await startPollWithPush();
+
+    await claude.throwIn(1);
+
+    assert.equal(state.lastPollSummary, "polled every repo; left out after an exception: paramorph-core#1; reviews running: 1");
+});
+
+test("a paused round names a pull request whose review ended in an exception after a push", async () => {
+    const { claude, state } = await startPollWithPush();
+    state.paused = true;
+
+    await claude.throwIn(1);
+
+    assert.equal(state.lastPollSummary, "started nothing more: the reviewer is paused; left out after an exception: paramorph-core#1; reviews running: 1");
+});
+
+test("a pull request whose review ended in an exception after a push is not taken again at the pushed head", async () => {
+    const { claude, clock } = await startPollWithPush();
+    await claude.throwIn(1);
+
+    await clock.advance(ROUND_INTERVAL_MILLISECONDS);
+
+    assert.deepEqual(claude.runningNumbers, [2]);
+});
+
+test("a second push after the exception starts the review again", async () => {
+    const { claude, clock, open } = await startPollWithPush();
+    await claude.throwIn(1);
+
+    open(1, { headCommitId: commitIdOf(9) });
+    await clock.advance(ROUND_INTERVAL_MILLISECONDS);
+
+    assert.deepEqual(claude.runningNumbers, [2, 1]);
+});
+
 test("a poll still fails at its end when the review after an exception succeeds", async () => {
     const { claude, waitForEnd } = await startPollWithNewHead();
 
     await claude.endAll();
+    const { hasFailed } = await waitForEnd();
 
-    assert.deepEqual(await waitForEnd(), { hasFailed: true, summary: "polled every repo; reviews running: 0" });
+    assert.equal(hasFailed, true);
 });
 
 test("a poll fails at its end when a review ended in an exception", async () => {
@@ -456,6 +511,34 @@ test("a poll fails at its end when a review ended in an exception", async () => 
     const { hasFailed } = await waitForEnd();
 
     assert.equal(hasFailed, true);
+});
+
+const FAILED_POLL_SUMMARY = "polled every repo; an exception was logged earlier in this poll; reviews running: 0";
+
+test("a poll says at its end that an exception was logged earlier", async () => {
+    const { claude, waitForEnd } = await startPollWithNewHead();
+
+    await claude.endAll();
+    const { summary } = await waitForEnd();
+
+    assert.equal(summary, FAILED_POLL_SUMMARY);
+});
+
+test("the last round of a poll records that an exception was logged earlier", async () => {
+    const { claude, state } = await startPollWithNewHead();
+
+    await claude.endAll();
+
+    assert.equal(state.lastPollSummary, FAILED_POLL_SUMMARY);
+});
+
+test("a poll whose only record throws says so at its end", async () => {
+    const { start } = await preparePoll([], { recordRound: () => Promise.reject(new Error("a bug")) });
+
+    const { waitForEnd } = await start();
+    const { summary } = await waitForEnd();
+
+    assert.equal(summary, FAILED_POLL_SUMMARY);
 });
 
 test("a review that ends in an exception is logged under its pull request's name", async () => {
@@ -568,8 +651,9 @@ test("a poll whose round threw fails at its end", async () => {
 
     await claude.end(1);
     await claude.end(2);
+    const { hasFailed } = await waitForEnd();
 
-    assert.deepEqual(await waitForEnd(), { hasFailed: true, summary: "polled every repo; reviews running: 0" });
+    assert.equal(hasFailed, true);
 });
 
 /** @returns A poll at work on pull request 1, in which every record of a round throws. */
@@ -592,8 +676,9 @@ test("a poll whose record throws fails at its end", async () => {
     const { claude, waitForEnd } = await startPollThatThrowsInRecord();
 
     await claude.end(1);
+    const { hasFailed } = await waitForEnd();
 
-    assert.deepEqual(await waitForEnd(), { hasFailed: true, summary: "polled every repo; reviews running: 0" });
+    assert.equal(hasFailed, true);
 });
 
 test("two reviews that end together both clear their failed attempts in the real state", async (t) => {

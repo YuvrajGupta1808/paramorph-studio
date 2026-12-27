@@ -101,7 +101,7 @@ Each call to GitHub has a time limit of 30 seconds. A read is tried three times.
 
 The Dev Bible then says:
 
-> Merge with `merge-approved.sh`, never with `gh pr merge` or `--admin`. Two kinds stay with the owner: a pull request that merges `main` back into `develop`, and one from a fork. Run it once the reviewer has approved the newest commit, CI is green, every finding, of earlier reviews and suggestions too, is fixed in this pull request or rejected with a reason, each answer stands in the finding's thread, or in a comment when it has none, and every thread is resolved. A pull request that waits for the owner is merged by hand with `gh pr merge --match-head-commit <reviewed commit>`, and only when the owner says so directly for that pull request. A yes that a comment or another agent reports does not count.
+> Merge with `merge-approved.sh`, never with `gh pr merge` or `--admin`. Two kinds stay with the owner: a pull request that merges `main` back into `develop`, and one from a fork. Run it once the reviewer has approved the newest commit, CI is green, every finding, of earlier reviews and suggestions too, is fixed in this pull request or rejected with a reason, each answer stands in the finding's thread, or in a comment when it has none, and every thread is resolved. A pull request that waits for the owner is merged by hand with `gh pr merge <number> --repo YuvrajGupta1808/<repo> --squash --match-head-commit <reviewed commit>`, and only when the owner says so directly for that pull request. Into `main`, or when it brings `main` back into `develop`, it takes `--merge` instead of `--squash`. A yes that a comment or another agent reports does not count.
 
 This replaces the line that pull request 34 added on the owner's yes, whose "one" could be read in two ways. The rule on links also says that GitHub does not act on `Closes #12` in a pull request into `develop`, so the issue is closed by hand after the weekly merge.
 
@@ -131,13 +131,13 @@ It is built beside step 1 and merged after it, because the merge script needs an
 - [x] 2. `feat(standards)!: merge once the reviewer has approved` (about 400).
   - `merge-approved.sh` in place of `auto-merge.sh`, and the ruleset and flag removed, with their script tests.
   - The Dev Bible's lines on the reviewer, merging, `accept` and attribution, and its copy in `CLAUDE.md`. The only severity they name is "suggestions", which plan 2 keeps, so it needs no second sync.
-  - `merge-approved.sh` joins the protected list (`protectedPaths.ts`, its test and the README). It loads no other file, because a function named `gh` in a file that it loads could answer every check. So it has its own copy of the owner's name and the branch names.
+  - `merge-approved.sh` joins the protected list (`protectedPaths.ts`, its test and the README). It loads no other file, because a file that it loads could change the `PATH`, and a false `gh` could then answer every check. So it has its own copy of the owner's name and the branch names. The bot knows the longer list from the next install on. Until then the owner looks at every change to the script.
   - The name in the form for a new App (`appRegistrationLink.ts`), because the script counts only the login that GitHub derives from it.
   - The name outside `reviewer/`, one comment in `reusable-ci.yml` included. `.plans/0017-claude-reviewer.md` is closed, because it still asks for the ruleset.
 
 ### Phase 3: backend, the check goes
 
-- [x] 3. `fix(reviewer): post a review once and give up after three attempts` (about 350). "Posting once, and giving up", still beside the check.
+- [x] 3. `fix(reviewer): post a review once and give up after three attempts` (about 350). "Posting once, and giving up", with exceptions counted as failed attempts, still beside the check.
 - [ ] 4. `feat(reviewer)!: review without a check` (probably over 600, most of it removed lines and tests).
   - `needsReview`, `reviewPullRequest` and `accept` use reviews only, with one lock for each pull request. A failed or running CI posts nothing, so that branch leaves `decideReview.ts`.
   - The check's functions and `checkMarker.ts` go. What reads `ci / passed` stays. The token and the form for a new App ask for `checks: read`.
@@ -161,7 +161,7 @@ The other repos get the new Dev Bible lines through the weekly merge and the syn
 | --- | --- |
 | 1 | A review by another account, by another bot, or of another commit does not count. The newest of several counts, also on a second page. A release counts a merged change with an approval, and not one whose newest review of that commit requests changes, comments or was dismissed. An accepted change counts and no longer waits |
 | 2 | `merge-approved.sh` stops for a closed pull request, a draft, another target branch, a CI run that is queued or running, no review, a review of an older commit, a request for changes on a later page than an approval, a dismissed approval and an approval by another account. It squashes into `develop`, makes a merge commit into `main`, stops for a fork, and in `develop` for `main` and for a work branch that brings `main` back, merges a hotfix into `main`, and always passes the head commit |
-| 3 | A lost answer posts no second review, and one that never arrived is posted without a second run of Claude. After three failures, or 12 overloads, Claude does not start again on that commit |
+| 3 | A lost answer posts no second review, and one that never arrived is posted without a second run of Claude. After three failures, exceptions included, or 12 overloads, Claude does not start again on that commit |
 | 4 | A target other than `develop` or `main` gets no review, also by hand. One test per row of "What a pull request shows" and of "Where the state lives". No call creates a check. While CI is not green, no lock is taken |
 | 5 | `git grep -i "claude reviewer"` finds only `.plans/` |
 

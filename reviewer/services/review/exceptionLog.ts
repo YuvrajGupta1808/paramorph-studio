@@ -1,5 +1,6 @@
 import type { Logger } from "../../utils/logger.ts";
 import { maskSecrets, maskSecretsInName } from "../../utils/maskSecrets.ts";
+import { toPrintableLine } from "../../utils/printableText.ts";
 
 // How V8 names the reviewer's own files in a stack.
 const REVIEWER_URL = new URL("../../", import.meta.url).href;
@@ -21,8 +22,7 @@ function describeException(exception: unknown): string {
     }
     const frame = findRevealingFrame(exception.stack ?? "");
     const message = maskSecrets(exception.message);
-    const description = frame === undefined ? message : `${message} (${maskSecretsInName(frame)})`;
-    return description.replaceAll(/\s*\n\s*/g, " ");
+    return toPrintableLine(frame === undefined ? message : `${message} (${maskSecretsInName(frame)})`);
 }
 
 /** Records the exceptions that a poll survives. Each one is a bug. */

@@ -315,7 +315,8 @@ test("a poll asks again under the head commit's lock whether a review is needed"
 
     await poll(world, IDLE_STATE, lockCommit);
 
-    assert.deepEqual([...events.slice(0, 3), events.at(-1)], ["read the check", `take ${HEAD_COMMIT}`, "read the check", `release ${HEAD_COMMIT}`]);
+    // The review itself reads the check once more before it opens its own.
+    assert.deepEqual(events, ["read the check", `take ${HEAD_COMMIT}`, "read the check", "read the check", `release ${HEAD_COMMIT}`]);
 });
 
 test("a commit the owner accepts just before a poll takes its lock is not reviewed", async () => {
