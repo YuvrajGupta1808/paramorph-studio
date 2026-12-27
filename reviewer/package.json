@@ -7,7 +7,7 @@
   "private": true,
   "scripts": {
     "dry-runs": "node tests/integration/dryRuns.ts",
-    "test": "node --test --test-force-exit --test-timeout=30000 \"tests/unit/**/*.test.ts\""
+    "test": "node --import ./tests/fileTimeLimit.ts --test --test-timeout=30000 \"tests/unit/**/*.test.ts\""
   },
   "type": "module",
   "version": "0.0.0"
