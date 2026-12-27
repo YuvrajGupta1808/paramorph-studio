@@ -1,4 +1,4 @@
-// Claude reviewer's entry point. It only wires the parts together; see README.md.
+// Paramorph Code Reviewer's entry point. It only wires the parts together; see README.md.
 import { randomBytes } from "node:crypto";
 import { homedir, tmpdir, uptime } from "node:os";
 import { setTimeout as sleep } from "node:timers/promises";
@@ -36,7 +36,7 @@ const KEYCHAIN_ENVIRONMENT_NAMES: readonly string[] = ["HOME", "LOGNAME", "USER"
 
 const userId = process.getuid?.();
 if (userId === undefined) {
-    throw new Error("Claude reviewer runs on macOS only");
+    throw new Error("Paramorph Code Reviewer runs on macOS only");
 }
 const paths = reviewerPathsFor(homedir());
 const logger = createStandardErrorLogger(() => systemClock.now());

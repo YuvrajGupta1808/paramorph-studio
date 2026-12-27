@@ -9,7 +9,7 @@
 
 The bot reviews like a person. It approves, requests changes or comments, and posts no check. The checks on a pull request are CI alone, so they turn green when CI passes. A pull request goes forward once the bot has approved its newest commit. People see one name everywhere: Paramorph Code Reviewer.
 
-Today the bot posts a check, "Claude reviewer", beside its review. That check stays yellow while CI runs and turns red or yellow for reasons that have nothing to do with CI.
+Today the bot posts a check beside its review. That check stays yellow while CI runs and turns red or yellow for reasons that have nothing to do with CI.
 
 ## Out of scope
 
@@ -24,7 +24,7 @@ GitHub does not count the App's approval as a required one. On 2026-12-26, Graph
 
 No repo requires the bot's check today either: every repo has only the rulesets `develop`, `main` and `release-tags`, and they require `ci / passed` and resolved threads. Removing the check takes no protection away.
 
-So the merge script checks the approval, not GitHub. GitHub could check it only if the App could write to code. This plan does not do that: the App reads text from strangers, and read access limits the harm.
+So the merge script checks the approval, not GitHub. GitHub could check it only if the App could write to code. This plan does not do that: the App reads text from strangers, and read access limits the harm. The owner asked on 2026-12-27 for a ruleset that requires the approval. That needs write access for the App, which only the owner can give, so it is decided apart from this plan.
 
 ## Before this plan
 
@@ -34,7 +34,7 @@ So the merge script checks the approval, not GitHub. GitHub could check it only 
 - The rest of the parallel reviews before this plan's step 4: up to 12 reviews at once, together with the question before the lock, as one pull request. The owner asked for it early on 2026-12-26, so that reviews never become the bottleneck. The 12 is a constant and not a setting, because one Mac runs the reviewer.
 - Pull request 39, which tries a review again when Claude is overloaded. An overload does not count as a failed attempt. It has its own count for each head commit, with a limit of 12, so an overload that never ends does not start reviews for ever.
 
-The bot on the owner's Mac gets the version on `develop` as soon as the parallel reviews are in it, and again after step 4. The owner decided that on 2026-12-26, so that reviews show the new severities early. There is never a version in use that reviews one pull request at a time. Every version installed is exactly `develop`.
+The bot on the owner's Mac gets the version on `develop` as soon as the parallel reviews are in it, and again after step 4. In between it gets the versions that plan 2's "Rollout" names. The owner decided that on 2026-12-26, so that reviews show the new severities early. There is never a version in use that reviews one pull request at a time. Every version installed is exactly `develop`.
 
 ## Approach
 
@@ -47,8 +47,8 @@ All paths are under `reviewer/` unless they start with another top-level folder.
 | CI runs or failed | CI's own checks. The bot posts nothing |
 | Nothing blocks | An approving review |
 | Something blocks | A review that requests changes |
-| Only the owner can decide | A review that comments, headed "Waiting for the owner", with the reasons |
-| Three attempts failed, or the 12th overload on one commit | A review that comments, headed "The review could not finish". The log has the error |
+| Only the owner can decide | A review that comments, headed "waiting for the owner", with the reasons |
+| Three attempts failed, or the 12th overload on one commit | A review that comments, headed "the review could not finish". The log has the error |
 | Claude's plan limit is reached, Claude is overloaded, or the pull request was closed meanwhile | Nothing. The log shows it |
 
 After a new push, GitHub goes on showing the old approval. It stands for the old commit only: the merge script and the release rule compare commits.
@@ -63,7 +63,7 @@ The App's own reviews replace the check as the record. GitHub gives each review 
 | Question | Answer |
 | --- | --- |
 | Does a pull request need a review? | Yes, when the App has none of its head commit. A moved target branch starts none and restarts none. `review <repo> <number>` repeats one by hand, for example after an answer that rejects a finding |
-| Does it wait for the owner? | The newest App review of its head has the state `COMMENTED`. `waiting` and `accept` print its heading, read from the text, so "The review could not finish" is told apart |
+| Does it wait for the owner? | The newest App review of its head has the state `COMMENTED`. `waiting` and `accept` print its heading, read from the text, so "the review could not finish" is told apart |
 | Did a merged pull request pass? | The newest App review of its last head commit has the state `APPROVED` |
 
 - `needsReview` runs before the lock and reads CI first. While `ci / passed` is not green, it takes no lock and writes no log line. The parallel reviews already bring the question before the lock. `review` by hand then says that CI is not green.
@@ -76,14 +76,14 @@ If the reviews cannot be read, nothing is posted and nothing passes, as today.
 ### Posting once, and giving up
 
 - Posting a review is sent once, without the client's automatic repeat, which becomes a choice per request. The reviewer notes the ID of the newest App review before posting. If the answer is lost, it reads the reviews at once and posts again only when none is newer.
-- After three failed attempts on a head commit, a poll no longer starts Claude for it. It only tries to post "The review could not finish". The ledger gets a way to read the count. The count belongs to the head commit alone, starts once CI is known to be green, and a count that cannot be written ends the review, as today. An exception counts as a failed attempt too, so after the third one polls no longer start Claude for that head commit.
+- After three failed attempts on a head commit, a poll no longer starts Claude for it. It only tries to post "the review could not finish". The ledger gets a way to read the count. The count belongs to the head commit alone, starts once CI is known to be green, and a count that cannot be written ends the review, as today. An exception counts as a failed attempt too, so after the third one polls no longer start Claude for that head commit.
 
 ### The owner's part
 
 GitHub does not let the author of a pull request approve it, and agents open pull requests from the owner's account. For one that waits for the owner, there are two ways:
 
 - He merges it, or tells an agent in his own words to merge it. Open threads have to be resolved first.
-- He runs `accept` in a terminal. It no longer warns about auto-merge, which nothing uses, and a moved target tip no longer stops it. The App then posts an approving review, "Accepted by the owner", for this commit. This way counts later as passed work in the merge to `main`. Agents still never run it.
+- He runs `accept` in a terminal. It no longer warns about auto-merge, which nothing uses, and a moved target tip no longer stops it. The App then posts an approving review, "accepted by the owner", for this commit. This way counts later as passed work in the merge to `main`. Agents still never run it.
 
 `review` by hand may be run by the owner or by the session that leads the work, for example after an answer that rejects a blocking finding. On a pull request from a fork, only the owner runs it, and only the owner merges it.
 
@@ -140,10 +140,12 @@ It is built beside step 1 and merged after it, because the merge script needs an
 - [ ] 3. `fix(reviewer): post a review once and give up after three attempts` (about 350). "Posting once, and giving up", with exceptions counted as failed attempts, still beside the check.
 - [ ] 4. `feat(reviewer)!: review without a check` (probably over 600, most of it removed lines and tests).
   - `needsReview`, `reviewPullRequest` and `accept` use reviews only, with one lock for each pull request. A failed or running CI posts nothing, so that branch leaves `decideReview.ts`.
+  - That a moved target branch starts no new review comes earlier, as plan 2's step 15.
   - The check's functions and `checkMarker.ts` go. What reads `ci / passed` stays. The token and the form for a new App ask for `checks: read`.
   - `dryRuns.ts` and `reviewCommand.ts` print the decision without a check's result.
-  - The new name in the review's heading, and the README's text on the check.
-- [ ] 5. `refactor(reviewer): use one name for the reviewer` (about 200). The new name in the rest of `reviewer/`, its README included. It moves this plan to the archive.
+  - Two reasons in `decideReview.ts` that no review shows any more go, with their test assertions: "Critical findings and warnings request changes." and "No critical findings and no warnings, and nothing needs the owner."
+  - The new name in `acceptPullRequest.ts`, and the README's text on the check.
+- [x] 5. Since 2026-12-27 plan 2's step 5 brings the new name to everything else in `reviewer/`, and it comes before step 3, as plan 2's step 8 does. Step 4 also moves this plan to the archive.
 
 ### Phase 4: rollout on the owner's Mac
 
@@ -163,7 +165,7 @@ The other repos get the new Dev Bible lines through the weekly merge and the syn
 | 2 | `merge-approved.sh` stops for a closed pull request, a draft, another target branch, a CI run that is queued or running, no review, a review of an older commit, a request for changes on a later page than an approval, a dismissed approval and an approval by another account. It squashes into `develop`, makes a merge commit into `main`, stops for a fork, and in `develop` for `main` and for a work branch that brings `main` back, merges a hotfix into `main`, and always passes the head commit |
 | 3 | A lost answer posts no second review, and one that never arrived is posted without a second run of Claude. After three failures, exceptions included, or 12 overloads, Claude does not start again on that commit |
 | 4 | A target other than `develop` or `main` gets no review, also by hand. One test per row of "What a pull request shows" and of "Where the state lives". No call creates a check. While CI is not green, no lock is taken |
-| 5 | `git grep -i "claude reviewer"` finds only `.plans/` |
+| 4, for the name | `git grep -i "claude reviewer"` finds only `.plans/` and what reads the headings of reviews from before the rename |
 
 On GitHub: a pull request whose CI passed shows green checks only, and the bot's verdict stands under "Reviewers".
 

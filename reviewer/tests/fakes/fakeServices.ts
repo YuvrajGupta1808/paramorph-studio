@@ -66,18 +66,19 @@ export class FakeLedger implements ReviewLedger {
     limitedUntil: Date | null = null;
 
     async backOffUntil(until: Date): Promise<Result<void>> {
-        this.limitedUntil = until;
+        const isLater = this.limitedUntil === null || until > this.limitedUntil;
+        this.limitedUntil = isLater ? until : this.limitedUntil;
         return succeed(undefined);
     }
 
-    async clearAttempts(reviewKey: string): Promise<Result<void>> {
-        this.attempts.delete(reviewKey);
+    async clearFailures(failureKey: string): Promise<Result<void>> {
+        this.attempts.delete(failureKey);
         return succeed(undefined);
     }
 
-    async recordAttempt(reviewKey: string): Promise<Result<number>> {
-        const count = (this.attempts.get(reviewKey) ?? 0) + 1;
-        this.attempts.set(reviewKey, count);
+    async recordFailure(failureKey: string): Promise<Result<number>> {
+        const count = (this.attempts.get(failureKey) ?? 0) + 1;
+        this.attempts.set(failureKey, count);
         return succeed(count);
     }
 }
@@ -226,7 +227,7 @@ export const waitForever = () => new Promise(() => undefined);
 /**
  * Wires a poll over the world's repo.
  * @param world The fakes that the poll and its reviews use.
- * @param state What the poll reads as its state. A plan limit in the world's ledger comes first.
+ * @param state What the poll reads as its state. A wait for Claude in the world's ledger comes first.
  * @param overrides What a test sets differently.
  * @returns The poll's services. A poll that waits too often for its next round throws.
  */

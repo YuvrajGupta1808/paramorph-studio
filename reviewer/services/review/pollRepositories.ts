@@ -7,6 +7,7 @@ import type { Clock } from "../../utils/clock.ts";
 import { logUntakenLock } from "../../utils/fileLock.ts";
 import { type Logger, logIfFailed, withName } from "../../utils/logger.ts";
 import { fail, type Result, succeed } from "../../utils/result.ts";
+import { isWaitInForce } from "../state/isWaitInForce.ts";
 import { ExceptionLog } from "./exceptionLog.ts";
 import { needsReview } from "./needsReview.ts";
 import { type PooledPullRequest, type PooledReview, ReviewPool, ROUND_INTERVAL_MILLISECONDS } from "./reviewPool.ts";
@@ -112,8 +113,7 @@ async function readStopReason(services: PollServices): Promise<Result<string | n
     if (paused) {
         return succeed("the reviewer is paused");
     }
-    const isLimited = limitedUntil !== null && Date.parse(limitedUntil) > services.clock.now().getTime();
-    return succeed(isLimited ? `waiting for Claude's plan limit until ${limitedUntil}` : null);
+    return succeed(isWaitInForce(limitedUntil, services.clock.now()) ? `waiting for Claude until ${limitedUntil}` : null);
 }
 
 function allowsReviews(stopReason: Result<string | null>): boolean {
@@ -128,7 +128,7 @@ async function startReviews(services: PollServices, pool: ReviewPool<Candidate>)
     }
     pool.replaceCandidates(await listCandidates(services));
     for (const candidate of pool.selectStartable()) {
-        // A review that runs can reach the plan limit, and the owner can pause, at any moment.
+        // A review that runs can reach a limit of Claude's, and the owner can pause, at any moment.
         stopReason = await readStopReason(services);
         if (!allowsReviews(stopReason)) {
             return stopReason;
@@ -177,7 +177,7 @@ async function waitForNextRound(reviewEnd: Promise<void>, services: PollServices
 
 /**
  * Runs one poll: rounds that start reviews in every repo, until no review runs. A round starts
- * nothing while the reviewer is paused or waiting out a plan limit, or when the state cannot be read, and
+ * nothing while the reviewer is paused or waits for Claude, or when the state cannot be read, and
  * nothing more after an exception. Running reviews finish.
  * @param services GitHub per repo, the state, the lock of each head commit, the clock and the logger.
  * @returns What the last round did, and whether the poll failed.
