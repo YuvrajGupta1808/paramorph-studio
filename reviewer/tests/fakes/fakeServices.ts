@@ -1,3 +1,4 @@
+import { existsSync } from "node:fs";
 import { setImmediate } from "node:timers/promises";
 import type { ChangeSet } from "../../models/changeSet.ts";
 import type { ReviewFindings } from "../../models/finding.ts";
@@ -83,8 +84,22 @@ export class FakeLedger implements ReviewLedger {
     }
 }
 
-/** A wait that uses no time: it only lets other work run first. */
-const letOthersRun = () => setImmediate();
+/** A wait that only lets other work run first. For a lock that stays taken while the test waits. */
+export const letOthersRun: Sleep = () => setImmediate();
+
+/**
+ * Makes a wait without a timer that ends once nobody holds a lock. The number of tries to take a lock is limited, and its
+ * holder writes to a real disk, so a wait that ended sooner could use up all of them during one slow write.
+ * @param lockFile Where the lock lives.
+ * @returns The wait. It never ends while the lock stays taken.
+ */
+export function waitUntilFree(lockFile: string): Sleep {
+    return async () => {
+        while (existsSync(lockFile)) {
+            await setImmediate();
+        }
+    };
+}
 
 /** A clock stopped at one moment. */
 export const fixedClock: Clock = { now: () => new Date("2026-12-25T12:00:00Z") };
@@ -100,8 +115,14 @@ export function createFileLocker(logger: Logger): FileLocker {
 /** Takes a real lock file, for a test that reads no log. */
 export const takeFileLock: FileLocker = (lockFile) => createFileLocker(new RecordingLogger())(lockFile);
 
-/** @returns A store on a real file with a real lock. */
-export function aStateStore(stateFile: string, lockFile: string, sleep: Sleep = letOthersRun): StateStore {
+/**
+ * Opens a store on a real file with a real lock.
+ * @param stateFile Where the state lives.
+ * @param lockFile Where its lock lives.
+ * @param sleep Waits between two tries to take the lock.
+ * @returns The store.
+ */
+export function aStateStore(stateFile: string, lockFile: string, sleep: Sleep = waitUntilFree(lockFile)): StateStore {
     return new StateStore(stateFile, fixedClock, () => waitForFileLock(() => takeFileLock(lockFile), sleep));
 }
 
