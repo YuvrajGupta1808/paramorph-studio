@@ -179,7 +179,7 @@ On GitHub: a pull request whose CI passed shows green checks only, and the bot's
 
 - **An old CI run started again by hand** may use the target branch from before an edit and turn green again. Not tested. It takes someone with write access.
 - **A change that the owner accepted before step 1** has only a check. A release that holds one gets a normal review.
-- **An agent could merge without the approval.** That is so today: no repo requires the check. The Dev Bible and the script are the guard until the owner wants GitHub to enforce it.
+- **An agent could merge without the approval.** That is so today: no repo requires the check. The Dev Bible and the script are the guard until the App has write access and a ruleset requires the approval.
 - **A pull request that never gets green CI is never reviewed.** That is intended: CI shows what is wrong.
 
 ## Decisions

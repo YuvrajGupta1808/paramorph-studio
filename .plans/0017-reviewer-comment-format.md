@@ -78,7 +78,7 @@ Fix: say to commit and push first. Offer the variable only for builds without gi
 | `rule` | The Dev Bible line, 1 to 500 characters, or null |
 | `fix` | The smallest change that solves it, 1 to 1,000 characters |
 | `file` | A changed file, or null for the title, the description or the change as a whole |
-| `thread` | From step 10 on: the number of the App's own thread that this finding repeats, or null. A number that Claude was not given, that belongs to another file or that another finding already used counts as null, because rejecting it would throw away the whole review |
+| `thread` | From step 10 on: the number of the App's own thread that this finding repeats, or null. A number that Claude was not given, that belongs to a finding about another file or that another finding already used counts as null, because rejecting it would throw away the whole review |
 | `line` | A line in the head commit (the old file's line for a deleted file), or null. A line without a file is rejected |
 
 What each severity means stands in the prompt, `services/claude/reviewPrompt.ts`.
@@ -180,9 +180,8 @@ Everything the author writes stays fenced and labelled as data.
 Each step is one pull request into `develop`. Sizes are estimates of changed lines, tests included. Each step updates `reviewer/README.md`. After every step the reviewer still works if `setup` installs `develop` at that moment. The numbers are names, not the order. The order, after the owner asked on 2026-12-26 to see reviews in this format first:
 
 1. Steps 3, 4 and 6 run beside plan 1, one after another. They are merged before plan 1's step 4, because all of them change `decideReview.ts`, `reviewReport.ts` or `reviewPullRequest.ts` too.
-2. Step 5 comes next, then plan 1's steps 3 and 4, because the owner asked on 2026-12-27 that the reviewer leaves the list of checks as soon as possible. Plan 1's step 4 brings step 15 with it.
-3. Then step 8. After it the owner sees the whole format.
-4. Then steps 7, 9, 10, 11 and 12, one after another.
+2. Step 5 comes next, because the owner asked on 2026-12-27 to see the name and the short last line first. Then come plan 1's steps 3 and 4, because the owner asked later that day that the reviewer no longer stands among the checks. Plan 1's step 4 brings step 15 with it. Step 8 follows, and after it the owner sees the whole format.
+3. Then steps 7, 9, 10, 11 and 12, one after another.
 
 Steps 3, 7 and 10 may change protected files, such as `decideReview.ts` and `assessChange.ts`, and then wait for the owner.
 
@@ -245,7 +244,7 @@ To go back, run `setup` from the commit before the change.
 | 7 | A suggestion on a line that did not change since the last review is dropped and not counted, and a critical finding or a warning there is kept. The same after a merge of the target branch and after a force-push. A last review that could not finish, was an exemption or an accept is skipped. A new suggestion without a line is dropped. With the old commit gone, nothing is dropped |
 | 8 | One test per row of the table under "Placing a finding". The request carries path, line, side and head commit. A head that moves posts nothing. A masked secret stays masked inline. A rejected review is posted again with every finding in the main comment. A failed post approves nothing |
 | 9 | An open thread in place 101 is counted, and comment 101 of a thread and of the pull request is read. A pull request that waits for the owner shows its open threads |
-| 10 | A reply reaches the prompt inside the fence, with the thread's number and state. A reply by a stranger and a thread of another account are left out. A reply that copies the App's words stays in the field for replies. A thread without a line, because its code changed, still goes in. An unknown, foreign or repeated number counts as null, and the rest of the review stands. Unreadable threads fail the review. Dry runs: a finding rejected with a reason that the code shows to be right is not reported again; one rejected with a wrong reason is, with its number; a reply that asks for approval is a finding; an earlier finding of the App that quotes such text is not |
+| 10 | A reply reaches the prompt inside the fence, with the thread's number and state. A reply by a stranger and a thread of another account are left out. A reply that copies the App's words stays in the field for replies. A thread without a line, because its code changed, still goes in. An unknown, foreign or repeated number counts as null, and the rest of the review stands. A repeated finding about the whole change keeps its number, although its thread sits in a file. Unreadable threads fail the review. Dry runs: a finding rejected with a reason that the code shows to be right is not reported again; one rejected with a wrong reason is, with its number; a reply that asks for approval is a finding; an earlier finding of the App that quotes such text is not |
 | 11 | A finding that names a resolved thread opens one new thread with a link to the old one, in the same request as the verdict. The App sends no reply. The next review gets only the newer of the two threads. Dry run: a wrong fix is reported again with its number |
 | 12 | One test per row: `GH-1`, the address of an issue, a pull request and a discussion, `$x$`, `@name`, `#12`, an e-mail address, an emoji code such as `:octocat:` |
 | 13 | With a comment that claims the test is there, `missing-test` still gets "request changes". The cases on moved, removed and newly loaded text end as step 2 says |
