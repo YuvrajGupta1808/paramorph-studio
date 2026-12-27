@@ -161,6 +161,8 @@ Setup installs the command `claude-reviewer`, which runs the installed copy from
 
 `<repo>` is a GitHub name such as `paramorph-core`, a folder name such as `core`, or `studio`. Only one poll runs at a time. `review` and `accept` work beside it, but never on a pull request that another run is working on. Each pull request has its own lock.
 
+A command refuses an argument that it does not know, such as a mistyped `--dry-run`. It then prints its usage and does nothing.
+
 ## Files on the Mac
 
 | Path | Holds |

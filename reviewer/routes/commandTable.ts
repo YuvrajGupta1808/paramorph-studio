@@ -28,13 +28,19 @@ function usageText(): string {
  * Runs the command named first on the command line.
  * @param commandLine The arguments after the program's name.
  * @param context What commands can use.
- * @returns The exit code.
+ * @returns The exit code. An unknown command, or an argument for a command that takes none, runs nothing and gives the usage code.
  */
 export async function runCommand(commandLine: readonly string[], context: CommandContext): Promise<number> {
     const [name = "", ...commandArguments] = commandLine;
     const command = Object.hasOwn(COMMANDS, name) ? COMMANDS[name] : undefined;
     if (command === undefined) {
         context.terminal.print(usageText());
+        return EXIT_CODES.usage;
+    }
+    // A usage that is only the name says that the command takes no arguments. The others check their own.
+    const [unknownArgument] = commandArguments;
+    if (command.usage === name && unknownArgument !== undefined) {
+        context.terminal.print(`unknown argument '${unknownArgument}'. Usage: ${command.usage}`);
         return EXIT_CODES.usage;
     }
     return command.run(commandArguments, context);
