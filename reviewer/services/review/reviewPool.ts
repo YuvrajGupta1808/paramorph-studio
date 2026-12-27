@@ -62,7 +62,7 @@ export class ReviewPool {
 
     /**
      * @param clock Tells when a review ended.
-     * @param logger Records a review that threw.
+     * @param logger Records each exception.
      * @param reviewLimit How many reviews may run at the same time.
      */
     constructor(clock: Clock, logger: Logger, reviewLimit: number = DEFAULT_REVIEW_LIMIT) {
@@ -71,7 +71,7 @@ export class ReviewPool {
         this.#reviewLimit = reviewLimit;
     }
 
-    /** True when a review ended in an exception, which is a bug. */
+    /** True when a review or a part of a round ended in an exception, which is a bug. */
     get hasFailed(): boolean {
         return this.#hasFailed;
     }
@@ -94,6 +94,16 @@ export class ReviewPool {
     /** How many reviews run now. */
     get runningCount(): number {
         return this.#runningNames.size;
+    }
+
+    /**
+     * Logs an exception with its place in the code, and sets hasFailed.
+     * @param event What ended, for example "the start of reviews".
+     * @param exception What was thrown.
+     */
+    recordException(event: string, exception: unknown): void {
+        this.#hasFailed = true;
+        this.#logger.error(`${event} ended in an exception: ${describeException(exception)}`);
     }
 
     /**
@@ -135,8 +145,7 @@ export class ReviewPool {
             });
         } catch (error) {
             this.#failedHeads.set(name, headCommitId);
-            this.#hasFailed = true;
-            this.#logger.error(`${name}: the review ended in an exception: ${describeException(error)}`);
+            this.recordException(`${name}: the review`, error);
         }
         this.#runningNames.delete(name);
         if (hasStarted) {
