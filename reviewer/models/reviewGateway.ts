@@ -3,6 +3,7 @@ import type { PostedReview } from "./postedReview.ts";
 import type { PullRequest, PullRequestComment, PullRequestFile } from "./pullRequest.ts";
 import type { RepositoryIdentity } from "./repositoryIdentity.ts";
 import type { PipelineState, ReviewEvent } from "./reviewDecision.ts";
+import type { ReviewThread } from "./reviewThread.ts";
 
 /** A line of the diff that a comment can stand on. */
 export interface CommentPlace {
@@ -37,15 +38,16 @@ export interface FetchSource {
  * with a token limited to that repo; tests pass a fake.
  */
 export interface ReviewGateway {
-    /** Counts the review threads that are still open. A merge waits while any is open. */
-    countOpenThreads(pullRequestNumber: number): Promise<Result<number>>;
     /** True when a merged pull request into the integration branch brought this commit, and the reviewer approved its last head commit. */
     isCommitFromPassedPullRequest(commitId: string): Promise<Result<boolean>>;
     listChangedFiles(pullRequestNumber: number): Promise<Result<PullRequestFile[]>>;
+    /** Every comment in the pull request's conversation, oldest first. Those in review threads are not among them. */
     listComments(pullRequestNumber: number): Promise<Result<PullRequestComment[]>>;
     /** Every commit of a pull request, or null when GitHub cannot list them all. */
     listCommitIds(pullRequestNumber: number): Promise<Result<string[] | null>>;
     listOpenPullRequests(): Promise<Result<PullRequest[]>>;
+    /** Every review thread with every comment in it, resolved ones too. */
+    listReviewThreads(pullRequestNumber: number): Promise<Result<ReviewThread[]>>;
     /**
      * Posts one review. When GitHub's answer is lost, it waits, reads the reviews and posts again only when the first is not
      * there. A first one that arrives still later leaves two. It deletes the App's own drafts on the pull request before each
