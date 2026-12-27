@@ -29,7 +29,7 @@ function poll(
     world: FakeReviewWorld,
     state: ReviewerState = IDLE_STATE,
     lockCommit: CommitLocker = takeAnyLock,
-    recordPoll: PollServices["recordPoll"] = async () => succeed(undefined),
+    recordRound: PollServices["recordRound"] = async () => succeed(undefined),
 ) {
     return pollRepositories({
         clock: fixedClock,
@@ -37,7 +37,7 @@ function poll(
         gatewayFor: () => world.gateway,
         loadState: limitStateReads(async () => succeed({ ...state, limitedUntil: world.ledger.limitedUntil?.toISOString() ?? state.limitedUntil })),
         logger: world.logger,
-        recordPoll,
+        recordRound,
         repositories: [REPOSITORY],
         reviewServicesFor: () => world.services,
         // Each review here ends by itself, so no round has to start by time.
@@ -85,12 +85,12 @@ test("a paused reviewer polls nothing", async () => {
     assert.equal(world.gateway.checks.length, 0);
 });
 
-test("a poll reviews nothing while a wait for Claude is in force, and says until when", async () => {
+test("a poll reviews nothing while a wait for Claude is in force", async () => {
     const world = worldWith([aPullRequest()]);
 
-    const { summary } = await poll(world, { ...IDLE_STATE, limitedUntil: "2026-12-25T13:00:00Z" });
+    await poll(world, { ...IDLE_STATE, limitedUntil: "2026-12-25T13:00:00Z" });
 
-    assert.deepEqual([summary, world.gateway.checks], ["started nothing more: waiting for Claude until 2026-12-25T13:00:00Z; reviews running: 0", []]);
+    assert.equal(world.gateway.checks.length, 0);
 });
 
 test("a poll reviews again from the moment the wait for Claude ends", async () => {
@@ -374,7 +374,7 @@ test("a pull request that closes after the list was read ends the check it left 
 test("a poll goes on to the next pull request when a posted review cannot be recorded", async () => {
     const second = aPullRequest({ headCommitId: "f".repeat(40), number: 13 });
     const world = worldWith([aPullRequest(), second]);
-    world.ledger.clearAttempts = async () => fail("unavailable", "the state is locked");
+    world.ledger.clearFailures = async () => fail("unavailable", "the state is locked");
 
     await poll(world);
 

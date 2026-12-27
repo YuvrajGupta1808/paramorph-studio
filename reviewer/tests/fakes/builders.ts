@@ -72,6 +72,11 @@ export function aChangeSet(overrides: Partial<ChangeSet> = {}): ChangeSet {
     };
 }
 
+/** @returns The error that Node throws when the disk refuses a call, for example with ENOSPC. */
+export function aDiskError(code: string): Error {
+    return Object.assign(new Error(code), { code, syscall: "mkdir" });
+}
+
 /** @returns A warning about src/volume.ts. */
 export function aFinding(overrides: Partial<Finding> = {}): Finding {
     return { evidence: "return width * depth;", file: "src/volume.ts", line: 3, rule: "Every behaviour change ships with a test.", severity: "warning", ...overrides };

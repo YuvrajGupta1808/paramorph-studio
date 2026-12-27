@@ -98,14 +98,14 @@ export class StateStore implements ReviewLedger {
         return this.#save((state) => (isWaitInForce(state.limitedUntil, until) ? state : { ...state, limitedUntil: until.toISOString() }));
     }
 
-    clearAttempts(failureKey: string): Promise<Result<void>> {
+    clearFailures(failureKey: string): Promise<Result<void>> {
         return this.#save((state) => {
             const { [failureKey]: _cleared, ...attempts } = state.attempts;
             return { ...state, attempts };
         });
     }
 
-    async recordAttempt(failureKey: string): Promise<Result<number>> {
+    async recordFailure(failureKey: string): Promise<Result<number>> {
         const state = await this.update((current) => ({
             ...current,
             attempts: { ...current.attempts, [failureKey]: (current.attempts[failureKey] ?? 0) + 1 },
@@ -115,10 +115,10 @@ export class StateStore implements ReviewLedger {
 
     /**
      * Records one round of a poll.
-     * @param summary One line on what the round did and how many reviews run.
+     * @param summary One line on what the round did, what it left out and how many reviews run.
      * @returns Success, or update's failure.
      */
-    recordPoll(summary: string): Promise<Result<void>> {
+    recordRound(summary: string): Promise<Result<void>> {
         return this.#save((state) => ({ ...state, lastPollFinishedAt: this.#clock.now().toISOString(), lastPollSummary: summary }));
     }
 

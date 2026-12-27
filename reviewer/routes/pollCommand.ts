@@ -13,7 +13,7 @@ async function runPoll(context: CommandContext, { gatewayFor, reviewServicesFor 
         gatewayFor,
         loadState: () => context.stateStore.load(),
         logger: context.logger,
-        recordPoll: (text) => context.stateStore.recordPoll(text),
+        recordRound: (summary) => context.stateStore.recordRound(summary),
         repositories: PARAMORPH_REPOSITORIES,
         reviewServicesFor,
         sleep: (milliseconds, signal) => sleep(milliseconds, undefined, { signal }),

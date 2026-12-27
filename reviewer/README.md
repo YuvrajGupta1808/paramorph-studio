@@ -48,7 +48,8 @@ The reviewer never uses the `neutral` or `skipped` results, because GitHub count
 ### Failures
 
 - An error or a timeout keeps the check in progress, and the next poll tries again. The third failed attempt at the same head and target fails the check and posts no review. So does the first one when `state.json` cannot be changed, because it cannot be counted.
-- A review that ends in an exception does not stop the others. The poll does not take that pull request again, and it exits with a failure at its end.
+- A review that ends in an exception does not stop the others. The poll leaves that pull request out until it gets a new head commit, and `status` names it. At its end the poll exits with a failure, and the next one takes the pull request again.
+- A job folder that cannot be deleted is logged. A finished review still counts, and an error that came first stays the reason.
 - When a poll or a `review` by hand is stopped, by `setup`, a shutdown, Ctrl-C or a closed terminal, it ends every Claude session it started. After a forced kill (SIGKILL) it cannot, and a session then ends at its own turn limit.
 - A Claude plan limit keeps the check in progress and starts no review for 30 minutes. Reviews that already run may finish. It does not count as an attempt. If the pause cannot be saved in `state.json`, the next review asks Claude again.
 - When Claude is overloaded or limits requests for a moment, the check stays in progress and no review starts for 10 minutes. Reviews that already run may finish here too. An overload does not count as a failed attempt. It has its own count per head commit, and the 12th one, after about two hours at the earliest, fails the check the way a third failed attempt does. So does the first one when `state.json` cannot be changed, because it cannot be counted. The count goes on after the 12th: when a later review of the same commit, started by hand or by a poll after the target branch moved, meets one more overload, the check fails again at once. A posted review clears the count.
@@ -118,7 +119,7 @@ Setup writes a launcher to `~/Library/Application Support/claude-reviewer/bin/cl
 | Command | What it does |
 | --- | --- |
 | `setup` | Creates or updates the settings, key, installed copy and LaunchAgent. Run it from the repo. |
-| `status` | Shows the App ID, whether the key is in the Keychain (never the key), the LaunchAgent, the installed copy, the log, whether polls are paused, the last round of the poll with how many reviews run, any wait for Claude, how many reviews have failed attempts and how many head commits met an overload. |
+| `status` | Shows the App ID, whether the key is in the Keychain (never the key), the LaunchAgent, the installed copy, the log, whether polls are paused, the last round of the poll with how many reviews run and which pull requests it left out after an exception, any wait for Claude, how many reviews have failed attempts and how many head commits met an overload. |
 | `waiting` | Lists the open pull requests whose newest commit waits for the owner, and the approved ones that an open comment thread keeps from merging. |
 | `review <repo> <number> [--dry-run]` | Reviews one pull request now, a fork's or a draft included. With `--dry-run` it prints the result and posts nothing. It still counts as a run on that head commit: until it ends, `accept` refuses it and polls leave it out. |
 | `accept <repo> <number>` | In an interactive terminal only: says first when auto-merge is on, because accepting then merges the pull request; shows the change, asks for the pull request's number, then posts an approving review, "Accepted by the owner", and passes the check. |
@@ -138,7 +139,7 @@ Setup writes a launcher to `~/Library/Application Support/claude-reviewer/bin/cl
 | `~/Library/Application Support/claude-reviewer/state.json` | Paused or not, the last round of the poll, failed attempts and overloads, any wait for Claude |
 | `~/Library/Application Support/claude-reviewer/state.lock` | The lock of `state.json` |
 | `~/Library/LaunchAgents/com.paramorph.claude-reviewer.plist` | The LaunchAgent |
-| `~/Library/Logs/claude-reviewer/poll.log` | One line per event, with IDs only. The line about a review that ended in an exception also has the message and the place in the code. A line about a review starts with its pull request, for example `paramorph-core#12`. A lock that the disk does not release is logged under the name of its file, for example `state.lock` |
+| `~/Library/Logs/claude-reviewer/poll.log` | One line per event, with IDs only. The line about a review that ended in an exception also has the message and the place in the code. A line about a review starts with its pull request, for example `paramorph-core#12`. A lock that the disk does not release is logged under the name of its file, for example `state.lock`, and a job folder that stays under its own name |
 | Keychain item `claude-reviewer` | The App key |
 
 ### When a lock stays

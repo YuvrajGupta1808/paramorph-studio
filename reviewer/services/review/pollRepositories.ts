@@ -9,7 +9,7 @@ import { type Logger, logIfFailed, withName } from "../../utils/logger.ts";
 import { type Result, succeed } from "../../utils/result.ts";
 import { isWaitInForce } from "../state/isWaitInForce.ts";
 import { needsReview } from "./needsReview.ts";
-import { type PooledReview, ReviewPool, ROUND_INTERVAL_MILLISECONDS } from "./reviewPool.ts";
+import { type PooledPullRequest, type PooledReview, ReviewPool, ROUND_INTERVAL_MILLISECONDS } from "./reviewPool.ts";
 import { type CommitLocker, type ReviewOutcome, reviewPullRequest, type ReviewServices } from "./reviewPullRequest.ts";
 
 /** What one poll uses. */
@@ -19,7 +19,7 @@ export interface PollServices {
     gatewayFor: (repository: RepositoryIdentity) => ReviewGateway;
     loadState: () => Promise<Result<ReviewerState>>;
     logger: Logger;
-    recordPoll: (summary: string) => Promise<Result<void>>;
+    recordRound: (summary: string) => Promise<Result<void>>;
     repositories: readonly RepositoryIdentity[];
     /** How many reviews run at the same time. Without it, the pool's default. */
     reviewLimit?: number;
@@ -35,14 +35,14 @@ export interface PollReport {
     summary: string;
 }
 
-interface Candidate {
+interface Candidate extends PooledPullRequest {
     gateway: ReviewGateway;
-    name: string;
     number: number;
     repository: RepositoryIdentity;
 }
 
 const REVIEWED_BRANCHES: readonly string[] = ["develop", "main"];
+
 /**
  * Says whether a poll takes a pull request: open, not a draft, into develop or main, from a
  * branch in the same repo. Forks wait until the owner runs review on them.
@@ -97,7 +97,7 @@ async function listCandidates(services: PollServices): Promise<Candidate[]> {
             continue;
         }
         const polledPullRequests = pullRequests.value.filter((pullRequest) => isPolledPullRequest(pullRequest, repository));
-        candidates.push(...polledPullRequests.map(({ number }) => ({ gateway, name: pullRequestNameOf(repository, number), number, repository })));
+        candidates.push(...polledPullRequests.map(({ headCommitId, number }) => ({ gateway, headCommitId, name: pullRequestNameOf(repository, number), number, repository })));
     }
     return candidates;
 }
@@ -115,30 +115,35 @@ async function readStopReason(services: PollServices): Promise<Result<string | n
     return succeed(isWaitInForce(limitedUntil, services.clock.now()) ? `waiting for Claude until ${limitedUntil}` : null);
 }
 
+function allowsReviews(stopReason: Result<string | null>): boolean {
+    return stopReason.isOk && stopReason.value === null;
+}
+
 // Returns why it stopped early, or null, or a failure when the state cannot be read. Then it starts nothing more.
 async function startReviews(services: PollServices, pool: ReviewPool): Promise<Result<string | null>> {
     let stopReason = await readStopReason(services);
-    if (!stopReason.isOk || stopReason.value !== null) {
+    if (!allowsReviews(stopReason)) {
         return stopReason;
     }
     for (const candidate of pool.selectStartable(await listCandidates(services))) {
         // A review that runs can reach a limit of Claude's, and the owner can pause, at any moment.
         stopReason = await readStopReason(services);
-        if (!stopReason.isOk || stopReason.value !== null) {
+        if (!allowsReviews(stopReason)) {
             return stopReason;
         }
         if (!pool.hasFreePlace) {
             return succeed("every place is taken");
         }
-        await pool.start(candidate.name, prepareReview(candidate, services));
+        await pool.start(candidate, prepareReview(candidate, services));
     }
     return stopReason;
 }
 
-function describeRound(stopReason: Result<string | null>, runningCount: number): string {
+function describeRound(stopReason: Result<string | null>, { leftOutNames, runningCount }: ReviewPool): string {
     const reason = stopReason.isOk ? stopReason.value : stopReason.error.message;
-    const work = reason === null ? "polled every repo" : `started nothing more: ${reason}`;
-    return `${work}; reviews running: ${runningCount}`;
+    const workPhrase = reason === null ? "polled every repo" : `started nothing more: ${reason}`;
+    const leftOutPhrase = leftOutNames.length === 0 ? "" : `; left out after an exception: ${leftOutNames.join(", ")}`;
+    return `${workPhrase}${leftOutPhrase}; reviews running: ${runningCount}`;
 }
 
 async function waitForNextRound(reviewEnd: Promise<void>, services: PollServices): Promise<void> {
@@ -160,9 +165,9 @@ export async function pollRepositories(services: PollServices): Promise<PollRepo
         const reviewEnd = pool.nextEnd;
         const stopReason = await startReviews(services, pool);
         const { runningCount } = pool;
-        const summary = describeRound(stopReason, runningCount);
+        const summary = describeRound(stopReason, pool);
         // A round that cannot be recorded must not end the reviews that run.
-        logIfFailed(services.logger, await services.recordPoll(summary), "record the round");
+        logIfFailed(services.logger, await services.recordRound(summary), "record the round");
         if (runningCount === 0) {
             return { hasFailed: pool.hasFailed || !stopReason.isOk, summary };
         }

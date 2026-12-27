@@ -70,12 +70,12 @@ export class FakeLedger implements ReviewLedger {
         return succeed(undefined);
     }
 
-    async clearAttempts(failureKey: string): Promise<Result<void>> {
+    async clearFailures(failureKey: string): Promise<Result<void>> {
         this.attempts.delete(failureKey);
         return succeed(undefined);
     }
 
-    async recordAttempt(failureKey: string): Promise<Result<number>> {
+    async recordFailure(failureKey: string): Promise<Result<number>> {
         const count = (this.attempts.get(failureKey) ?? 0) + 1;
         this.attempts.set(failureKey, count);
         return succeed(count);

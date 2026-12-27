@@ -21,8 +21,13 @@ import {
 } from "../../../fakes/builders.ts";
 import { aRecordingLock, aReviewWorld, aStateStore, createLocks, FakeClaude, type FakeReviewWorld, takeAnyLock } from "../../../fakes/fakeServices.ts";
 
-const OVERLOADED = fail("overloaded", "Claude Code ended with API status 529");
+const OVERLOAD = fail("overloaded", "Claude Code ended with API status 529");
 const PULL_REQUEST_NUMBER = 12;
+
+/** @returns What a change of the state returns while another run holds its lock. */
+async function failForLockedState() {
+    return fail("unavailable", "the state is locked");
+}
 
 function worldWith(pipelineState: PipelineState = "passed"): FakeReviewWorld {
     const world = aReviewWorld();
@@ -288,7 +293,7 @@ for (const [category, cause] of [["overloaded", "overload"], ["plan-limit", "pla
     test(`a wait for Claude's ${cause} that cannot be recorded is logged and leaves the check waiting`, async () => {
         const world = worldWith();
         world.claude.answer = fail(category, "no answer");
-        world.ledger.backOffUntil = async () => fail("unavailable", "the state is locked");
+        world.ledger.backOffUntil = failForLockedState;
 
         await review(world);
 
@@ -312,7 +317,7 @@ for (const [category, action] of [["plan-limit", "mark the check as waiting for 
 
 test("a posted review stands when its failed attempts cannot be cleared", async () => {
     const world = worldWith();
-    world.ledger.clearAttempts = async () => fail("unavailable", "the state is locked");
+    world.ledger.clearFailures = failForLockedState;
 
     const outcome = await review(world);
 
@@ -324,7 +329,7 @@ test("a posted review stands when its failed attempts cannot be cleared", async 
 test("a failed attempt that cannot be recorded fails the check, so the review does not repeat for ever", async () => {
     const world = worldWith();
     world.claude.answer = fail("timeout", "Claude Code took too long");
-    world.ledger.recordAttempt = async () => fail("unavailable", "the state is locked");
+    world.ledger.recordFailure = failForLockedState;
 
     const outcome = await review(world);
 
@@ -336,10 +341,10 @@ test("a failed attempt that cannot be recorded fails the check, so the review do
     assert.ok(world.logger.lines.includes("error paramorph-core#12: could not record the failed attempt: the state is locked"));
 });
 
-test("an overload that cannot be counted fails the check", async () => {
+test("an overload that cannot be counted is logged and fails the check", async () => {
     const world = worldWith();
-    world.claude.answer = OVERLOADED;
-    world.ledger.recordAttempt = async () => fail("unavailable", "the state is locked");
+    world.claude.answer = OVERLOAD;
+    world.ledger.recordFailure = failForLockedState;
 
     await review(world);
 
@@ -349,7 +354,7 @@ test("an overload that cannot be counted fails the check", async () => {
 
 test("a posted review whose overloads cannot be cleared says so in the log", async () => {
     const world = worldWith();
-    world.ledger.clearAttempts = async () => fail("unavailable", "the state is locked");
+    world.ledger.clearFailures = failForLockedState;
 
     await review(world);
 
@@ -572,7 +577,7 @@ test("a plan limit keeps the check in progress, waits, and counts no attempt", a
 /** @returns The fakes after this many reviews in a row that Claude was too busy for. */
 async function reviewUnderOverload(reviewCount: number): Promise<FakeReviewWorld> {
     const world = worldWith();
-    world.claude.answer = OVERLOADED;
+    world.claude.answer = OVERLOAD;
     for (let count = 0; count < reviewCount; count += 1) {
         await review(world);
     }
@@ -635,7 +640,7 @@ test("failed attempts do not add to the overloads", async () => {
     world.claude.answer = fail("timeout", "no answer");
     await review(world);
     await review(world);
-    world.claude.answer = OVERLOADED;
+    world.claude.answer = OVERLOAD;
 
     await review(world);
 
@@ -645,7 +650,7 @@ test("failed attempts do not add to the overloads", async () => {
 test("a finished review forgets the overloads", async () => {
     const world = worldWith();
     const { answer } = world.claude;
-    world.claude.answer = OVERLOADED;
+    world.claude.answer = OVERLOAD;
     await review(world);
     world.claude.answer = answer;
 
@@ -655,7 +660,7 @@ test("a finished review forgets the overloads", async () => {
 });
 
 for (const [category, resumeAt] of [["overloaded", "2026-12-25T12:10:00.000Z"], ["plan-limit", "2026-12-25T12:30:00.000Z"]] as const) {
-    test(`a review that ends as ${category} pauses the polls until ${resumeAt}`, async () => {
+    test(`a review that ends as ${category} keeps polls from starting reviews until ${resumeAt}`, async () => {
         const world = worldWith();
         world.claude.answer = fail(category, "no answer");
 

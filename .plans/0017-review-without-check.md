@@ -144,7 +144,7 @@ It is built beside step 1 and merged after it, because the merge script needs an
 
 ### Phase 4: rollout on the owner's Mac
 
-After step 4: pause, wait until the log says "not polled: the reviewer is paused", because a pause does not stop a poll that already runs, then install `develop`, resume, and watch the first poll. Then merge `develop` into each open pull request once. The new commit has no old check, and gets its review.
+After step 4, install `develop` as [Update the installed copy](../reviewer/README.md#update-the-installed-copy) in the README describes, and watch the first poll. Then merge `develop` into each open pull request once. The new commit has no old check, and gets its review.
 
 To go back, install the version from before.
 
