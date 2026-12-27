@@ -6,7 +6,7 @@ Each skill is a folder `skills/<name>/` in `paramorph-skills`, with a `SKILL.md`
 
 ### The script, at each commit
 
-`check-dev-bible.sh` reads the lines that a commit adds and prints `path:line: rule` for each finding. It runs with bash 3.2 and the awk of macOS, and on Linux. The hooks run the script as it stands on `origin/develop`, as [Infra](infra.md) says, so a change to it counts once it is merged.
+`check-dev-bible.sh` reads the lines that a commit adds and prints `path:line: rule` for each finding. It runs with bash 3.2 and the awk of macOS, and on Linux. The hooks run the script as it stood on `origin/develop` when the session started, as [Infra](infra.md) says, so a change to it counts only after it is merged and fetched.
 
 | Finds | Where it looks | Rule in the Dev Bible |
 | --- | --- | --- |

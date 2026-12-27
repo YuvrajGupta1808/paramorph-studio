@@ -15,21 +15,17 @@
 
 Git runs a copy of them outside the work tree, so a branch cannot change what runs. In the work tree, a branch from a fork could bring its own `pre-commit` or add a `post-checkout`, and git would run it on the computer that checks the branch out.
 
-A `SessionStart` hook in `.claude/settings.json` switches the copy on in each session that Claude opens, without a setting in any clone:
+A `SessionStart` hook in `.claude/settings.json` switches the copy on in each session that Claude opens, without a setting in any clone. `skills/pre-commit/settings.json` holds that block, and its command runs `skills/pre-commit/switch-on.sh`, which it reads with `git show` from `develop` and never from the work tree. The script does two things:
 
-1. It copies the hooks and the script that they call, as they stand on `origin/develop`, to `dev-bible-hooks` in the common git directory (`git rev-parse --git-common-dir`). All worktrees of a clone share that copy, and no checkout changes it.
-2. It writes three variables to the file that `CLAUDE_ENV_FILE` names. Claude Code sets them in every shell that it opens in this session:
+1. It copies the hooks and what they call to `<common git directory>/dev-bible-hooks/`, which all worktrees of a clone share and no checkout changes. The folder then holds exactly `check-added-lines.awk`, `check-dev-bible.sh`, `hooks/pre-commit`, `hooks/pre-push` and `run-hook.sh`. Anything else in it is removed.
+2. It writes the git setting `core.hooksPath`, with the path of the copied `hooks` folder, to the file that `CLAUDE_ENV_FILE` names, as `GIT_CONFIG_COUNT`, `GIT_CONFIG_KEY_<n>` and `GIT_CONFIG_VALUE_<n>`. Claude Code sets these variables in every shell that it opens in this session. An entry that is there already stays, and this one is added as the last.
 
-```sh
-export GIT_CONFIG_COUNT=1
-export GIT_CONFIG_KEY_0=core.hooksPath
-export GIT_CONFIG_VALUE_0=<common git directory>/dev-bible-hooks
-```
+Both read `refs/remotes/origin/develop` by its full name. A local branch named `origin/develop`, which the pull request of a fork can create, would win over the short name.
 
 - The skill marks commits in a file in the git directory, at `git rev-parse --git-path dev-bible-checked`, so each worktree and submodule has its own and none is ever committed.
 - The setting hides a repo's own `.git/hooks`. So each of the two ends by calling the hook of the same name there, when there is one.
 - 0 lets through and 1 refuses. When the check itself breaks, the hook prints a warning and lets through, because CI and the reviewer still check.
-- The path of the copy is absolute, so git also calls the hooks in other repos that the same shell works in. Each hook first looks for `.claude/skills/pre-commit/` on `origin/develop` of the repo it runs in, and lets through without it. So the temporary repos of our tests are safe.
+- The path of the copy is absolute, so git also calls the hooks in other repos that the same shell works in. They check only in a repo whose own `refs/remotes/origin/develop` has `.claude/skills/pre-commit`. Everywhere else they go straight on to the repo's own hook, so a temporary repo without a remote commits and pushes freely.
 
 ## The sync
 
@@ -38,28 +34,32 @@ export GIT_CONFIG_VALUE_0=<common git directory>/dev-bible-hooks
 | `.github/pull_request_template.md` and its source | One example of a folder |
 | `.gitmodules`, `skills` | The new repo as a submodule |
 | `.plans/README.md` and its source | The names of the two skills. That a plan may be a folder stands there since pull request 1 |
+| `README.md` | A row for the new repo |
+| `reviewer/tests/unit/models/paramorphRepositories.test.ts` | The new repo leaves `REPOSITORIES_NOT_LINKED_YET` |
 | `standards/README.md` | The new folder, and that the sync overwrites `.claude/settings.json` |
 | `standards/scripts/clear-archived-plans.sh` | Removes the folders of finished plans once they are empty |
-| `standards/scripts/sync-standards.sh` | Refreshes the copy of the skills before it rolls the files out, and `--check` also reports a file that has lost the right to run |
-| `standards/sync-to-all-repos/.claude/settings.json` | The `SessionStart` hook above |
+| `standards/scripts/sync-standards.sh` | Refreshes the copy of the skills before it rolls the files out, and gives a file back the right to run when it has lost it. `--check` reports such a file and never refreshes the copy |
+| `standards/sync-to-all-repos/.claude/settings.json` | A copy of `skills/pre-commit/settings.json` |
 | `standards/sync-to-all-repos/.claude/skills/` | The copy that is rolled out. `sync-standards.sh` first refreshes it from `skills/skills/`, then brings it to every repo as it does today. It fails when the submodule is not checked out |
 
 The copy in `paramorph-studio` is there because the reviewer lets a file pass without a review only when it equals the one in `paramorph-studio`'s `main`. Without it, each change to a skill would be reviewed at max effort in every repo.
 
 ## How it is tested
 
-In `paramorph-skills`, with real git in temporary repos: `add && commit`, `commit -a`, `commit path`, `git -C`, a worktree, a submodule, a merge of `develop`, a merge of a local branch with unchecked commits, a cherry-pick, a rebase, an amend, a push of several commits, a new branch, a deleted branch, a tag, a missing script, a repo with its own hooks, a repo without the folder, and a branch that changes a hook, the script or adds a `post-checkout`: nothing of that branch runs.
+In `paramorph-skills`, with real git in temporary repos: `add && commit`, `commit -a`, `commit path`, `git -C`, a worktree, a submodule, a merge of `develop`, a merge of a local branch with unchecked commits, a cherry-pick, a rebase, an amend, a push of several commits, a new branch, a deleted branch, a tag, a missing script, a repo with its own hooks, a repo without the folder or without a remote, a local branch named `origin/develop`, and a branch with its own `post-checkout`, `pre-commit`, `pre-push` and `switch-on.sh`: none of them runs, and ours still do.
 
 In `standards/scripts/tests/run.sh`: the refresh, the empty submodule, the right to run, a plan's folder in the policy check, and the clearing of a plan's folder.
+
+With Claude Code itself, tried with version 2.1.358 and `claude -p`: a commit with a finding and a push without a mark are refused, also from a subagent, in a worktree and in a submodule. This holds after a session is resumed or compacted, and the setting is there only once.
 
 By hand, before the merge of 4: a new session in this repo and a desktop session show the path of the copy with `git config core.hooksPath`.
 
 ## What can go wrong
 
 - A branch changes the hooks or the script. Git runs the copy from `origin/develop`, so the change has no effect before it is reviewed and merged.
-- A limit: a session that is started in a checkout of a foreign branch reads that branch's `.claude/settings.json`, as with every setting of Claude Code. The copy does not change that.
-- A clone has no `origin/develop`, or an old one. Without it there is no copy and no check. The copy is as new as the last fetch, and each new session refreshes it.
+- A limit: a foreign branch can still run code through its own `.claude/settings.json`, only no longer through our git hooks. A session that is started in a checkout of such a branch reads that file. Claude Code also reloads it during a session, so when a running session checks out the branch in its own folder, the hooks and variables in it take effect at once. A foreign branch in a git worktree next to the project folder did not do that. This was tried with `claude -p` only.
+- A clone has no `origin/develop`, or an old one. Without it the session starts normally, with one line of warning and without the hooks. The copy is as new as the last fetch before the session started.
 - `core.hooksPath` hides every hook in a clone's `.git/hooks`, and only `pre-commit` and `pre-push` are called from ours. Another one, such as `commit-msg`, does not run in the shells that Claude opens. No repo of ours has one today: only app installs a hook, a `pre-commit`.
 - A session that starts in a subfolder, or in a repo without the settings, has no hooks. Cloud sessions with several repos do not read them either.
 - The other repos get the hooks only after `paramorph-studio`'s weekly merge into `main`.
-- The hook refuses good pushes everywhere at once. The way back is to take the `SessionStart` hook out of the one settings file and sync.
+- The hook refuses good pushes everywhere at once. The way back is to empty `hooks` in the one `settings.json` and sync.

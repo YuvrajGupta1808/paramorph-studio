@@ -47,11 +47,12 @@ The repo `paramorph-skills` holds the skills `pre-commit`, `review-plan` and `wr
   - [x] The reviewer knows plan folders and the skills repo
   - [ ] A test shows that a review loads no skill
 - [ ] 2. `paramorph-skills`: the shared files, then `CLAUDE.md`, as in "Adding a repo". Without a `CLAUDE.md` the reviewer judges nothing there
-- [ ] 3. `paramorph-skills`: the skill `pre-commit` with its script and hooks
-- [ ] 4. `paramorph-studio`: the submodule, the sync of skills and hooks, and the settings that switch the hooks on
+- [ ] 3. `paramorph-skills`: the skill `pre-commit` with its scripts, its hooks and the settings that switch them on
+- [ ] 4. `paramorph-studio`: the submodule, its row in the README and its place in the reviewer's test, and the sync of the skills, the hooks and the settings
 - [ ] 5. `paramorph-skills`: the skill `review-plan`
 - [ ] 6. `paramorph-skills`: the skill `write-plan`, which uses `review-plan`
-- [ ] 7. `paramorph-studio`: the last two skills through the sync. It moves this plan to the archive
+- [ ] 7. `paramorph-studio`: the last two skills through the sync
+- [ ] 8. `paramorph-studio`: this plan moves to the archive, once the weekly sync has brought the hooks to all repos
 
 1 and 2 do not wait for each other. 3 is built meanwhile and opened once both are merged and the reviewer is set up again. The other repos get everything with the weekly sync, paramorph-studio's `main` first.
 
@@ -74,7 +75,7 @@ The repo `paramorph-skills` holds the skills `pre-commit`, `review-plan` and `wr
 - 2026-12-27: real git hooks, not a `PreToolUse` hook of Claude Code. In trials the latter saw an empty change for `git add x && git commit`, checked the wrong repo for `git -C folder commit`, and let the command through when it broke.
 - 2026-12-27: the script runs at each commit and the skill is required at each push. Pull requests 19 to 51 had 628 commits for 165 reviews, so a skill at each commit would run about four times as often. At the push it sees the whole branch, as the reviewer does.
 - 2026-12-27: the push looks at every commit that no remote has yet, not at the newest one only. Otherwise a merged local branch could bring in commits that nobody checked.
-- 2026-12-27: git runs a copy of the hooks from `origin/develop`, outside the work tree. The first version of this plan pointed git at the folder in the work tree. The repos are public, so a branch from a fork could then have run its own code on the computer that checks it out.
+- 2026-12-27: git runs a copy of the hooks from `origin/develop`, outside the work tree, and a `SessionStart` hook makes that copy. The first version of this plan pointed git at the folder in the work tree. The repos are public, so a branch from a fork could then have run its own code on the computer that checks it out.
 - 2026-12-27: the reviewer never uses these skills or their hooks, as the owner decided. It keeps its own way of working. Its flags already keep out every skill, hook and setting of the repo that it reads. A unit test checks that they are passed. That nothing gets in is shown by the second part of pull request 1.
 - 2026-12-27: the reviewer does review pull requests in `paramorph-skills`, as the owner decided. Nothing is merged there before its App reaches the repo and it has reviewed the change.
 - 2026-12-27: the script alone saves little. Of the reviewer's 164 blocking findings so far it would have caught none. The skill's own reading has to do that, and the hook makes sure that it happens.
