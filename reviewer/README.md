@@ -85,7 +85,7 @@ The check's summary, and what `review` prints in the terminal, list every findin
 The rulesets block a merge while any thread is open, also that of a suggestion. The reviewer cannot resolve a thread, and it does not read the replies in threads yet. Two rules hold until it does:
 
 - Fix each finding, or answer why not. The answer stands in the thread and once more in a comment on the pull request that names the finding, because the reviewer reads those comments. Then resolve the thread.
-- Push, or run `review` by hand, only when every finding of the last review is fixed or answered. Otherwise the next review opens a second thread for the same finding. The same happens when the target branch moves first, because the reviewer then reads the commit again.
+- Push, or run `review` by hand, only when every finding of the last review is fixed or answered. Otherwise the next review opens a second thread for the same finding.
 
 ## What it runs, and what it never runs
 
