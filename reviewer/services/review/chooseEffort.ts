@@ -54,8 +54,8 @@ const SECURITY_WORDS: readonly string[] = [
 const STORED_DATA_PATH_PATTERN = /(^|\/)repositories\/|repository\.cs$|\.sql$/;
 // Cut short too, for example for delete and deletion.
 const STORED_DATA_WORDS: readonly string[] = ["backup", "delet", "migrat", "save", "serializ", "storage"];
-// PostgreSQL needs no TABLE after TRUNCATE. In capitals only, because truncate is an ordinary word too.
-const TRUNCATE_PATTERN = /\bTRUNCATE\s+["\w]/;
+// PostgreSQL needs no TABLE after TRUNCATE, and the name can be a placeholder or stand on the next line. In capitals only, because truncate is an ordinary word too.
+const TRUNCATE_PATTERN = /\bTRUNCATE\s/;
 
 function isImportantPath(path: string): boolean {
     const lowerPath = path.toLowerCase();

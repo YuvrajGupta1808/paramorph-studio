@@ -141,7 +141,9 @@ test("a small change that shows a deletion of stored data is reviewed at max, al
         "+Directory.Delete(folder, true);",
         "+File.Delete(path);",
         "+TRUNCATE  TABLE parts;",
+        "+TRUNCATE ${tableNames}",
         "+TRUNCATE parts;",
+        "+TRUNCATE\n+    parts;",
         "+indexedDB.deleteDatabase(name);",
         "+truncate table parts;",
     ];
