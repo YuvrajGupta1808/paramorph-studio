@@ -92,6 +92,7 @@ const context: CommandContext = {
     logger,
     paths,
     runProcess,
+    sleep: (milliseconds, signal) => sleep(milliseconds, undefined, { signal }),
     sourceDirectory: import.meta.dirname,
     stateStore,
     takeFileLock,

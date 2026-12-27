@@ -389,6 +389,15 @@ test("a round names the pull request it leaves out after an exception", async ()
     assert.equal(state.lastPollSummary, "polled every repo; left out after an exception: paramorph-core#1; reviews running: 1");
 });
 
+test("a round that starts another review still names the pull request it leaves out", async () => {
+    const { clock, open, state } = await startPollWithException();
+
+    open(3);
+    await clock.advance(ROUND_INTERVAL_MILLISECONDS);
+
+    assert.equal(state.lastPollSummary, "polled every repo; left out after an exception: paramorph-core#1; reviews running: 2");
+});
+
 test("a round does not name a pull request that was closed after an exception", async () => {
     const { clock, open, state } = await startPollWithException();
 
@@ -426,6 +435,51 @@ test("a round no longer names a pull request that is reviewed again", async () =
     const { state } = await startPollWithNewHead();
 
     assert.equal(state.lastPollSummary, "polled every repo; reviews running: 2");
+});
+
+/** @returns A poll at work on pull requests 1 and 2, after a push made the review of pull request 1 start again. */
+async function startPollWithPush() {
+    const world = await preparePoll([1, 2]);
+    await world.start();
+    world.open(1, { headCommitId: NEW_HEAD_COMMIT });
+    await world.claude.end(1);
+    return world;
+}
+
+test("a round names a pull request whose review ended in an exception after a push", async () => {
+    const { claude, state } = await startPollWithPush();
+
+    await claude.throwIn(1);
+
+    assert.equal(state.lastPollSummary, "polled every repo; left out after an exception: paramorph-core#1; reviews running: 1");
+});
+
+test("a paused round names a pull request whose review ended in an exception after a push", async () => {
+    const { claude, state } = await startPollWithPush();
+    state.paused = true;
+
+    await claude.throwIn(1);
+
+    assert.equal(state.lastPollSummary, "started nothing more: the reviewer is paused; left out after an exception: paramorph-core#1; reviews running: 1");
+});
+
+test("a pull request whose review ended in an exception after a push is not taken again at the pushed head", async () => {
+    const { claude, clock } = await startPollWithPush();
+    await claude.throwIn(1);
+
+    await clock.advance(ROUND_INTERVAL_MILLISECONDS);
+
+    assert.deepEqual(claude.runningNumbers, [2]);
+});
+
+test("a second push after the exception starts the review again", async () => {
+    const { claude, clock, open } = await startPollWithPush();
+    await claude.throwIn(1);
+
+    open(1, { headCommitId: commitIdOf(9) });
+    await clock.advance(ROUND_INTERVAL_MILLISECONDS);
+
+    assert.deepEqual(claude.runningNumbers, [2, 1]);
 });
 
 test("a poll still fails at its end when the review after an exception succeeds", async () => {

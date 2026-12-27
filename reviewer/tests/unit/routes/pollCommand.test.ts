@@ -7,6 +7,7 @@ import { fail } from "../../../utils/result.ts";
 import { commitLockFileFor } from "../../../utils/reviewerPaths.ts";
 import { aStudioPullRequest, BASE_COMMIT, HEAD_COMMIT, NEW_HEAD_COMMIT } from "../../fakes/builders.ts";
 import { aCommandWorld } from "../../fakes/fakeCommandContext.ts";
+import { waitForever } from "../../fakes/fakeServices.ts";
 
 /** @returns A command world, removed at the test's end, with one pull request that waits for a review. */
 async function aWaitingWorld(t: TestContext) {
@@ -150,14 +151,19 @@ test("a poll exits with a failure when a review ended in an exception", async (t
     assert.equal(exitCode, 1);
 });
 
-test("a poll that ends leaves no timer that keeps the process alive", async (t) => {
-    const { context } = await aWaitingWorld(t);
-    const countTimers = () => process.getActiveResourcesInfo().filter((resource) => resource === "Timeout").length;
-    const timerCount = countTimers();
+test("a poll that ends stops its last wait, which would keep the process alive", async (t) => {
+    const { context, world } = await aWaitingWorld(t);
+    const wait = Promise.withResolvers<AbortSignal>();
+    context.sleep = (_milliseconds, signal) => {
+        wait.resolve(signal);
+        return waitForever();
+    };
+    world.claude.onFirstReview = async () => void (await wait.promise);
 
     await pollCommand.run([], context);
 
-    assert.equal(countTimers(), timerCount);
+    const signal = await wait.promise;
+    assert.equal(signal.aborted, true);
 });
 
 test("a poll records what it did", async (t) => {

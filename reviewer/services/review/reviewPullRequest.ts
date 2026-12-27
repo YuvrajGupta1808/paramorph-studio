@@ -36,8 +36,8 @@ export interface ReviewRequest {
     /** Asked before the lock and again under it, each time the review starts or starts again. Without it, the first start always reviews and a later one asks needsReview. */
     isNeeded?: (snapshot: PullRequestSnapshot) => Promise<Result<boolean>>;
     lockCommit: CommitLocker;
-    /** Called each time the review starts or starts again, once it is known to be needed. CI can still run then, so the log's "review started" comes later. */
-    onStart?: () => void;
+    /** Called with the head commit each time the review starts or starts again, once it is known to be needed. CI can still run then, so the log's "review started" comes later. */
+    onStart?: (headCommitId: string) => void;
     pullRequestNumber: number;
 }
 
@@ -229,7 +229,7 @@ async function reviewLocked(request: ReviewRequest, services: ReviewServices, sn
     if (earlyEnd !== null) {
         return earlyEnd;
     }
-    request.onStart?.();
+    request.onStart?.(snapshot.pullRequest.headCommitId);
     return reviewSnapshot(request, services, snapshot);
 }
 
