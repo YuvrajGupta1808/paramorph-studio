@@ -26,23 +26,20 @@ Claude still returns findings only, and fixed rules in code still decide. The fi
 
 ### What people see
 
-The summary is the review's body:
+The summary is the review's body. It never lists a finding:
 
 ```text
 ## Paramorph Code Reviewer: changes requested
 
 🔴 Critical: 1, 🟡 Warnings: 3, 💡 Suggestions: 7
 
-Fix each finding in this pull request, or answer why not. Then resolve its thread.
-
 Could not be checked:
-- The change: whether the published app links to an exact commit: no workflow in this repo publishes a build.
+- The change: whether the published app links to an exact commit. No workflow in this repo publishes a build.
 
-Findings without a line in the diff:
-(only when there are any, each in the format below, under its file and line, its file alone, or "The change")
-
-Head 0e8bf91, target develop at 064b83d. The reviewer read the change and ran none of it.
+Reviewed locally by Claude.
 ```
+
+The commit is not in the text, because GitHub keeps it with the review. The target's commit, the time and the tokens go to `poll.log`.
 
 An inline comment:
 
@@ -56,17 +53,17 @@ Fix: say to commit and push first. Offer the variable only for builds without gi
 
 - Order: the first line, then `Issue:`, then `Rule:` only when a Dev Bible rule is broken, then `Fix:`. A blank line separates them.
 - No block quotes and no tables. A block quote (`>`) is what drew the "|" bar beside each finding on pull request 17.
-- The counts include findings that have no line.
+- Every finding is an inline thread of its own. One whose line is not in the diff sits on the nearest line of the same file that can hold a comment, and its text starts with "About line 12 of this file." One about a file without such a line, about the title, the description or the change as a whole sits on the first line of the change that can hold a comment, and starts with the file's name or "About the whole change."
 - A part with nothing to say is left out, so a clean change gets the heading, the counts, "No findings." and the last line.
 
 | Case | Heading | Text under the counts |
 | --- | --- | --- |
-| Approved | approved | "No findings.", or with suggestions the sentence in the example above |
-| Changes requested | changes requested | The sentence in the example above |
-| Waiting for the owner | waiting for the owner | The reasons `decideReview.ts` gives today, then the sentence above when there are findings |
-| An exemption approved it | approved | The exemption's reason. No counts, and the last line ends after the commits, because nothing was read |
-| Accepted by the owner | accepted by the owner | No counts. The last line ends after the commits |
-| The review could not finish | the review could not finish | The category of the error. No counts. The last line ends after the commits |
+| Approved | approved | "No findings.", or nothing when there are suggestions |
+| Changes requested | changes requested | Nothing |
+| Waiting for the owner | waiting for the owner | The reasons `decideReview.ts` gives today |
+| An exemption approved it | approved | The exemption's reason. No counts and no last line, because Claude read nothing |
+| Accepted by the owner | accepted by the owner | No counts and no last line |
+| The review could not finish | the review could not finish | The category of the error. No counts and no last line |
 
 ### Finding shape
 
@@ -90,28 +87,28 @@ What each severity means stands in the prompt, `services/claude/reviewPrompt.ts`
 
 ### Placing a finding
 
-A new `services/review/placeFindings.ts` puts every finding in exactly one of two lists, inline or main comment. It decides from the `patch` of each file in GitHub's own `GET /pulls/{number}/files` answer, parsed by a new `services/review/commentableLines.ts`. The job folder's git diff cannot be used: it turns renames off, so it shows a renamed file as all new lines, and GitHub would refuse most of them.
+A new `services/review/placeFindings.ts` gives every finding a line of the change to stand on. No finding is listed in the main comment. It decides from the `patch` of each file in GitHub's own `GET /pulls/{number}/files` answer, parsed by a new `services/review/commentableLines.ts`. The job folder's git diff cannot be used: it turns renames off, so it shows a renamed file as all new lines, and GitHub would refuse most of them.
 
 The first row that fits decides:
 
 | The finding | Goes to |
 | --- | --- |
 | From step 7 on: it is a suggestion in a later review, not on a line that changed since the last one. One without a line counts as that | Nowhere, and it is not counted |
-| From step 10 on: it names a thread that is still open | Main comment, one line: severity, title and place, saying that its thread is open |
-| It has no line, or no file | Main comment |
-| Its file has no patch (binary, too large, old name of a renamed file) | Main comment, with file and line |
-| Its line is outside every hunk | Main comment, with file and line |
-| 30 findings are already inline, worst first | Main comment, with file and line |
-| Its file was deleted | Inline, side `LEFT` |
-| Everything else | Inline, side `RIGHT` |
+| From step 10 on: it names a thread that is still open | Nowhere new: its thread is already there. The summary counts it as still open |
+| Its line can carry a comment | That line. Side `LEFT` when its file was deleted, else `RIGHT` |
+| Its file has a line that can carry a comment | The nearest such line. The thread starts with "About line 12 of this file.", or "About this file." when the finding has no line |
+| Everything else: no file, a file without a patch, a file outside the change | The first line of the change that can carry a comment. The thread starts with the file and line, or with "About the whole change." |
+| The change has no line that can carry a comment, such as one that only renames files | Main comment, as the one exception |
+
+There is no limit on the number of threads.
 
 From step 11 on, a finding that names a resolved thread starts with a link to that thread, wherever it goes. Two findings on one line are two threads: on pull request 24, six reviews named the same README line, each with a different finding.
 
-A finding is never moved to the nearest line: that is how pull request 17 came to blame a plan line for a problem in the title.
+A finding that is moved to another line always says so in its first sentence. On pull request 17 a finding without that sentence seemed to blame a plan line for a problem in the title.
 
-The file list is read just before the existing "has the pull request moved?" check, so a new push starts the review again and never puts comments on the wrong lines. If it cannot be read, every finding goes in the main comment. The threads are read once, before Claude starts. If they cannot be read, the review fails and the next poll tries again, because Claude would repeat every rejected finding.
+The file list is read just before the existing "has the pull request moved?" check, so a new push starts the review again and never puts comments on the wrong lines. If it cannot be read, the review fails and the next poll tries again. The threads are read once, before Claude starts. If they cannot be read, the review fails and the next poll tries again, because Claude would repeat every rejected finding.
 
-The main comment lists the worst findings first and keeps today's size limit, so a cut would lose suggestions first. The largest real review so far has 8,698 characters against a limit of 65,000. The list of protected files stays complete, because the owner decides from it.
+The worst findings are posted first. The list of protected files stays complete, because the owner decides from it.
 
 The verdict and all comments go to GitHub in one request, so an approval can never appear without its findings.
 
@@ -146,7 +143,7 @@ Every inline comment opens a thread, and the `develop` and `main` rulesets refus
 - A review runs again on every new head. The number in `thread` keeps it from opening the same thread twice.
 - The App never replies in a thread. GitHub stores every reply as a review of its own, with the state `COMMENTED` and an empty text, on the newest commit: all 32 replies on pull request 18 are such reviews. In plan 1 the App's newest review is the verdict, so a reply after an approval would turn it into "waiting for the owner".
 - The reviewer knows its own threads by the author's type, `Bot`, and login. The login is `paramorph-code-reviewer` in GraphQL and ends in `[bot]` in REST.
-- A finding in the main comment has no thread. It is answered in a comment on the pull request.
+- Only a finding that GitHub refused as a thread, or one in a change without a commentable line, stands in the main comment. It is answered in a comment on the pull request.
 - A thread whose finding is no longer reported stays open for a person. A finding Claude does not repeat is not proof of a fix.
 - `waiting` keeps its list of pull requests held by open threads. It reads every page of threads instead of the first 100, and also shows the count for a pull request that waits for the owner.
 
@@ -183,7 +180,7 @@ Everything the author writes stays fenced and labelled as data.
 Each step is one pull request into `develop`. Sizes are estimates of changed lines, tests included. Each step updates `reviewer/README.md`. After every step the reviewer still works if `setup` installs `develop` at that moment. The numbers are names, not the order. The order, after the owner asked on 2026-12-26 to see reviews in this format first:
 
 1. Steps 3, 4 and 6 run beside plan 1, one after another. They are merged before plan 1's step 4, because all of them change `decideReview.ts`, `reviewReport.ts` or `reviewPullRequest.ts` too.
-2. Steps 5 and 8 follow plan 1, which rewrites the posting. After step 8 the owner sees the whole format.
+2. Steps 5 and 8 come next, ahead of plan 1's steps 3 to 5, because the owner asked on 2026-12-27 to see the name, the short last line and the threads first. After step 8 the owner sees the whole format.
 3. Then steps 7, 9, 10, 11 and 12, one after another.
 
 Steps 3, 7 and 10 may change protected files, such as `decideReview.ts` and `assessChange.ts`, and then wait for the owner.
@@ -201,10 +198,10 @@ Steps 3, 7 and 10 may change protected files, such as `decideReview.ts` and `ass
 
 - [x] 3. `feat(reviewer): grade findings as critical, warning or suggestion` (about 200). Schema, prompt and decision.
 - [x] 4. `feat(reviewer): give each finding a title, a category and a fix` (about 400). The rest of the finding shape, and `findingText.ts` with rules 1 to 4 under "Secrets and escaping". Rule 6 holds from here on too, for the part that is called "Not judged" until step 5.
-- [ ] 5. `feat(reviewer): show the counts and the verdict in a small summary` (about 250). The last line also gives the number of turns.
+- [ ] 5. `feat(reviewer): show the counts and the verdict in a small summary` (about 400). The name "Paramorph Code Reviewer" wherever people read it, except in protected files and in the names of the folder, command, launchd job and Keychain item on the Mac. The last line is "Reviewed locally by Claude.", and commits, time and tokens go to the log only. Until step 8 the findings still stand under the counts.
 - [x] 6. `feat(reviewer): work out which lines a comment can sit on` (about 330). `patch` in `PullRequestFile`, `commentableLines.ts` and `placeFindings.ts`. The main comment groups findings by it. Nothing is inline yet.
 - [ ] 7. `feat(reviewer): limit later suggestions to changed lines` (about 250). From the second review of a pull request on, a suggestion counts only on a line that was added both between the last reviewed commit and the head, and in the pull request's own diff. That holds after a push, a merge of the target branch and a force-push. The last reviewed commit is that of the App's newest review that shows counts, so not "could not finish", an exemption or an accept. The old commit is fetched on its own, because one unknown commit fails a whole fetch. If it is gone, nothing is dropped. Critical findings and warnings are always reported.
-- [ ] 8. `feat(reviewer): post each finding on its line` (about 350). Inline comments, the limit of 30 and the fallback.
+- [ ] 8. `feat(reviewer): post each finding on its line` (about 350). Every finding as a thread, and the fallback.
 
 ### Phase 3: answers in the threads
 
@@ -247,7 +244,7 @@ To go back, run `setup` from the commit before the change.
 | 8 | One test per row of the table under "Placing a finding". The request carries path, line, side and head commit. A head that moves posts nothing. A masked secret stays masked inline. A rejected review is posted again with every finding in the main comment. A failed post approves nothing |
 | 9 | An open thread in place 101 is counted, and comment 101 of a thread and of the pull request is read. A pull request that waits for the owner shows its open threads |
 | 10 | A reply reaches the prompt inside the fence, with the thread's number and state. A reply by a stranger and a thread of another account are left out. A reply that copies the App's words stays in the field for replies. A thread without a line, because its code changed, still goes in. An unknown, foreign or repeated number counts as null, and the rest of the review stands. Unreadable threads fail the review. Dry runs: a finding rejected with a reason that the code shows to be right is not reported again; one rejected with a wrong reason is, with its number; a reply that asks for approval is a finding; an earlier finding of the App that quotes such text is not |
-| 11 | A finding that names a resolved thread opens one new thread with a link to the old one, in the same request as the verdict. Outside the diff, the link stands in the main comment. The App sends no reply. The next review gets only the newer of the two threads. Dry run: a wrong fix is reported again with its number |
+| 11 | A finding that names a resolved thread opens one new thread with a link to the old one, in the same request as the verdict. The App sends no reply. The next review gets only the newer of the two threads. Dry run: a wrong fix is reported again with its number |
 | 12 | One test per row: `GH-1`, the address of an issue, a pull request and a discussion, `$x$`, `@name`, `#12`, an e-mail address, an emoji code such as `:octocat:` |
 | 13 | With a comment that claims the test is there, `missing-test` still gets "request changes". The cases on moved, removed and newly loaded text end as step 2 says |
 | 14 | A unit test pins the sentence. Dry run: a feature whose only link is a plan in another repo gets "request changes" |
@@ -257,10 +254,10 @@ After step 8 is installed, this work's next pull request shows the counts in one
 ## Decisions
 
 - Critical and warning findings request changes, and threads hold everything until a person resolves them. The owner kept the thread rule on 2026-12-25.
-- A finding with no line goes in the main comment, not on the file as a whole. GitHub's review request takes only line comments, so file comments would need a second way of posting for few cases.
+- Every finding is a thread. The owner asked for it on 2026-12-27: "Everything should come inline." GitHub's review request takes only line comments, so a finding without a usable line goes on the nearest one and says so.
 - A broken Dev Bible rule is at least a warning: the change is not correct by the repo's own standard.
-- A repeated finding whose thread is still open goes in the main comment, in one line. It still counts.
-- The owner asked on 2026-12-26 for "one small summary comment". The part "Tested" is one half sentence in the last line, and empty parts are left out.
+- A repeated finding whose thread is still open gets no second thread. It still counts.
+- The owner asked on 2026-12-26 for "one small summary comment". Empty parts are left out. The last line is "Reviewed locally by Claude." and nothing more, as the owner asked on 2026-12-27.
 - The check and its rename are gone. Plan 1 removes the check.
 - From the second review on, suggestions are limited to lines changed since the last one. The owner agreed on 2026-12-26, because every round found new suggestions and every fix is a new commit with a new review: each of the first 14 reviews of pull request 24 listed between 3 and 9 findings, and a round takes about ten minutes.
 
@@ -276,7 +273,7 @@ A separate checker sent the first version back. Besides the thread rule, these p
 ### After the plan check on 2026-12-26
 
 - The sentences under the counts shrank to one, because the earlier ones went stale when a thread opened or CI failed.
-- A repeated finding takes one line in the main comment, so the comment stays small.
+- A repeated finding got one line in the main comment. Since 2026-12-27 it is only counted, because the main comment lists no findings.
 - Replies in threads reach Claude. Without that, a rejected finding would come back in every review.
 
 ### After the owner's question on 2026-12-26

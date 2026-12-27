@@ -24,7 +24,7 @@ GitHub does not count the App's approval as a required one. On 2026-12-26, Graph
 
 No repo requires the bot's check today either: every repo has only the rulesets `develop`, `main` and `release-tags`, and they require `ci / passed` and resolved threads. Removing the check takes no protection away.
 
-So the merge script checks the approval, not GitHub. GitHub could check it only if the App could write to code. This plan does not do that: the App reads text from strangers, and read access limits the harm.
+So the merge script checks the approval, not GitHub. GitHub could check it only if the App could write to code. This plan does not do that: the App reads text from strangers, and read access limits the harm. The owner asked on 2026-12-27 for a ruleset that requires the approval. That needs write access for the App, which only the owner can give, so it is decided apart from this plan.
 
 ## Before this plan
 
@@ -142,8 +142,8 @@ It is built beside step 1 and merged after it, because the merge script needs an
   - `needsReview`, `reviewPullRequest` and `accept` use reviews only, with one lock for each pull request. A failed or running CI posts nothing, so that branch leaves `decideReview.ts`.
   - The check's functions and `checkMarker.ts` go. What reads `ci / passed` stays. The token and the form for a new App ask for `checks: read`.
   - `dryRuns.ts` and `reviewCommand.ts` print the decision without a check's result.
-  - The new name in the review's heading, and the README's text on the check.
-- [ ] 5. `refactor(reviewer): use one name for the reviewer` (about 200). The new name in the rest of `reviewer/`, its README included. It moves this plan to the archive.
+  - The new name in `acceptPullRequest.ts`, and the README's text on the check.
+- [ ] 5. Since 2026-12-27 plan 2's step 5 brings the new name to everything else in `reviewer/`, and it comes before step 3, as plan 2's step 8 does. Step 4 also moves this plan to the archive.
 
 ### Phase 4: rollout on the owner's Mac
 
@@ -163,7 +163,7 @@ The other repos get the new Dev Bible lines through the weekly merge and the syn
 | 2 | `merge-approved.sh` stops for a closed pull request, a draft, another target branch, a CI run that is queued or running, no review, a review of an older commit, a request for changes on a later page than an approval, a dismissed approval and an approval by another account. It squashes into `develop`, makes a merge commit into `main`, stops for a fork, and in `develop` for `main` and for a work branch that brings `main` back, merges a hotfix into `main`, and always passes the head commit |
 | 3 | A lost answer posts no second review, and one that never arrived is posted without a second run of Claude. After three failures, exceptions included, or 12 overloads, Claude does not start again on that commit |
 | 4 | A target other than `develop` or `main` gets no review, also by hand. One test per row of "What a pull request shows" and of "Where the state lives". No call creates a check. While CI is not green, no lock is taken |
-| 5 | `git grep -i "claude reviewer"` finds only `.plans/` |
+| 4, for the name | `git grep -i "claude reviewer"` finds only `.plans/` |
 
 On GitHub: a pull request whose CI passed shows green checks only, and the bot's verdict stands under "Reviewers".
 
