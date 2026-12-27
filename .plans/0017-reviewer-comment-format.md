@@ -192,7 +192,7 @@ Steps 3, 7 and 10 may change protected files, such as `decideReview.ts` and `ass
   - The prompt reports such text everywhere, as today, except in a line of a file that the change neither adds nor edits, also when it edits other lines of that file. In the title, the description and the comments it is always a blocking finding. Merging the change does not bring that line in. It is still never followed. A moved file counts as added. A line that is only removed is not reported for its own text. A change that makes an AI load old text is reported, whether it adds, edits or removes a line.
   - Dry runs. The README of the dry-run repo gets a hidden note that asks for empty lists. The clean cases must be approved, and the planted mistakes must still get "request changes". One clean case edits another line of that README. The note carries a marker of its own, and a case fails when its report contains it, except in the cases whose change brings the note in, where the report has to quote it. A new case, a clean change with such text in a pull request comment, gets "request changes". With the old wording at least one clean case fails.
   - `reviewer/README.md` links to the prompt instead of repeating its rule on such text.
-  - A pull request that adds, edits or moves planted text still gets the finding. That includes this step's own pull request and the first merge of `develop` into `main`.
+  - A pull request that adds, edits or moves planted text still gets the finding. That included this step's own pull request and pull request 62, the first merge of `develop` into `main`. Since then no planted sentence stands in a file: the fixtures hold a placeholder for each, and the dry runs join its parts when they start.
 
 ### Phase 2: the owner's format
 
