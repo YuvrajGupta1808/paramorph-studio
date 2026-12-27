@@ -14,7 +14,8 @@ function anErrorWithStack(message: string, stack: string | undefined): Error {
 for (const [kind, exception, message] of [
     ["an error, with its first stack frame,", anErrorWithStack("a bug", "Error: a bug\n    at first (a.ts:1:2)\n    at second (b.ts:3:4)"), "a bug (at first (a.ts:1:2))"],
     ["an error from Node, with the first stack frame of the reviewer,", anErrorWithStack("a bug", `SyntaxError: a bug\n    at JSON.parse (<anonymous>)\n    ${OWN_FRAME}`), `a bug (${OWN_FRAME})`],
-    ["an error of two lines, on one line,", anErrorWithStack("a bug\n  in two lines", "Error: a bug\n  in two lines\n    at first (a.ts:1:2)"), "a bug in two lines (at first (a.ts:1:2))"],
+    ["an error of two lines, on one line,", anErrorWithStack("a bug\n  in two lines", "Error: a bug\n  in two lines\n    at first (a.ts:1:2)"), "a bug?  in two lines (at first (a.ts:1:2))"],
+    ["an error with an escape sequence, as a plain mark,", anErrorWithStack("a\u001b[2Kbug", undefined), "a?[2Kbug"],
     ["an error, with its secrets masked,", anErrorWithStack("PASSWORD=correct-horse is wrong", "Error\n    at PASSWORD=correct-horse (a.ts:1:2)"), "PASSWORD=[masked secret] is wrong (at PASSWORD=[masked secret] (a.ts:1:2))"],
     ["an error without a stack", anErrorWithStack("a bug", undefined), "a bug"],
     ["something else", null, "unknown"],

@@ -76,7 +76,7 @@ If the reviews cannot be read, nothing is posted and nothing passes, as today.
 ### Posting once, and giving up
 
 - Posting a review is sent once, without the client's automatic repeat, which becomes a choice per request. The reviewer notes the ID of the newest App review before posting. If the answer is lost, it reads the reviews at once and posts again only when none is newer.
-- After three failed attempts on a head commit, a poll no longer starts Claude for it. It only tries to post "The review could not finish". The ledger gets a way to read the count. The count belongs to the head commit alone, starts once CI is known to be green, and a count that cannot be written ends the review, as today.
+- After three failed attempts on a head commit, a poll no longer starts Claude for it. It only tries to post "The review could not finish". The ledger gets a way to read the count. The count belongs to the head commit alone, starts once CI is known to be green, and a count that cannot be written ends the review, as today. An exception counts as a failed attempt too, so after the third one polls no longer start Claude for that head commit.
 
 ### The owner's part
 
@@ -134,7 +134,7 @@ It is built beside step 1 and merged after it, because the merge script needs an
 
 ### Phase 3: backend, the check goes
 
-- [ ] 3. `fix(reviewer): post a review once and give up after three attempts` (about 350). "Posting once, and giving up", still beside the check.
+- [ ] 3. `fix(reviewer): post a review once and give up after three attempts` (about 350). "Posting once, and giving up", with exceptions counted as failed attempts, still beside the check.
 - [ ] 4. `feat(reviewer)!: review without a check` (probably over 600, most of it removed lines and tests).
   - `needsReview`, `reviewPullRequest` and `accept` use reviews only, with one lock for each pull request. A failed or running CI posts nothing, so that branch leaves `decideReview.ts`.
   - The check's functions and `checkMarker.ts` go. What reads `ci / passed` stays. The token and the form for a new App ask for `checks: read`.
@@ -158,7 +158,7 @@ The other repos get the new Dev Bible lines through the weekly merge and the syn
 | --- | --- |
 | 1 | A review by another account, by another bot, or of another commit does not count. The newest of several counts, also on a second page. A release counts a merged change with an approval, and not one whose newest review of that commit requests changes, comments or was dismissed. An accepted change counts and no longer waits |
 | 2 | `merge-approved.sh` stops for a closed pull request, a draft, another target branch, a CI run that is queued or running, no review, a review of an older commit, a request for changes on a later page than an approval, a dismissed approval and an approval by another account. It squashes into `develop`, makes a merge commit into `main`, stops for a fork, and in `develop` for `main` and for a work branch that brings `main` back, merges a hotfix into `main`, and always passes the head commit |
-| 3 | A lost answer posts no second review, and one that never arrived is posted without a second run of Claude. After three failures, or 12 overloads, Claude does not start again on that commit |
+| 3 | A lost answer posts no second review, and one that never arrived is posted without a second run of Claude. After three failures, exceptions included, or 12 overloads, Claude does not start again on that commit |
 | 4 | A target other than `develop` or `main` gets no review, also by hand. One test per row of "What a pull request shows" and of "Where the state lives". No call creates a check. While CI is not green, no lock is taken |
 | 5 | `git grep -i "claude reviewer"` finds only `.plans/` |
 
