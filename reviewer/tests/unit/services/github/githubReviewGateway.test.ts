@@ -189,16 +189,43 @@ test("a review that never arrives is sent three times, then reported", async () 
     assert.deepEqual([posted, sentTo(sent, "POST", REVIEWS_PATH).length], [fail("unavailable", `POST ${REVIEWS_PATH} failed: TypeError`), 3]);
 });
 
-test("a review that GitHub refuses is sent once", async () => {
-    const refuse = () => new Response("{}", { status: 422 });
-    const { gateway, sent } = gatewayWith({ [`GET ${REVIEWS_PATH}`]: [], [`POST ${REVIEWS_PATH}`]: refuse });
+for (const [status, category] of [[404, "not-found"], [422, "rejected"]] as const) {
+    test(`a review that GitHub refuses with ${status} is sent once`, async () => {
+        const refuse = () => new Response("{}", { status });
+        const { gateway, sent } = gatewayWith({ [`GET ${REVIEWS_PATH}`]: [], [`POST ${REVIEWS_PATH}`]: refuse });
 
-    const posted = await gateway.postReview(7, REVIEW_TO_POST);
+        const posted = await gateway.postReview(7, REVIEW_TO_POST);
 
-    assert.deepEqual([posted, sentTo(sent, "POST", REVIEWS_PATH).length], [fail("rejected", `POST ${REVIEWS_PATH} returned 422`), 1]);
-});
+        assert.deepEqual([posted, sentTo(sent, "POST", REVIEWS_PATH).length], [fail(category, `POST ${REVIEWS_PATH} returned ${status}`), 1]);
+    });
+}
 
-for (const [situation, readableCount, sentCount] of [["before it is sent, so it is not sent", 0, 0], ["after its answer was lost, so it is not sent again", 1, 1]] as const) {
+function throwTimeout(): never {
+    throw new DOMException("too slow", "TimeoutError");
+}
+
+for (const [situation, answerPost] of [
+    ["whose answer came too late", throwTimeout],
+    ["whose answer was cut off", () => new Response('{"id":', { headers: { "content-type": "application/json" } })],
+] as const) {
+    test(`a review ${situation} counts as posted once GitHub lists it`, async () => {
+        const reviews: ReturnType<typeof aReview>[] = [];
+        const storeAndAnswer = () => {
+            reviews.push(aReview("APPROVED"));
+            return answerPost();
+        };
+        const { gateway } = gatewayWith({ [`GET ${REVIEWS_PATH}`]: () => reviews, [`POST ${REVIEWS_PATH}`]: storeAndAnswer });
+
+        const posted = await gateway.postReview(7, REVIEW_TO_POST);
+
+        assert.equal(posted.isOk, true);
+    });
+}
+
+for (const [situation, readableCount, sentCount, failedMethod] of [
+    ["before it is sent, so it is not sent", 0, 0, "GET"],
+    ["after its answer was lost, so it is not sent again", 1, 1, "POST"],
+] as const) {
     test(`the reviews cannot be read ${situation}`, async () => {
         let readCount = 0;
         const readReviews = () => {
@@ -210,7 +237,7 @@ for (const [situation, readableCount, sentCount] of [["before it is sent, so it 
 
         const posted = await gateway.postReview(7, REVIEW_TO_POST);
 
-        assert.deepEqual([posted.isOk, sentTo(sent, "POST", REVIEWS_PATH).length], [false, sentCount]);
+        assert.deepEqual([posted, sentTo(sent, "POST", REVIEWS_PATH).length], [fail("unavailable", `${failedMethod} ${REVIEWS_PATH} returned 502`), sentCount]);
     });
 }
 

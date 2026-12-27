@@ -5,6 +5,7 @@ import { join } from "node:path";
 import { test } from "node:test";
 import type { PullRequest } from "../../../../models/pullRequest.ts";
 import type { PipelineState } from "../../../../models/reviewDecision.ts";
+import { isOverloadKey } from "../../../../services/review/failureKeys.ts";
 import { reviewPullRequest, type ReviewRequest } from "../../../../services/review/reviewPullRequest.ts";
 import { toInlineCode } from "../../../../utils/markdownText.ts";
 import { fail, succeed } from "../../../../utils/result.ts";
@@ -484,6 +485,12 @@ for (const [category, failure, counted] of [["overloaded", "an overload", "overl
     });
 }
 
+test("polls also wait after an overload that ends the review", async () => {
+    const { ledger } = await reviewWithoutCount("overloaded");
+
+    assert.equal(ledger.limitedUntil?.toISOString(), "2026-12-25T12:10:00.000Z");
+});
+
 test("a state file that the disk refuses ends a failed review", async (t) => {
     const stateDirectory = await mkdtemp(join(tmpdir(), "reviewer-state-test-"));
     t.after(() => rm(stateDirectory, { force: true, recursive: true }));
@@ -545,6 +552,19 @@ test("a review that starts again holds its pull request's lock the whole time", 
     await review(world, { lockPullRequest });
 
     assert.deepEqual([events, world.claude.prompts.length], [["take 12", "release 12"], 2]);
+});
+
+test("a pull request that cannot be read again before posting counts as a failed attempt", async () => {
+    const world = worldWith();
+    world.gateway.onReadPullRequest = (readCount) => {
+        if (readCount === 2) {
+            world.gateway.pullRequests.delete(PULL_REQUEST_NUMBER);
+        }
+    };
+
+    await review(world);
+
+    assert.equal(world.ledger.attempts.size, 1);
 });
 
 test("every log line about a review names its pull request", async () => {
@@ -698,6 +718,43 @@ for (const method of ["postReview", "readLatestReview"]) {
     });
 }
 
+test("a poll does not start Claude after a fourth failed attempt, by hand, either", async () => {
+    const world = await reviewWithTimeouts(3);
+    await review(world);
+
+    await review(world, { isAttemptLimited: true });
+
+    assert.equal(world.claude.prompts.length, 4);
+});
+
+/** @returns The outcome and the fakes of a poll at a commit whose attempts are used up, after its target branch moved. */
+async function pollAfterMovedTarget(category: "overloaded" | "timeout", failureCount: number) {
+    const world = worldWith();
+    world.claude.answer = fail(category, "no answer");
+    await reviewRepeatedly(world, failureCount);
+    world.gateway.branchHeads.set("develop", NEW_BASE_COMMIT);
+    const outcome = await review(world, { isAttemptLimited: true });
+    return { ...world, outcome };
+}
+
+for (const [category, failureCount, description] of [["overloaded", 12, "Claude was overloaded 12 times"], ["timeout", 3, "The review failed 3 times"]] as const) {
+    test(`a poll whose attempts are used up by ${category} has given up`, async () => {
+        const { outcome } = await pollAfterMovedTarget(category, failureCount);
+
+        assert.deepEqual(outcome, { error: { category: "rejected", message: `${description} on this commit` }, hasGivenUp: true, kind: "failed" });
+    });
+}
+
+test("a commit with an older finished review still says that the new one could not finish", async () => {
+    const world = worldWith();
+    await review(world);
+    world.claude.answer = fail("timeout", "no answer");
+
+    await reviewRepeatedly(world, 3);
+
+    assert.deepEqual(postedEvents(world), ["APPROVE", "COMMENT"]);
+});
+
 /** @returns The fakes after this many reviews in a row in which a bug threw. Claude answers again after them. */
 async function reviewWithExceptions(reviewCount: number, request: Partial<ReviewRequest> = {}): Promise<FakeReviewWorld> {
     const world = worldWith();
@@ -739,6 +796,46 @@ test("the third exception posts a review that only comments", async () => {
     const world = await reviewWithExceptions(3);
 
     assert.deepEqual(postedEvents(world), ["COMMENT"]);
+});
+
+for (const category of ["overloaded", "plan-limit", "timeout"] as const) {
+    test(`a first review that ends as ${category} has not given up`, async () => {
+        const world = worldWith();
+        world.claude.answer = fail(category, "no answer");
+
+        const outcome = await review(world);
+
+        assert.ok(outcome.kind === "failed" && !outcome.hasGivenUp);
+    });
+
+    test(`a dry run that ends as ${category} sets no wait`, async () => {
+        const world = worldWith();
+        world.claude.answer = fail(category, "no answer");
+
+        await review(world, { isDryRun: true });
+
+        assert.equal(world.ledger.limitedUntil, null);
+    });
+
+    test(`a dry run that ends as ${category} counts nothing`, async () => {
+        const world = worldWith();
+        world.claude.answer = fail(category, "no answer");
+
+        await review(world, { isDryRun: true });
+
+        assert.equal(world.ledger.attempts.size, 0);
+    });
+}
+
+test("a review that could not finish and cannot say so is logged", async () => {
+    const world = worldWith();
+    world.claude.answer = fail("timeout", "no answer");
+    world.ledger.recordFailure = failForLockedState;
+    world.gateway.failures.set("postReview", { category: "unavailable", message: "GitHub is down" });
+
+    await review(world);
+
+    assert.equal(world.logger.lines.at(-1), "error paramorph-core#12: could not say that the review could not finish: GitHub is down");
 });
 
 /** @returns The fakes after a review that reached Claude's plan limit. */
@@ -860,6 +957,19 @@ test("a finished review forgets the overloads", async () => {
     await review(world);
 
     assert.equal(world.ledger.attempts.size, 0);
+});
+
+test("a review that cannot be posted keeps the overloads", async () => {
+    const world = worldWith();
+    const { answer } = world.claude;
+    world.claude.answer = OVERLOAD;
+    await review(world);
+    world.claude.answer = answer;
+    world.gateway.failures.set("postReview", { category: "unavailable", message: "GitHub is down" });
+
+    await review(world);
+
+    assert.equal([...world.ledger.attempts.keys()].filter(isOverloadKey).length, 1);
 });
 
 for (const [category, resumeAt] of [["overloaded", "2026-12-25T12:10:00.000Z"], ["plan-limit", "2026-12-25T12:30:00.000Z"]] as const) {
