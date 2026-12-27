@@ -34,7 +34,7 @@ test("a finding stands under its file and line, and those without a line of the 
 
     const warnings = report.body.slice(report.body.indexOf("### Warnings"), report.body.indexOf("<sub>")).trim();
     const texts = findings.map(writeFinding);
-    assert.equal(warnings, `### Warnings\n\n${toInlineCode("src/volume.ts:3")}\n\n${texts[0]}\n\nCould not be placed on a line of the diff:\n\n${toInlineCode("src/volume.ts")}\n\n${texts[1]}\n\n${texts[2]}`);
+    assert.equal(warnings, `### Warnings\n\n${toInlineCode("src/volume.ts:3")}\n\n${texts[0]}\n\nCould not be placed on a line of the diff:\n\n${toInlineCode("src/volume.ts")}\n\n${texts[1]}\n\nThe change\n\n${texts[2]}`);
 });
 
 test("a severity whose findings all have a line in the diff has no part for the others", () => {
@@ -111,7 +111,7 @@ test("finding names, texts and reasons cannot open HTML in the report", () => {
     assert.ok(report.body.includes(toInlineCode("docs/b`c.md")));
 });
 
-test("a reason in the report draws no Markdown", () => {
+test("a link from brackets and emphasis in a reason come out as plain text", () => {
     const report = reportFor([], { findings: [], notJudged: [{ file: "docs/logo.png", reason: "[x](y) *z*" }] });
 
     assert.ok(report.body.includes(`- ${toInlineCode("docs/logo.png")}: \\[x\\](y) \\*z\\*`));

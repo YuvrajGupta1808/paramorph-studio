@@ -43,18 +43,21 @@ function showName(text: string): string {
     return toInlineCode(maskSecretsInName(text));
 }
 
-function describeFinding(finding: Finding): string {
-    if (finding.file === null) {
-        return writeFinding(finding);
+// Text without a file says so, or it would seem to belong to the file named above it.
+function showPlace(file: string | null, line: number | null): string {
+    if (file === null) {
+        return "The change";
     }
-    const place = finding.line === null ? finding.file : `${finding.file}:${finding.line}`;
-    return `${showName(place)}\n\n${writeFinding(finding)}`;
+    return showName(line === null ? file : `${file}:${line}`);
+}
+
+function describeFinding(finding: Finding): string {
+    return `${showPlace(finding.file, finding.line)}\n\n${writeFinding(finding)}`;
 }
 
 // The line starts with words of its own, so that a reason cannot open a heading or a list.
 function describeUnjudged(area: UnjudgedArea): string {
-    const place = area.file === null ? "The change" : showName(area.file);
-    return `- ${place}: ${quoteProse(area.reason)}`;
+    return `- ${showPlace(area.file, null)}: ${quoteProse(area.reason)}`;
 }
 
 function findingSections({ inline, mainComment }: PlacedFindings): string[] {
