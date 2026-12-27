@@ -65,13 +65,12 @@ interface Layout {
 }
 
 async function createLayout(rootDirectory: string): Promise<Layout> {
-    const root = await realpath(await mkdtemp(join(rootDirectory, "claude-reviewer-")));
     const layout: Layout = {
-        gitDirectory: join(root, "git"),
-        homeDirectory: join(root, "home"),
-        jobDirectory: join(root, "review", JOB_FOLDER),
-        parentDirectory: join(root, "review"),
-        rootDirectory: root,
+        gitDirectory: join(rootDirectory, "git"),
+        homeDirectory: join(rootDirectory, "home"),
+        jobDirectory: join(rootDirectory, "review", JOB_FOLDER),
+        parentDirectory: join(rootDirectory, "review"),
+        rootDirectory,
     };
     await mkdir(layout.homeDirectory);
     await mkdir(layout.jobDirectory, { recursive: true });
@@ -219,9 +218,8 @@ class WorkspaceBuilder {
     }
 }
 
-async function openWorkspace(options: WorkspaceOptions, request: WorkspaceRequest): Promise<Result<JobWorkspace>> {
-    const layout = await createLayout(options.rootDirectory);
-    const remove = () => rm(layout.rootDirectory, { force: true, recursive: true });
+async function fillWorkspace(rootDirectory: string, options: WorkspaceOptions, request: WorkspaceRequest): Promise<Result<Omit<JobWorkspace, "remove">>> {
+    const layout = await createLayout(rootDirectory);
     const git = new IsolatedGit({
         allowedProtocol: options.allowedProtocol,
         authorizationHeader: request.fetchSource.authorizationHeader,
@@ -235,15 +233,28 @@ async function openWorkspace(options: WorkspaceOptions, request: WorkspaceReques
     const checkedOut = await builder.fetchAndCheckOut();
     const changeSet = checkedOut.isOk ? await builder.readChangeSet() : checkedOut;
     if (!changeSet.isOk) {
-        await remove();
         return changeSet;
     }
     return succeed({
         changeSet: changeSet.value,
         parentDirectory: layout.parentDirectory,
         readFile: (commitId, path) => builder.readFile(commitId, path),
-        remove,
     });
+}
+
+async function openWorkspace(options: WorkspaceOptions, request: WorkspaceRequest): Promise<Result<JobWorkspace>> {
+    const rootDirectory = await mkdtemp(join(await realpath(options.rootDirectory), "claude-reviewer-"));
+    const remove = () => rm(rootDirectory, { force: true, recursive: true });
+    let isFilled = false;
+    try {
+        const workspace = await fillWorkspace(rootDirectory, options, request);
+        isFilled = workspace.isOk;
+        return workspace.isOk ? succeed({ ...workspace.value, remove }) : workspace;
+    } finally {
+        if (!isFilled) {
+            await remove();
+        }
+    }
 }
 
 /**

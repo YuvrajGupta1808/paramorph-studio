@@ -3,12 +3,13 @@ import type { PullRequestSnapshot } from "../../models/pullRequest.ts";
 import type { ReviewDecision } from "../../models/reviewDecision.ts";
 import { fullNameOf, pullRequestNameOf } from "../../models/repositoryIdentity.ts";
 import type { Clock } from "../../utils/clock.ts";
+import { failOnDiskError } from "../../utils/diskError.ts";
 import type { ReleaseLock } from "../../utils/fileLock.ts";
 import { type Logger, logIfFailed, withName } from "../../utils/logger.ts";
 import { escapeHtml } from "../../utils/markdownText.ts";
 import { maskSecrets } from "../../utils/maskSecrets.ts";
 import { type Result, type ReviewerError, succeed } from "../../utils/result.ts";
-import type { WorkspaceOpener } from "../workspace/jobWorkspace.ts";
+import type { JobWorkspace, WorkspaceOpener } from "../workspace/jobWorkspace.ts";
 import { type Assessment, type AssessmentServices, assessChange } from "./assessChange.ts";
 import { formatCheckMarker, parseCheckMarker } from "./checkMarker.ts";
 import { CLOSED_TITLE, needsReview } from "./needsReview.ts";
@@ -171,10 +172,17 @@ async function publish(services: ReviewServices, snapshot: PullRequestSnapshot, 
 
 // The job folder opens once CI has passed, so a pull request that waits for CI logs no start at every poll.
 function logStartOnOpening({ logger, openWorkspace }: ReviewServices): WorkspaceOpener {
-    return (job) => {
+    return async (job) => {
         logger.info("review started");
-        return openWorkspace(job);
+        const workspace = await openWorkspace(job);
+        return workspace.isOk ? succeed({ ...workspace.value, remove: () => removeWorkspace(workspace.value, logger) }) : workspace;
     };
+}
+
+// The review is finished by then, so a folder that stays is no reason to lose it.
+async function removeWorkspace(workspace: JobWorkspace, logger: Logger): Promise<void> {
+    const removed = await failOnDiskError(async () => succeed(await workspace.remove()), "the job folder");
+    logIfFailed(logger, removed, "remove the job folder");
 }
 
 async function reviewSnapshot(request: ReviewRequest, services: ReviewServices, snapshot: PullRequestSnapshot): Promise<AttemptOutcome> {

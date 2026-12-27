@@ -12,7 +12,7 @@ export interface ReviewerState {
     attempts: Record<string, number>;
     /** When the last round of a poll ended. */
     lastPollFinishedAt: string | null;
-    /** What that round did, and how many reviews ran at its end. */
+    /** What that round did, which pull requests stay out after an exception, and how many reviews ran at its end. */
     lastPollSummary: string | null;
     /** While set and in the future, polls start no review: Claude reported a plan limit. */
     limitedUntil: string | null;

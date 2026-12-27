@@ -48,7 +48,8 @@ The reviewer never uses the `neutral` or `skipped` results, because GitHub count
 ### Failures
 
 - An error or a timeout keeps the check in progress, and the next poll tries again. The third failed attempt at the same head and target fails the check and posts no review. So does the first one when `state.json` cannot be changed, because it cannot be counted.
-- A review that ends in an exception does not stop the others. The poll does not take that pull request again, and it exits with a failure at its end.
+- A review that ends in an exception does not stop the others. The poll leaves that pull request out until it gets a new head commit, and `status` names it. At its end the poll exits with a failure, and the next one takes the pull request again.
+- A job folder that cannot be deleted after a review is logged, and the review still counts.
 - When a poll or a `review` by hand is stopped, by `setup`, a shutdown, Ctrl-C or a closed terminal, it ends every Claude session it started. After a forced kill (SIGKILL) it cannot, and a session then ends at its own turn limit.
 - A Claude plan limit keeps the check in progress and starts no review for 30 minutes. Reviews that already run may finish. It does not count as an attempt. If the pause cannot be saved in `state.json`, the next review asks Claude again.
 - When `state.json` cannot be read, a poll starts no review and lets the running ones finish. If it still cannot be read then, the poll logs an error and exits with a failure.
@@ -117,7 +118,7 @@ Setup writes a launcher to `~/Library/Application Support/claude-reviewer/bin/cl
 | Command | What it does |
 | --- | --- |
 | `setup` | Creates or updates the settings, key, installed copy and LaunchAgent. Run it from the repo. |
-| `status` | Shows the App ID, whether the key is in the Keychain (never the key), the LaunchAgent, the last round of the poll with how many reviews run, and any plan-limit pause. |
+| `status` | Shows the App ID, whether the key is in the Keychain (never the key), the LaunchAgent, the last round of the poll with how many reviews run and which pull requests it left out after an exception, and any plan-limit pause. |
 | `waiting` | Lists the open pull requests whose newest commit waits for the owner, and the approved ones that an open comment thread keeps from merging. |
 | `review <repo> <number> [--dry-run]` | Reviews one pull request now, a fork's or a draft included. With `--dry-run` it prints the result and posts nothing. It still counts as a run on that head commit: until it ends, `accept` refuses it and polls leave it out. |
 | `accept <repo> <number>` | In an interactive terminal only: says first when auto-merge is on, because accepting then merges the pull request; shows the change, asks for the pull request's number, then posts an approving review, "Accepted by the owner", and passes the check. |

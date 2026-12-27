@@ -7,6 +7,7 @@ import { after, before, test } from "node:test";
 import { isProtectedPath } from "../../../../services/review/protectedPaths.ts";
 import { createWorkspaceOpener, type JobWorkspace } from "../../../../services/workspace/jobWorkspace.ts";
 import { runProcess } from "../../../../utils/runProcess.ts";
+import { aDiskError } from "../../../fakes/builders.ts";
 
 const GIT = "/usr/bin/git";
 const OUTSIDE_TEXT = "outside-canary-not-a-secret";
@@ -125,6 +126,22 @@ test("a job folder that the disk refuses is a failure and not an exception", asy
     });
 
     assert.deepEqual(openedFolder, { error: { category: "unavailable", message: "the job folder cannot be used (ENOENT)" }, isOk: false });
+});
+
+test("a job folder is removed again when the disk refuses it half-way", async (t) => {
+    const rootDirectory = await mkdtemp(join(tmpdir(), "reviewer-half-made-test-"));
+    t.after(() => rm(rootDirectory, { force: true, recursive: true }));
+    const refuseToRun = () => Promise.reject(aDiskError("ENOSPC"));
+
+    const openedFolder = await createWorkspaceOpener({ allowedProtocol: "file", gitPath: GIT, rootDirectory, runProcess: refuseToRun, timeoutMilliseconds: 60_000 })({
+        baseCommitId: origin.baseCommitId,
+        fetchSource: { authorizationHeader: null, remoteUrl: origin.directory },
+        headCommitId: origin.headCommitId,
+        mergeBaseCommitId: origin.baseCommitId,
+    });
+
+    assert.deepEqual(openedFolder, { error: { category: "unavailable", message: "the job folder cannot be used (ENOSPC)" }, isOk: false });
+    assert.deepEqual(await readdir(rootDirectory), []);
 });
 
 test("a fetch over a transport other than the one allowed is refused", async () => {

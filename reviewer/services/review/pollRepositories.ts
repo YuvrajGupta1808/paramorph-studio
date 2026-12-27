@@ -8,7 +8,7 @@ import { logUntakenLock } from "../../utils/fileLock.ts";
 import { type Logger, logIfFailed, withName } from "../../utils/logger.ts";
 import { type Result, succeed } from "../../utils/result.ts";
 import { needsReview } from "./needsReview.ts";
-import { type PooledReview, ReviewPool, ROUND_INTERVAL_MILLISECONDS } from "./reviewPool.ts";
+import { type PooledPullRequest, type PooledReview, ReviewPool, ROUND_INTERVAL_MILLISECONDS } from "./reviewPool.ts";
 import { type CommitLocker, type ReviewOutcome, reviewPullRequest, type ReviewServices } from "./reviewPullRequest.ts";
 
 /** What one poll uses. */
@@ -34,9 +34,8 @@ export interface PollReport {
     summary: string;
 }
 
-interface Candidate {
+interface Candidate extends PooledPullRequest {
     gateway: ReviewGateway;
-    name: string;
     number: number;
     repository: RepositoryIdentity;
 }
@@ -97,7 +96,7 @@ async function listCandidates(services: PollServices): Promise<Candidate[]> {
             continue;
         }
         const polledPullRequests = pullRequests.value.filter((pullRequest) => isPolledPullRequest(pullRequest, repository));
-        candidates.push(...polledPullRequests.map(({ number }) => ({ gateway, name: pullRequestNameOf(repository, number), number, repository })));
+        candidates.push(...polledPullRequests.map(({ headCommitId, number }) => ({ gateway, headCommitId, name: pullRequestNameOf(repository, number), number, repository })));
     }
     return candidates;
 }
@@ -131,15 +130,16 @@ async function startReviews(services: PollServices, pool: ReviewPool): Promise<R
         if (!pool.hasFreePlace) {
             return succeed("every place is taken");
         }
-        await pool.start(candidate.name, prepareReview(candidate, services));
+        await pool.start(candidate, prepareReview(candidate, services));
     }
     return stopReason;
 }
 
-function describeRound(stopReason: Result<string | null>, runningCount: number): string {
+function describeRound(stopReason: Result<string | null>, { leftOutNames, runningCount }: ReviewPool): string {
     const reason = stopReason.isOk ? stopReason.value : stopReason.error.message;
     const work = reason === null ? "polled every repo" : `started nothing more: ${reason}`;
-    return `${work}; reviews running: ${runningCount}`;
+    const leftOut = leftOutNames.length === 0 ? "" : `; left out after an exception: ${leftOutNames.join(", ")}`;
+    return `${work}${leftOut}; reviews running: ${runningCount}`;
 }
 
 async function waitForNextRound(reviewEnd: Promise<void>, services: PollServices): Promise<void> {
@@ -161,7 +161,7 @@ export async function pollRepositories(services: PollServices): Promise<PollRepo
         const reviewEnd = pool.nextEnd;
         const stopReason = await startReviews(services, pool);
         const { runningCount } = pool;
-        const summary = describeRound(stopReason, runningCount);
+        const summary = describeRound(stopReason, pool);
         // A round that cannot be recorded must not end the reviews that run.
         logIfFailed(services.logger, await services.recordPoll(summary), "record the round");
         if (runningCount === 0) {

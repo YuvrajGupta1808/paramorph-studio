@@ -113,7 +113,7 @@ export class StateStore implements ReviewLedger {
 
     /**
      * Records one round of a poll.
-     * @param summary One line on what the round did and how many reviews run.
+     * @param summary One line on what the round did, what it left out and how many reviews run.
      * @returns Success, or update's failure.
      */
     recordPoll(summary: string): Promise<Result<void>> {
