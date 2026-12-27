@@ -88,7 +88,7 @@ function readPlace(file: unknown, line: unknown, changedPaths: ReadonlySet<strin
         return fail("invalid-output", "a finding names a file that is not in the change");
     }
     if (line !== null && !isLineNumber(line)) {
-        return fail("invalid-output", "a finding has a line that is not a positive whole number");
+        return fail("invalid-output", `a finding has a line that is not a whole number from 1 to ${LINE_LIMIT}`);
     }
     if (file === null && line !== null) {
         return fail("invalid-output", "a finding has a line without a file");

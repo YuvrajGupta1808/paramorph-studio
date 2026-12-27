@@ -11,6 +11,10 @@ function readMessage(fields: Record<string, unknown>): string {
     return findings.isOk ? "accepted" : findings.error.message;
 }
 
+function acceptsUnjudged(notJudged: unknown[]): boolean {
+    return validateFindings({ findings: [], notJudged }, CHANGED).isOk;
+}
+
 test("a well-formed answer is accepted", () => {
     const answer = { findings: [aFinding()], notJudged: [{ file: null, reason: "Needs a run." }] };
 
@@ -83,9 +87,11 @@ test("each text of a finding is accepted up to its limit, and rejected when empt
 });
 
 test("the limits in the schema given to Claude are the limits of the check", () => {
-    const { fix, issue, rule, title } = FINDINGS_JSON_SCHEMA.properties.findings.items.properties;
+    const { findings, notJudged } = FINDINGS_JSON_SCHEMA.properties;
+    const { fix, issue, line, rule, title } = findings.items.properties;
 
-    assert.deepEqual([fix.maxLength, issue.maxLength, rule.maxLength, title.maxLength], [1000, 1500, 500, 200]);
+    assert.deepEqual([fix.maxLength, issue.maxLength, line.maximum, rule.maxLength, title.maxLength], [1000, 1500, 10_000_000, 500, 200]);
+    assert.deepEqual([findings.maxItems, notJudged.maxItems, notJudged.items.properties.reason.maxLength], [200, 100, 1000]);
 });
 
 test("the schema given to Claude lets only the file, the line and the rule be null", () => {
@@ -124,10 +130,28 @@ test("an answer that is not an object, or misses a list, is rejected", () => {
     assert.deepEqual(answers.map((answer) => validateFindings(answer, CHANGED).isOk), [false, false, false, false, false]);
 });
 
-test("too many findings are rejected", () => {
-    const findings = validateFindings({ findings: Array.from({ length: 201 }, () => aFinding()), notJudged: [] }, CHANGED);
+test("a line is accepted up to its limit, and rejected one past it", () => {
+    const messages = [1, 10_000_000, 10_000_001].map((line) => readMessage({ line }));
 
-    assert.equal(findings.isOk, false);
+    assert.deepEqual(messages, ["accepted", "accepted", "a finding has a line that is not a whole number from 1 to 10000000"]);
+});
+
+test("up to 200 findings are accepted, and one more is rejected", () => {
+    const answers = [200, 201].map((length) => ({ findings: Array.from({ length }, () => aFinding()), notJudged: [] }));
+
+    assert.deepEqual(answers.map((answer) => validateFindings(answer, CHANGED).isOk), [true, false]);
+});
+
+test("up to 100 not-judged entries are accepted, and one more is rejected", () => {
+    const lists = [100, 101].map((length) => Array.from({ length }, () => ({ file: null, reason: "binary" })));
+
+    assert.deepEqual(lists.map(acceptsUnjudged), [true, false]);
+});
+
+test("the reason of a not-judged entry is accepted up to its limit, and rejected when empty or one past it", () => {
+    const reasons = ["", " ", "x", "x".repeat(1000), "x".repeat(1001)];
+
+    assert.deepEqual(reasons.map((reason) => acceptsUnjudged([{ file: null, reason }])), [false, false, true, true, false]);
 });
 
 test("the schema given to Claude has no field for a verdict", () => {
