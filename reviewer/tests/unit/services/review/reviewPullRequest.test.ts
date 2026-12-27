@@ -23,7 +23,7 @@ import {
 } from "../../../fakes/builders.ts";
 import { aRecordingLock, aReviewWorld, aStateStore, createLocks, FakeClaude, type FakeReviewWorld, takeAnyLock } from "../../../fakes/fakeServices.ts";
 
-const OVERLOAD = fail("overloaded", "Claude Code ended with API status 529");
+const OVERLOAD = fail("overloaded", "Claude Code reported an overload or a short limit on requests");
 const PULL_REQUEST_NUMBER = 12;
 
 /** @returns What a change of the state returns while another run holds its lock. */
