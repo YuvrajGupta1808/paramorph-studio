@@ -5,6 +5,7 @@ import type { Finding } from "../../models/finding.ts";
 import { STANDARDS_REPOSITORY } from "../../models/paramorphRepositories.ts";
 import type { PullRequest } from "../../models/pullRequest.ts";
 import { fullNameOf, type RepositoryIdentity } from "../../models/repositoryIdentity.ts";
+import type { ReviewerState } from "../../models/reviewerSettings.ts";
 import type { ProcessOutcome } from "../../utils/runProcess.ts";
 
 /** Fixed commit IDs, one letter repeated, so a failing test shows which commit it means. */
@@ -13,6 +14,9 @@ export const HEAD_COMMIT = "a".repeat(40);
 export const MERGE_BASE_COMMIT = "e".repeat(40);
 export const NEW_BASE_COMMIT = "c".repeat(40);
 export const NEW_HEAD_COMMIT = "d".repeat(40);
+
+/** A state in which nothing holds a poll back. */
+export const IDLE_STATE: ReviewerState = { attempts: {}, lastPollFinishedAt: null, lastPollSummary: null, limitedUntil: null, paused: false };
 
 /** A private key made fresh for each test run, so no key is ever committed. */
 export const TEST_PRIVATE_KEY_PEM = generateKeyPairSync("rsa", { modulusLength: 2048 }).privateKey.export({ format: "pem", type: "pkcs8" }).toString();
@@ -72,9 +76,24 @@ export function aChangeSet(overrides: Partial<ChangeSet> = {}): ChangeSet {
     };
 }
 
+/** @returns The error that Node throws when the disk refuses a call, for example with ENOSPC. */
+export function aDiskError(code: string): Error {
+    return Object.assign(new Error(code), { code, syscall: "mkdir" });
+}
+
 /** @returns A warning about src/volume.ts. */
 export function aFinding(overrides: Partial<Finding> = {}): Finding {
-    return { evidence: "return width * depth;", file: "src/volume.ts", line: 3, rule: "Every behaviour change ships with a test.", severity: "warning", ...overrides };
+    return {
+        category: "Tests",
+        file: "src/volume.ts",
+        fix: "Add a test for the volume.",
+        issue: "Nothing checks return width * depth;",
+        line: 3,
+        rule: "Every behaviour change ships with a test.",
+        severity: "warning",
+        title: "The new volume has no test",
+        ...overrides,
+    };
 }
 
 /** @returns What one Claude review cost. */

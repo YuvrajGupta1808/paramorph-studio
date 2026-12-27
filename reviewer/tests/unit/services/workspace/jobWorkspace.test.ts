@@ -1,15 +1,20 @@
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { lstat, mkdir, mkdtemp, readdir, readFile, rm, symlink, writeFile } from "node:fs/promises";
+import { chmod, lstat, mkdir, mkdtemp, readdir, readFile, rm, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { after, before, test } from "node:test";
+import { after, before, test, type TestContext } from "node:test";
 import { isProtectedPath } from "../../../../services/review/protectedPaths.ts";
-import { createWorkspaceOpener, type JobWorkspace } from "../../../../services/workspace/jobWorkspace.ts";
-import { runProcess } from "../../../../utils/runProcess.ts";
+import { createWorkspaceOpener, type JobWorkspace, type WorkspaceOptions, type WorkspaceRequest } from "../../../../services/workspace/jobWorkspace.ts";
+import { type ProcessOutcome, type ProcessRunner, runProcess } from "../../../../utils/runProcess.ts";
+import { aDiskError, aProcessOutcome } from "../../../fakes/builders.ts";
+import { RecordingLogger } from "../../../fakes/fakeServices.ts";
 
 const GIT = "/usr/bin/git";
 const OUTSIDE_TEXT = "outside-canary-not-a-secret";
+// The folder in each job folder that holds only the checkout.
+const PARENT_FOLDER = "review";
+const REMOVAL_LINE_PATTERN = /^error claude-reviewer-\w+: could not remove the job folder: the job folder cannot be used \(EACCES\)$/;
 
 interface OriginRepository {
     baseCommitId: string;
@@ -52,14 +57,21 @@ async function createOrigin(): Promise<OriginRepository> {
 let origin: OriginRepository;
 let workspace: JobWorkspace;
 
-before(async () => {
-    origin = await createOrigin();
-    const opened = await createWorkspaceOpener({ allowedProtocol: "file", gitPath: GIT, rootDirectory: origin.root, runProcess, timeoutMilliseconds: 60_000 })({
+/** Opens a job folder for the origin repo's change, with what a test sets differently. */
+function openJobFolder(options: Partial<WorkspaceOptions> = {}, request: Partial<WorkspaceRequest> = {}) {
+    const openWorkspace = createWorkspaceOpener({ allowedProtocol: "file", gitPath: GIT, logger: new RecordingLogger(), rootDirectory: origin.root, runProcess, timeoutMilliseconds: 60_000, ...options });
+    return openWorkspace({
         baseCommitId: origin.baseCommitId,
         fetchSource: { authorizationHeader: null, remoteUrl: origin.directory },
         headCommitId: origin.headCommitId,
         mergeBaseCommitId: origin.baseCommitId,
+        ...request,
     });
+}
+
+before(async () => {
+    origin = await createOrigin();
+    const opened = await openJobFolder();
     assert.ok(opened.isOk, opened.isOk ? "" : opened.error.message);
     workspace = opened.value;
 });
@@ -115,25 +127,74 @@ test("a file is read at a named commit, and a link or missing file reads as noth
 });
 
 test("a job folder that the disk refuses is a failure and not an exception", async () => {
-    const rootDirectory = join(origin.root, "missing");
-
-    const openedFolder = await createWorkspaceOpener({ allowedProtocol: "file", gitPath: GIT, rootDirectory, runProcess, timeoutMilliseconds: 60_000 })({
-        baseCommitId: origin.baseCommitId,
-        fetchSource: { authorizationHeader: null, remoteUrl: origin.directory },
-        headCommitId: origin.headCommitId,
-        mergeBaseCommitId: origin.baseCommitId,
-    });
+    const openedFolder = await openJobFolder({ rootDirectory: join(origin.root, "missing") });
 
     assert.deepEqual(openedFolder, { error: { category: "unavailable", message: "the job folder cannot be used (ENOENT)" }, isOk: false });
 });
 
-test("a fetch over a transport other than the one allowed is refused", async () => {
-    const opened = await createWorkspaceOpener({ allowedProtocol: "https", gitPath: GIT, rootDirectory: origin.root, runProcess, timeoutMilliseconds: 60_000 })({
-        baseCommitId: origin.baseCommitId,
-        fetchSource: { authorizationHeader: null, remoteUrl: origin.directory },
-        headCommitId: origin.headCommitId,
-        mergeBaseCommitId: origin.baseCommitId,
+/** @returns An empty folder for job folders. It is removed at the test's end, also with a job folder that keepJobFolder kept. */
+async function aRootDirectory(t: TestContext): Promise<string> {
+    const rootDirectory = await mkdtemp(join(tmpdir(), "reviewer-root-test-"));
+    t.after(async () => {
+        for (const name of await readdir(rootDirectory)) {
+            await chmod(join(rootDirectory, name, PARENT_FOLDER), 0o700);
+        }
+        await rm(rootDirectory, { force: true, recursive: true });
     });
+    return rootDirectory;
+}
+
+/** Makes the disk refuse to delete a job folder: nothing in a folder without write rights can be deleted. */
+const keepJobFolder = (parentDirectory: string) => chmod(parentDirectory, 0o500);
+
+/** @returns A git whose job folder the disk does not delete, and whose first command ends as the test says. */
+const aKeepingGit = (endCommand: () => ProcessOutcome): ProcessRunner => async ({ workingDirectory }) => {
+    await keepJobFolder(join(workingDirectory, PARENT_FOLDER));
+    return endCommand();
+};
+
+for (const [reason, options] of [
+    ["the disk refuses it half-way", { runProcess: () => Promise.reject(aDiskError("ENOSPC")) }],
+    ["the commits cannot be fetched", { allowedProtocol: "https" }],
+] as const) {
+    test(`a job folder does not stay when ${reason}`, async (t) => {
+        const rootDirectory = await aRootDirectory(t);
+
+        await openJobFolder({ ...options, rootDirectory });
+
+        assert.deepEqual(await readdir(rootDirectory), []);
+    });
+}
+
+test("a job folder that the disk does not delete after a review is logged", async (t) => {
+    const logger = new RecordingLogger();
+    const openedFolder = await openJobFolder({ logger, rootDirectory: await aRootDirectory(t) });
+    assert.ok(openedFolder.isOk);
+    await keepJobFolder(openedFolder.value.parentDirectory);
+
+    await openedFolder.value.remove();
+
+    assert.match(logger.lines.join("\n"), REMOVAL_LINE_PATTERN);
+});
+
+test("a job folder that the disk does not delete leaves the failure that came first", async (t) => {
+    const keepingGit = aKeepingGit(() => aProcessOutcome({ isTimedOut: true }));
+
+    const openedFolder = await openJobFolder({ rootDirectory: await aRootDirectory(t), runProcess: keepingGit });
+
+    assert.deepEqual(openedFolder, { error: { category: "timeout", message: "git init timed out" }, isOk: false });
+});
+
+test("a job folder that the disk does not delete leaves the exception that came first", async (t) => {
+    const keepingGit = aKeepingGit(() => {
+        throw new Error("a bug");
+    });
+
+    await assert.rejects(openJobFolder({ rootDirectory: await aRootDirectory(t), runProcess: keepingGit }), /^Error: a bug$/);
+});
+
+test("a fetch over a transport other than the one allowed is refused", async () => {
+    const opened = await openJobFolder({ allowedProtocol: "https" });
 
     assert.equal(opened.isOk, false);
 });
@@ -152,12 +213,7 @@ test("a change past the diff limit reaches the review marked as cut", async () =
     git(directory, "commit", "--quiet", "-m", "head");
     const headCommitId = git(directory, "rev-parse", "HEAD");
 
-    const opened = await createWorkspaceOpener({ allowedProtocol: "file", gitPath: GIT, rootDirectory: root, runProcess, timeoutMilliseconds: 60_000 })({
-        baseCommitId,
-        fetchSource: { authorizationHeader: null, remoteUrl: directory },
-        headCommitId,
-        mergeBaseCommitId: baseCommitId,
-    });
+    const opened = await openJobFolder({ rootDirectory: root }, { baseCommitId, fetchSource: { authorizationHeader: null, remoteUrl: directory }, headCommitId, mergeBaseCommitId: baseCommitId });
 
     assert.ok(opened.isOk);
     assert.equal(opened.value.changeSet.isDiffTruncated, true);

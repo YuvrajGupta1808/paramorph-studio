@@ -76,7 +76,7 @@ If the reviews cannot be read, nothing is posted and nothing passes, as today.
 ### Posting once, and giving up
 
 - Posting a review is sent once, without the client's automatic repeat, which becomes a choice per request. The reviewer notes the ID of the newest App review before posting. If the answer is lost, it reads the reviews at once and posts again only when none is newer.
-- After three failed attempts or twelve overloads on a head commit, a poll no longer starts Claude for it. It only tries to post "The review could not finish". The ledger gets a way to read the counts. Each count belongs to the head commit alone, starts once CI is known to be green, and a count that cannot be written ends the review, as today.
+- After three failed attempts or twelve overloads on a head commit, a poll no longer starts Claude for it. It only tries to post "The review could not finish". The ledger gets a way to read the counts. Each count belongs to the head commit alone, starts once CI is known to be green, and a count that cannot be written ends the review, as today. An exception counts as a failed attempt too, so after the third one polls no longer start Claude for that head commit.
 
 ### The owner's part
 
@@ -96,6 +96,8 @@ GitHub does not let the author of a pull request approve it, and agents open pul
 - the newest review by the App of the head commit has the state `APPROVED`. The App's login is a constant in the script itself, so a change to it waits for the owner too. All pages of reviews are joined before the newest is taken.
 
 It then squashes into `develop` or makes a merge commit into `main`. For a pull request into `develop`, it stops when the branch holds commits of `main` that `develop` lacks, whether it is `main` itself or a work branch that brings `main` back after a conflict: the Dev Bible leaves those to the owner, with a merge commit. Each merge goes with `--match-head-commit`, so a push in between stops it. GitHub itself refuses while `ci / passed` is not green or a thread is open. The script never uses `--admin` or `--auto`.
+
+Each call to GitHub has a time limit of 30 seconds. A read is tried three times. The merge is tried once, because it can go through when only its answer is lost, and a second run then says that the pull request is not open.
 
 The Dev Bible then says:
 
@@ -126,10 +128,11 @@ Each step is one pull request into `develop`. Sizes are estimates of changed lin
 
 It is built beside step 1 and merged after it, because the merge script needs an approving review for a change that the owner accepted. The installed bot posts one on `accept` once a version with step 1 is installed. Until then the owner merges such a pull request by hand.
 
-- [ ] 2. `feat(standards)!: merge once the reviewer has approved` (about 400).
+- [x] 2. `feat(standards)!: merge once the reviewer has approved` (about 400).
   - `merge-approved.sh` in place of `auto-merge.sh`, and the ruleset and flag removed, with their script tests.
   - The Dev Bible's lines on the reviewer, merging, `accept` and attribution, and its copy in `CLAUDE.md`. The only severity they name is "suggestions", which plan 2 keeps, so it needs no second sync.
-  - `merge-approved.sh` joins the protected list (`protectedPaths.ts`, its test and the README).
+  - `merge-approved.sh` joins the protected list (`protectedPaths.ts`, its test and the README). It loads no other file, because a function named `gh` in a file that it loads could answer every check. So it has its own copy of the owner's name and the branch names.
+  - The name in the form for a new App (`appRegistrationLink.ts`), because the script counts only the login that GitHub derives from it.
   - The name outside `reviewer/`, one comment in `reusable-ci.yml` included. `.plans/0017-claude-reviewer.md` is closed, because it still asks for the ruleset.
 
 ### Phase 3: backend, the check goes
@@ -144,7 +147,7 @@ It is built beside step 1 and merged after it, because the merge script needs an
 
 ### Phase 4: rollout on the owner's Mac
 
-After step 4: pause, wait until the log says "not polled: the reviewer is paused", because a pause does not stop a poll that already runs, then install `develop`, resume, and watch the first poll. Then merge `develop` into each open pull request once. The new commit has no old check, and gets its review.
+After step 4, install `develop` as [Update the installed copy](../reviewer/README.md#update-the-installed-copy) in the README describes, and watch the first poll. Then merge `develop` into each open pull request once. The new commit has no old check, and gets its review.
 
 To go back, install the version from before.
 

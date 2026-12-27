@@ -4,7 +4,7 @@ import type { Clock } from "../../utils/clock.ts";
 import { type Logger, logIfFailed } from "../../utils/logger.ts";
 import { escapeHtml } from "../../utils/markdownText.ts";
 import { maskSecrets } from "../../utils/maskSecrets.ts";
-import type { ReviewerError } from "../../utils/result.ts";
+import type { Result, ReviewerError } from "../../utils/result.ts";
 import { endUnfinishedReview } from "./endUnfinishedReview.ts";
 import { attemptKeyOf, overloadKeyOf } from "./failureKeys.ts";
 import type { ReviewLedger } from "./reviewLedger.ts";
@@ -68,8 +68,8 @@ export function reportFailure(logger: Logger, error: ReviewerError): FailedRevie
     return { error, hasGivenUp: false, kind: "failed" };
 }
 
-// It keeps polls from starting reviews, because every review that starts now would meet the same limit.
-async function pausePolls({ clock, ledger, logger }: FailedReviewServices, category: keyof typeof WAITS): Promise<void> {
+// Every review that starts before the wait ends would meet the same limit, so polls start none.
+async function recordWait({ clock, ledger, logger }: FailedReviewServices, category: keyof typeof WAITS): Promise<void> {
     const { cause, milliseconds } = WAITS[category];
     const resumeAt = new Date(clock.now().getTime() + milliseconds);
     logIfFailed(logger, await ledger.backOffUntil(resumeAt), `record the wait for Claude's ${cause}`);
@@ -86,33 +86,46 @@ async function giveUp(services: FailedReviewServices, pullRequest: PullRequest, 
     return { error, hasGivenUp: ended.isOk, kind: "failed" };
 }
 
-async function countFailure(services: FailedReviewServices, pullRequest: PullRequest, checkId: number, error: ReviewerError): Promise<FailedReview> {
+// A message can name a branch, and git allows "<" in branch names, so HTML is escaped.
+function describeError({ category, message }: ReviewerError): string {
+    return `${category}: ${escapeHtml(maskSecrets(message))}`;
+}
+
+function describeLastFailure(error: ReviewerError, failureCount: Result<number>): string {
+    const attemptPhrase = failureCount.isOk ? `${failureCount.value} times` : "and its attempts cannot be counted";
+    return `The review failed ${attemptPhrase} (${describeError(error)})`;
+}
+
+async function handleFailedAttempt(services: FailedReviewServices, pullRequest: PullRequest, checkId: number, error: ReviewerError): Promise<FailedReview> {
     const { gateway, ledger, logger } = services;
-    const isOverloaded = error.category === "overloaded";
-    const counts = countsOf(services, pullRequest);
-    const { failureKey, limit } = isOverloaded ? counts.overloads : counts.attempts;
-    const attemptCount = await ledger.recordAttempt(failureKey);
-    logIfFailed(logger, attemptCount, isOverloaded ? "count the overload" : "record the failed attempt");
-    const hasAttemptsLeft = attemptCount.isOk && attemptCount.value < limit;
-    if (hasAttemptsLeft && isOverloaded) {
-        await showWaitForClaude(services, checkId, `Claude is overloaded or limits requests for a moment (${attemptCount.value} of ${limit} times)`);
-        return { error, hasGivenUp: false, kind: "failed" };
-    }
-    // A message can name a branch, and git allows "<" in branch names, so HTML is escaped.
-    const message = escapeHtml(maskSecrets(error.message));
-    if (hasAttemptsLeft) {
-        const retrying = { summary: `Attempt ${attemptCount.value} failed (${error.category}: ${message}). The next poll tries again.`, title: "Retrying the review" };
-        logIfFailed(logger, await gateway.updateCheck(checkId, retrying), "mark the check as retrying");
-        return { error, hasGivenUp: false, kind: "failed" };
-    }
+    const { failureKey, limit } = countsOf(services, pullRequest).attempts;
+    const attemptCount = await ledger.recordFailure(failureKey);
+    logIfFailed(logger, attemptCount, "record the failed attempt");
     // Attempts that cannot be counted could go on for ever, so the first one ends the review.
-    const attemptPhrase = attemptCount.isOk ? `${attemptCount.value} times` : "and its attempts cannot be counted";
-    return giveUp(services, pullRequest, checkId, { error, summary: `The review failed ${attemptPhrase} (${error.category}: ${message})` });
+    if (!attemptCount.isOk || attemptCount.value >= limit) {
+        return giveUp(services, pullRequest, checkId, { error, summary: describeLastFailure(error, attemptCount) });
+    }
+    const retrying = { summary: `Attempt ${attemptCount.value} failed (${describeError(error)}). The next poll tries again.`, title: "Retrying the review" };
+    logIfFailed(logger, await gateway.updateCheck(checkId, retrying), "mark the check as retrying");
+    return { error, hasGivenUp: false, kind: "failed" };
+}
+
+async function handleOverload(services: FailedReviewServices, pullRequest: PullRequest, checkId: number, error: ReviewerError): Promise<FailedReview> {
+    const { ledger, logger } = services;
+    const { failureKey, limit } = countsOf(services, pullRequest).overloads;
+    await recordWait(services, "overloaded");
+    const overloadCount = await ledger.recordFailure(failureKey);
+    logIfFailed(logger, overloadCount, "count the overload");
+    if (!overloadCount.isOk || overloadCount.value >= limit) {
+        return giveUp(services, pullRequest, checkId, { error, summary: describeLastFailure(error, overloadCount) });
+    }
+    await showWaitForClaude(services, checkId, `Claude is overloaded or limits requests for a moment (${overloadCount.value} of ${limit} times)`);
+    return { error, hasGivenUp: false, kind: "failed" };
 }
 
 /**
- * Ends a review that failed: a plan limit and an overload pause the polls, and every failure but a
- * plan limit counts for the head commit. At the limit the pull request gets a review that says so.
+ * Ends a review that failed: a plan limit and an overload keep polls from starting reviews, and
+ * every failure but a plan limit counts for the head commit. At the limit the pull request gets a review that says so.
  * @param services GitHub, the ledger, the clock and the logger.
  * @param pullRequest The pull request, with the head commit that was reviewed.
  * @param checkId The check to update, or null when there is none. Then the failure is only logged.
@@ -124,15 +137,15 @@ export async function handleFailure(services: FailedReviewServices, pullRequest:
     if (checkId === null) {
         return failure;
     }
+    if (error.category === "overloaded") {
+        return handleOverload(services, pullRequest, checkId, error);
+    }
     if (error.category === "plan-limit") {
-        await pausePolls(services, error.category);
+        await recordWait(services, "plan-limit");
         await showWaitForClaude(services, checkId, "Claude's plan limit was reached");
         return failure;
     }
-    if (error.category === "overloaded") {
-        await pausePolls(services, error.category);
-    }
-    return countFailure(services, pullRequest, checkId, error);
+    return handleFailedAttempt(services, pullRequest, checkId, error);
 }
 
 /**
@@ -145,7 +158,7 @@ export async function handleFailure(services: FailedReviewServices, pullRequest:
 export async function endWhenOutOfAttempts(services: FailedReviewServices, pullRequest: PullRequest, checkId: number): Promise<FailedReview | null> {
     const { attempts, overloads } = countsOf(services, pullRequest);
     for (const { failureKey, limit, phrase } of [attempts, overloads]) {
-        const count = await services.ledger.readAttemptCount(failureKey);
+        const count = await services.ledger.readFailureCount(failureKey);
         if (!count.isOk) {
             return reportFailure(services.logger, count.error);
         }
@@ -164,6 +177,6 @@ export async function endWhenOutOfAttempts(services: FailedReviewServices, pullR
  */
 export async function clearFailureCounts(services: FailedReviewServices, pullRequest: PullRequest): Promise<void> {
     for (const { failureKey, logName } of Object.values(countsOf(services, pullRequest))) {
-        logIfFailed(services.logger, await services.ledger.clearAttempts(failureKey), `clear the ${logName}`);
+        logIfFailed(services.logger, await services.ledger.clearFailures(failureKey), `clear the ${logName}`);
     }
 }

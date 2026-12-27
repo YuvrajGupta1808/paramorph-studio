@@ -144,19 +144,7 @@ async function endBeforeStart(request: ReviewRequest, services: ReviewServices, 
     return pipelineState.isOk ? null : reportFailure(services.logger, pipelineState.error);
 }
 
-async function reviewSnapshot(request: ReviewRequest, services: ReviewServices, snapshot: PullRequestSnapshot): Promise<AttemptOutcome> {
-    let checkId: number | null = null;
-    if (!request.isDryRun) {
-        const check = await prepareCheck(services, snapshot);
-        if (!check.isOk) {
-            return handleFailure(services, snapshot.pullRequest, null, check.error);
-        }
-        checkId = check.value;
-        const ended = await endBeforeStart(request, services, snapshot, checkId);
-        if (ended !== null) {
-            return ended;
-        }
-    }
+async function assessAndPublish(services: ReviewServices, snapshot: PullRequestSnapshot, checkId: number | null): Promise<AttemptOutcome> {
     const assessment = await assessChange(snapshot, { ...services, openWorkspace: logStartOnOpening(services) });
     if (!assessment.isOk) {
         return handleFailure(services, snapshot.pullRequest, checkId, assessment.error);
@@ -178,7 +166,29 @@ async function reviewSnapshot(request: ReviewRequest, services: ReviewServices, 
     return publish(services, snapshot, checkId, assessment.value, report);
 }
 
-// Returns how the review ends when none is needed, or null when it may run. A closed pull request goes on, so that its check ends.
+async function reviewSnapshot(request: ReviewRequest, services: ReviewServices, snapshot: PullRequestSnapshot): Promise<AttemptOutcome> {
+    let checkId: number | null = null;
+    if (!request.isDryRun) {
+        const check = await prepareCheck(services, snapshot);
+        if (!check.isOk) {
+            return handleFailure(services, snapshot.pullRequest, null, check.error);
+        }
+        checkId = check.value;
+        const ended = await endBeforeStart(request, services, snapshot, checkId);
+        if (ended !== null) {
+            return ended;
+        }
+    }
+    try {
+        return await assessAndPublish(services, snapshot, checkId);
+    } catch (exception) {
+        // The same bug can come back at every try, so it counts like any other failure. The caller logs where it is.
+        await handleFailure(services, snapshot.pullRequest, checkId, { category: "unavailable", message: "an exception ended it" });
+        throw exception;
+    }
+}
+
+// Returns how the review ends when none is needed or that cannot be told, or null when it may run. A closed pull request goes on, so that its check ends.
 async function endUnneededReview(request: ReviewRequest, services: ReviewServices, snapshot: PullRequestSnapshot): Promise<AttemptOutcome | null> {
     if (request.isNeeded === undefined || !snapshot.pullRequest.isOpen) {
         return null;
@@ -227,8 +237,8 @@ async function attemptReview(request: ReviewRequest, services: ReviewServices): 
  * pull request that is closed by then ends it. One that is closed already gets no new check, and
  * a check that an earlier review left unfinished on its head commit fails. A dry run reviews a
  * closed pull request too. An error, timeout, overload or plan limit never passes the check. After
- * three failed attempts or twelve overloads at a head commit, a review says that it could not
- * finish, and polls stop there. A start that needs no review takes no lock. Every other one holds
+ * three failed attempts, exceptions included, or twelve overloads at a head commit, a review says
+ * that it could not finish, and polls stop there. An exception goes on to the caller. A start that needs no review takes no lock. Every other one holds
  * the lock of its own head commit, and writes nothing when it cannot take it. No later start
  * replaces an accepted check or repeats a finished review.
  * @param request The pull request, whether to post, whether a review is needed at all, and the lock.

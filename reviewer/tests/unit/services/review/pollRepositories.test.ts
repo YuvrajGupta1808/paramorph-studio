@@ -5,13 +5,12 @@ import type { ReviewerState } from "../../../../models/reviewerSettings.ts";
 import { formatCheckMarker } from "../../../../services/review/checkMarker.ts";
 import { isPolledPullRequest, pollRepositories, type PollServices } from "../../../../services/review/pollRepositories.ts";
 import type { CommitLocker } from "../../../../services/review/reviewPullRequest.ts";
-import { fail, succeed } from "../../../../utils/result.ts";
-import { aPullRequest, aRepository, BASE_COMMIT, HEAD_COMMIT, NEW_BASE_COMMIT, NEW_HEAD_COMMIT } from "../../../fakes/builders.ts";
+import { fail } from "../../../../utils/result.ts";
+import { aPullRequest, aRepository, BASE_COMMIT, HEAD_COMMIT, IDLE_STATE, NEW_BASE_COMMIT, NEW_HEAD_COMMIT } from "../../../fakes/builders.ts";
 import { FakeGateway } from "../../../fakes/fakeGateway.ts";
-import { aRecordingLock, aReviewWorld, createLocks, type FakeReviewWorld, fixedClock, limitStateReads, takeAnyLock } from "../../../fakes/fakeServices.ts";
+import { aPollServices, aRecordingLock, aReviewWorld, createLocks, type FakeReviewWorld, fixedClock, takeAnyLock } from "../../../fakes/fakeServices.ts";
 
 const FIRST_AND_SECOND = [aPullRequest(), aPullRequest({ headCommitId: NEW_HEAD_COMMIT, number: 13 })];
-const IDLE_STATE: ReviewerState = { attempts: {}, lastPollFinishedAt: null, lastPollSummary: null, limitedUntil: null, paused: false };
 const REPOSITORY = aRepository();
 
 function worldWith(pullRequests: PullRequest[]): FakeReviewWorld {
@@ -25,24 +24,8 @@ function worldWith(pullRequests: PullRequest[]): FakeReviewWorld {
     return world;
 }
 
-function poll(
-    world: FakeReviewWorld,
-    state: ReviewerState = IDLE_STATE,
-    lockCommit: CommitLocker = takeAnyLock,
-    recordPoll: PollServices["recordPoll"] = async () => succeed(undefined),
-) {
-    return pollRepositories({
-        clock: fixedClock,
-        commitLockerFor: () => lockCommit,
-        gatewayFor: () => world.gateway,
-        loadState: limitStateReads(async () => succeed({ ...state, limitedUntil: world.ledger.limitedUntil?.toISOString() ?? state.limitedUntil })),
-        logger: world.logger,
-        recordPoll,
-        repositories: [REPOSITORY],
-        reviewServicesFor: () => world.services,
-        // Each review here ends by itself, so no round has to start by time.
-        sleep: () => new Promise(() => undefined),
-    });
+function poll(world: FakeReviewWorld, state: ReviewerState = IDLE_STATE, lockCommit: CommitLocker = takeAnyLock, overrides: Partial<PollServices> = {}) {
+    return pollRepositories(aPollServices(world, state, { commitLockerFor: () => lockCommit, ...overrides }));
 }
 
 test("a poll takes an open pull request from the same repo into develop or main", () => {
@@ -79,18 +62,17 @@ for (const [kind, overrides] of Object.entries({ draft: { isDraft: true }, fork:
 test("a paused reviewer polls nothing", async () => {
     const world = worldWith([aPullRequest()]);
 
-    const { summary } = await poll(world, { ...IDLE_STATE, paused: true });
+    await poll(world, { ...IDLE_STATE, paused: true });
 
-    assert.match(summary, /paused/);
     assert.equal(world.gateway.checks.length, 0);
 });
 
-test("a poll reviews nothing while a wait for Claude is in force, and says until when", async () => {
+test("a poll reviews nothing while a wait for Claude is in force", async () => {
     const world = worldWith([aPullRequest()]);
 
-    const { summary } = await poll(world, { ...IDLE_STATE, limitedUntil: "2026-12-25T13:00:00Z" });
+    await poll(world, { ...IDLE_STATE, limitedUntil: "2026-12-25T13:00:00Z" });
 
-    assert.deepEqual([summary, world.gateway.checks], ["started nothing more: waiting for Claude until 2026-12-25T13:00:00Z; reviews running: 0", []]);
+    assert.equal(world.gateway.checks.length, 0);
 });
 
 test("a poll reviews again from the moment the wait for Claude ends", async () => {
@@ -220,7 +202,7 @@ test("a review that ends in an exception releases its head commit's lock", async
 test("a round that cannot be recorded is logged", async () => {
     const world = worldWith([aPullRequest()]);
 
-    await poll(world, IDLE_STATE, takeAnyLock, async () => fail("unavailable", "the state is locked"));
+    await poll(world, IDLE_STATE, takeAnyLock, { recordRound: async () => fail("unavailable", "the state is locked") });
 
     assert.ok(world.logger.lines.includes("error could not record the round: the state is locked"));
 });
@@ -374,7 +356,7 @@ test("a pull request that closes after the list was read ends the check it left 
 test("a poll goes on to the next pull request when a posted review cannot be recorded", async () => {
     const second = aPullRequest({ headCommitId: "f".repeat(40), number: 13 });
     const world = worldWith([aPullRequest(), second]);
-    world.ledger.clearAttempts = async () => fail("unavailable", "the state is locked");
+    world.ledger.clearFailures = async () => fail("unavailable", "the state is locked");
 
     await poll(world);
 
@@ -444,20 +426,35 @@ async function worldOutOfAttempts(): Promise<FakeReviewWorld> {
 }
 
 test("failed attempts count for the head commit, also when the target branch moves", async () => {
-    const world = await worldOutOfAttempts();
+    const { gateway } = await worldOutOfAttempts();
 
-    assert.deepEqual(world.gateway.postedReviews.map(({ review }) => review.event), ["COMMENT"]);
-    assert.equal(world.gateway.latestCheckOn(HEAD_COMMIT)?.conclusion, "failure");
+    assert.equal(gateway.latestCheckOn(HEAD_COMMIT)?.conclusion, "failure");
 });
 
-test("polls start Claude no more after three failed attempts and say it once, also when the target branch moves again", async () => {
+/** @returns The same fakes after one more poll, with the target branch moved again. */
+async function pollOutOfAttempts(): Promise<FakeReviewWorld> {
     const world = await worldOutOfAttempts();
     world.gateway.branchHeads.set("develop", BASE_COMMIT);
-
     await poll(world);
+    return world;
+}
 
-    assert.deepEqual([world.claude.prompts.length, world.gateway.postedReviews.length], [3, 1]);
-    assert.equal(world.gateway.latestCheckOn(HEAD_COMMIT)?.conclusion, "failure");
+test("polls start Claude no more after three failed attempts, also when the target branch moves again", async () => {
+    const { claude } = await pollOutOfAttempts();
+
+    assert.equal(claude.prompts.length, 3);
+});
+
+test("polls say once that a review could not finish", async () => {
+    const { gateway } = await pollOutOfAttempts();
+
+    assert.deepEqual(gateway.postedReviews.map((posted) => posted.review.event), ["COMMENT"]);
+});
+
+test("a poll fails the new check of a commit whose attempts are used up", async () => {
+    const { gateway } = await pollOutOfAttempts();
+
+    assert.equal(gateway.latestCheckOn(HEAD_COMMIT)?.conclusion, "failure");
 });
 
 test("a new commit gets a review after three failed attempts at the old one", async () => {
@@ -470,29 +467,71 @@ test("a new commit gets a review after three failed attempts at the old one", as
     assert.equal(world.claude.prompts.length, 4);
 });
 
-test("when the review that could not finish cannot be posted, the next poll posts it without starting Claude", async () => {
+/** @returns The fakes after three failed attempts, while GitHub takes no review. */
+async function pollWithoutPosting(): Promise<FakeReviewWorld> {
     const world = worldWith([aPullRequest()]);
     world.claude.answer = fail("timeout", "no answer");
     world.gateway.failures.set("postReview", { category: "unavailable", message: "GitHub is down" });
     await poll(world);
     await poll(world);
     await poll(world);
-    const statusBefore = world.gateway.latestCheckOn(HEAD_COMMIT)?.status;
-    world.gateway.failures.clear();
+    return world;
+}
 
-    await poll(world);
+test("the check stays in progress while the review that could not finish cannot be posted", async () => {
+    const { gateway } = await pollWithoutPosting();
 
-    assert.equal(statusBefore, "in_progress");
-    assert.ok(world.logger.lines.includes("error paramorph-core#12: could not say that the review could not finish: GitHub is down"));
-    assert.deepEqual([world.claude.prompts.length, world.gateway.postedReviews.length, world.gateway.latestCheckOn(HEAD_COMMIT)?.conclusion], [3, 1, "failure"]);
+    assert.equal(gateway.latestCheckOn(HEAD_COMMIT)?.status, "in_progress");
 });
 
-test("a poll does not start Claude while the failed attempts cannot be read", async () => {
-    const world = worldWith([aPullRequest()]);
-    world.ledger.readAttemptCount = async () => fail("unavailable", "the state file cannot be used (EACCES)");
+test("a review that could not finish and cannot be posted is logged", async () => {
+    const { logger } = await pollWithoutPosting();
 
+    assert.ok(logger.lines.includes("error paramorph-core#12: could not say that the review could not finish: GitHub is down"));
+});
+
+/** @returns The same fakes after one more poll, in which GitHub takes reviews again. */
+async function pollWithPostingAgain(): Promise<FakeReviewWorld> {
+    const world = await pollWithoutPosting();
+    world.gateway.failures.clear();
     await poll(world);
+    return world;
+}
 
-    assert.equal(world.claude.prompts.length, 0);
-    assert.ok(world.logger.lines.includes("error paramorph-core#12: review failed: unavailable: the state file cannot be used (EACCES)"));
+test("the next poll posts the review that could not finish", async () => {
+    const { gateway } = await pollWithPostingAgain();
+
+    assert.deepEqual(gateway.postedReviews.map((posted) => posted.review.event), ["COMMENT"]);
+});
+
+test("the poll that posts the review that could not finish does not start Claude", async () => {
+    const { claude } = await pollWithPostingAgain();
+
+    assert.equal(claude.prompts.length, 3);
+});
+
+test("the poll that posts the review that could not finish fails the check", async () => {
+    const { gateway } = await pollWithPostingAgain();
+
+    assert.equal(gateway.latestCheckOn(HEAD_COMMIT)?.conclusion, "failure");
+});
+
+/** @returns The fakes after a poll that could not read how many attempts failed. */
+async function pollWithoutReadableCount(): Promise<FakeReviewWorld> {
+    const world = worldWith([aPullRequest()]);
+    world.ledger.readFailureCount = async () => fail("unavailable", "the state file cannot be used (EACCES)");
+    await poll(world);
+    return world;
+}
+
+test("a poll does not start Claude while the failed attempts cannot be read", async () => {
+    const { claude } = await pollWithoutReadableCount();
+
+    assert.equal(claude.prompts.length, 0);
+});
+
+test("a poll logs that the failed attempts cannot be read", async () => {
+    const { logger } = await pollWithoutReadableCount();
+
+    assert.ok(logger.lines.includes("error paramorph-core#12: review failed: unavailable: the state file cannot be used (EACCES)"));
 });

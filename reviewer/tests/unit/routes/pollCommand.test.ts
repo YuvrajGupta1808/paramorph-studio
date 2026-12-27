@@ -7,16 +7,15 @@ import { fail } from "../../../utils/result.ts";
 import { commitLockFileFor } from "../../../utils/reviewerPaths.ts";
 import { aStudioPullRequest, BASE_COMMIT, HEAD_COMMIT, NEW_HEAD_COMMIT } from "../../fakes/builders.ts";
 import { aCommandWorld } from "../../fakes/fakeCommandContext.ts";
-import type { FakeReviewWorld } from "../../fakes/fakeServices.ts";
 
-/**
- * Opens one pull request that waits for a review.
- * @param world The fakes.
- */
-function openPullRequest(world: FakeReviewWorld): void {
+/** @returns A command world, removed at the test's end, with one pull request that waits for a review. */
+async function aWaitingWorld(t: TestContext) {
+    const { context, remove, world } = await aCommandWorld();
+    t.after(remove);
     world.gateway.pullRequests.set(12, aStudioPullRequest());
     world.gateway.branchHeads.set("develop", BASE_COMMIT);
     world.gateway.pipelineStates.set(HEAD_COMMIT, "passed");
+    return { context, world };
 }
 
 /**
@@ -25,9 +24,7 @@ function openPullRequest(world: FakeReviewWorld): void {
  * @returns The fakes, after the poll.
  */
 async function pollWithStuckLock(t: TestContext) {
-    const { context, remove, world } = await aCommandWorld();
-    t.after(remove);
-    openPullRequest(world);
+    const { context, world } = await aWaitingWorld(t);
     world.gateway.pullRequests.set(13, aStudioPullRequest({ headCommitId: NEW_HEAD_COMMIT, number: 13 }));
     world.gateway.pipelineStates.set(NEW_HEAD_COMMIT, "passed");
     const lockFile = commitLockFileFor(context.paths, STANDARDS_REPOSITORY, HEAD_COMMIT);
@@ -64,11 +61,13 @@ test("a poll that ends gives the run lock back", async (t) => {
 });
 
 test("a poll that ends in an exception gives the run lock back", async (t) => {
-    const { context, remove, world } = await aCommandWorld();
+    const { context, remove } = await aCommandWorld();
     t.after(remove);
-    world.gateway.listOpenPullRequests = () => Promise.reject(new Error("a bug"));
+    const failToWrite = () => {
+        throw new Error("the log cannot be written");
+    };
 
-    await assert.rejects(pollCommand.run([], context), /a bug/);
+    await assert.rejects(pollCommand.run([], { ...context, logger: { error: failToWrite, info: failToWrite } }), /the log cannot be written/);
 
     const lock = await context.takeFileLock(context.paths.lockFile);
     assert.equal(lock.isOk, true);
@@ -80,9 +79,7 @@ test("a poll that ends in an exception gives the run lock back", async (t) => {
  * @returns The poll's exit code and the fakes.
  */
 async function pollWithUnreadableState(t: TestContext) {
-    const { context, remove, world } = await aCommandWorld();
-    t.after(remove);
-    openPullRequest(world);
+    const { context, world } = await aWaitingWorld(t);
     // A folder in place of the file, so the disk refuses to read it.
     await mkdir(context.paths.stateFile, { recursive: true });
     const exitCode = await pollCommand.run([], context);
@@ -95,10 +92,15 @@ test("a poll whose state cannot be read reviews nothing", async (t) => {
     assert.equal(world.gateway.checks.length, 0);
 });
 
-test("a poll whose state cannot be read fails and logs why", async (t) => {
-    const { exitCode, world } = await pollWithUnreadableState(t);
+test("a poll whose state cannot be read exits with a failure", async (t) => {
+    const { exitCode } = await pollWithUnreadableState(t);
 
     assert.equal(exitCode, 1);
+});
+
+test("a poll whose state cannot be read logs why", async (t) => {
+    const { world } = await pollWithUnreadableState(t);
+
     assert.deepEqual(world.logger.lines, [
         "error could not record the round: the state file cannot be used (EISDIR)",
         "error started nothing more: the state file cannot be used (EISDIR); reviews running: 0",
@@ -140,9 +142,7 @@ test("a poll that cannot connect fails and logs why", async (t) => {
 });
 
 test("a poll exits with a failure when a review ended in an exception", async (t) => {
-    const { context, remove, world } = await aCommandWorld();
-    t.after(remove);
-    openPullRequest(world);
+    const { context, world } = await aWaitingWorld(t);
     world.claude.review = () => Promise.reject(new Error("a bug"));
 
     const exitCode = await pollCommand.run([], context);
@@ -151,9 +151,7 @@ test("a poll exits with a failure when a review ended in an exception", async (t
 });
 
 test("a poll that ends leaves no timer that keeps the process alive", async (t) => {
-    const { context, remove, world } = await aCommandWorld();
-    t.after(remove);
-    openPullRequest(world);
+    const { context } = await aWaitingWorld(t);
     const countTimers = () => process.getActiveResourcesInfo().filter((resource) => resource === "Timeout").length;
     const timerCount = countTimers();
 
@@ -162,13 +160,21 @@ test("a poll that ends leaves no timer that keeps the process alive", async (t) 
     assert.equal(countTimers(), timerCount);
 });
 
-test("a poll logs and records what it did", async (t) => {
-    const { context, remove, world } = await aCommandWorld();
+test("a poll records what it did", async (t) => {
+    const { context, remove } = await aCommandWorld();
     t.after(remove);
 
     await pollCommand.run([], context);
 
     const state = await context.stateStore.load();
     assert.equal(state.isOk && state.value.lastPollSummary, "polled every repo; reviews running: 0");
+});
+
+test("a poll logs what it did", async (t) => {
+    const { context, remove, world } = await aCommandWorld();
+    t.after(remove);
+
+    await pollCommand.run([], context);
+
     assert.deepEqual(world.logger.lines, ["info polled every repo; reviews running: 0"]);
 });

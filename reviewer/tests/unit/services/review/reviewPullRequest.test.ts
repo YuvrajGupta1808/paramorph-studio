@@ -21,8 +21,13 @@ import {
 } from "../../../fakes/builders.ts";
 import { aRecordingLock, aReviewWorld, aStateStore, createLocks, FakeClaude, type FakeReviewWorld, takeAnyLock } from "../../../fakes/fakeServices.ts";
 
-const OVERLOADED = fail("overloaded", "Claude Code ended with API status 529");
+const OVERLOAD = fail("overloaded", "Claude Code ended with API status 529");
 const PULL_REQUEST_NUMBER = 12;
+
+/** @returns What a change of the state returns while another run holds its lock. */
+async function failForLockedState() {
+    return fail("unavailable", "the state is locked");
+}
 
 function worldWith(pipelineState: PipelineState = "passed"): FakeReviewWorld {
     const world = aReviewWorld();
@@ -284,17 +289,27 @@ test("a target branch that moves before posting starts the review again", async 
     assert.match(world.gateway.latestCheckOn(HEAD_COMMIT)?.externalId ?? "", new RegExp(NEW_BASE_COMMIT));
 });
 
+/** @returns The fakes after a review that has to wait for Claude, while the state cannot be changed. */
+async function reviewWithoutSavedWait(category: "overloaded" | "plan-limit"): Promise<FakeReviewWorld> {
+    const world = worldWith();
+    world.claude.answer = fail(category, "no answer");
+    world.ledger.backOffUntil = failForLockedState;
+    await review(world);
+    return world;
+}
+
 for (const [category, cause] of [["overloaded", "overload"], ["plan-limit", "plan limit"]] as const) {
-    test(`a wait for Claude's ${cause} that cannot be recorded is logged and leaves the check waiting`, async () => {
-        const world = worldWith();
-        world.claude.answer = fail(category, "no answer");
-        world.ledger.backOffUntil = async () => fail("unavailable", "the state is locked");
+    test(`a wait for Claude's ${cause} that cannot be recorded leaves the check waiting`, async () => {
+        const { gateway } = await reviewWithoutSavedWait(category);
 
-        await review(world);
-
-        const check = world.gateway.latestCheckOn(HEAD_COMMIT);
+        const check = gateway.latestCheckOn(HEAD_COMMIT);
         assert.deepEqual([check?.status, check?.output.title], ["in_progress", "Waiting for Claude"]);
-        assert.ok(world.logger.lines.includes(`error paramorph-core#12: could not record the wait for Claude's ${cause}: the state is locked`));
+    });
+
+    test(`a wait for Claude's ${cause} that cannot be recorded is logged`, async () => {
+        const { logger } = await reviewWithoutSavedWait(category);
+
+        assert.ok(logger.lines.includes(`error paramorph-core#12: could not record the wait for Claude's ${cause}: the state is locked`));
     });
 }
 
@@ -310,51 +325,76 @@ for (const [category, action] of [["plan-limit", "mark the check as waiting for 
     });
 }
 
-test("a posted review stands when its failed attempts cannot be cleared", async () => {
+/** @returns The outcome and the fakes of a review that is posted while the state cannot be changed. */
+async function reviewWithoutClearedFailures() {
     const world = worldWith();
-    world.ledger.clearAttempts = async () => fail("unavailable", "the state is locked");
-
+    world.ledger.clearFailures = failForLockedState;
     const outcome = await review(world);
+    return { ...world, outcome };
+}
+
+test("a posted review is decided when its failures cannot be cleared", async () => {
+    const { outcome } = await reviewWithoutClearedFailures();
 
     assert.equal(outcome.kind, "decided");
-    assert.equal(world.gateway.latestCheckOn(HEAD_COMMIT)?.conclusion, "success");
-    assert.ok(world.logger.lines.includes("error paramorph-core#12: could not clear the failed attempts: the state is locked"));
 });
 
-test("a failed attempt that cannot be recorded fails the check, so the review does not repeat for ever", async () => {
-    const world = worldWith();
-    world.claude.answer = fail("timeout", "Claude Code took too long");
-    world.ledger.recordAttempt = async () => fail("unavailable", "the state is locked");
+test("a posted review passes the check when its failures cannot be cleared", async () => {
+    const { gateway } = await reviewWithoutClearedFailures();
 
+    assert.equal(gateway.latestCheckOn(HEAD_COMMIT)?.conclusion, "success");
+});
+
+for (const failures of ["failed attempts", "overloads"]) {
+    test(`a posted review whose ${failures} cannot be cleared says so in the log`, async () => {
+        const { logger } = await reviewWithoutClearedFailures();
+
+        assert.ok(logger.lines.includes(`error paramorph-core#12: could not clear the ${failures}: the state is locked`));
+    });
+}
+
+/** @returns The outcome and the fakes of a review that fails while the state cannot be changed. */
+async function reviewWithoutCount(category: "overloaded" | "timeout") {
+    const world = worldWith();
+    world.claude.answer = fail(category, "no answer");
+    world.ledger.recordFailure = failForLockedState;
     const outcome = await review(world);
+    return { ...world, outcome };
+}
 
-    const check = world.gateway.latestCheckOn(HEAD_COMMIT);
-    assert.ok(outcome.kind === "failed" && outcome.hasGivenUp);
-    assert.deepEqual([check?.conclusion, check?.output.title], ["failure", "The review could not finish"]);
-    assert.match(check?.output.summary ?? "", /^The review failed and its attempts cannot be counted \(timeout: Claude Code took too long\)/);
-    assert.deepEqual(world.gateway.postedReviews.map(({ review }) => review.event), ["COMMENT"]);
-    assert.ok(world.logger.lines.includes("error paramorph-core#12: could not record the failed attempt: the state is locked"));
-});
+for (const [category, failure, action] of [["overloaded", "an overload", "count the overload"], ["timeout", "a failed attempt", "record the failed attempt"]] as const) {
+    test(`${failure} that cannot be counted ends the review, so it does not repeat for ever`, async () => {
+        const { outcome } = await reviewWithoutCount(category);
 
-test("an overload that cannot be counted fails the check", async () => {
-    const world = worldWith();
-    world.claude.answer = OVERLOADED;
-    world.ledger.recordAttempt = async () => fail("unavailable", "the state is locked");
+        assert.ok(outcome.kind === "failed" && outcome.hasGivenUp);
+    });
 
-    await review(world);
+    test(`${failure} that cannot be counted fails the check`, async () => {
+        const { gateway } = await reviewWithoutCount(category);
 
-    assert.equal(world.gateway.latestCheckOn(HEAD_COMMIT)?.conclusion, "failure");
-    assert.ok(world.logger.lines.includes("error paramorph-core#12: could not count the overload: the state is locked"));
-});
+        const check = gateway.latestCheckOn(HEAD_COMMIT);
+        assert.deepEqual([check?.conclusion, check?.output.title], ["failure", "The review could not finish"]);
+    });
 
-test("a posted review whose overloads cannot be cleared says so in the log", async () => {
-    const world = worldWith();
-    world.ledger.clearAttempts = async () => fail("unavailable", "the state is locked");
+    test(`the check says that ${failure} could not be counted`, async () => {
+        const { gateway } = await reviewWithoutCount(category);
 
-    await review(world);
+        const summary = `The review failed and its attempts cannot be counted (${category}: no answer). Run \`review\` on this pull request to try again.`;
+        assert.equal(gateway.latestCheckOn(HEAD_COMMIT)?.output.summary, summary);
+    });
 
-    assert.ok(world.logger.lines.includes("error paramorph-core#12: could not clear the overloads: the state is locked"));
-});
+    test(`${failure} that cannot be counted posts a review that only comments`, async () => {
+        const { gateway } = await reviewWithoutCount(category);
+
+        assert.deepEqual(gateway.postedReviews.map((posted) => posted.review.event), ["COMMENT"]);
+    });
+
+    test(`${failure} that cannot be counted is logged`, async () => {
+        const { logger } = await reviewWithoutCount(category);
+
+        assert.ok(logger.lines.includes(`error paramorph-core#12: could not ${action}: the state is locked`));
+    });
+}
 
 test("a state file that the disk refuses fails the check of a failed review", async (t) => {
     const stateDirectory = await mkdtemp(join(tmpdir(), "reviewer-state-test-"));
@@ -545,74 +585,160 @@ test("an error keeps the check in progress and never approves", async () => {
     assert.equal(world.gateway.postedReviews.length, 0);
 });
 
-test("the third failed attempt fails the check and says so in a review that comments", async () => {
+async function reviewRepeatedly(world: FakeReviewWorld, reviewCount: number): Promise<void> {
+    for (let count = 0; count < reviewCount; count += 1) {
+        await review(world);
+    }
+}
+
+/** @returns The fakes after three failed attempts at one head commit. */
+async function worldOutOfAttempts(): Promise<FakeReviewWorld> {
     const world = worldWith();
-    world.claude.answer = fail("timeout", "Claude Code ran past its time limit");
+    world.claude.answer = fail("timeout", "an-internal-detail");
+    await reviewRepeatedly(world, 3);
+    return world;
+}
 
-    await review(world);
-    await review(world);
-    await review(world);
+test("the third failed attempt fails the check", async () => {
+    const { gateway } = await worldOutOfAttempts();
 
-    assert.equal(world.gateway.latestCheckOn(HEAD_COMMIT)?.conclusion, "failure");
-    assert.equal(world.gateway.checks.length, 1);
-    assert.deepEqual(world.gateway.postedReviews.map(({ review }) => [review.commitId, review.event]), [[HEAD_COMMIT, "COMMENT"]]);
-    assert.match(world.gateway.postedReviews[0]?.review.body ?? "", /^## Claude reviewer: The review could not finish\n\nNothing was decided/);
+    const check = gateway.latestCheckOn(HEAD_COMMIT);
+    assert.deepEqual([check?.conclusion, check?.output.title], ["failure", "The review could not finish"]);
+});
+
+test("three failed attempts share one check", async () => {
+    const { gateway } = await worldOutOfAttempts();
+
+    assert.equal(gateway.checks.length, 1);
+});
+
+test("the third failed attempt posts a review that only comments on the head commit", async () => {
+    const { gateway } = await worldOutOfAttempts();
+
+    assert.deepEqual(gateway.postedReviews.map((posted) => [posted.review.commitId, posted.review.event]), [[HEAD_COMMIT, "COMMENT"]]);
+});
+
+test("the review after the third failed attempt says that nothing was decided", async () => {
+    const { gateway } = await worldOutOfAttempts();
+
+    assert.match(gateway.postedReviews[0]?.review.body ?? "", /^## Claude reviewer: The review could not finish\n\nNothing was decided/);
 });
 
 test("the review that could not finish names no error, because the page is public", async () => {
-    const world = worldWith();
-    world.claude.answer = fail("timeout", "an-internal-detail");
+    const { gateway } = await worldOutOfAttempts();
 
-    await review(world);
-    await review(world);
-    await review(world);
-
-    assert.doesNotMatch(world.gateway.postedReviews[0]?.review.body ?? "", /an-internal-detail/);
+    assert.doesNotMatch(gateway.postedReviews[0]?.review.body ?? "", /an-internal-detail/);
 });
 
-test("a review by hand starts Claude again after three failed attempts", async () => {
-    const world = worldWith();
-    const { answer } = world.claude;
-    world.claude.answer = fail("timeout", "no answer");
+/** @returns The fakes after a review by hand that succeeds, once three attempts have failed. */
+async function reviewByHandAfterFailures(): Promise<FakeReviewWorld> {
+    const world = await worldOutOfAttempts();
+    world.claude.answer = new FakeClaude().answer;
     await review(world);
-    await review(world);
-    await review(world);
-    world.claude.answer = answer;
+    return world;
+}
 
-    const outcome = await review(world);
+test("a review by hand can still pass the check after three failed attempts", async () => {
+    const { gateway } = await reviewByHandAfterFailures();
 
-    assert.equal(outcome.kind, "decided");
-    assert.equal(world.gateway.latestCheckOn(HEAD_COMMIT)?.conclusion, "success");
-    assert.equal(world.ledger.attempts.size, 0);
+    assert.equal(gateway.latestCheckOn(HEAD_COMMIT)?.conclusion, "success");
 });
 
-test("a review by hand that fails again does not say a second time that it could not finish", async () => {
-    const world = worldWith();
-    world.claude.answer = fail("timeout", "no answer");
-    await review(world);
-    await review(world);
-    await review(world);
+test("a finished review forgets the failed attempts", async () => {
+    const { ledger } = await reviewByHandAfterFailures();
+
+    assert.equal(ledger.attempts.size, 0);
+});
+
+test("a review by hand that fails again starts Claude", async () => {
+    const world = await worldOutOfAttempts();
 
     await review(world);
 
     assert.equal(world.claude.prompts.length, 4);
-    assert.deepEqual([world.gateway.postedReviews.length, world.gateway.latestCheckOn(HEAD_COMMIT)?.conclusion], [1, "failure"]);
+});
+
+test("a review by hand that fails again does not say a second time that it could not finish", async () => {
+    const world = await worldOutOfAttempts();
+
+    await review(world);
+
+    assert.equal(world.gateway.postedReviews.length, 1);
+});
+
+test("a review by hand that fails again fails the check", async () => {
+    const world = await worldOutOfAttempts();
+
+    await review(world);
+
+    assert.equal(world.gateway.latestCheckOn(HEAD_COMMIT)?.conclusion, "failure");
 });
 
 for (const method of ["postReview", "readLatestReview"]) {
-    test(`the check stays in progress when ${method} fails after the third failed attempt`, async () => {
+    /** Fails three attempts while GitHub refuses this call, and returns the last outcome with the fakes. */
+    const reviewWithoutPost = async () => {
         const world = worldWith();
         world.claude.answer = fail("timeout", "no answer");
         world.gateway.failures.set(method, { category: "unavailable", message: "GitHub is down" });
-        await review(world);
-        await review(world);
-
+        await reviewRepeatedly(world, 2);
         const outcome = await review(world);
+        return { ...world, outcome };
+    };
+
+    test(`the reviewer has not given up when ${method} fails after the third failed attempt`, async () => {
+        const { outcome } = await reviewWithoutPost();
 
         assert.deepEqual(outcome, { error: { category: "timeout", message: "no answer" }, hasGivenUp: false, kind: "failed" });
-        assert.equal(world.gateway.latestCheckOn(HEAD_COMMIT)?.status, "in_progress");
+    });
+
+    test(`the check stays in progress when ${method} fails after the third failed attempt`, async () => {
+        const { gateway } = await reviewWithoutPost();
+
+        assert.equal(gateway.latestCheckOn(HEAD_COMMIT)?.status, "in_progress");
     });
 }
+
+function reviewInPoll(world: FakeReviewWorld) {
+    return reviewPullRequest({ isAttemptLimited: true, isDryRun: false, lockCommit: takeAnyLock, pullRequestNumber: PULL_REQUEST_NUMBER }, world.services);
+}
+
+/** @returns The fakes after this many reviews in a row in which a bug threw. Claude answers again after them. */
+async function reviewWithExceptions(reviewCount: number): Promise<FakeReviewWorld> {
+    const world = worldWith();
+    world.services.claude = {
+        review: async () => {
+            throw new Error("a bug");
+        },
+    };
+    for (let count = 0; count < reviewCount; count += 1) {
+        await assert.rejects(review(world), /a bug/);
+    }
+    world.services.claude = world.claude;
+    return world;
+}
+
+test("a review that ends in an exception counts as a failed attempt", async () => {
+    const { gateway } = await reviewWithExceptions(1);
+
+    const summary = "Attempt 1 failed (unavailable: an exception ended it). The next poll tries again.";
+    assert.equal(gateway.latestCheckOn(HEAD_COMMIT)?.output.summary, summary);
+});
+
+for (const [description, exceptionCount, promptCount] of [["after two exceptions", 2, 1], ["no more after three exceptions", 3, 0]] as const) {
+    test(`a poll starts Claude ${description} at one head commit`, async () => {
+        const world = await reviewWithExceptions(exceptionCount);
+
+        await reviewInPoll(world);
+
+        assert.equal(world.claude.prompts.length, promptCount);
+    });
+}
+
+test("the third exception posts a review that only comments", async () => {
+    const { gateway } = await reviewWithExceptions(3);
+
+    assert.deepEqual(gateway.postedReviews.map((posted) => posted.review.event), ["COMMENT"]);
+});
 
 test("a plan limit keeps the check in progress, waits, and counts no attempt", async () => {
     const world = worldWith();
@@ -628,34 +754,45 @@ test("a plan limit keeps the check in progress, waits, and counts no attempt", a
 /** @returns The fakes after this many reviews in a row that Claude was too busy for. */
 async function reviewUnderOverload(reviewCount: number): Promise<FakeReviewWorld> {
     const world = worldWith();
-    world.claude.answer = OVERLOADED;
-    for (let count = 0; count < reviewCount; count += 1) {
-        await review(world);
-    }
+    world.claude.answer = OVERLOAD;
+    await reviewRepeatedly(world, reviewCount);
     return world;
 }
 
-test("the eleventh overload keeps the check in progress and says how many there were", async () => {
+test("the eleventh overload keeps the check waiting", async () => {
     const { gateway } = await reviewUnderOverload(11);
 
     const check = gateway.latestCheckOn(HEAD_COMMIT);
+    assert.deepEqual([check?.status, check?.output.title], ["in_progress", "Waiting for Claude"]);
+});
+
+test("the check of a review under overload says how many overloads there were", async () => {
+    const { gateway } = await reviewUnderOverload(11);
+
     const summary = "Claude is overloaded or limits requests for a moment (11 of 12 times). The review resumes later.";
-    assert.deepEqual([check?.status, check?.output], ["in_progress", { summary, title: "Waiting for Claude" }]);
+    assert.equal(gateway.latestCheckOn(HEAD_COMMIT)?.output.summary, summary);
 });
 
-test("the twelfth overload fails the check the way a third failed attempt does", async () => {
-    const { gateway } = await reviewUnderOverload(12);
+for (const overloadCount of [12, 13]) {
+    test(`overload number ${overloadCount} fails the check the way a third failed attempt does`, async () => {
+        const { gateway } = await reviewUnderOverload(overloadCount);
 
-    const check = gateway.latestCheckOn(HEAD_COMMIT);
-    assert.deepEqual([check?.conclusion, check?.output.title], ["failure", "The review could not finish"]);
-    assert.match(check?.output.summary ?? "", /^The review failed 12 times \(overloaded: /);
-});
+        const check = gateway.latestCheckOn(HEAD_COMMIT);
+        assert.deepEqual([check?.conclusion, check?.output.title], ["failure", "The review could not finish"]);
+    });
+
+    test(`a check that overload number ${overloadCount} failed says how many there were`, async () => {
+        const { gateway } = await reviewUnderOverload(overloadCount);
+
+        assert.match(gateway.latestCheckOn(HEAD_COMMIT)?.output.summary ?? "", new RegExp(`^The review failed ${overloadCount} times \\(overloaded: `));
+    });
+}
 
 for (const [description, overloadCount, promptCount] of [["after eleven overloads", 11, 12], ["no more after twelve overloads", 12, 12]] as const) {
     test(`a poll starts Claude ${description} at one head commit`, async () => {
         const world = await reviewUnderOverload(overloadCount);
 
-        await reviewPullRequest({ isAttemptLimited: true, isDryRun: false, lockCommit: takeAnyLock, pullRequestNumber: PULL_REQUEST_NUMBER }, world.services);
+        await reviewInPoll(world);
 
         assert.equal(world.claude.prompts.length, promptCount);
     });
@@ -667,14 +804,6 @@ test("twelve overloads are said once on the pull request", async () => {
     await review(world);
 
     assert.deepEqual(world.gateway.postedReviews.map((posted) => posted.review.event), ["COMMENT"]);
-});
-
-test("the thirteenth overload, met by a review by hand, fails the check too", async () => {
-    const { gateway } = await reviewUnderOverload(13);
-
-    const check = gateway.latestCheckOn(HEAD_COMMIT);
-    assert.equal(check?.conclusion, "failure");
-    assert.match(check?.output.summary ?? "", /^The review failed 13 times /);
 });
 
 test("overloads count for the head commit, also when the target branch moves", async () => {
@@ -709,7 +838,7 @@ test("failed attempts do not add to the overloads", async () => {
     world.claude.answer = fail("timeout", "no answer");
     await review(world);
     await review(world);
-    world.claude.answer = OVERLOADED;
+    world.claude.answer = OVERLOAD;
 
     await review(world);
 
@@ -719,7 +848,7 @@ test("failed attempts do not add to the overloads", async () => {
 test("a finished review forgets the overloads", async () => {
     const world = worldWith();
     const { answer } = world.claude;
-    world.claude.answer = OVERLOADED;
+    world.claude.answer = OVERLOAD;
     await review(world);
     world.claude.answer = answer;
 
@@ -729,7 +858,7 @@ test("a finished review forgets the overloads", async () => {
 });
 
 for (const [category, resumeAt] of [["overloaded", "2026-12-25T12:10:00.000Z"], ["plan-limit", "2026-12-25T12:30:00.000Z"]] as const) {
-    test(`a review that ends as ${category} pauses the polls until ${resumeAt}`, async () => {
+    test(`a review that ends as ${category} keeps polls from starting reviews until ${resumeAt}`, async () => {
         const world = worldWith();
         world.claude.answer = fail(category, "no answer");
 
@@ -781,7 +910,7 @@ test("findings go in the review body and never in inline comments", async () => 
 test("a secret quoted in a finding is masked before posting", async () => {
     const world = worldWith();
     const fakeKey = `AIza${"Q".repeat(35)}`;
-    useClaude(world, new FakeClaude({ findings: [aFinding({ evidence: `const key = "${fakeKey}";` })], notJudged: [] }));
+    useClaude(world, new FakeClaude({ findings: [aFinding({ issue: `const key = "${fakeKey}";` })], notJudged: [] }));
 
     await review(world);
 

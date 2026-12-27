@@ -1,8 +1,8 @@
 # Claude reviewer
 
-Claude reviewer reviews pull requests from the owner's Mac, in every repo that `models/paramorphRepositories.ts` lists. Claude Code reads the change and reports findings. Fixed rules in code turn the findings into one check, "Claude reviewer", and one review, both posted by a private GitHub App. An approval lets GitHub's auto-merge merge the pull request.
+Claude reviewer reviews pull requests from the owner's Mac, in every repo that `models/paramorphRepositories.ts` lists. Claude Code reads the change and reports findings. Fixed rules in code turn the findings into one check, "Claude reviewer", and one review, both posted by a private GitHub App. A pull request is merged once the reviewer has approved its newest commit.
 
-`standards/scripts/auto-merge.sh` turns auto-merge on for one pull request, and stops unless the target branch's active rules require "Claude reviewer" from this App.
+`standards/scripts/merge-approved.sh` merges one pull request, and stops unless the App's newest review of the newest commit is an approval.
 
 It is TypeScript for Node 24 with no packages: Node runs the `.ts` files directly, and it uses Node's own `fetch`, `crypto` and test runner.
 
@@ -10,7 +10,7 @@ It is TypeScript for Node 24 with no packages: Node runs the `.ts` files directl
 
 A LaunchAgent starts a poll every 2 minutes, unless one still runs. A poll takes each open, non-draft pull request into `develop` or `main` whose branch is in the same repo. A pull request from a fork waits until the owner runs `review` on it.
 
-A poll reviews up to 12 pull requests at the same time. It looks for new work in rounds, every 2 minutes and each time a review ends, so a long review does not hold up a new pull request while a place is free. Pull requests that this poll has not reviewed yet go first. The same poll does not take a pull request again until 2 minutes after its review ended. The poll ends when no review runs, so a busy one can run for hours. Where this page says "the next poll", the next round of a poll that still runs counts too.
+A poll reviews up to 12 pull requests at the same time. It looks for new work in rounds, every 2 minutes and each time a review ends, so a long review does not hold up a new pull request while a place is free. Pull requests that this poll has not reviewed yet go first. The same poll does not take a pull request again until 2 minutes after its review ended. The poll ends when no review runs, so a busy one can run for hours. When a pull request is merged, every running review into the same branch of that repo loses its result and starts again, because the branch has moved: reviews side by side cost more Claude sessions then. Where this page says "the next poll", the next round of a poll that still runs counts too.
 
 1. The poll creates the check on the head commit, in progress.
 2. The check stays in progress until `ci / passed` from GitHub Actions has finished on that commit.
@@ -23,8 +23,8 @@ A poll reviews up to 12 pull requests at the same time. It looks for new work in
 | A protected file changed, more than 3,000 lines changed, or something was not judged | Comment | `action_required` |
 | Anything else, suggestions included | Approve | `success` |
 
-- Severity: a critical finding has real impact, such as a break, lost data, a security hole or a secret. A warning means that the change is not correct, for example because it breaks a Dev Bible rule. These two are what the Dev Bible calls blocking findings. A suggestion is a slight improvement. `services/claude/reviewPrompt.ts` defines all three.
-- Protected: the reviewer's approval rules (`acceptPullRequest.ts`, `assessChange.ts`, `decideReview.ts`, `protectedPaths.ts`, `releaseException.ts` and `standardsCopy.ts` in `reviewer/services/review/`), `standards/scripts/check-pr-policy.sh` and `standards/scripts/next-version.sh`, which the workflows run, the same two at their old paths in `scripts/` until `main` has the new ones, and at any depth `.github/workflows/`, `.github/actions/` and license files. The reviewer decides on every other file itself, its own prompt and code, the Dev Bible and agent files such as `CLAUDE.md` included. A merged `CLAUDE.md` rules every later review of its repo. The owner accepted that for a short list.
+- Severity: a critical finding has real impact, such as a break, lost data, a security hole or a secret. A warning means that the change is not correct, for example because it breaks a Dev Bible rule. A suggestion is a slight improvement. `services/claude/reviewPrompt.ts` defines all three.
+- Protected: the reviewer's approval rules (`acceptPullRequest.ts`, `assessChange.ts`, `decideReview.ts`, `protectedPaths.ts`, `releaseException.ts` and `standardsCopy.ts` in `reviewer/services/review/`), `standards/scripts/merge-approved.sh`, which merges only what the reviewer approved, `standards/scripts/check-pr-policy.sh` and `standards/scripts/next-version.sh`, which the workflows run, the last two at their old paths in `scripts/` until `main` has the new ones, and at any depth `.github/workflows/`, `.github/actions/` and license files. The reviewer decides on every other file itself, its own prompt and code, the Dev Bible and agent files such as `CLAUDE.md` included. A merged `CLAUDE.md` rules every later review of its repo. The owner accepted that for a short list.
 - Not judged: anything Claude lists as not judged, every binary file, every changed submodule pin, a diff cut at the 600 KB prompt limit, and a target branch with no `CLAUDE.md`.
 - Exemption: every changed file is an exact copy of what `standards/scripts/sync-standards.sh` writes from paramorph-studio's `main`. Such a pull request passes without Claude. In a mixed change, the exact copies do not count as protected.
 - Exemption: a `develop` to `main` pull request in which every commit came from a merged pull request that the reviewer approved: the newest review by the App of its last commit is an approval. It passes without Claude. When `develop` moves, the reviewer reads the same commit again. If that later review posts nothing, for example because it could not finish, the older approval of the commit still counts. The owner accepted that: one review for each commit is enough.
@@ -50,22 +50,26 @@ The reviewer never uses the `neutral` or `skipped` results, because GitHub count
 - An error or a timeout keeps the check in progress, and the next poll tries again. After the third failed attempt at the same head commit, the reviewer posts a review that comments, "The review could not finish", and fails the check. So does the first one when `state.json` cannot be changed, because it cannot be counted. If that review cannot be posted, the next poll tries again without starting Claude. A later poll does not start Claude for this commit again, also when the target branch moves. A new commit or `review` by hand does.
 - An attempt counts once the result of `ci / passed` could be read. Until then the check stays in progress and every poll tries again.
 - A review is sent to GitHub once. When the answer is lost, the reviewer reads the reviews of that commit and sends it again only when it did not arrive, at most 3 times in all.
-- A review that ends in an exception does not stop the others. The poll does not take that pull request again, and it exits with a failure at its end.
+- A review that ends in an exception does not stop the others. The poll leaves that pull request out until it gets a new head commit, and `status` names it. At its end the poll exits with a failure, and the next one takes the pull request again. An exception counts as a failed attempt too, so after the third one polls no longer start Claude for that head commit.
+- An exception while a round lists pull requests, reads the state or is recorded does not stop the running reviews either. That round starts nothing more, the next one tries again, and the poll exits with a failure at its end.
+- A job folder that cannot be deleted is logged. A finished review still counts, and an error that came first stays the reason.
 - When a poll or a `review` by hand is stopped, by `setup`, a shutdown, Ctrl-C or a closed terminal, it ends every Claude session it started. After a forced kill (SIGKILL) it cannot, and a session then ends at its own turn limit.
 - A Claude plan limit keeps the check in progress and starts no review for 30 minutes. Reviews that already run may finish. It does not count as an attempt. If the pause cannot be saved in `state.json`, the next review asks Claude again.
 - When Claude is overloaded or limits requests for a moment, the check stays in progress and no review starts for 10 minutes. Reviews that already run may finish here too. An overload does not count as a failed attempt. It has its own count per head commit, and the 12th one, after about two hours at the earliest, ends the review of that commit the way a third failed attempt does. So does the first one when `state.json` cannot be changed, because it cannot be counted. The count goes on after the 12th: when a `review` by hand then meets one more overload on the same commit, the check fails again at once. A posted review clears the count.
 - When `state.json` cannot be read, a poll starts no review and lets the running ones finish. If it still cannot be read then, the poll logs an error and exits with a failure.
 - When a poll cannot take `run.lock`, it reviews nothing and exits with a failure. It logs that as info while another poll runs, and as an error when the lock file cannot be used.
 - When the lock file of a head commit cannot be used, nothing is reviewed or accepted on that commit and no check changes. A poll logs an error and goes on with the next pull request, and `review` and `accept` say so and exit with a failure. The message names the disk's error code, for example `EACCES` for missing rights on `locks/` or `ENOSPC` for a full disk. Fix that cause, and the next poll tries again.
-- Claude's answer is rejected when it does not fit the schema, holds a verdict, or names a file that is not in the change.
+- Claude's answer is rejected when it does not fit the schema, holds a verdict, names a file that is not in the change, or gives a finding a line without a file.
 
 ### What gets posted
+
+Each finding names its severity and category, the problem, the Dev Bible rule when one is broken, and the smallest fix. `services/review/findingText.ts` writes that text.
 
 The findings go in the review's text and in the check's summary, never in inline threads: the rulesets block a merge while any thread is open. Anything that looks like a secret is masked before posting.
 
 ## What it runs, and what it never runs
 
-- The App signs in with a one-hour installation token limited to the one repo in hand, with `checks: write`, `contents: read` and `pull_requests: write`. It has no write access to code, so only GitHub's auto-merge merges.
+- The App signs in with a one-hour installation token limited to the one repo in hand, with `checks: write`, `contents: read` and `pull_requests: write`. It has no write access to code, so it cannot merge.
 - The App key stays in the login Keychain. It is never printed, logged, written to a file or passed as an argument.
 - The change is fetched into a new, empty job folder: depth 1, links checked out as plain files, git hooks off, no submodules, and no user or system git settings. Nothing in it is installed, built or run.
 - Claude Code runs from a parent folder that holds only the job folder, with the prompt on standard input:
@@ -90,7 +94,7 @@ Run every step from the repo's `reviewer/` folder with Node 24. Setup is the onl
    /opt/homebrew/opt/node@24/bin/node main.ts setup
    ```
 
-2. Create the App, generate a private key on its page, and install it on the repos that step 1 printed.
+2. Create the App, generate a private key on its page, and install it on the repos that step 1 printed. Keep the name Paramorph Code Reviewer: `merge-approved.sh` counts only reviews by the login that GitHub derives from it. An App with another name needs a change to `REVIEWER_LOGIN` in that script.
 3. Run setup with the App's ID. It asks for the `.pem` file, stores the key in the Keychain, lists which repos the App can reach, copies the program to Application Support, loads the LaunchAgent, and offers Claude Code deny rules for `reviewer accept` and for reading the key.
 
    ```bash
@@ -98,11 +102,6 @@ Run every step from the repo's `reviewer/` folder with Node 24. Setup is the onl
    ```
 
 4. Delete the `.pem` file.
-5. From the repo root, run the command below. It requires the check and allows auto-merge, but only in this repo and the repos in `.gitmodules`. `auto-merge.sh` reaches only those repos too. Run this step again whenever a repo is added to `.gitmodules`.
-
-   ```bash
-   PARAMORPH_REVIEWER_APP_ID=<App ID> bash standards/scripts/configure-github.sh --claude-reviewer
-   ```
 
 ### Update the installed copy
 
@@ -120,7 +119,7 @@ Setup writes a launcher to `~/Library/Application Support/claude-reviewer/bin/cl
 | Command | What it does |
 | --- | --- |
 | `setup` | Creates or updates the settings, key, installed copy and LaunchAgent. Run it from the repo. |
-| `status` | Shows the App ID, whether the key is in the Keychain (never the key), the LaunchAgent, the installed copy, the log, whether polls are paused, the last round of the poll with how many reviews run, any wait for Claude, how many reviews have failed attempts and how many head commits met an overload. |
+| `status` | Shows the App ID, whether the key is in the Keychain (never the key), the LaunchAgent, the installed copy, the log, whether polls are paused, the last round of the poll with how many reviews run and which pull requests it left out after an exception, any wait for Claude, how many reviews have failed attempts and how many head commits met an overload. |
 | `waiting` | Lists the open pull requests whose newest commit waits for the owner, and the approved ones that an open comment thread keeps from merging. |
 | `review <repo> <number> [--dry-run]` | Reviews one pull request now, a fork's or a draft included. With `--dry-run` it prints the result and posts nothing. It still counts as a run on that head commit: until it ends, `accept` refuses it and polls leave it out. |
 | `accept <repo> <number>` | In an interactive terminal only: says first when auto-merge is on, because accepting then merges the pull request; shows the change, asks for the pull request's number, then posts an approving review, "Accepted by the owner", and passes the check. |
@@ -140,7 +139,7 @@ Setup writes a launcher to `~/Library/Application Support/claude-reviewer/bin/cl
 | `~/Library/Application Support/claude-reviewer/state.json` | Paused or not, the last round of the poll, failed attempts and overloads, any wait for Claude |
 | `~/Library/Application Support/claude-reviewer/state.lock` | The lock of `state.json` |
 | `~/Library/LaunchAgents/com.paramorph.claude-reviewer.plist` | The LaunchAgent |
-| `~/Library/Logs/claude-reviewer/poll.log` | One line per event, with IDs only. The line about a review that ended in an exception also has the message and the place in the code. A line about a review starts with its pull request, for example `paramorph-core#12`. A lock that the disk does not release is logged under the name of its file, for example `state.lock` |
+| `~/Library/Logs/claude-reviewer/poll.log` | One line per event, with IDs only. A line about an exception also has the message and the place in the code. A line about a review starts with its pull request, for example `paramorph-core#12`. A lock that the disk does not release is logged under the name of its file, for example `state.lock`, and a job folder that stays under its own name |
 | Keychain item `claude-reviewer` | The App key |
 
 ### When a lock stays

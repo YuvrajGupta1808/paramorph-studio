@@ -7,6 +7,7 @@ import { isProtectedPath } from "../../../../services/review/protectedPaths.ts";
 const NAMED_FILES = [
     ...["acceptPullRequest.ts", "assessChange.ts", "decideReview.ts", "protectedPaths.ts", "releaseException.ts", "standardsCopy.ts"].map((name) => `reviewer/services/review/${name}`),
     "standards/scripts/check-pr-policy.sh",
+    "standards/scripts/merge-approved.sh",
     "standards/scripts/next-version.sh",
 ];
 const REPOSITORY_ROOT = join(import.meta.dirname, "..", "..", "..", "..", "..");

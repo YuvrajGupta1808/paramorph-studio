@@ -25,7 +25,7 @@ paramorph-studio is different: its pull requests run their own copy of the workf
 
 - [x] Move the scripts, their documentation and every path that names them
 - [ ] Run the reviewer's setup again from `develop`, because the installed copy decides which paths are protected
-- [ ] Release paramorph-studio first. Merge its weekly sync into `main` by hand while no other repo has a run in progress, and open the other repos' sync pull requests only after its release. This one release leaves out the auto-merge step of the [weekly sync](../standards/README.md#weekly-sync), because auto-merge picks its own moment
+- [ ] Release paramorph-studio first. Run `merge-approved.sh` for its [weekly sync](../standards/README.md#weekly-sync) while no other repo has a run in progress, and open the other repos' sync pull requests only after its release
 - [ ] Remove `PREVIOUS_POLICY_SCRIPT` and its use from `reusable-ci.yml`, and the two old paths from the reviewer's `protectedPaths.ts` and `README.md`, with their tests. Move this plan to the archive
 
 ## Done when
