@@ -69,6 +69,14 @@ test("ci / passed counts only from GitHub Actions", async () => {
     assert.deepEqual(queries.map((query) => [query.get("check_name"), query.get("app_id")]), [["ci / passed", "15368"]]);
 });
 
+test("every run of ci / passed is asked for, not only the latest of each suite", async () => {
+    const { gateway, sent } = gatewayWith();
+
+    await gateway.readPipelineState(HEAD_COMMIT);
+
+    assert.match(sent.find((request) => request.path.includes("/check-runs?"))?.path ?? "", /&filter=all&/);
+});
+
 test("the newest run of ci / passed decides", async () => {
     const checkRuns = [{ conclusion: "success", id: 2, status: "completed" }, { conclusion: "failure", id: 1, status: "completed" }];
     const { gateway } = gatewayWith({ [`GET /repos/example/paramorph-core/commits/${HEAD_COMMIT}/check-runs`]: { check_runs: checkRuns } });

@@ -142,6 +142,7 @@ test("accept goes on when the target branch only moved while the change was show
 
 for (const [description, changes, message] of [
     ["a pull request into another branch than develop or main", { baseBranch: "feature/other" }, "not accepted: only a pull request into develop or main can be, and this one goes into feature/other"],
+    ["a pull request into a branch whose name holds control codes", { baseBranch: "feature/\u001b[2K" }, "not accepted: only a pull request into develop or main can be, and this one goes into feature/?[2K"],
     ["a closed pull request", { isOpen: false }, "not accepted: the pull request is closed or merged"],
 ] as const) {
     test(`accept refuses ${description}`, async () => {

@@ -285,6 +285,17 @@ test("a develop-to-main pull request of passed work is approved without Claude",
     assert.equal(world.workspaces.openCount, 0);
 });
 
+test("an approval by an exemption shows only the heading and the reason", async () => {
+    const world = worldWith();
+    world.gateway.pullRequests.set(PULL_REQUEST_NUMBER, aPullRequest({ baseBranch: "main", headBranch: "develop" }));
+    world.gateway.commitIdsByPullRequest.set(PULL_REQUEST_NUMBER, [NEW_HEAD_COMMIT]);
+    world.gateway.passedCommits = new Set([NEW_HEAD_COMMIT]);
+
+    await review(world);
+
+    assert.match(world.gateway.postedReviews[0]?.review.body ?? "", /^## Paramorph Code Reviewer: approved\n\n- [^\n]+$/);
+});
+
 test("a develop-to-main pull request with one unreviewed commit gets a normal review", async () => {
     const world = worldWith();
     world.gateway.pullRequests.set(PULL_REQUEST_NUMBER, aPullRequest({ baseBranch: "main", headBranch: "develop" }));
