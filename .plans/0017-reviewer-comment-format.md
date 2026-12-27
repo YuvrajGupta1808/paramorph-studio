@@ -216,7 +216,7 @@ Steps 3, 7 and 10 may change protected files, such as `decideReview.ts` and `ass
 - [x] 13. `test(reviewer): cover more of the prompt's rules in the dry runs`. Done with pull request 33, before the others.
 - [x] 14. `fix(reviewer): ask for a feature's plan in its own repo` (about 60). The prompt stops accepting a plan in paramorph-studio as the only link of a feature in another repo, because the Dev Bible wants a feature's plan in its own repo. The unit test, the README line and the dry-run case `studio-plan` come with it. It stands alone and runs beside the others after step 3.
 
-Dry runs use the owner's Claude login and take minutes a case (`reviewer/README.md` has the times), so they run only for steps that change the prompt or the finding shape or add a case: 1 to 4, 10, 11, 13 and 14.
+Dry runs use the owner's Claude login and take less than a minute a case (`reviewer/README.md` has the times), so they run only for steps that change the prompt or the finding shape or add a case: 1 to 4, 10, 11, 13 and 14.
 
 ### Rollout
 

@@ -23,7 +23,7 @@ const RULE_FILES: readonly string[] = [
     "standards/scripts/configure-github.sh",
 ];
 const RULE_FOLDERS: readonly string[] = ["reviewer/services/claude/", "reviewer/services/workspace/", "standards/ci-variables/", "standards/github-settings/"];
-// Words in the path, for what the Dev Bible's security section names and for the settings of agents. Cut short where one has several endings, such as secure and security. A false match costs only time.
+// Words in the path, for what the Dev Bible's security section names and for the settings of agents. Cut short where one has several endings, such as secure and security. A false match costs only time and tokens.
 const SECURITY_WORDS: readonly string[] = [
     ".claude/",
     ".env",
@@ -56,7 +56,7 @@ const SECURITY_WORDS: readonly string[] = [
 ];
 const STORED_DATA_PATH_PATTERN = /(^|\/)repositories\/|repository\.cs$|\.sql$/;
 // Cut short too, for example for delete and deletion.
-const STORED_DATA_WORDS: readonly string[] = ["backup", "delet", "migrat", "save", "serializ", "storage"];
+const STORED_DATA_WORDS: readonly string[] = ["backup", "database", "delet", "migrat", "save", "seriali", "storage"];
 
 function isImportantPath(path: string): boolean {
     const lowerPath = path.toLowerCase();
