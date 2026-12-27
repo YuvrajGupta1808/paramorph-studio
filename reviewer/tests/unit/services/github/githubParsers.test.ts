@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import {
+    listDraftReviewIds,
     mergedHeadCommits,
     parseLatestReview,
     parseOpenThreadCount,
@@ -10,7 +11,7 @@ import {
 } from "../../../../services/github/githubParsers.ts";
 import { HEAD_COMMIT } from "../../../fakes/builders.ts";
 
-const check = (isCompleted: boolean, conclusion: string | null) => ({ conclusion, externalId: "", id: 1, isCompleted, title: "" });
+const check = (isCompleted: boolean, conclusion: string | null) => ({ conclusion, id: 1, isCompleted });
 
 test("ci / passed is green only when it finished with success", () => {
     const states = [
@@ -67,11 +68,11 @@ test("only merged pull requests into the named branch count as sources of a comm
 });
 
 const APP_LOGIN = "test-reviewer[bot]";
-const aReview = (overrides: Record<string, unknown> = {}) => ({ body: "text", commit_id: HEAD_COMMIT, state: "APPROVED", user: { login: APP_LOGIN, type: "Bot" }, ...overrides });
+const aReview = (overrides: Record<string, unknown> = {}) => ({ body: "text", commit_id: HEAD_COMMIT, id: 31, state: "APPROVED", user: { login: APP_LOGIN, type: "Bot" }, ...overrides });
 
 for (const [event, state] of [["an approval", "APPROVED"], ["a request for changes", "CHANGES_REQUESTED"], ["a comment", "COMMENTED"]] as const) {
     test(`the App's review of the commit is read as ${event}`, () => {
-        assert.deepEqual(parseLatestReview([aReview({ state })], HEAD_COMMIT, APP_LOGIN), { body: "text", state });
+        assert.deepEqual(parseLatestReview([aReview({ state })], HEAD_COMMIT, APP_LOGIN), { body: "text", id: 31, state });
     });
 }
 
@@ -101,6 +102,24 @@ test("a dismissed newest review does not bring an older approval back", () => {
     assert.equal(parseLatestReview(reviews, HEAD_COMMIT, APP_LOGIN), null);
 });
 
+test("a draft does not hide an older review", () => {
+    const reviews = [aReview(), aReview({ state: "PENDING" })];
+
+    assert.equal(parseLatestReview(reviews, HEAD_COMMIT, APP_LOGIN)?.state, "APPROVED");
+});
+
+test("the App's drafts are listed, on whatever commit", () => {
+    const reviews = [aReview(), aReview({ id: 32, state: "PENDING" }), aReview({ commit_id: "b".repeat(40), id: 33, state: "PENDING" })];
+
+    assert.deepEqual(listDraftReviewIds(reviews, APP_LOGIN), [32, 33]);
+});
+
+for (const [author, user] of [["a person with the App's login", { login: APP_LOGIN, type: "User" }], ["another bot", { login: "other[bot]", type: "Bot" }]] as const) {
+    test(`a draft by ${author} is not listed`, () => {
+        assert.deepEqual(listDraftReviewIds([aReview({ state: "PENDING", user })], APP_LOGIN), []);
+    });
+}
+
 test("only unresolved review threads count as open", () => {
     const body = { data: { repository: { pullRequest: { reviewThreads: { nodes: [{ isResolved: false }, { isResolved: true }, { isResolved: false }] } } } } };
 
@@ -114,10 +133,3 @@ test("a GraphQL error is a failure, not zero open threads", () => {
     assert.equal(parseOpenThreadCount({ data: {} }).isOk, false);
 });
 
-test("a pull request with auto-merge on reads its merge method", () => {
-    const pull = { auto_merge: { merge_method: "squash" }, base: { ref: "develop", repo: { full_name: "a/b" } }, head: { ref: "fix/x", repo: { full_name: "a/b" }, sha: HEAD_COMMIT }, number: 3, state: "open" };
-
-    const parsed = parsePullRequest(pull);
-
-    assert.equal(parsed.isOk && parsed.value.autoMergeMethod, "squash");
-});

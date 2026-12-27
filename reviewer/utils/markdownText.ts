@@ -38,9 +38,9 @@ export function escapeMarkdown(text: string): string {
 
 /**
  * Escapes the characters that start HTML, for untrusted text in Markdown.
- * @param text The text, such as a branch name.
+ * @param text The text.
  * @returns The text with &, < and > as entities.
  */
-export function escapeHtml(text: string): string {
+function escapeHtml(text: string): string {
     return text.replace(HTML_PATTERN, (character) => HTML_ENTITIES[character] ?? character);
 }

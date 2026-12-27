@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
 import type { StateStore } from "../../../../services/state/stateStore.ts";
-import type { Result } from "../../../../utils/result.ts";
+import { type Result, succeed } from "../../../../utils/result.ts";
 import { IDLE_STATE } from "../../../fakes/builders.ts";
 import { aStateStore, fixedClock, letOthersRun, takeFileLock } from "../../../fakes/fakeServices.ts";
 
@@ -56,6 +56,16 @@ test("counted failures are cleared for one review only", async () => {
 
         const state = await store.load();
         assert.deepEqual(state.isOk && state.value.attempts, { "core#13": 1 });
+    });
+});
+
+test("the failed attempts of one review are read without counting one", async () => {
+    await withStore(async (store) => {
+        await store.recordFailure("core#12");
+
+        const counts = [await store.readFailureCount("core#12"), await store.readFailureCount("core#12"), await store.readFailureCount("core#13")];
+
+        assert.deepEqual(counts, [succeed(1), succeed(1), succeed(0)]);
     });
 });
 
@@ -237,9 +247,9 @@ test("a state file that cannot be read is a failure", async () => {
     await withStore(async (store, stateFile) => {
         await mkdir(stateFile);
 
-        const results = [await store.load(), await store.recordFailure("core#12")];
+        const results = [await store.load(), await store.readFailureCount("core#12"), await store.recordFailure("core#12")];
 
-        assert.deepEqual(results, [DISK_FAILURE, DISK_FAILURE]);
+        assert.deepEqual(results, [DISK_FAILURE, DISK_FAILURE, DISK_FAILURE]);
     });
 });
 

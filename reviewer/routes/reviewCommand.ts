@@ -1,27 +1,29 @@
 import { type ReviewOutcome, reviewPullRequest } from "../services/review/reviewPullRequest.ts";
 import { toPrintableText } from "../utils/printableText.ts";
 import { type Command, EXIT_CODES } from "./commandContext.ts";
-import { commitLockerFor } from "./commitLocker.ts";
 import { parsePullRequestTarget } from "./parsePullRequestTarget.ts";
+import { pullRequestLockerFor } from "./pullRequestLocker.ts";
 
 const DRY_RUN_FLAG = "--dry-run";
 
 function describeOutcome(outcome: ReviewOutcome): string {
     switch (outcome.kind) {
+        case "ci-not-passed":
+            return `ci / passed ${outcome.pipelineState === "failed" ? "failed" : "is not green yet"} on the newest commit. No review was posted.`;
         case "closed":
             return "The pull request is closed or merged. No review was posted.";
         case "decided":
-            return `${outcome.decision.reviewEvent} / ${outcome.decision.checkConclusion}\n\n${outcome.report.body}`;
+            return `${outcome.decision.reviewEvent}\n\n${outcome.report.fullText}`;
         case "failed":
-            return `The review failed (${outcome.error.category}): ${outcome.error.message}${outcome.hasGivenUp ? ". The check failed." : ". The check stays in progress."}`;
+            return `The review failed (${outcome.error.category}): ${outcome.error.message}.${outcome.hasGivenUp ? " The pull request says so." : ""}`;
         case "kept-changing":
-            return "The pull request kept changing during the review. The check stays in progress for the next poll.";
+            return "The pull request kept changing during the review. No review was posted.";
         case "locked":
             return `No review was posted: ${outcome.error.message}.`;
         case "not-needed":
-            return "The pull request changed during the review, and its head commit already has a finished check. No review was posted.";
-        case "waiting-for-ci":
-            return "Waiting for ci / passed. The check stays in progress until it finishes.";
+            return "No review was needed, and none was posted.";
+        case "other-target":
+            return `The pull request goes into ${outcome.baseBranch}, and the reviewer reviews only what goes into develop or main. No review was posted.`;
     }
 }
 
@@ -42,7 +44,7 @@ export const reviewCommand: Command = {
         }
         const { pullRequestNumber, repository } = target.value;
         const services = connected.value.reviewServicesFor(connected.value.gatewayFor(repository));
-        const outcome = await reviewPullRequest({ isDryRun, lockCommit: commitLockerFor(context, repository), pullRequestNumber }, services);
+        const outcome = await reviewPullRequest({ isDryRun, lockPullRequest: pullRequestLockerFor(context, repository), pullRequestNumber }, services);
         // The report quotes the change, so every line is cleaned before it is printed.
         context.terminal.print(toPrintableText(`${isDryRun ? "Dry run, nothing posted.\n" : ""}${describeOutcome(outcome)}`));
         return outcome.kind === "failed" || outcome.kind === "locked" ? EXIT_CODES.failure : EXIT_CODES.success;

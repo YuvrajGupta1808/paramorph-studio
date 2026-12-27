@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import type { ReviewFindings } from "../../../../models/finding.ts";
+import type { Finding, ReviewFindings } from "../../../../models/finding.ts";
+import type { PullRequestFile } from "../../../../models/pullRequest.ts";
 import { decideReview } from "../../../../services/review/decideReview.ts";
 import { writeFinding } from "../../../../services/review/findingText.ts";
 import { placeFindings } from "../../../../services/review/placeFindings.ts";
@@ -11,10 +12,15 @@ import { aFinding, aPullRequestFile, TEST_PRIVATE_KEY_PEM } from "../../../fakes
 const LATER_FILE = ".github/workflows/ci.yml";
 const NOTHING_REPORTED: ReviewFindings = { findings: [], notJudged: [] };
 
-/** @returns The report on a change without a failed CI or an exemption, in which only the lines 3 to 5 of src/volume.ts are in the diff. */
-function reportFor(protectedPaths: string[], { findings, notJudged }: ReviewFindings = NOTHING_REPORTED) {
-    const decision = decideReview({ changedLineCount: 10, exemption: null, findings, notJudged, pipelineState: "passed", protectedPaths });
-    return buildReviewReport({ decision, findings: { ...placeFindings(findings, [aPullRequestFile()]), notJudged } });
+/** @returns The report on a change without an exemption. No line of the change takes a thread, so the main comment lists the findings, unless a file with a patch is given. */
+function reportFor(protectedPaths: string[], reported: ReviewFindings = NOTHING_REPORTED, changedFiles: PullRequestFile[] = []) {
+    const decision = decideReview({ exemption: null, ...reported, protectedPaths });
+    return buildReviewReport({ decision, placedFindings: placeFindings(reported.findings, changedFiles), reported });
+}
+
+/** @returns The report on findings that all get a thread, because the lines 3 to 5 of src/volume.ts are in the diff. */
+function reportWithThreads(...findings: Finding[]) {
+    return reportFor([], { findings, notJudged: [] }, [aPullRequestFile()]);
 }
 
 function reportWith(issue: string) {
@@ -28,18 +34,16 @@ test("a clean change is approved with the counts, no findings and who read it", 
     assert.equal(report.body, "## Paramorph Code Reviewer: approved\n\n🔴 Critical: 0, 🟡 Warnings: 0, 💡 Suggestions: 0\n\nNo findings.\n\nReviewed locally by Claude.");
 });
 
-for (const [kind, line] of [["on a line of the diff", 3], ["without a line", null]] as const) {
-    test(`an approval with a suggestion ${kind} does not say that there are no findings`, () => {
-        const report = reportFor([], { findings: [aFinding({ line, severity: "suggestion" })], notJudged: [] });
+test("an approval with a suggestion does not say that there are no findings", () => {
+    const report = reportWithThreads(aFinding({ severity: "suggestion" }));
 
-        assert.ok(report.body.startsWith("## Paramorph Code Reviewer: approved\n\n🔴 Critical: 0, 🟡 Warnings: 0, 💡 Suggestions: 1\n\n### 💡 Suggestions\n\n"));
-    });
-}
+    assert.equal(report.body, "## Paramorph Code Reviewer: approved\n\n🔴 Critical: 0, 🟡 Warnings: 0, 💡 Suggestions: 1\n\nReviewed locally by Claude.");
+});
 
 test("a request for changes gives no reason beside its counts", () => {
-    const report = reportFor([], { findings: [aFinding()], notJudged: [] });
+    const report = reportWithThreads(aFinding());
 
-    assert.ok(report.body.startsWith("## Paramorph Code Reviewer: changes requested\n\n🔴 Critical: 0, 🟡 Warnings: 1, 💡 Suggestions: 0\n\n### 🟡 Warnings\n\n"));
+    assert.equal(report.body, "## Paramorph Code Reviewer: changes requested\n\n🔴 Critical: 0, 🟡 Warnings: 1, 💡 Suggestions: 0\n\nReviewed locally by Claude.");
 });
 
 test("a change that waits for the owner says why under its counts", () => {
@@ -51,20 +55,15 @@ test("a change that waits for the owner says why under its counts", () => {
     );
 });
 
-for (const [situation, facts, headline, reason] of [
-    ["an exempt change", { exemption: "standards-copy", pipelineState: "passed" }, "approved", "Every changed file is an exact copy of the standards on paramorph-studio's main."],
-    ["a failed CI", { exemption: null, pipelineState: "failed" }, "changes requested", "The CI run on this commit failed."],
-] as const) {
-    test(`the report on ${situation} gives the reason only, because Claude read nothing`, () => {
-        const decision = decideReview({ changedLineCount: 0, ...NOTHING_REPORTED, protectedPaths: [], ...facts });
+test("the report on an exempt change gives the reason only, because Claude read nothing", () => {
+    const decision = decideReview({ exemption: "standards-copy", ...NOTHING_REPORTED, protectedPaths: [] });
 
-        const report = buildReviewReport({ decision, findings: null });
+    const report = buildReviewReport({ decision, placedFindings: [], reported: null });
 
-        assert.equal(report.body, `## Paramorph Code Reviewer: ${headline}\n\n- ${reason}`);
-    });
-}
+    assert.equal(report.body, "## Paramorph Code Reviewer: approved\n\n- Every changed file is an exact copy of the standards on paramorph-studio's main.");
+});
 
-test("the counts include the findings without a line in the diff", () => {
+test("the counts include the findings without a line", () => {
     const findings = [aFinding(), aFinding({ line: null }), aFinding({ file: null, line: null }), aFinding({ severity: "critical" })];
 
     const report = reportFor([], { findings, notJudged: [] });
@@ -78,10 +77,58 @@ test("the report lists critical findings, warnings, suggestions, what could not 
     assert.match(report.body, /### 🔴 Critical[\s\S]*### 🟡 Warnings[\s\S]*### 💡 Suggestions[\s\S]*Could not be checked:\n[\s\S]*\n\nReviewed locally by Claude\.$/);
 });
 
-test("the check shows the same text as the review", () => {
-    const report = reportWith("return width * depth;");
+test("the full text lists the findings that have threads too", () => {
+    const finding = aFinding();
 
-    assert.equal(report.checkOutput.summary, report.body);
+    const report = reportWithThreads(finding);
+
+    assert.ok(report.fullText.includes(`### 🟡 Warnings\n\n${toInlineCode("src/volume.ts:3")}\n\n${writeFinding(finding)}\n\n`));
+});
+
+test("the main comment is the full text when no line of the change takes a thread", () => {
+    const report = reportFor([], { findings: [aFinding()], notJudged: [] });
+
+    assert.equal(report.body, report.fullText);
+});
+
+test("a thread on the finding's own line holds only the finding", () => {
+    const finding = aFinding();
+
+    const report = reportWithThreads(finding);
+
+    assert.deepEqual(report.comments, [{ body: writeFinding(finding), line: 3, path: "src/volume.ts", side: "RIGHT" }]);
+});
+
+for (const [kind, place, firstSentence] of [
+    ["for a line outside the diff", { line: 12 }, "About line 12 of this file."],
+    ["for a finding without a line", { line: null }, "About this file."],
+    ["for a finding without a file", { file: null, line: null }, "About the whole change."],
+    ["for a file that takes no thread", { file: "docs/logo.png", line: null }, `About ${toInlineCode("docs/logo.png")}.`],
+    ["for a line of a file that takes no thread", { file: "src/before.ts", line: 3 }, `About ${toInlineCode("src/before.ts:3")}.`],
+] as const) {
+    test(`a thread ${kind} says first what it is about`, () => {
+        const finding = aFinding(place);
+
+        const report = reportWithThreads(finding);
+
+        assert.equal(report.comments[0]?.body, `${firstSentence}\n\n${writeFinding(finding)}`);
+    });
+}
+
+test("the worst findings get the first threads", () => {
+    const findings = (["suggestion", "warning", "critical"] as const).map((severity) => aFinding({ severity }));
+
+    const report = reportWithThreads(...findings);
+
+    assert.deepEqual(report.comments.map(({ body }) => body), findings.toReversed().map(writeFinding));
+});
+
+test("a secret in the name of a file that takes no thread is masked in the thread", () => {
+    const fakeKey = `AIza${"Q".repeat(35)}`;
+
+    const report = reportWithThreads(aFinding({ file: `${fakeKey}.png`, line: null }));
+
+    assert.ok(!report.comments[0]?.body.includes(fakeKey));
 });
 
 test("a severity without findings gets no heading", () => {
@@ -90,20 +137,14 @@ test("a severity without findings gets no heading", () => {
     assert.deepEqual(report.body.match(/^### .*$/gm), ["### 🟡 Warnings"]);
 });
 
-test("findings without a line in the diff come after the others, each under its place", () => {
-    const findings = [aFinding({ title: "First" }), aFinding({ line: null, title: "Second" }), aFinding({ file: null, line: null, title: "Third" })];
+test("each finding in the full text stands under its place", () => {
+    const findings = [aFinding(), aFinding({ line: null }), aFinding({ file: null, line: null })];
 
-    const report = reportFor([], { findings, notJudged: [] });
+    const { fullText } = reportFor([], { findings, notJudged: [] });
 
-    const warnings = report.body.slice(report.body.indexOf("### "), report.body.indexOf("Reviewed locally")).trim();
+    const warnings = fullText.slice(fullText.indexOf("### "), fullText.indexOf("Reviewed locally")).trim();
     const texts = findings.map(writeFinding);
-    assert.equal(warnings, `### 🟡 Warnings\n\n${toInlineCode("src/volume.ts:3")}\n\n${texts[0]}\n\nFindings without a line in the diff:\n\n${toInlineCode("src/volume.ts")}\n\n${texts[1]}\n\nThe change\n\n${texts[2]}`);
-});
-
-test("a severity whose findings all have a line in the diff has no part for the others", () => {
-    const report = reportFor([], { findings: [aFinding()], notJudged: [] });
-
-    assert.doesNotMatch(report.body, /without a line in the diff/);
+    assert.equal(warnings, `### 🟡 Warnings\n\n${toInlineCode("src/volume.ts:3")}\n\n${texts[0]}\n\n${toInlineCode("src/volume.ts")}\n\n${texts[1]}\n\nThe change\n\n${texts[2]}`);
 });
 
 test("the report masks a private key quoted in an issue", () => {

@@ -1,7 +1,7 @@
 import { fail, type Result, succeed } from "../../utils/result.ts";
 
 /**
- * Claude Code permission rules that stop any agent from passing a check by hand or reading
+ * Claude Code permission rules that stop any agent from accepting a pull request or reading
  * the App key. They go in the user's ~/.claude/settings.json, which every session reads.
  */
 export const REVIEWER_DENY_RULES: readonly string[] = [

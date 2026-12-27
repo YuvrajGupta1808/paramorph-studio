@@ -8,7 +8,7 @@ export interface ReviewerSettings {
 
 /** What the reviewer remembers between runs. */
 export interface ReviewerState {
-    /** Failed attempts per review, keyed by repo, number, head and base. Overloads have their own keys, by repo, number and head. */
+    /** Failed attempts per head commit, keyed by repo, number and head. Overloads have their own keys beside them. */
     attempts: Record<string, number>;
     /** When the last round of a poll ended. The key keeps its old name, because a state file without it counts as damaged. */
     lastPollFinishedAt: string | null;

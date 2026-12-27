@@ -3,23 +3,15 @@ import { STANDARDS_REPOSITORY } from "../../models/paramorphRepositories.ts";
 import type { PostedReview } from "../../models/postedReview.ts";
 import type { RepositoryIdentity } from "../../models/repositoryIdentity.ts";
 import type { PipelineState } from "../../models/reviewDecision.ts";
-import type { CheckConclusion, CheckOutput, ReviewerCheck } from "../../models/reviewerCheck.ts";
-import type {
-    CheckToCreate,
-    FetchSource,
-    FinishedCheckToCreate,
-    ReviewGateway,
-    ReviewToPost,
-} from "../../models/reviewGateway.ts";
-import type { Clock } from "../../utils/clock.ts";
+import type { FetchSource, ReviewGateway, ReviewToPost } from "../../models/reviewGateway.ts";
 import { isCommitId } from "../../utils/commitId.ts";
-import { fail, type Result, succeed } from "../../utils/result.ts";
+import { type ErrorCategory, fail, type Result, succeed } from "../../utils/result.ts";
 import type { ApiRequest, GitHubApiClient } from "./githubApiClient.ts";
 import {
+    listDraftReviewIds,
     mergedHeadCommits,
     parseBranchHead,
     parseComment,
-    parseCreatedCheckId,
     parseLatestCheckRun,
     parseLatestReview,
     parseMergeBase,
@@ -30,11 +22,17 @@ import {
 } from "./githubParsers.ts";
 import type { InstallationTokens, TokenPermissions } from "./installationTokens.ts";
 
+/** What the App has on a pull request. */
+interface AppReviews {
+    draftIds: number[];
+    /** Its newest review of one commit. */
+    latestReview: PostedReview | null;
+}
+
 /** What the gateway is built from. */
 export interface GatewayOptions {
     api: GitHubApiClient;
     appId: string;
-    clock: Clock;
     repository: RepositoryIdentity;
     tokens: InstallationTokens;
 }
@@ -51,8 +49,10 @@ const INTEGRATION_BRANCH = "develop";
 const PAGE_SIZE = 100;
 const PIPELINE_CHECK_NAME = "ci / passed";
 const RAW_MEDIA_TYPE = "application/vnd.github.raw+json";
-const REVIEW_PERMISSIONS: TokenPermissions = { checks: "write", contents: "read", pull_requests: "write" };
-const REVIEWER_CHECK_NAME = "Paramorph Code Reviewer";
+// With these the answer itself says that nothing was posted. Any other failure can hide a review that arrived.
+const REFUSED_CATEGORIES: readonly ErrorCategory[] = ["not-found", "rejected", "unprocessable"];
+const REVIEW_PERMISSIONS: TokenPermissions = { checks: "read", contents: "read", pull_requests: "write" };
+const REVIEW_POST_LIMIT = 3;
 const STANDARDS_BRANCH = "main";
 const STANDARDS_PERMISSIONS: TokenPermissions = { contents: "read" };
 
@@ -66,7 +66,7 @@ export class GitHubReviewGateway implements ReviewGateway {
     #options: GatewayOptions;
     #prefix: string;
 
-    /** @param options The API client, App ID, clock, repo and token source. */
+    /** @param options The API client, App ID, repo and token source. */
     constructor(options: GatewayOptions) {
         this.#options = options;
         this.repository = options.repository;
@@ -77,47 +77,6 @@ export class GitHubReviewGateway implements ReviewGateway {
         const variables = { name: this.repository.name, number: pullRequestNumber, owner: this.repository.owner };
         const response = await this.#send({ body: { query: OPEN_THREADS_QUERY, variables }, method: "POST", path: GRAPHQL_PATH });
         return response.isOk ? parseOpenThreadCount(response.value) : response;
-    }
-
-    async completeCheck(checkId: number, conclusion: CheckConclusion, output: CheckOutput, detailsUrl: string): Promise<Result<void>> {
-        const body = {
-            completed_at: this.#options.clock.now().toISOString(),
-            conclusion,
-            details_url: detailsUrl,
-            output,
-            status: "completed",
-        };
-        return this.#discard(this.#send({ body, method: "PATCH", path: `${this.#prefix}/check-runs/${checkId}` }));
-    }
-
-    async createCheck(check: CheckToCreate): Promise<Result<number>> {
-        const body = {
-            external_id: check.externalId,
-            head_sha: check.commitId,
-            name: REVIEWER_CHECK_NAME,
-            output: check.output,
-            started_at: this.#options.clock.now().toISOString(),
-            status: "in_progress",
-        };
-        const response = await this.#send({ body, method: "POST", path: `${this.#prefix}/check-runs` });
-        return response.isOk ? parseCreatedCheckId(response.value) : response;
-    }
-
-    async createFinishedCheck(check: FinishedCheckToCreate): Promise<Result<number>> {
-        const now = this.#options.clock.now().toISOString();
-        const body = {
-            completed_at: now,
-            conclusion: check.conclusion,
-            details_url: check.detailsUrl,
-            external_id: check.externalId,
-            head_sha: check.commitId,
-            name: REVIEWER_CHECK_NAME,
-            output: check.output,
-            started_at: now,
-            status: "completed",
-        };
-        const response = await this.#send({ body, method: "POST", path: `${this.#prefix}/check-runs` });
-        return response.isOk ? parseCreatedCheckId(response.value) : response;
     }
 
     async isCommitFromPassedPullRequest(commitId: string): Promise<Result<boolean>> {
@@ -183,8 +142,46 @@ export class GitHubReviewGateway implements ReviewGateway {
     }
 
     async postReview(pullRequestNumber: number, review: ReviewToPost): Promise<Result<void>> {
-        const body = { body: review.body, commit_id: review.commitId, event: review.event };
-        return this.#discard(this.#send({ body, method: "POST", path: `${this.#prefix}/pulls/${pullRequestNumber}/reviews` }));
+        const reviewsBefore = await this.#readAppReviews(pullRequestNumber, review.commitId);
+        if (!reviewsBefore.isOk) {
+            return reviewsBefore;
+        }
+        const firstDeletion = await this.#deleteDrafts(pullRequestNumber, reviewsBefore.value.draftIds);
+        if (!firstDeletion.isOk) {
+            return firstDeletion;
+        }
+        let postResult: Result<void> = fail("unavailable", "no review sent");
+        for (let attempt = 1; attempt <= REVIEW_POST_LIMIT; attempt += 1) {
+            postResult = await this.#sendReview(pullRequestNumber, review);
+            if (postResult.isOk) {
+                return postResult;
+            }
+            const isRefused = REFUSED_CATEGORIES.includes(postResult.error.category);
+            // GitHub can still be storing a review whose answer was lost.
+            await this.#options.api.waitBeforeRetry(attempt);
+            // Also after a refusal: an earlier try whose answer was lost can have arrived late.
+            const reviewsAfter = await this.#readAppReviews(pullRequestNumber, review.commitId);
+            if (!reviewsAfter.isOk) {
+                // Not the refusal, because the caller could then post the findings in another form beside a review that arrived.
+                return isRefused ? reviewsAfter : postResult;
+            }
+            if (reviewsAfter.value.latestReview !== null && reviewsAfter.value.latestReview.id > (reviewsBefore.value.latestReview?.id ?? 0)) {
+                return succeed(undefined);
+            }
+            const draftDeletion = await this.#deleteDrafts(pullRequestNumber, reviewsAfter.value.draftIds);
+            if (!draftDeletion.isOk) {
+                return draftDeletion;
+            }
+            const hasDraft = reviewsAfter.value.draftIds.length > 0;
+            if (isRefused && !hasDraft) {
+                return postResult;
+            }
+            if (hasDraft) {
+                // Beside a draft GitHub refuses every review, so that refusal says nothing about this one.
+                postResult = fail(isRefused ? "unavailable" : "unsubmitted", postResult.error.message);
+            }
+        }
+        return postResult;
     }
 
     async readBranchHead(branch: string): Promise<Result<string>> {
@@ -205,17 +202,8 @@ export class GitHubReviewGateway implements ReviewGateway {
     }
 
     async readLatestReview(pullRequestNumber: number, commitId: string): Promise<Result<PostedReview | null>> {
-        const appLogin = await this.#options.tokens.readAppLogin(this.repository);
-        if (!appLogin.isOk) {
-            return appLogin;
-        }
-        const reviews = await this.#sendAllPages(`${this.#prefix}/pulls/${pullRequestNumber}/reviews?per_page=${PAGE_SIZE}`);
-        return reviews.isOk ? succeed(parseLatestReview(reviews.value, commitId, appLogin.value)) : reviews;
-    }
-
-    async readLatestReviewerCheck(commitId: string): Promise<Result<ReviewerCheck | null>> {
-        // Without a name: the App creates no other check, and those from before the rename have its old name.
-        return this.#readLatestCheck(commitId, `app_id=${this.#options.appId}`);
+        const reviews = await this.#readAppReviews(pullRequestNumber, commitId);
+        return reviews.isOk ? succeed(reviews.value.latestReview) : reviews;
     }
 
     async readMergeBase(baseCommitId: string, headCommitId: string): Promise<Result<string>> {
@@ -224,8 +212,9 @@ export class GitHubReviewGateway implements ReviewGateway {
     }
 
     async readPipelineState(commitId: string): Promise<Result<PipelineState>> {
-        const check = await this.#readLatestCheck(commitId, `app_id=${GITHUB_ACTIONS_APP_ID}&check_name=${encodeURIComponent(PIPELINE_CHECK_NAME)}`);
-        return check.isOk ? succeed(pipelineStateOf(check.value)) : check;
+        const query = `check_name=${encodeURIComponent(PIPELINE_CHECK_NAME)}&app_id=${GITHUB_ACTIONS_APP_ID}&filter=all&per_page=${PAGE_SIZE}`;
+        const runs = await this.#send({ method: "GET", path: `${this.#prefix}/commits/${commitId}/check-runs?${query}` });
+        return runs.isOk ? succeed(pipelineStateOf(parseLatestCheckRun(runs.value))) : runs;
     }
 
     async readPullRequest(pullRequestNumber: number): Promise<Result<PullRequest>> {
@@ -250,19 +239,35 @@ export class GitHubReviewGateway implements ReviewGateway {
         return typeof response.value.body === "string" ? succeed(response.value.body) : succeed(null);
     }
 
-    async updateCheck(checkId: number, output: CheckOutput): Promise<Result<void>> {
-        return this.#discard(this.#send({ body: { output, status: "in_progress" }, method: "PATCH", path: `${this.#prefix}/check-runs/${checkId}` }));
-    }
-
-    async #readLatestCheck(commitId: string, filter: string): Promise<Result<ReviewerCheck | null>> {
-        const query = `${filter}&filter=all&per_page=${PAGE_SIZE}`;
-        const runs = await this.#send({ method: "GET", path: `${this.#prefix}/commits/${commitId}/check-runs?${query}` });
-        return runs.isOk ? succeed(parseLatestCheckRun(runs.value)) : runs;
-    }
-
     async #authorization(): Promise<Result<string>> {
         const token = await this.#options.tokens.tokenFor(this.repository, REVIEW_PERMISSIONS);
         return token.isOk ? succeed(`Bearer ${token.value}`) : token;
+    }
+
+    // GitHub allows one draft for each author on a pull request and refuses their next review beside it.
+    // It may leave one behind when it cuts off a slow request.
+    async #deleteDrafts(pullRequestNumber: number, draftIds: readonly number[]): Promise<Result<void>> {
+        for (const draftId of draftIds) {
+            const draftDeletion = await this.#send({ method: "DELETE", path: `${this.#prefix}/pulls/${pullRequestNumber}/reviews/${draftId}` });
+            // A draft that is not found is gone, for example after a delete whose answer was lost.
+            if (!draftDeletion.isOk && draftDeletion.error.category !== "not-found") {
+                // Not GitHub's own category: "unprocessable" would tell the caller that the threads were refused.
+                return fail("unavailable", draftDeletion.error.message);
+            }
+        }
+        return succeed(undefined);
+    }
+
+    async #readAppReviews(pullRequestNumber: number, commitId: string): Promise<Result<AppReviews>> {
+        const appLogin = await this.#options.tokens.readAppLogin(this.repository);
+        if (!appLogin.isOk) {
+            return appLogin;
+        }
+        const reviews = await this.#sendAllPages(`${this.#prefix}/pulls/${pullRequestNumber}/reviews?per_page=${PAGE_SIZE}`);
+        if (!reviews.isOk) {
+            return reviews;
+        }
+        return succeed({ draftIds: listDraftReviewIds(reviews.value, appLogin.value), latestReview: parseLatestReview(reviews.value, commitId, appLogin.value) });
     }
 
     async #send(request: Omit<ApiRequest, "authorization">): Promise<Result<unknown>> {
@@ -272,6 +277,11 @@ export class GitHubReviewGateway implements ReviewGateway {
         }
         const response = await this.#options.api.request({ ...request, authorization: authorization.value });
         return response.isOk ? succeed(response.value.body) : response;
+    }
+
+    async #sendReview(pullRequestNumber: number, review: ReviewToPost): Promise<Result<void>> {
+        const body = { body: review.body, comments: review.comments ?? [], commit_id: review.commitId, event: review.event };
+        return this.#discard(this.#send({ body, isSentOnce: true, method: "POST", path: `${this.#prefix}/pulls/${pullRequestNumber}/reviews` }));
     }
 
     async #sendAllPages(path: string): Promise<Result<unknown[]>> {

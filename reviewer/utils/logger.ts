@@ -39,10 +39,10 @@ export function withName(logger: Logger, name: string): Logger {
 
 /**
  * Logs a step that failed and that the caller goes on without. What was not updated stays as it
- * was, which never passes a check. What could not be read is left out of the work that follows.
+ * was, which never approves anything. What could not be read is left out of the work that follows.
  * @param logger Where the line goes.
  * @param result How the step ended.
- * @param action What was tried, for example "fail the check".
+ * @param action What was tried, for example "clear the overloads".
  */
 export function logIfFailed(logger: Logger, result: Result<unknown>, action: string): void {
     if (!result.isOk) {

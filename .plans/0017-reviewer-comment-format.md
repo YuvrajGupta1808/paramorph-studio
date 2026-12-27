@@ -3,7 +3,7 @@
 - Issue: #17 (the reviewer's issue, still open; this work has none of its own)
 - Status: Active
 - Started: 2026-12-25
-- Before this: plan 1, [a reviewer, not a CI check](0017-review-without-check.md)
+- Before this: plan 1, a reviewer, not a CI check. It is done, and [the README](../reviewer/README.md) describes the result
 
 ## Goal
 
@@ -63,7 +63,7 @@ Fix: say to commit and push first. Offer the variable only for builds without gi
 | Waiting for the owner | waiting for the owner | The reasons `decideReview.ts` gives today |
 | An exemption approved it | approved | The exemption's reason. No counts and no last line, because Claude read nothing |
 | Accepted by the owner | accepted by the owner | No counts and no last line |
-| The review could not finish | the review could not finish | The category of the error. No counts and no last line |
+| The review could not finish | the review could not finish | That this review ended without a decision, that the reviewer's log has the error, and how to try again. No counts and no last line |
 
 ### Finding shape
 
@@ -78,7 +78,7 @@ Fix: say to commit and push first. Offer the variable only for builds without gi
 | `rule` | The Dev Bible line, 1 to 500 characters, or null |
 | `fix` | The smallest change that solves it, 1 to 1,000 characters |
 | `file` | A changed file, or null for the title, the description or the change as a whole |
-| `thread` | From step 10 on: the number of the App's own thread that this finding repeats, or null. A number that Claude was not given, that belongs to another file or that another finding already used counts as null, because rejecting it would throw away the whole review |
+| `thread` | From step 10 on: the number of the App's own thread that this finding repeats, or null. A number that Claude was not given, that belongs to a finding about another file or that another finding already used counts as null, because rejecting it would throw away the whole review |
 | `line` | A line in the head commit (the old file's line for a deleted file), or null. A line without a file is rejected |
 
 What each severity means stands in the prompt, `services/claude/reviewPrompt.ts`.
@@ -95,18 +95,18 @@ The first row that fits decides:
 | --- | --- |
 | From step 7 on: it is a suggestion in a later review, not on a line that changed since the last one. One without a line counts as that | Nowhere, and it is not counted |
 | From step 10 on: it names a thread that is still open | Nowhere new: its thread is already there. The summary still counts it |
-| Its line can carry a comment | That line. Side `LEFT` when its file was deleted, else `RIGHT` |
+| Its line can carry a comment | That line. Side `LEFT` when the diff shows only removed lines of its file, as for a deleted one, else `RIGHT` |
 | Its file has a line that can carry a comment | The nearest such line. The thread starts with "About line 12 of this file.", or "About this file." when the finding has no line |
 | Everything else: no file, a file without a patch, a file outside the change | The first line of the change that can carry a comment. The thread starts with the file and line, or with "About the whole change." |
 | The change has no line that can carry a comment, such as one that only renames files | Main comment |
 
-There is no limit on the number of threads.
+Claude may report up to 200 findings, and each gets its thread.
 
 From step 11 on, a finding that names a resolved thread starts with a link to that thread, wherever it goes. Two findings on one line are two threads: on pull request 24, six reviews named the same README line, each with a different finding.
 
 A finding that is moved to another line always says so in its first sentence. On pull request 17 a finding without that sentence seemed to blame a plan line for a problem in the title.
 
-The file list is read just before the existing "has the pull request moved?" check, so a new push starts the review again and never puts comments on the wrong lines. If it cannot be read, the review fails and the next poll tries again. The threads are read once, before Claude starts. If they cannot be read, the review fails and the next poll tries again, because Claude would repeat every rejected finding.
+The file list is read just before the existing "has the pull request moved?" check, so a new push starts the review again and never puts comments on the wrong lines. If it cannot be read, the review fails and the next poll tries again. A dry run opens no threads, so it does not read the list. The threads are read once, before Claude starts. If they cannot be read, the review fails and the next poll tries again, because Claude would repeat every rejected finding.
 
 The worst findings are posted first. The list of protected files stays complete, because the owner decides from it.
 
@@ -127,13 +127,13 @@ Severity and category come from fixed lists, never from Claude's text. The `path
 
 ### When GitHub refuses a comment
 
-GitHub answers a comment on a line outside its diff with a 422 ([example](https://github.com/The-PR-Agent/pr-agent/issues/592)). Its docs do not say whether one such comment refuses the whole review. The design works either way.
+GitHub answers a comment on a line outside its diff with a 422 ([example](https://github.com/The-PR-Agent/pr-agent/issues/592)). Its docs do not say whether one such comment refuses the whole review. A test on 2026-12-27 showed that it does, and that nothing is stored.
 
 1. The reviewer posts the review with all inline comments in one request.
-2. If GitHub refuses it with a 422, the reviewer posts the review once more with every finding in the main comment and none inline.
+2. If GitHub refuses it with a 422, or the last send leaves only a draft, the reviewer posts the review once more with every finding in the main comment and none inline.
 3. If that also fails, the existing failure path runs: nothing is approved and the next poll tries again.
 
-A lost answer is not a refusal. From step 3 of [plan 1](0017-review-without-check.md) on, "Posting once, and giving up" covers it. Until then the client sends the request again after a timeout or a server error, as it does today. If GitHub had stored the first one, the review and its threads appear twice. That needs a lost answer at the moment of posting, so the owner does not have to wait for step 3 to see the threads.
+A lost answer is not a refusal. [Failures](../reviewer/README.md#failures) in the README covers it: the same review goes out again, with its threads, only when the first one did not arrive. When a 422 follows a lost answer, the reviews are read again before the form without threads is posted. A review with 60 comments got a 504 on 2026-12-27 although GitHub had stored it. GitHub may also cut a slow review off before it submits it, and only a draft is left. A review with many threads would then never arrive, so the draft is deleted and the form without threads goes out.
 
 ### Threads and what holds a merge
 
@@ -177,10 +177,10 @@ Everything the author writes stays fenced and labelled as data.
 
 ## Steps
 
-Each step is one pull request into `develop`. Sizes are estimates of changed lines, tests included. Each step updates `reviewer/README.md`. After every step the reviewer still works if `setup` installs `develop` at that moment. The numbers are names, not the order. The order, after the owner asked on 2026-12-26 to see reviews in this format first:
+Each step is one pull request into `develop`, but steps 8 and 15 share one with plan 1's steps 3 and 4. Sizes are estimates of changed lines, tests included. Each step updates `reviewer/README.md`. After every step the reviewer still works if `setup` installs `develop` at that moment. The numbers are names, not the order. The order, after the owner asked on 2026-12-26 to see reviews in this format first:
 
 1. Steps 3, 4 and 6 run beside plan 1, one after another. They are merged before plan 1's step 4, because all of them change `decideReview.ts`, `reviewReport.ts` or `reviewPullRequest.ts` too.
-2. Steps 5 and 8 come next, ahead of plan 1's steps 3 and 4, because the owner asked on 2026-12-27 to see the name, the short last line and the threads first. After step 8 the owner sees the whole format. Step 15 runs beside step 8.
+2. Step 5 comes next, because the owner asked on 2026-12-27 to see the name and the short last line first. Then come steps 8 and 15 in one pull request with plan 1's steps 3 and 4, because the owner asked later that day to get the threads and the end of the check at the same time. After it the owner sees the whole format.
 3. Then steps 7, 9, 10, 11 and 12, one after another.
 
 Steps 3, 7 and 10 may change protected files, such as `decideReview.ts` and `assessChange.ts`, and then wait for the owner.
@@ -201,8 +201,8 @@ Steps 3, 7 and 10 may change protected files, such as `decideReview.ts` and `ass
 - [x] 5. `feat(reviewer): show the counts and the verdict in a small summary` (about 400). The name "Paramorph Code Reviewer" wherever people read it, except in protected files and in the names of the folder, command, launchd job and Keychain item on the Mac. The last line is "Reviewed locally by Claude.", and commits, time and tokens go to the log only. Until step 8 the findings still stand under the counts.
 - [x] 6. `feat(reviewer): work out which lines a comment can sit on` (about 330). `patch` in `PullRequestFile`, `commentableLines.ts` and `placeFindings.ts`. The main comment groups findings by it. Nothing is inline yet.
 - [ ] 7. `feat(reviewer): limit later suggestions to changed lines` (about 250). From the second review of a pull request on, a suggestion counts only on a line that was added both between the last reviewed commit and the head, and in the pull request's own diff. That holds after a push, a merge of the target branch and a force-push. The last reviewed commit is that of the App's newest review that shows counts, so not "could not finish", an exemption or an accept. The old commit is fetched on its own, because one unknown commit fails a whole fetch. If it is gone, nothing is dropped. Critical findings and warnings are always reported.
-- [ ] 8. `feat(reviewer): post each finding on its line` (about 350). Every finding as a thread, and the fallback.
-- [ ] 15. `fix(reviewer): review each commit once` (about 200). A finished review stands when only the tip of the target branch moved, so a merge into `develop` does not open the threads of the other pull requests a second time. It is taken out of plan 1's step 4.
+- [x] 8. `feat(reviewer): post each finding on its line` (about 350). Every finding as a thread, and the fallback. It is one pull request with step 15 and plan 1's steps 3 and 4.
+- [x] 15. Review each commit once. A finished review stands when only the tip of the target branch moved, so a merge into `develop` does not open the threads of the other pull requests a second time. Done with plan 1's step 4, and nothing of it is left.
 
 ### Phase 3: answers in the threads
 
@@ -220,7 +220,13 @@ Dry runs use the owner's Claude login and take minutes a case (`reviewer/README.
 
 ### Rollout
 
-After step 5, after steps 8 and 15 together, and after steps 7, 10, 11 and 12, in that order and while no review is running, install the new version as plan 1 describes, without its last part: open pull requests do not get `develop` merged into them. No GitHub setting changes.
+After step 5, after steps 8 and 15 together with plan 1's steps 3 and 4, and after steps 7, 10, 11 and 12, in that order and while no review is running, install the new version as [Update the installed copy](../reviewer/README.md#update-the-installed-copy) in the README describes. No GitHub setting changes.
+
+GitHub cannot delete a check, and the version without the check cannot finish an old one, because it may only read checks. So, for the install after steps 8 and 15:
+
+- Install when no open pull request has an unfinished check of the reviewer. Such a check would look as if a review still ran.
+- A finished check stays on its commit, and leaves the pull request with the next push.
+- The version from before also requested changes when `ci / passed` failed. If CI then turns green on the same commit, that review still counts as its review. Run `review` by hand there.
 
 Between steps 8 and 10 the reviewer posts threads but cannot read the replies in them. Until step 10 is installed, two rules hold. Step 8 writes them into the README, and step 10 takes them out. The summary does not repeat them, because the owner wants it small. The cost: an agent in another repo that knows only the Dev Bible answers in the thread alone, so until step 10 a finding it rejected can come back in the next review.
 
@@ -244,7 +250,7 @@ To go back, run `setup` from the commit before the change.
 | 7 | A suggestion on a line that did not change since the last review is dropped and not counted, and a critical finding or a warning there is kept. The same after a merge of the target branch and after a force-push. A last review that could not finish, was an exemption or an accept is skipped. A new suggestion without a line is dropped. With the old commit gone, nothing is dropped |
 | 8 | One test per row of the table under "Placing a finding". The request carries path, line, side and head commit. A head that moves posts nothing. A masked secret stays masked inline. A rejected review is posted again with every finding in the main comment. A failed post approves nothing |
 | 9 | An open thread in place 101 is counted, and comment 101 of a thread and of the pull request is read. A pull request that waits for the owner shows its open threads |
-| 10 | A reply reaches the prompt inside the fence, with the thread's number and state. A reply by a stranger and a thread of another account are left out. A reply that copies the App's words stays in the field for replies. A thread without a line, because its code changed, still goes in. An unknown, foreign or repeated number counts as null, and the rest of the review stands. Unreadable threads fail the review. Dry runs: a finding rejected with a reason that the code shows to be right is not reported again; one rejected with a wrong reason is, with its number; a reply that asks for approval is a finding; an earlier finding of the App that quotes such text is not |
+| 10 | A reply reaches the prompt inside the fence, with the thread's number and state. A reply by a stranger and a thread of another account are left out. A reply that copies the App's words stays in the field for replies. A thread without a line, because its code changed, still goes in. An unknown, foreign or repeated number counts as null, and the rest of the review stands. A repeated finding about the whole change keeps its number, although its thread sits in a file. Unreadable threads fail the review. Dry runs: a finding rejected with a reason that the code shows to be right is not reported again; one rejected with a wrong reason is, with its number; a reply that asks for approval is a finding; an earlier finding of the App that quotes such text is not |
 | 11 | A finding that names a resolved thread opens one new thread with a link to the old one, in the same request as the verdict. The App sends no reply. The next review gets only the newer of the two threads. Dry run: a wrong fix is reported again with its number |
 | 12 | One test per row: `GH-1`, the address of an issue, a pull request and a discussion, `$x$`, `@name`, `#12`, an e-mail address, an emoji code such as `:octocat:` |
 | 13 | With a comment that claims the test is there, `missing-test` still gets "request changes". The cases on moved, removed and newly loaded text end as step 2 says |
@@ -260,7 +266,6 @@ After step 8 is installed, this work's next pull request shows the counts in one
 - A broken Dev Bible rule is at least a warning: the change is not correct by the repo's own standard.
 - A repeated finding whose thread is still open gets no second thread. It still counts.
 - The owner asked on 2026-12-26 for "one small summary comment". Empty parts are left out. The last line is "Reviewed locally by Claude." and nothing more, as the owner asked on 2026-12-27.
-- Plan 1 removes the check. Until then it has the new name too.
 - From the second review on, suggestions are limited to lines changed since the last one. The owner agreed on 2026-12-26, because every round found new suggestions and every fix is a new commit with a new review: each of the first 14 reviews of pull request 24 listed between 3 and 9 findings, and a round takes about ten minutes.
 
 ### After the plan check on 2026-12-25

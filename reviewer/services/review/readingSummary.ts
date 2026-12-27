@@ -21,7 +21,7 @@ function describeUsage(usage: ClaudeUsage | null): string {
  * @returns The line, without the pull request's name.
  */
 export function summarizeReading({ baseCommitId, pullRequest }: PullRequestSnapshot, usage: ClaudeUsage | null): string {
-    // A branch name comes from GitHub, and a review by hand takes any target branch.
+    // A branch name comes from GitHub, so it is cleaned like every other text from outside.
     const baseBranch = toPrintableLine(maskSecretsInName(pullRequest.baseBranch));
     const commits = `head ${pullRequest.headCommitId.slice(0, SHORT_COMMIT_LENGTH)}, target ${baseBranch} at ${baseCommitId.slice(0, SHORT_COMMIT_LENGTH)}`;
     return `looked at ${commits}: ${describeUsage(usage)}`;

@@ -2,16 +2,16 @@ import { PARAMORPH_REPOSITORIES } from "../models/paramorphRepositories.ts";
 import { pollRepositories } from "../services/review/pollRepositories.ts";
 import { logUntakenLock } from "../utils/fileLock.ts";
 import { type Command, type CommandContext, type ConnectedServices, EXIT_CODES } from "./commandContext.ts";
-import { commitLockerFor } from "./commitLocker.ts";
+import { pullRequestLockerFor } from "./pullRequestLocker.ts";
 
 // Run it while holding the run lock.
 async function runPoll(context: CommandContext, { gatewayFor, reviewServicesFor }: ConnectedServices): Promise<number> {
     const { hasFailed, summary } = await pollRepositories({
         clock: context.clock,
-        commitLockerFor: (repository) => commitLockerFor(context, repository),
         gatewayFor,
         loadState: () => context.stateStore.load(),
         logger: context.logger,
+        pullRequestLockerFor: (repository) => pullRequestLockerFor(context, repository),
         recordRound: (summary) => context.stateStore.recordRound(summary),
         repositories: PARAMORPH_REPOSITORIES,
         reviewServicesFor,

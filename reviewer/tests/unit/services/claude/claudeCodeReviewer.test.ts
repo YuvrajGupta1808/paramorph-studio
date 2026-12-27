@@ -250,11 +250,13 @@ for (const [name, text, category, message] of [
         assert.equal(error.message, message);
     });
 
-    test(`the message of ${name} in the answer names it when there is no API status`, async () => {
-        const error = await classifyFailure(text, null);
+    for (const apiStatus of [null, 429]) {
+        test(`the message of ${name} in the answer names it (API status: ${apiStatus})`, async () => {
+            const error = await classifyFailure(text, apiStatus);
 
-        assert.equal(error.message, message);
-    });
+            assert.equal(error.message, message);
+        });
+    }
 
     test(`${name} on standard error is classed as ${category} when Claude Code printed no answer`, async () => {
         const review = await reviewRun({ exitCode: 1, standardError: text, standardOutput: "" });

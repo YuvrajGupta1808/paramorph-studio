@@ -1,15 +1,22 @@
 import type { PostedReview, PostedReviewState } from "../../models/postedReview.ts";
 import type { PullRequest, PullRequestComment, PullRequestFile } from "../../models/pullRequest.ts";
 import type { PipelineState } from "../../models/reviewDecision.ts";
-import type { ReviewerCheck } from "../../models/reviewerCheck.ts";
 import { isCommitId } from "../../utils/commitId.ts";
 import { fail, type Result, succeed } from "../../utils/result.ts";
 
 // GitHub's JSON is untrusted input: every field is read through these guards.
 type JsonRecord = Record<string, unknown>;
 
+/** One run of a check, as GitHub reports it. */
+export interface CheckRun {
+    conclusion: string | null;
+    id: number;
+    isCompleted: boolean;
+}
+
 const BOT_TYPE = "Bot";
 const COMPLETED_STATUS = "completed";
+const DRAFT_REVIEW_STATE = "PENDING";
 // A cancelled or stale "ci / passed" is waiting for a newer run, not a failed one.
 const PIPELINE_WAITING_CONCLUSIONS: readonly string[] = ["cancelled", "stale"];
 const POSTED_REVIEW_STATES: readonly PostedReviewState[] = ["APPROVED", "CHANGES_REQUESTED", "COMMENTED"];
@@ -36,10 +43,8 @@ export function parsePullRequest(value: unknown): Result<PullRequest> {
     const json = asRecord(value);
     const base = asRecord(json.base);
     const head = asRecord(json.head);
-    const autoMerge = json.auto_merge === null || json.auto_merge === undefined ? null : asRecord(json.auto_merge);
     const pullRequest: PullRequest = {
         author: asString(asRecord(json.user).login),
-        autoMergeMethod: autoMerge === null ? null : asString(autoMerge.merge_method),
         baseBranch: asString(base.ref),
         baseRepository: asString(asRecord(base.repo).full_name),
         body: asString(json.body),
@@ -58,14 +63,12 @@ export function parsePullRequest(value: unknown): Result<PullRequest> {
     return succeed(pullRequest);
 }
 
-function parseCheckRun(value: unknown): ReviewerCheck {
+function parseCheckRun(value: unknown): CheckRun {
     const json = asRecord(value);
     return {
         conclusion: typeof json.conclusion === "string" ? json.conclusion : null,
-        externalId: asString(json.external_id),
         id: asNumber(json.id),
         isCompleted: json.status === COMPLETED_STATUS,
-        title: asString(asRecord(json.output).title),
     };
 }
 
@@ -74,7 +77,7 @@ function parseCheckRun(value: unknown): ReviewerCheck {
  * @param body The body of GET /commits/{ref}/check-runs.
  * @returns The newest run, or null when there is none.
  */
-export function parseLatestCheckRun(body: unknown): ReviewerCheck | null {
+export function parseLatestCheckRun(body: unknown): CheckRun | null {
     const runs = asRecord(body).check_runs;
     if (!Array.isArray(runs) || runs.length === 0) {
         return null;
@@ -87,7 +90,7 @@ export function parseLatestCheckRun(body: unknown): ReviewerCheck | null {
  * @param check The newest run, or null when CI has not reported yet.
  * @returns passed only for a completed, successful run; failed for any other finished result.
  */
-export function pipelineStateOf(check: ReviewerCheck | null): PipelineState {
+export function pipelineStateOf(check: CheckRun | null): PipelineState {
     if (check === null || !check.isCompleted) {
         return "pending";
     }
@@ -97,19 +100,38 @@ export function pipelineStateOf(check: ReviewerCheck | null): PipelineState {
     return PIPELINE_WAITING_CONCLUSIONS.includes(check.conclusion ?? "") ? "pending" : "failed";
 }
 
+// A person's account never counts, whatever its login.
+function listAppReviews(reviews: readonly unknown[], appLogin: string): JsonRecord[] {
+    return reviews.map(asRecord).filter((review) => {
+        const user = asRecord(review.user);
+        return user.type === BOT_TYPE && user.login === appLogin;
+    });
+}
+
+/**
+ * Lists the reviews that the App has written but not submitted. Only the App itself sees them.
+ * @param reviews Every element of GET /pulls/{number}/reviews.
+ * @param appLogin The App's login.
+ * @returns The ID of each draft, whatever its commit.
+ */
+export function listDraftReviewIds(reviews: readonly unknown[], appLogin: string): number[] {
+    return listAppReviews(reviews, appLogin)
+        .filter((review) => review.state === DRAFT_REVIEW_STATE)
+        .map((review) => asNumber(review.id));
+}
+
 /**
  * Picks the App's newest review of one commit. It alone decides: when it was dismissed, an older
- * one does not count either.
+ * one does not count either. A draft is no review yet, so it hides none.
  * @param reviews Every element of GET /pulls/{number}/reviews. GitHub lists them oldest first.
  * @param commitId The commit the review has to be about.
- * @param appLogin The App's login. A person's account never counts, whatever its login.
+ * @param appLogin The App's login.
  * @returns The review, or null when there is none or the newest was dismissed.
  */
 export function parseLatestReview(reviews: readonly unknown[], commitId: string, appLogin: string): PostedReview | null {
-    const isFromApp = (user: JsonRecord) => user.type === BOT_TYPE && user.login === appLogin;
-    const latest = reviews.map(asRecord).findLast((review) => isFromApp(asRecord(review.user)) && review.commit_id === commitId);
-    const state = POSTED_REVIEW_STATES.find((known) => known === latest?.state);
-    return state === undefined ? null : { body: asString(latest?.body), state };
+    const latestReview = listAppReviews(reviews, appLogin).findLast((review) => review.commit_id === commitId && review.state !== DRAFT_REVIEW_STATE);
+    const state = POSTED_REVIEW_STATES.find((known) => known === latestReview?.state);
+    return state === undefined ? null : { body: asString(latestReview?.body), id: asNumber(latestReview?.id), state };
 }
 
 /**
@@ -201,14 +223,4 @@ export function parseMergeBase(body: unknown): Result<string> {
 export function parseBranchHead(body: unknown): Result<string> {
     const commitId = asString(asRecord(asRecord(body).object).sha);
     return !isCommitId(commitId) ? fail("invalid-output", "the branch response had no commit") : succeed(commitId);
-}
-
-/**
- * Reads the ID of a check GitHub just created.
- * @param body The body of POST /check-runs.
- * @returns The ID, or a failure when it is missing.
- */
-export function parseCreatedCheckId(body: unknown): Result<number> {
-    const checkId = asNumber(asRecord(body).id);
-    return checkId > 0 ? succeed(checkId) : fail("invalid-output", "the created check had no ID");
 }
