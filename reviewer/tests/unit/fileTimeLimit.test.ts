@@ -36,16 +36,16 @@ test("a test file that something holds open is ended after 120 seconds, and not 
 
 test("a file past its limit exits as failed, and only once its results are written", (t) => {
     let finishResults: () => void = () => undefined;
-    const exit = t.mock.method(process, "exit", (() => undefined) as unknown as typeof process.exit);
+    const exitMock = t.mock.method(process, "exit", (() => undefined) as unknown as typeof process.exit);
     t.mock.method(process.stderr, "write", (_text: string, onWritten: () => void) => onWritten());
     t.mock.method(process.stdout, "write", (_text: string, onWritten: () => void) => {
         finishResults = onWritten;
     });
 
     failFile();
-    const earlyExitCount = exit.mock.callCount();
+    const earlyExitCount = exitMock.mock.callCount();
     finishResults();
-    const exitCodes = exit.mock.calls.map((call) => call.arguments[0]);
+    const exitCodes = exitMock.mock.calls.map((call) => call.arguments[0]);
     // The test's own result goes to standard output too.
     t.mock.restoreAll();
 
@@ -89,9 +89,9 @@ test("a file that something held open past its limit says which one it is", asyn
 });
 
 test("the process that waits for all files has no limit", async () => {
-    const passLimit = 'import { mock } from "node:test"; mock.timers.tick(120_000);';
+    const codePastLimit = 'import { mock } from "node:test"; mock.timers.tick(120_000);';
 
-    const { exitCode } = await runWithStoppedClock(["--input-type=module", "--eval", passLimit]);
+    const { exitCode } = await runWithStoppedClock(["--input-type=module", "--eval", codePastLimit]);
 
     assert.equal(exitCode, 0);
 });
