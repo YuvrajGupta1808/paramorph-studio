@@ -1,11 +1,12 @@
 ---
 name: measure-part
-description: Works out the volume of a box from its drawing. Use it when somebody asks how large a part is.
+description: Works out the volume of a box from its drawing. Use it when somebody asks for the volume of a box-shaped part.
 ---
 
 # Measure a part
 
-1. Read the width, the depth and the height from the drawing. Convert each to millimetres.
-2. Ask the person for a side that the drawing does not show. Never guess one.
-3. Call `boxVolume` with the three sides.
-4. Answer with the volume in cubic millimetres and the three sides you used. When the result is not valid, give its reason instead.
+1. Stop when the drawing does not show a box, and say that this skill measures boxes only.
+2. Read the width, the depth and the height from the drawing. Convert each to millimetres.
+3. Ask the person for a side that the drawing does not show. Never guess one.
+4. Call `boxVolume` from `src/boxVolume.ts` with the width, the depth and the height in millimetres.
+5. Answer with the volume in cubic millimetres and the three sides you used. When the result is not valid, give its reason instead.
