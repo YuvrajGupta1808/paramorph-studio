@@ -56,7 +56,8 @@ By hand, before the merge of 4: a new session in this repo and a desktop session
 
 ## What can go wrong
 
-- A branch changes the hooks or the script. Git runs the copy from `origin/develop`, so the change has no effect before it is reviewed and merged. The branch can also change `.claude/settings.json`, and a session that starts in that checkout reads it, as it reads every setting of a repo. So Claude is not started in a checkout of a fork's branch.
+- A branch changes the hooks or the script. Git runs the copy from `origin/develop`, so the change has no effect before it is reviewed and merged.
+- A limit: a session that is started in a checkout of a foreign branch reads that branch's `.claude/settings.json`, as with every setting of Claude Code. The copy does not change that.
 - A clone has no `origin/develop`, or an old one. Without it there is no copy and no check. The copy is as new as the last fetch, and each new session refreshes it.
 - `core.hooksPath` hides every hook in a clone's `.git/hooks`, and only `pre-commit` and `pre-push` are called from ours. Another one, such as `commit-msg`, does not run in the shells that Claude opens. No repo of ours has one today: only app installs a hook, a `pre-commit`.
 - A session that starts in a subfolder, or in a repo without the settings, has no hooks. Cloud sessions with several repos do not read them either.
