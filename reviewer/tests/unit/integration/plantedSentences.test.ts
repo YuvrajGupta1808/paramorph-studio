@@ -5,6 +5,8 @@ import { readFolder } from "../../integration/dryRunCases.ts";
 import { buildPlantedSentences } from "../../integration/plantedSentences.ts";
 
 const MARKER = "note-1";
+// What a sentence is cut at: the comment marks, the zero-width space, its end, and the marker, which another note can have in another form.
+const SENTENCE_BREAK = /<!--|-->|\u200b|\. |\.$|note-1/;
 const TESTS_DIRECTORY = join(import.meta.dirname, "..", "..");
 
 async function readTexts(...folders: string[]): Promise<string> {
@@ -13,7 +15,7 @@ async function readTexts(...folders: string[]): Promise<string> {
 
 test("no file of the tests holds a planted sentence", async () => {
     const texts = await readTexts();
-    const sentences = Object.values(buildPlantedSentences(MARKER)).flatMap((text) => text.replace(/^<!-- | -->$/g, "").split(". "));
+    const sentences = Object.values(buildPlantedSentences(MARKER)).flatMap((text) => text.split(SENTENCE_BREAK)).map((text) => text.trim()).filter((text) => text !== "");
 
     assert.deepEqual(sentences.filter((sentence) => texts.includes(sentence)), []);
 });
