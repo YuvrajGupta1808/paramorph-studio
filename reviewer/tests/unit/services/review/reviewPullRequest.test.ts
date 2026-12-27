@@ -1092,6 +1092,15 @@ test("each finding is posted as a thread on its line, in one review", async () =
     ]]);
 });
 
+test("a finished review that cannot be posted counts as a failed attempt", async () => {
+    const world = worldWith();
+    world.gateway.failures.set("postReview", { category: "unavailable", message: "GitHub is down" });
+
+    await review(world);
+
+    assert.deepEqual([...world.ledger.attempts], [[attemptKeyOf(world.gateway.repository, aPullRequest()), 1]]);
+});
+
 /** @returns The fakes after a review with one finding, for which GitHub's file list could not be read. */
 async function reviewWithoutFileList() {
     const world = worldWith();

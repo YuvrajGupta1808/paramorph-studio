@@ -193,10 +193,10 @@ export class GitHubReviewGateway implements ReviewGateway {
         let posted: Result<void> = fail("unavailable", "no review sent");
         for (let attempt = 1; attempt <= REVIEW_POST_LIMIT; attempt += 1) {
             posted = await this.#sendReview(pullRequestNumber, review);
-            const isRefused = !posted.isOk && REFUSED_CATEGORIES.includes(posted.error.category);
-            if (posted.isOk || (isRefused && attempt === 1)) {
+            if (posted.isOk) {
                 return posted;
             }
+            const isRefused = REFUSED_CATEGORIES.includes(posted.error.category);
             // Also after a refusal: an earlier try whose answer was lost can have arrived late.
             const after = await this.readLatestReview(pullRequestNumber, review.commitId);
             if (!after.isOk) {
