@@ -6,7 +6,7 @@ import { test } from "node:test";
 import type { StateStore } from "../../../../services/state/stateStore.ts";
 import { type Result, succeed } from "../../../../utils/result.ts";
 import { IDLE_STATE } from "../../../fakes/builders.ts";
-import { aStateStore, fixedClock, takeFileLock } from "../../../fakes/fakeServices.ts";
+import { aStateStore, fixedClock, letOthersRun, takeFileLock } from "../../../fakes/fakeServices.ts";
 
 async function withStore(body: (store: StateStore, stateFile: string, lockFile: string) => Promise<void>): Promise<void> {
     const root = await mkdtemp(join(tmpdir(), "reviewer-state-test-"));
@@ -127,10 +127,11 @@ test("a change fails after ten seconds when another run keeps the state, and cha
 });
 
 test("a state that stays taken is reported in the words the README tells the owner to look for", async () => {
-    await withStore(async (store, _stateFile, lockFile) => {
+    await withStore(async (_store, stateFile, lockFile) => {
         await takeFileLock(lockFile);
+        const waitingStore = aStateStore(stateFile, lockFile, letOthersRun);
 
-        const updated = await store.update((state) => state);
+        const updated = await waitingStore.update((state) => state);
 
         assert.equal(updated.isOk ? null : updated.error.message, `the state was not changed: another reviewer run (process ${process.pid}) is in progress`);
     });
@@ -225,10 +226,16 @@ test("a round of a poll is read back", async () => {
 });
 
 test("the ledger and the record of a poll report a state that stays taken, and never throw", async () => {
-    await withStore(async (store, _stateFile, lockFile) => {
+    await withStore(async (_store, stateFile, lockFile) => {
         await takeFileLock(lockFile);
+        const waitingStore = aStateStore(stateFile, lockFile, letOthersRun);
 
-        const results = [await store.backOffUntil(fixedClock.now()), await store.clearFailures("core#12"), await store.recordFailure("core#12"), await store.recordRound("polled")];
+        const results = [
+            await waitingStore.backOffUntil(fixedClock.now()),
+            await waitingStore.clearFailures("core#12"),
+            await waitingStore.recordFailure("core#12"),
+            await waitingStore.recordRound("polled"),
+        ];
 
         assert.deepEqual(results.map((result) => (result.isOk ? null : result.error.category)), Array(4).fill("unavailable"));
     });
