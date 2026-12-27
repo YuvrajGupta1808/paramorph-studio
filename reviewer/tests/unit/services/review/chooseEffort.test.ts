@@ -12,8 +12,10 @@ const RULE_FILES = [
     "CLAUDE.md",
     "reviewer/services/install/claudeDenyRules.ts",
     "reviewer/services/review/chooseEffort.ts",
+    "standards/config.sh",
     "standards/dev-bible.md",
     "standards/scripts/configure-github.sh",
+    "standards/scripts/lib/repos.sh",
 ];
 const RULE_FOLDERS = ["reviewer/services/claude", "reviewer/services/workspace", "standards/ci-variables", "standards/github-settings"];
 
@@ -97,6 +99,7 @@ test("a small change to approval rules, workflows, merge rules, sign-in, securit
         "src/signOut.ts",
         "src/tokens.ts",
         "src/uploadStepFile.ts",
+        "src/validateStepFile.ts",
         "tables.sql",
     ];
 

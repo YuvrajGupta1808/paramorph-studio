@@ -32,11 +32,11 @@ A review starts only once `ci / passed` from GitHub Actions is green on the head
 The size and the subject of a change choose the effort, the `--effort` of Claude Code. The effort changes nothing else about the review. `services/review/chooseEffort.ts` holds the rules and their word lists. `max` applies when one of these is true, and `xhigh`, which is faster, to every other change:
 
 - Large: at least 500 changed lines, additions and deletions together, or a diff cut at the 600 KB prompt limit. A moved file counts twice, once removed and once added.
-- Rules of reviews and merges: a protected file, the root `CLAUDE.md`, the Dev Bible, the GitHub settings and CI variables in `standards/`, or the reviewer's prompt, job folder, deny rules or choice of effort.
+- Rules of reviews and merges: a protected file, the root `CLAUDE.md`, the Dev Bible, the GitHub settings and CI variables in `standards/` with the script that applies them, or the reviewer's prompt, job folder, deny rules or choice of effort.
 - Sign-in and security: any file in `paramorph-identity` or `paramorph-infra`, or a path with a word such as `auth`, `password` or `token`, the settings of agents in `.claude/` included.
 - Stored data: a path with a word such as `database`, `delet`, `migrat` or `storage`, a file in a `repositories` folder or with a name that ends in `Repository.cs` or `.sql`, or a diff that shows a statement such as `DELETE FROM`, also in a line around the change.
 
-A word can match by mistake, which costs only time and tokens. Exact copies of the standards count here too, unless the whole change is one. The title, the description and the branch name never count, because the author could lower the effort with them. A small security change in a file whose path does not say so gets `xhigh`.
+A word can match by mistake, which costs only time and tokens. Exact copies of the standards count here too, unless the whole change is one. The title, the description and the branch name never count, because the author could lower the effort with them. The lists are not complete on purpose, so a small security change in a file whose path does not say so gets `xhigh`, which is still a full review.
 
 ### When a commit is reviewed
 

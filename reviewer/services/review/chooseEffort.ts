@@ -14,16 +14,22 @@ const DATA_DELETION_PATTERN =
 const IMPORTANT_REPOSITORY_NAMES: readonly string[] = ["paramorph-identity", "paramorph-infra"];
 // The size that the owner suggested. 15 of the first 64 merged pull requests were this large, with a moved file counted twice.
 const LARGE_CHANGE_LINES = 500;
-// What reviews and merges follow, besides the protected files. In lower case, like every path below.
+// What reviews and merges follow, besides the protected files: the Dev Bible, what configure-github.sh sets in all repos
+// and loads for it, and the parts of the reviewer that decide what Claude sees and may do. In lower case, like every
+// path below.
 const RULE_FILES: readonly string[] = [
     "claude.md",
     "reviewer/services/install/claudedenyrules.ts",
     "reviewer/services/review/chooseeffort.ts",
+    "standards/config.sh",
     "standards/dev-bible.md",
     "standards/scripts/configure-github.sh",
+    "standards/scripts/lib/repos.sh",
 ];
 const RULE_FOLDERS: readonly string[] = ["reviewer/services/claude/", "reviewer/services/workspace/", "standards/ci-variables/", "standards/github-settings/"];
-// Words in the path without its hyphens and underscores, for what the Dev Bible's security section names and for the settings of agents. Cut short where one has several endings, such as secure and security. A false match costs only time and tokens.
+// Words in the path without its hyphens and underscores, for what the Dev Bible's security section names and for the
+// settings of agents. Cut short where one has several endings, such as secure and security. A false match costs only
+// time and tokens. Not complete on purpose: a path without a word here still gets a full review, at xhigh.
 const SECURITY_WORDS: readonly string[] = [
     ".claude/",
     ".env",
@@ -51,6 +57,7 @@ const SECURITY_WORDS: readonly string[] = [
     "signout",
     "token",
     "upload",
+    "validat",
 ];
 const STORED_DATA_PATH_PATTERN = /(^|\/)repositories\/|repository\.cs$|\.sql$/;
 // Cut short too, for example for delete and deletion.
