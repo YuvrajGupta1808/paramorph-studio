@@ -3,10 +3,13 @@ import { escapeMarkdown } from "../../utils/markdownText.ts";
 import { maskSecrets } from "../../utils/maskSecrets.ts";
 import { toPrintableLine } from "../../utils/printableText.ts";
 
+/** The sign of each severity, before a finding and before a count of them. */
+export const SEVERITY_SIGNS: Readonly<Record<FindingSeverity, string>> = { critical: "🔴", suggestion: "💡", warning: "🟡" };
+
 const SEVERITY_LABELS: Readonly<Record<FindingSeverity, string>> = {
-    critical: "🔴 Critical",
-    suggestion: "💡 Suggestion",
-    warning: "🟡 Warning",
+    critical: `${SEVERITY_SIGNS.critical} Critical`,
+    suggestion: `${SEVERITY_SIGNS.suggestion} Suggestion`,
+    warning: `${SEVERITY_SIGNS.warning} Warning`,
 };
 
 /**
