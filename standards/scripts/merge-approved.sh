@@ -150,7 +150,7 @@ require_approval() {
 }
 
 # It asks only once, because a merge can go through when only its answer is lost.
-merge_commit() {
+merge_pull_request() {
     local repository="$1"
     local number="$2"
     local method="$3"
@@ -184,7 +184,7 @@ main() {
     fi
     require_finished_ci "${repository}" "${head_commit}"
     require_approval "${repository}" "${number}" "${head_commit}"
-    merge_commit "${repository}" "${number}" "${method}" "${head_commit}"
+    merge_pull_request "${repository}" "${number}" "${method}" "${head_commit}"
     echo "Merged ${repository}#${number} into ${base} (${method#--})."
 }
 
