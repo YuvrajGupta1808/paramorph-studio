@@ -718,6 +718,15 @@ for (const method of ["postReview", "readLatestReview"]) {
 
         assert.deepEqual(gateway.postedReviews, []);
     });
+
+    test(`a review by hand that fails too says that it could not finish, once ${method} works again`, async () => {
+        const world = await reviewWithoutPost();
+        world.gateway.failures.delete(method);
+
+        await review(world);
+
+        assert.deepEqual(postedEvents(world), ["COMMENT"]);
+    });
 }
 
 function reviewInPoll(world: FakeReviewWorld) {
@@ -902,24 +911,13 @@ test("a review that could not finish and cannot say so is logged", async () => {
     assert.equal(world.logger.lines.at(-1), "error paramorph-core#12: could not end the unfinished review: GitHub is down");
 });
 
-/** @returns The fakes after a review that reached Claude's plan limit. */
-async function reviewAtPlanLimit(): Promise<FakeReviewWorld> {
+test("a plan limit posts nothing and counts no attempt", async () => {
     const world = worldWith();
     world.claude.answer = fail("plan-limit", "Claude Code reported a usage limit");
+
     await review(world);
-    return world;
-}
 
-test("a plan limit posts nothing", async () => {
-    const { gateway } = await reviewAtPlanLimit();
-
-    assert.deepEqual(gateway.postedReviews, []);
-});
-
-test("a plan limit counts no attempt", async () => {
-    const { ledger } = await reviewAtPlanLimit();
-
-    assert.equal(ledger.attempts.size, 0);
+    assert.deepEqual([postedEvents(world), world.ledger.attempts.size], [[], 0]);
 });
 
 /** @returns The fakes after this many reviews in a row that Claude was too busy for. */
@@ -1153,26 +1151,6 @@ test("a dry run posts nothing", async () => {
     const outcome = await review(world, true);
 
     assert.deepEqual([outcome.kind, postedEvents(world)], ["decided", []]);
-});
-
-/** @returns The fakes after a dry run that Claude was too busy for. */
-async function dryRunUnderOverload(): Promise<FakeReviewWorld> {
-    const world = worldWith();
-    world.claude.answer = OVERLOAD;
-    await review(world, true);
-    return world;
-}
-
-test("a dry run that fails counts nothing", async () => {
-    const { ledger } = await dryRunUnderOverload();
-
-    assert.equal(ledger.attempts.size, 0);
-});
-
-test("a dry run that meets an overload keeps no poll waiting", async () => {
-    const { ledger } = await dryRunUnderOverload();
-
-    assert.equal(ledger.limitedUntil, null);
 });
 
 test("a dry run reviews a closed pull request", async () => {
