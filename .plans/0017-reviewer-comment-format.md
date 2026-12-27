@@ -95,7 +95,7 @@ The first row that fits decides:
 | --- | --- |
 | From step 7 on: it is a suggestion in a later review, not on a line that changed since the last one. One without a line counts as that | Nowhere, and it is not counted |
 | From step 10 on: it names a thread that is still open | Nowhere new: its thread is already there. The summary still counts it |
-| Its line can carry a comment | That line. Side `LEFT` when its file was deleted, else `RIGHT` |
+| Its line can carry a comment | That line. Side `LEFT` when the diff shows only removed lines of its file, as for a deleted one, else `RIGHT` |
 | Its file has a line that can carry a comment | The nearest such line. The thread starts with "About line 12 of this file.", or "About this file." when the finding has no line |
 | Everything else: no file, a file without a patch, a file outside the change | The first line of the change that can carry a comment. The thread starts with the file and line, or with "About the whole change." |
 | The change has no line that can carry a comment, such as one that only renames files | Main comment |
@@ -201,7 +201,7 @@ Steps 3, 7 and 10 may change protected files, such as `decideReview.ts` and `ass
 - [x] 5. `feat(reviewer): show the counts and the verdict in a small summary` (about 400). The name "Paramorph Code Reviewer" wherever people read it, except in protected files and in the names of the folder, command, launchd job and Keychain item on the Mac. The last line is "Reviewed locally by Claude.", and commits, time and tokens go to the log only. Until step 8 the findings still stand under the counts.
 - [x] 6. `feat(reviewer): work out which lines a comment can sit on` (about 330). `patch` in `PullRequestFile`, `commentableLines.ts` and `placeFindings.ts`. The main comment groups findings by it. Nothing is inline yet.
 - [ ] 7. `feat(reviewer): limit later suggestions to changed lines` (about 250). From the second review of a pull request on, a suggestion counts only on a line that was added both between the last reviewed commit and the head, and in the pull request's own diff. That holds after a push, a merge of the target branch and a force-push. The last reviewed commit is that of the App's newest review that shows counts, so not "could not finish", an exemption or an accept. The old commit is fetched on its own, because one unknown commit fails a whole fetch. If it is gone, nothing is dropped. Critical findings and warnings are always reported.
-- [ ] 8. `feat(reviewer): post each finding on its line` (about 350). Every finding as a thread, and the fallback.
+- [x] 8. `feat(reviewer): post each finding on its line` (about 350). Every finding as a thread, and the fallback.
 - [ ] 15. `fix(reviewer): review each commit once` (about 200). A finished review stands when only the tip of the target branch moved, so a merge into `develop` does not open the threads of the other pull requests a second time. It is taken out of plan 1's step 4.
 
 ### Phase 3: answers in the threads

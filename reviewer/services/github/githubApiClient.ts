@@ -35,6 +35,7 @@ const HTTP_NO_CONTENT = 204;
 const HTTP_NOT_FOUND = 404;
 const HTTP_SERVER_ERROR = 500;
 const HTTP_TOO_MANY_REQUESTS = 429;
+const HTTP_UNPROCESSABLE = 422;
 const JSON_CONTENT_TYPE_PATTERN = /^application\/json\b/i;
 const NEXT_LINK_PATTERN = /<([^>]+)>;\s*rel="next"/;
 // GitHub lists at most 3,000 files for a pull request, 100 a page.
@@ -75,7 +76,7 @@ function failureFor(request: ApiRequest, status: number): Result<ApiResponse> {
     if (status >= HTTP_SERVER_ERROR || RATE_LIMIT_STATUSES.includes(status)) {
         return fail("unavailable", where);
     }
-    return fail("rejected", where);
+    return fail(status === HTTP_UNPROCESSABLE ? "unprocessable" : "rejected", where);
 }
 
 /** Calls the GitHub REST API with a timeout and a limited number of retries. */

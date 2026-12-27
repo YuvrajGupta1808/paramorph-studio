@@ -52,7 +52,7 @@ const PAGE_SIZE = 100;
 const PIPELINE_CHECK_NAME = "ci / passed";
 const RAW_MEDIA_TYPE = "application/vnd.github.raw+json";
 // With these the answer itself says that nothing was posted. Any other failure can hide a review that arrived.
-const REFUSED_CATEGORIES: readonly ErrorCategory[] = ["not-found", "rejected"];
+const REFUSED_CATEGORIES: readonly ErrorCategory[] = ["not-found", "rejected", "unprocessable"];
 const REVIEW_PERMISSIONS: TokenPermissions = { checks: "write", contents: "read", pull_requests: "write" };
 const REVIEW_POST_LIMIT = 3;
 const REVIEWER_CHECK_NAME = "Paramorph Code Reviewer";
@@ -193,15 +193,21 @@ export class GitHubReviewGateway implements ReviewGateway {
         let posted: Result<void> = fail("unavailable", "no review sent");
         for (let attempt = 1; attempt <= REVIEW_POST_LIMIT; attempt += 1) {
             posted = await this.#sendReview(pullRequestNumber, review);
-            if (posted.isOk || REFUSED_CATEGORIES.includes(posted.error.category)) {
+            const isRefused = !posted.isOk && REFUSED_CATEGORIES.includes(posted.error.category);
+            if (posted.isOk || (isRefused && attempt === 1)) {
                 return posted;
             }
+            // Also after a refusal: an earlier try whose answer was lost can have arrived late.
             const after = await this.readLatestReview(pullRequestNumber, review.commitId);
             if (!after.isOk) {
-                return posted;
+                // Not the refusal, because the caller could then post the findings in another form beside a review that arrived.
+                return isRefused ? after : posted;
             }
             if (after.value !== null && after.value.id > (before.value?.id ?? 0)) {
                 return succeed(undefined);
+            }
+            if (isRefused) {
+                return posted;
             }
         }
         return posted;
@@ -295,7 +301,7 @@ export class GitHubReviewGateway implements ReviewGateway {
     }
 
     async #sendReview(pullRequestNumber: number, review: ReviewToPost): Promise<Result<void>> {
-        const body = { body: review.body, commit_id: review.commitId, event: review.event };
+        const body = { body: review.body, comments: review.comments ?? [], commit_id: review.commitId, event: review.event };
         return this.#discard(this.#send({ body, isSentOnce: true, method: "POST", path: `${this.#prefix}/pulls/${pullRequestNumber}/reviews` }));
     }
 
