@@ -6,11 +6,11 @@
 
 ## Goal
 
-A small change is reviewed at extra high effort (`xhigh`). A large change, and a very important one of any size, is reviewed at `max`. Everything else about the review stays the same: the prompt, the tools, the model, the limits and the rules for the verdict.
+A small change is reviewed at extra high effort (`xhigh`). A large change, and a very important one of any size, is reviewed at `max`. The prompt, the tools, the model and the rules for the verdict stay the same. Every review gets a longer time limit, because the largest ones at `max` nearly run out of it.
 
 ## Out of scope
 
-- The model, the 60-turn limit and the 25-minute limit.
+- The model and the 60-turn limit.
 - A setting for each repo, and a choice of the effort by hand.
 - Letting Claude, the author or the text of the pull request choose the effort.
 - Which files wait for the owner. `protectedPaths.ts` does not change.
@@ -43,7 +43,7 @@ Code:
 - `services/review/importantChange.ts` (new): `isImportantChange(changeSet, repository)`, the second table.
 - `services/review/chooseEffort.ts` (new): `chooseEffort(changeSet, repository)`, the first table.
 - `services/review/assessChange.ts`: chooses the effort and passes it to Claude. This file is protected, so the pull request waits for the owner's `accept`.
-- `services/claude/claudeCodeReviewer.ts`: `review` and `claudeArguments` take the effort. The usage that `review` returns holds it, and the message of a timeout names it.
+- `services/claude/claudeCodeReviewer.ts`: `review` and `claudeArguments` take the effort. The usage that `review` returns holds it, and the message of a timeout names it. `CLAUDE_TIMEOUT_MILLISECONDS` goes from 25 to 50 minutes.
 - `services/review/readingSummary.ts`: the line for the log names the effort, for example "Claude took 90 s at xhigh effort". The review on GitHub does not show it.
 
 ## Steps
@@ -65,3 +65,4 @@ Code:
 - 2026-12-27: a sign-in change in a file whose path does not say so, outside the two repos, gets `xhigh` when it is small. A list of words for the content of security code would match almost everything.
 - 2026-12-27: the content counts for deletions only, because a line that deletes can stand in any file. Among the 64 pull requests it alone raised one.
 - 2026-12-27: a target branch `main` does not raise the effort. The owner's list names what a change touches, not where it goes.
+- 2026-12-27: the time limit is 50 minutes, for both efforts. The longest review so far, pull request 47 with 5,123 changed lines, took 1,435 of the 1,500 seconds, and pull requests have no size limit any more. 50 minutes is about twice that. One limit for both keeps the code simple: a run that hangs holds one of the 12 places longer, and nothing else waits for it.
