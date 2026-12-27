@@ -5,6 +5,7 @@ import { test } from "node:test";
 import { runProcess } from "../../utils/runProcess.ts";
 import { startFileTimeLimit } from "../fileTimeLimit.ts";
 
+const OPEN_TEST_FILE = "tests/fakes/openTestFile.ts";
 const REVIEWER_DIRECTORY = join(import.meta.dirname, "..", "..");
 
 async function readTestScript(): Promise<string> {
@@ -34,14 +35,14 @@ test("a test file that something holds open is ended after 120 seconds, and not 
 });
 
 /**
- * Runs a file that passes its test and stays open, in real processes whose timers run out sooner.
- * @param changes What differs from a run as `npm test` starts it.
- * @returns How the first process ended.
+ * Runs Node in a real process, as `npm test` does but with a stopped clock.
+ * @param nodeArguments What comes after the files that are loaded first.
+ * @param environment The process's whole environment.
+ * @returns How the process ended.
  */
-function runOpenTestFile(changes: { environment?: Record<string, string>; flags?: string[] } = {}) {
-    const { environment = {}, flags = ["--test"] } = changes;
+function runWithStoppedClock(nodeArguments: string[], environment: Record<string, string> = {}) {
     return runProcess({
-        arguments: ["--import", "./tests/fakes/fastTimers.ts", "--import", "./tests/fileTimeLimit.ts", ...flags, "tests/fakes/openTestFile.ts"],
+        arguments: ["--import", "./tests/fakes/stoppedClock.ts", "--import", "./tests/fileTimeLimit.ts", ...nodeArguments],
         command: process.execPath,
         environment,
         outputLimitBytes: 100_000,
@@ -51,20 +52,28 @@ function runOpenTestFile(changes: { environment?: Record<string, string>; flags?
 }
 
 test("a run fails when something holds a file open past its limit", async () => {
-    const { exitCode } = await runOpenTestFile();
+    const { exitCode } = await runWithStoppedClock(["--test", OPEN_TEST_FILE]);
 
     assert.equal(exitCode, 1);
 });
 
-test("a run goes on until it can name the file that something held open past its limit", async () => {
-    const { standardOutput } = await runOpenTestFile();
+test("a run names the file that something held open past its limit", async () => {
+    const { standardOutput } = await runWithStoppedClock(["--test", OPEN_TEST_FILE]);
 
     assert.match(standardOutput, /^✖ \S*openTestFile\.ts /m);
 });
 
-test("a file that something held open past its limit says so", async () => {
+test("a file that something held open past its limit says which one it is", async () => {
     // As node --test starts the process of a file. The run itself reads the file's standard error only until the file ends.
-    const { standardError } = await runOpenTestFile({ environment: { NODE_TEST_CONTEXT: "child-v8" }, flags: [] });
+    const { standardError } = await runWithStoppedClock([OPEN_TEST_FILE], { NODE_TEST_CONTEXT: "child-v8" });
 
-    assert.equal(standardError, "this test file did not end within 120 seconds\n");
+    assert.equal(standardError, `${join(REVIEWER_DIRECTORY, OPEN_TEST_FILE)} did not end within 120 seconds\n`);
+});
+
+test("the process that waits for all files has no limit", async () => {
+    const passLimit = 'import { mock } from "node:test"; mock.timers.tick(120_000);';
+
+    const { exitCode } = await runWithStoppedClock(["--input-type=module", "--eval", passLimit]);
+
+    assert.equal(exitCode, 0);
 });

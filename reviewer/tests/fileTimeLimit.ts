@@ -15,7 +15,7 @@ export function startFileTimeLimit(endProcess: () => void): void {
 }
 
 function failFile(): void {
-    process.stderr.write(`this test file did not end within ${FILE_LIMIT_SECONDS} seconds\n`, () => process.exit(1));
+    process.stderr.write(`${process.argv[1]} did not end within ${FILE_LIMIT_SECONDS} seconds\n`, () => process.exit(1));
 }
 
 // Node sets this variable in the process of each file, but not in the one that waits for them all.
