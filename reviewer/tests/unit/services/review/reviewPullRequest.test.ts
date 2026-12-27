@@ -1186,6 +1186,15 @@ test("a head that moves while the file list is read gets the only review", async
     assert.deepEqual(world.gateway.postedReviews.map((posted) => posted.review.commitId), [NEW_HEAD_COMMIT]);
 });
 
+test("nothing is posted when the comments cannot be read", async () => {
+    const world = worldWith();
+    world.gateway.failures.set("listComments", { category: "unavailable", message: "GitHub is down" });
+
+    await review(world);
+
+    assert.deepEqual(world.gateway.postedReviews, []);
+});
+
 test("a review without findings does not ask for the file list", async () => {
     const world = worldWith();
     let isListRead = false;
