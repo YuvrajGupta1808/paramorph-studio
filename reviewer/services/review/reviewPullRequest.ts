@@ -35,10 +35,10 @@ export interface ReviewRequest {
     /** True for a poll: once the attempts at a head commit are used up, Claude does not start for it again. A review by hand always starts. */
     isAttemptLimited?: boolean;
     isDryRun: boolean;
-    /** Asked before the lock and again under it, each time the review starts or starts again. Without it, a review is always needed. */
+    /** Asked before the lock, and under it each time the review starts or starts again. Without it, a review is always needed. */
     isNeeded?: (pullRequest: PullRequest) => Promise<Result<boolean>>;
     lockPullRequest: PullRequestLocker;
-    /** Called with the head commit each time the review starts or starts again, once nothing stands in its way. */
+    /** Called with the head commit each time the review starts or starts again, also when its attempts are then used up. */
     onStart?: (headCommitId: string) => void;
     pullRequestNumber: number;
 }
@@ -185,8 +185,8 @@ async function reviewLocked(request: ReviewRequest, services: ReviewServices, li
 
 /**
  * Reviews one pull request's head commit and, unless it is a dry run, posts the review. Nothing is
- * posted, and no lock is taken, while "ci / passed" is not green, for a target other than develop or
- * main, or when no review is needed. A new head commit or another target branch before posting
+ * posted while "ci / passed" is not green, for a target other than develop or main, or when no
+ * review is needed. When that is so from the start, no lock is taken either. A new head commit or another target branch before posting
  * starts it again; a target branch that only moved does not. A closed pull request gets nothing,
  * except in a dry run. After three failed attempts, exceptions included, or twelve overloads at a
  * head commit, a review says that it could not finish, and polls stop there. An exception goes on to

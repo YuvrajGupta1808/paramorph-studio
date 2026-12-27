@@ -71,7 +71,7 @@ async function acceptShown(gateway: ReviewGateway, terminal: Terminal, shown: Pu
  * @param pullRequestNumber The pull request.
  * @param gateway GitHub.
  * @param terminal The person at the keyboard.
- * @param lockPullRequest Takes the lock of the pull request, so no review is posted after the owner's approval.
+ * @param lockPullRequest Takes the lock of the pull request, so no review that already runs is posted after the owner's approval.
  * @returns Success once the review was posted, or a failure that says why not.
  */
 export async function acceptPullRequest(pullRequestNumber: number, gateway: ReviewGateway, terminal: Terminal, lockPullRequest: PullRequestLocker): Promise<Result<void>> {
