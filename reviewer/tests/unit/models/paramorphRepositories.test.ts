@@ -7,7 +7,7 @@ import { fullNameOf } from "../../../models/repositoryIdentity.ts";
 
 // Repos on the reviewer's list that .gitmodules does not have yet, as owner/name. A new repo is
 // here from the start of its setup until it is linked: see "Adding a repo" in standards/README.md.
-const REPOSITORIES_NOT_LINKED_YET: readonly string[] = [];
+const REPOSITORIES_NOT_LINKED_YET: readonly string[] = ["YuvrajGupta1808/paramorph-skills"];
 const SUBMODULES_FILE = join(import.meta.dirname, "..", "..", "..", "..", ".gitmodules");
 const SUBMODULE_URL_PATTERN = /^\s*url = https:\/\/github\.com\/(.+)\.git$/gm;
 
@@ -23,6 +23,7 @@ test("the reviewer polls the expected repos", () => {
             "paramorph-identity",
             "paramorph-infra",
             "paramorph-server",
+            "paramorph-skills",
             "paramorph-studio",
         ],
     );
