@@ -195,6 +195,9 @@ A run that was stopped can leave its lock in `locks/`. Such a file is harmless, 
 # Unit tests, with fakes for GitHub and Claude. A test that runs longer than 30 seconds fails, and so does a file that is still open after 120 seconds. standards/scripts/tests/run.sh runs them too.
 PATH=/opt/homebrew/opt/node@24/bin:$PATH npm test
 
+# Type check, by hand after a change of the code: no script and no CI job runs it. tsc and Node's types come from the submodule app, after "npm install" in it. Without a type error it prints nothing.
+PATH=/opt/homebrew/opt/node@24/bin:$PATH ../app/node_modules/.bin/tsc -p . --typeRoots ../app/node_modules/@types
+
 # Dry runs: the real job folder, git and Claude Code on local branches, without GitHub.
 PATH=/opt/homebrew/opt/node@24/bin:$PATH npm run dry-runs
 ```
