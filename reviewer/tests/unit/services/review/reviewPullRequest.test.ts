@@ -3,6 +3,7 @@ import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
+import type { Finding } from "../../../../models/finding.ts";
 import type { PullRequest } from "../../../../models/pullRequest.ts";
 import type { PipelineState } from "../../../../models/reviewDecision.ts";
 import { attemptKeyOf, isOverloadKey } from "../../../../services/review/failureKeys.ts";
@@ -23,8 +24,8 @@ import {
 } from "../../../fakes/builders.ts";
 import { aRecordingLock, aReviewWorld, aStateStore, createLocks, FakeClaude, type FakeReviewWorld, takeAnyLock } from "../../../fakes/fakeServices.ts";
 
-const COULD_NOT_FINISH = /^## Paramorph Code Reviewer: the review could not finish\n\nNothing was decided/;
-const OVERLOAD = fail("overloaded", "Claude Code reported an overload or a short limit on requests");
+const COULD_NOT_FINISH = /^## Paramorph Code Reviewer: the review could not finish\n\nThis review ended without a decision/;
+const OVERLOAD = fail("overloaded", "Claude Code ended with API status 529");
 const PULL_REQUEST_NUMBER = 12;
 
 /** @returns What a change of the state returns while another run holds its lock. */
@@ -635,12 +636,12 @@ test("the third failed attempt posts a review that only comments on the head com
     assert.deepEqual(gateway.postedReviews.map((posted) => [posted.review.commitId, posted.review.event]), [[HEAD_COMMIT, "COMMENT"]]);
 });
 
-test("the review after the third failed attempt says that nothing was decided, without counts and without a last line", async () => {
+test("the review after the third failed attempt says that it ended without a decision, without counts and without a last line", async () => {
     const { gateway } = await reviewWithTimeouts(3);
 
     assert.equal(
         gateway.postedReviews[0]?.review.body,
-        "## Paramorph Code Reviewer: the review could not finish\n\nNothing was decided about this commit. The reviewer's log has the error. Run `review` on this pull request to try again, or push a new commit.",
+        "## Paramorph Code Reviewer: the review could not finish\n\nThis review ended without a decision. The reviewer's log has the error. Run `review` on this pull request to try again, or push a new commit.",
     );
 });
 
@@ -650,7 +651,7 @@ test("the review that could not finish opens no thread", async () => {
     assert.equal(gateway.postedReviews[0]?.review.comments, undefined);
 });
 
-test("the review that could not finish names no error, because the page is public", async () => {
+test("the review that could not finish leaves the error out", async () => {
     const { gateway } = await reviewWithTimeouts(3);
 
     assert.doesNotMatch(gateway.postedReviews[0]?.review.body ?? "", /an-internal-detail/);
@@ -743,14 +744,75 @@ for (const [category, failureCount, description] of [["overloaded", 12, "Claude 
     });
 }
 
-test("a commit with an older finished review still says that the new one could not finish", async () => {
+/** @returns The fakes after a finished review with these findings, and then three failed attempts at the same commit. */
+async function failAfterReview(findings: Finding[]): Promise<FakeReviewWorld> {
     const world = worldWith();
+    useClaude(world, new FakeClaude({ findings, notJudged: [] }));
     await review(world);
     world.claude.answer = fail("timeout", "no answer");
-
     await reviewRepeatedly(world, 3);
+    return world;
+}
 
-    assert.deepEqual(postedEvents(world), ["APPROVE", "COMMENT"]);
+test("a commit whose review requested changes still says that a later one could not finish", async () => {
+    const world = await failAfterReview([aFinding({ severity: "critical" })]);
+
+    assert.deepEqual(postedEvents(world), ["REQUEST_CHANGES", "COMMENT"]);
+});
+
+test("an approval stays the newest review when a later one could not finish", async () => {
+    const world = await failAfterReview([]);
+
+    assert.deepEqual(postedEvents(world), ["APPROVE"]);
+});
+
+test("a failed review of an approved commit does not claim that the pull request says so", async () => {
+    const world = await failAfterReview([]);
+
+    const outcome = await review(world);
+
+    assert.ok(outcome.kind === "failed" && !outcome.hasGivenUp);
+});
+
+/** @returns The fakes after three failed attempts, with this change during the last one. */
+async function changeDuringThirdAttempt(change: (world: FakeReviewWorld) => void): Promise<FakeReviewWorld> {
+    const world = worldWith();
+    world.claude.answer = fail("timeout", "no answer");
+    await reviewRepeatedly(world, 2);
+    useClaude(world, Object.assign(new FakeClaude(), { answer: world.claude.answer, onFirstReview: async () => change(world) }));
+    await review(world);
+    return world;
+}
+
+for (const [change, changes] of [
+    ["is closed", { isOpen: false }],
+    ["gets a new head commit", { headCommitId: NEW_HEAD_COMMIT }],
+    ["gets another target branch", { baseBranch: "main" }],
+] as const) {
+    test(`a pull request that ${change} during the third attempt gets no review`, async () => {
+        const world = await changeDuringThirdAttempt(({ gateway }) => gateway.pullRequests.set(PULL_REQUEST_NUMBER, aPullRequest(changes)));
+
+        assert.deepEqual(postedEvents(world), []);
+    });
+}
+
+/** @returns The fakes after three failed attempts, the last of which could not read the pull request again. */
+const loseDuringThirdAttempt = () => changeDuringThirdAttempt(({ gateway }) => gateway.pullRequests.delete(PULL_REQUEST_NUMBER));
+
+test("a pull request that cannot be read after the third failed attempt is logged", async () => {
+    const { logger } = await loseDuringThirdAttempt();
+
+    assert.equal(logger.lines.at(-1), "error paramorph-core#12: could not end the unfinished review: no such pull request");
+});
+
+test("a pull request that cannot be read after the third failed attempt gets its review from the next poll, without Claude", async () => {
+    const world = await loseDuringThirdAttempt();
+    const reviewCountBefore = world.gateway.postedReviews.length;
+    world.gateway.pullRequests.set(PULL_REQUEST_NUMBER, aPullRequest());
+
+    await review(world, { isAttemptLimited: true });
+
+    assert.deepEqual([reviewCountBefore, postedEvents(world), world.claude.prompts.length], [0, ["COMMENT"], 1]);
 });
 
 /** @returns The fakes after this many reviews in a row in which a bug threw. Claude answers again after them. */
@@ -833,7 +895,7 @@ test("a review that could not finish and cannot say so is logged", async () => {
 
     await review(world);
 
-    assert.equal(world.logger.lines.at(-1), "error paramorph-core#12: could not say that the review could not finish: GitHub is down");
+    assert.equal(world.logger.lines.at(-1), "error paramorph-core#12: could not end the unfinished review: GitHub is down");
 });
 
 /** @returns The fakes after a review that reached Claude's plan limit. */

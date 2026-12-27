@@ -63,7 +63,7 @@ Fix: say to commit and push first. Offer the variable only for builds without gi
 | Waiting for the owner | waiting for the owner | The reasons `decideReview.ts` gives today |
 | An exemption approved it | approved | The exemption's reason. No counts and no last line, because Claude read nothing |
 | Accepted by the owner | accepted by the owner | No counts and no last line |
-| The review could not finish | the review could not finish | That nothing was decided, that the reviewer's log has the error, and how to try again. No counts and no last line |
+| The review could not finish | the review could not finish | That this review ended without a decision, that the reviewer's log has the error, and how to try again. No counts and no last line |
 
 ### Finding shape
 
@@ -220,7 +220,7 @@ Dry runs use the owner's Claude login and take minutes a case (`reviewer/README.
 
 ### Rollout
 
-After step 5, after steps 8 and 15 together, and after steps 7, 10, 11 and 12, in that order and while no review is running, install the new version as [Update the installed copy](../reviewer/README.md#update-the-installed-copy) in the README describes. Step 15 comes with plan 1's step 4, whose rollout also says what happens to old checks. No GitHub setting changes.
+After step 5, after steps 8 and 15 together with plan 1's step 4, and after steps 7, 10, 11 and 12, in that order and while no review is running, install the new version as [Update the installed copy](../reviewer/README.md#update-the-installed-copy) in the README describes. When plan 1's step 4 is not ready with steps 8 and 15, it is installed right after them. Plan 1's rollout says what happens to old checks. No GitHub setting changes.
 
 Between steps 8 and 10 the reviewer posts threads but cannot read the replies in them. Until step 10 is installed, two rules hold. Step 8 writes them into the README, and step 10 takes them out. The summary does not repeat them, because the owner wants it small. The cost: an agent in another repo that knows only the Dev Bible answers in the thread alone, so until step 10 a finding it rejected can come back in the next review.
 

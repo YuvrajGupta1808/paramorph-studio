@@ -19,9 +19,14 @@ interface SentRequest {
     path: string;
 }
 
-/** A gateway over a fake GitHub that answers by method and path, and records every request. An answer whose path ends in "?page=2" is the second page. A function is called for each request, and can throw to lose the answer. */
+/** A gateway over a fake GitHub that answers by method and path, and records every request. An answer whose path ends in "?page=2" is the second page. A function is called for each request, and can throw to lose the answer. "waits" lists the waits, which take no time. */
 function gatewayWith(answers: Record<string, unknown> = {}, privateKey: Result<string> = succeed(TEST_PRIVATE_KEY_PEM)) {
     const sent: SentRequest[] = [];
+    const waits = { milliseconds: [] as number[], onWait: () => undefined as unknown };
+    const sleep = async (milliseconds: number) => {
+        waits.milliseconds.push(milliseconds);
+        waits.onWait();
+    };
     const fetchFunction = async (url: string | URL | Request, init?: RequestInit) => {
         const path = String(url).replace("https://api.github.invalid", "");
         const method = init?.method ?? "GET";
@@ -44,9 +49,9 @@ function gatewayWith(answers: Record<string, unknown> = {}, privateKey: Result<s
         }
         return new Response(JSON.stringify(body), { headers, status: 200 });
     };
-    const api = new GitHubApiClient({ attemptLimit: 2, baseUrl: "https://api.github.invalid", fetchFunction, retryDelayMilliseconds: 1, sleep: async () => undefined, timeoutMilliseconds: 1000 });
+    const api = new GitHubApiClient({ attemptLimit: 2, baseUrl: "https://api.github.invalid", fetchFunction, retryDelayMilliseconds: 1, sleep, timeoutMilliseconds: 1000 });
     const tokens = new InstallationTokens({ api, appId: APP_ID, clock: fixedClock, readPrivateKey: async () => privateKey });
-    return { gateway: new GitHubReviewGateway({ api, appId: APP_ID, repository: aRepository({ owner: "example" }), tokens }), sent };
+    return { gateway: new GitHubReviewGateway({ api, appId: APP_ID, repository: aRepository({ owner: "example" }), tokens }), sent, waits };
 }
 
 const sentTo = (sent: SentRequest[], method: string, pathStart: string) => sent.filter((request) => request.method === method && request.path.startsWith(pathStart));
@@ -214,6 +219,23 @@ for (const [status, category] of [[400, "rejected"], [404, "not-found"], [422, "
         assert.deepEqual([posted, sentTo(sent, "POST", REVIEWS_PATH).length], [fail(category, `POST ${REVIEWS_PATH} returned ${status}`), 1]);
     });
 }
+
+test("each wait after a lost answer is twice as long as the one before", async () => {
+    const { gateway, waits } = gatewayWithPostFates(["dropped", "dropped", "dropped"]);
+
+    await gateway.postReview(7, REVIEW_TO_POST);
+
+    assert.deepEqual(waits.milliseconds, [1, 2, 4]);
+});
+
+test("a review that GitHub lists only after the wait is not sent again", async () => {
+    const { gateway, reviews, sent, waits } = gatewayWithPostFates(["dropped"]);
+    waits.onWait = () => reviews.push(aReview("APPROVED"));
+
+    await gateway.postReview(7, REVIEW_TO_POST);
+
+    assert.equal(sentTo(sent, "POST", REVIEWS_PATH).length, 1);
+});
 
 const THREADS = [{ body: "A finding", line: 3, path: "src/volume.ts", side: "RIGHT" }] as const;
 const WITH_THREADS = { body: "The summary", comments: THREADS };

@@ -72,7 +72,7 @@ test("review says that it does not review a pull request into another branch", a
     assert.deepEqual(terminal.printed, ["The pull request goes into feature/other, and the reviewer reviews only what goes into develop or main. No review was posted."]);
 });
 
-for (const [attempt, printedIndex, message] of [["second", 1, "The review failed (timeout): no answer. Nothing was posted."], ["third", 2, "The review failed (timeout): no answer. The pull request says so."]] as const) {
+for (const [attempt, printedIndex, message] of [["second", 1, "The review failed (timeout): no answer."], ["third", 2, "The review failed (timeout): no answer. The pull request says so."]] as const) {
     test(`review says after the ${attempt} failed attempt whether the pull request shows it`, async (t) => {
         const { review, terminal, world } = await aWorldToReview(t);
         world.claude.answer = fail("timeout", "no answer");

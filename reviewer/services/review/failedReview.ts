@@ -15,7 +15,7 @@ export interface FailedReviewServices {
     logger: Logger;
 }
 
-/** A review that ended without a result. hasGivenUp is true once the pull request says so and polls stop trying. */
+/** A review that ended without a result. hasGivenUp is true once the pull request says so, and polls then stop trying. */
 export interface FailedReview {
     error: ReviewerError;
     hasGivenUp: boolean;
@@ -74,8 +74,8 @@ async function recordWait({ clock, ledger, logger }: FailedReviewServices, categ
 
 async function giveUp({ gateway, logger }: FailedReviewServices, pullRequest: PullRequest, error: ReviewerError): Promise<FailedReview> {
     const ended = await endUnfinishedReview(gateway, pullRequest);
-    logIfFailed(logger, ended, "say that the review could not finish");
-    return { error, hasGivenUp: ended.isOk, kind: "failed" };
+    logIfFailed(logger, ended, "end the unfinished review");
+    return { error, hasGivenUp: ended.isOk && ended.value, kind: "failed" };
 }
 
 async function handleCountedFailure(services: FailedReviewServices, pullRequest: PullRequest, error: ReviewerError): Promise<FailedReview> {
@@ -94,12 +94,11 @@ async function handleCountedFailure(services: FailedReviewServices, pullRequest:
 
 /**
  * Ends a review that failed: a plan limit and an overload keep polls from starting reviews, and
- * every failure but a plan limit counts for the head commit. At the limit the pull request gets a
- * review that says so.
+ * every failure but a plan limit counts for the head commit. At the limit endUnfinishedReview ends it.
  * @param services GitHub, the ledger, the clock and the logger.
  * @param pullRequest The pull request, with the head commit that was reviewed.
  * @param error What failed.
- * @returns The failed review, and whether the reviewer gave up on the commit.
+ * @returns The failed review, and whether the pull request says so.
  */
 export async function handleFailure(services: FailedReviewServices, pullRequest: PullRequest, error: ReviewerError): Promise<FailedReview> {
     const failure = reportFailure(services.logger, error);

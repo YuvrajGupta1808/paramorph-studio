@@ -48,7 +48,7 @@ All paths are under `reviewer/` unless they start with another top-level folder.
 | Nothing blocks | An approving review |
 | Something blocks | A review that requests changes |
 | Only the owner can decide | A review that comments, headed "waiting for the owner", with the reasons |
-| Three attempts failed, or the 12th overload on one commit | A review that comments, headed "the review could not finish". The log has the error |
+| Three attempts failed, or the 12th overload on one commit | A review that comments, headed "the review could not finish". The log has the error. Nothing when the newest review of the commit is an approval, or when a new commit was pushed meanwhile |
 | Claude's plan limit is reached, Claude is overloaded, or the pull request was closed meanwhile | Nothing. The log shows it |
 
 After a new push, GitHub goes on showing the old approval. It stands for the old commit only: the merge script and the release rule compare commits.
@@ -75,7 +75,7 @@ If the reviews cannot be read, nothing is posted and nothing passes, as today.
 
 ### Posting once, and giving up
 
-- Posting a review is sent once, without the client's automatic repeat, which becomes a choice per request. The reviewer notes the ID of the newest App review before posting. If the answer is lost, it reads the reviews at once and posts again only when none is newer.
+- Posting a review is sent once, without the client's automatic repeat, which becomes a choice per request. The reviewer notes the ID of the newest App review before posting. If the answer is lost, it waits a few seconds, reads the reviews and posts again only when none is newer.
 - After three failed attempts or twelve overloads on a head commit, a poll no longer starts Claude for it. It only tries to post "the review could not finish". The ledger gets a way to read the counts. Each count belongs to the head commit alone, starts once CI is known to be green, and a count that cannot be written ends the review, as today. An exception counts as a failed attempt too, so after the third one polls no longer start Claude for that head commit.
 
 ### The owner's part

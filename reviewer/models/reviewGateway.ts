@@ -46,7 +46,10 @@ export interface ReviewGateway {
     /** Every commit of a pull request, or null when GitHub cannot list them all. */
     listCommitIds(pullRequestNumber: number): Promise<Result<string[] | null>>;
     listOpenPullRequests(): Promise<Result<PullRequest[]>>;
-    /** Posts one review, never two: when GitHub's answer is lost, it posts again only after it saw that the first did not arrive. */
+    /**
+     * Posts one review. When GitHub's answer is lost, it waits, reads the reviews and posts again only when the first is not
+     * there. A first one that arrives still later leaves two.
+     */
     postReview(pullRequestNumber: number, review: ReviewToPost): Promise<Result<void>>;
     readBranchHead(branch: string): Promise<Result<string>>;
     readFetchSource(): Promise<Result<FetchSource>>;

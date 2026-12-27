@@ -16,7 +16,7 @@ export interface ReportToPost {
  * Posts the verdict and every thread in one request. When GitHub refuses that request for what is
  * in it, the review is posted once more, with the findings in the main comment. After any other
  * failure, such as a timeout, it is not: the first review may have arrived. The gateway posts each
- * of the two at most once, also when an answer is lost.
+ * of the two once. Only a try that arrives after the gateway has read the reviews again leaves two.
  * @param toPost The report, its verdict and the commit it is about.
  * @param services GitHub and the logger.
  * @returns A failure when no review was posted, or when that is not known.

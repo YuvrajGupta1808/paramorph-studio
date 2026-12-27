@@ -15,7 +15,7 @@ function describeOutcome(outcome: ReviewOutcome): string {
         case "decided":
             return `${outcome.decision.reviewEvent}\n\n${outcome.report.fullText}`;
         case "failed":
-            return `The review failed (${outcome.error.category}): ${outcome.error.message}${outcome.hasGivenUp ? ". The pull request says so." : ". Nothing was posted."}`;
+            return `The review failed (${outcome.error.category}): ${outcome.error.message}.${outcome.hasGivenUp ? " The pull request says so." : ""}`;
         case "kept-changing":
             return "The pull request kept changing during the review. No review was posted.";
         case "locked":
