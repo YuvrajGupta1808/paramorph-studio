@@ -35,6 +35,11 @@ const EFFORT = "max";
 // An ending whose list of errors can name an overload or a plan limit.
 // Source: https://code.claude.com/docs/en/agent-sdk/typescript#sdkresultmessage
 const EXECUTION_ERROR_SUBTYPE = "error_during_execution";
+// The causes that a text of Claude Code or a status can name, and how the log and the check say them.
+const LIMIT_MESSAGES: Partial<Record<ErrorCategory, string>> = {
+    overloaded: "Claude Code reported an overload or a short limit on requests",
+    "plan-limit": "Claude Code reported a usage limit",
+};
 const MODEL = "claude-opus-5-6";
 const OUTPUT_LIMIT_BYTES = 16 * 1024 * 1024;
 // Claude Code's messages when Claude is at capacity or limits requests for a moment, and the API's own name for the first.
@@ -54,9 +59,9 @@ const REQUEST_LIMIT_STATUS = 429;
 // A review reads the diff, then opens files to check context. 60 turns covers a large change
 // and still stops a run that loops.
 const TURN_LIMIT = 60;
-// The endings that do not say by themselves why a run failed: a failed API request ends as "success" too, and an answer
-// can lack its ending. Every other one names a cause, such as error_max_turns. Source: https://code.claude.com/docs/en/agent-sdk/agent-loop#handle-the-result
-const UNEXPLAINED_SUBTYPES: readonly unknown[] = [EXECUTION_ERROR_SUBTYPE, "success", undefined];
+// The endings that do not say by themselves why a run failed: a failed API request ends as "success" too. Every other
+// one names a cause, such as error_max_turns. Source: https://code.claude.com/docs/en/agent-sdk/agent-loop#handle-the-result
+const UNEXPLAINED_SUBTYPES: readonly string[] = [EXECUTION_ERROR_SUBTYPE, "success"];
 
 /**
  * The arguments Claude Code runs with: read-only tools, no settings, MCP servers, hooks or
@@ -142,7 +147,8 @@ interface ParsedOutput {
 
 function namesCause({ api_error_status: apiStatus, subtype }: Record<string, unknown>, category: ErrorCategory): boolean {
     const isStatusClear = typeof apiStatus === "number" && apiStatus !== REQUEST_LIMIT_STATUS;
-    return category !== "unavailable" || isStatusClear || !UNEXPLAINED_SUBTYPES.includes(subtype);
+    const isEndingClear = typeof subtype === "string" && !UNEXPLAINED_SUBTYPES.includes(subtype);
+    return category !== "unavailable" || isStatusClear || isEndingClear;
 }
 
 // Only the ending "success" carries a text in "result". The others carry a list "errors", which is read only for
@@ -162,22 +168,31 @@ function describeEnding({ api_error_status: apiStatus, subtype }: Record<string,
     }
     // A failed API request can end as "success" too, which would read as if nothing had failed.
     if (typeof subtype !== "string" || subtype === "success") {
-        return "an error it did not name";
+        return "an error but no API status";
     }
     return subtype;
 }
 
 function parseFailedRun(result: Record<string, unknown>): ParsedOutput {
     const category = categoryOf(readFailureText(result), result.api_error_status);
-    return { isCauseNamed: namesCause(result, category), review: fail(category, `Claude Code ended with ${describeEnding(result)}`) };
+    const message = LIMIT_MESSAGES[category] ?? `Claude Code ended with ${describeEnding(result)}`;
+    return { isCauseNamed: namesCause(result, category), review: fail(category, message) };
+}
+
+// Null for output that is empty, cut or anything else than a result.
+function readResult(standardOutput: string): Record<string, unknown> | null {
+    try {
+        const output = JSON.parse(standardOutput) as Record<string, unknown> | null;
+        return output?.type === "result" ? output : null;
+    } catch {
+        return null;
+    }
 }
 
 function parseOutput(standardOutput: string, changedPaths: ReadonlySet<string>): ParsedOutput {
-    let result: Record<string, unknown>;
-    try {
-        result = JSON.parse(standardOutput) as Record<string, unknown>;
-    } catch {
-        return { isCauseNamed: false, review: fail("invalid-output", "Claude Code's output could not be read as JSON") };
+    const result = readResult(standardOutput);
+    if (result === null) {
+        return { isCauseNamed: false, review: fail("invalid-output", "Claude Code printed no result that can be read") };
     }
     if (result.is_error === true || result.subtype !== "success") {
         return parseFailedRun(result);
@@ -193,12 +208,14 @@ function readReview({ exitCode, standardError, standardOutput }: ProcessOutcome,
         return review;
     }
     const category = categoryOf(standardError, null);
-    if (category !== "unavailable") {
-        return fail(category, category === "overloaded" ? "Claude Code reported an overload or a short limit on requests" : "Claude Code reported a usage limit");
+    const limitMessage = LIMIT_MESSAGES[category];
+    if (limitMessage !== undefined) {
+        return fail(category, limitMessage);
     }
+    const failure = review.isOk ? { category: "unavailable" as const, message: "Claude Code printed an answer" } : review.error;
     // A process that a signal ended has no exit code.
-    const exit = exitCode === null ? "was ended by a signal" : `exited with ${exitCode}`;
-    return review.isOk ? fail("unavailable", `Claude Code printed an answer but ${exit}`) : review;
+    const exit = exitCode === null ? "a signal ended the process" : `the process exited with ${exitCode}`;
+    return fail(failure.category, `${failure.message}; ${exit}`);
 }
 
 /** Runs the real Claude Code CLI with the user's own login. */
