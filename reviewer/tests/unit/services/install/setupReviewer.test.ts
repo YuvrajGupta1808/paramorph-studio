@@ -3,8 +3,10 @@ import { mkdir, mkdtemp, readlink, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { type TestContext, test } from "node:test";
-import type { CommandContext } from "../../../../routes/commandContext.ts";
+import { REVIEWER_DENY_RULES } from "../../../../services/install/claudeDenyRules.ts";
 import { setupReviewer } from "../../../../services/install/setupReviewer.ts";
+import type { Result } from "../../../../utils/result.ts";
+import type { ReviewerPaths } from "../../../../utils/reviewerPaths.ts";
 import { aRepository } from "../../../fakes/builders.ts";
 import { aCommandWorld } from "../../../fakes/fakeCommandContext.ts";
 
@@ -40,41 +42,74 @@ async function aSourceDirectory(t: TestContext): Promise<string> {
     return source;
 }
 
-/** @returns What a finished setup printed, and its context. On its PATH the command is found at the place that findCommandFile gives. */
-async function runSetup(t: TestContext, findCommandFile: (context: CommandContext) => string | null, prepare: (context: CommandContext) => Promise<void> = async () => {}): Promise<{ context: CommandContext; printed: string }> {
+/** What one run of setup meets. */
+interface SetupSituation {
+    /** Undefined when PARAMORPH_REVIEWER_APP_ID is not set. */
+    appId?: string | undefined;
+    /** What the owner answers to the question about deny rules. */
+    denyRulesAnswer?: string;
+    /** Where the PATH has the command. */
+    findCommandFile?: (paths: ReviewerPaths) => string | null;
+    /** Changes the Mac before setup runs. */
+    prepare?: (paths: ReviewerPaths, claudeSettingsFile: string) => Promise<void>;
+}
+
+/** What one run of setup left. */
+interface SetupRun {
+    outcome: Result<void>;
+    paths: ReviewerPaths;
+    printed: string;
+}
+
+/** @returns What setup did in a new temporary home. */
+async function runSetup(t: TestContext, situation: SetupSituation = {}): Promise<SetupRun> {
+    const { appId, denyRulesAnswer = "", findCommandFile = ({ commandFile }: ReviewerPaths) => commandFile, prepare = async () => {} } = { appId: "424242", ...situation };
     const { context, remove, terminal, world } = await aCommandWorld();
     t.after(remove);
-    await prepare(context);
+    const { paths } = context;
+    const claudeSettingsFile = join(paths.applicationDirectory, "claude-settings.json");
+    await prepare(paths, claudeSettingsFile);
+    terminal.answers = [denyRulesAnswer];
     const outcome = await setupReviewer({
-        appIdFromEnvironment: "424242",
-        claudeSettingsFile: "/unused/settings.json",
-        findCommand: async (name) => (name === "claude-reviewer" ? findCommandFile(context) : `/tools/${name}`),
+        appIdFromEnvironment: appId,
+        claudeSettingsFile,
+        findCommand: async (name) => (name === "claude-reviewer" ? findCommandFile(paths) : `/tools/${name}`),
         gatewayFor: () => world.gateway,
         keyStore: context.keyStore,
         launchAgent: context.launchAgent,
         nodePath: "/node",
         nodeVersion: "24.0.0",
-        paths: context.paths,
+        paths,
         repositories: [aRepository()],
         sourceDirectory: await aSourceDirectory(t),
         terminal,
     });
-    assert.ok(outcome.isOk);
-    return { context, printed: terminal.printed.join("\n") };
+    return { outcome, paths, printed: terminal.printed.join("\n") };
+}
+
+/** Puts a folder where a file belongs, so that the file cannot be read. */
+async function blockFile(file: string): Promise<void> {
+    await mkdir(file, { recursive: true });
 }
 
 test("setup links the short command to the launcher", async (t) => {
-    const { context } = await runSetup(t, ({ paths }) => paths.commandFile);
+    const { paths } = await runSetup(t);
 
-    assert.equal(await readlink(context.paths.commandFile), context.paths.launcherFile);
+    assert.equal(await readlink(paths.commandFile), paths.launcherFile);
 });
 
 test("setup shows the short command and no folder of the owner", async (t) => {
-    const { context, printed } = await runSetup(t, ({ paths }) => paths.commandFile);
+    const { paths, printed } = await runSetup(t);
 
     assert.match(printed, /^Run it from any folder, for example: claude-reviewer status$/m);
-    assert.ok(!printed.includes(dirname(dirname(dirname(context.paths.commandFile)))));
+    assert.ok(!printed.includes(dirname(dirname(dirname(paths.commandFile)))));
     assert.doesNotMatch(printed, /Library/);
+});
+
+test("setup counts the command as found when the launcher's own folder is on the PATH", async (t) => {
+    const { printed } = await runSetup(t, { findCommandFile: ({ launcherFile }) => launcherFile });
+
+    assert.match(printed, /^Run it from any folder, for example: claude-reviewer status$/m);
 });
 
 for (const [situation, foundFile] of [
@@ -82,21 +117,39 @@ for (const [situation, foundFile] of [
     ["is another program", "/another/claude-reviewer"],
 ] as const) {
     test(`setup says what to change when the command on the PATH ${situation}`, async (t) => {
-        const { printed } = await runSetup(t, () => foundFile);
+        const { printed } = await runSetup(t, { findCommandFile: () => foundFile });
 
         assert.match(printed, /^To run claude-reviewer from any folder, put ~\/\.local\/bin first on your PATH\.$/m);
     });
 }
 
-test("setup finishes and says so when another program has the command's name", async (t) => {
-    const { printed } = await runSetup(
-        t,
-        ({ paths }) => paths.commandFile,
-        async ({ paths }) => {
-            await mkdir(dirname(paths.commandFile), { recursive: true });
-            await writeFile(paths.commandFile, "another program");
+test("setup finishes and says what to do when another program has the command's name", async (t) => {
+    const { outcome, printed } = await runSetup(t, {
+        prepare: async ({ commandFile }) => {
+            await mkdir(dirname(commandFile), { recursive: true });
+            await writeFile(commandFile, "another program");
         },
-    );
+    });
 
-    assert.match(printed, /^The command claude-reviewer could not be put in ~\/\.local\/bin: another program already has that name there\.$/m);
+    assert.ok(outcome.isOk);
+    assert.match(printed, /^The command claude-reviewer could not be put in ~\/\.local\/bin: another program already has that name there\. Fix that and run setup again\.$/m);
+});
+
+test("setup adds the deny rules when the owner answers yes", async (t) => {
+    const { printed } = await runSetup(t, { denyRulesAnswer: "y" });
+
+    assert.match(printed, new RegExp(`^Added ${REVIEWER_DENY_RULES.length} deny rule\\(s\\)\\.$`, "m"));
+});
+
+test("setup stops without a path when the Claude Code settings cannot be read", async (t) => {
+    const { outcome } = await runSetup(t, { denyRulesAnswer: "y", prepare: (_paths, claudeSettingsFile) => blockFile(claudeSettingsFile) });
+
+    assert.equal(!outcome.isOk && outcome.error.message, "~/.claude/settings.json cannot be used (EISDIR)");
+});
+
+test("setup without an App ID stops at settings that cannot be read, and does not ask for a new App", async (t) => {
+    const { outcome, printed } = await runSetup(t, { appId: undefined, prepare: ({ settingsFile }) => blockFile(settingsFile) });
+
+    assert.equal(!outcome.isOk && outcome.error.message, "the reviewer's settings file cannot be used (EISDIR)");
+    assert.equal(printed, "");
 });

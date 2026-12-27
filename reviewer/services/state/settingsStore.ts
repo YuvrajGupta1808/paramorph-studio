@@ -1,5 +1,6 @@
 import { isAbsolute } from "node:path";
 import type { ReviewerSettings } from "../../models/reviewerSettings.ts";
+import { failOnDiskError } from "../../utils/diskError.ts";
 import { fail, type Result, succeed } from "../../utils/result.ts";
 import { readJsonFile, writeJsonFile } from "./jsonFile.ts";
 
@@ -27,11 +28,13 @@ function readSettings(value: unknown): Result<ReviewerSettings> {
 /**
  * Reads the settings setup saved.
  * @param settingsFile Where they live.
- * @returns The settings, or a failure that says to run setup.
+ * @returns The settings, a failure that says to run setup, or "unavailable" for a file that cannot be read.
  */
-export async function loadSettings(settingsFile: string): Promise<Result<ReviewerSettings>> {
-    const value = await readJsonFile(settingsFile);
-    return value.isOk ? readSettings(value.value) : value;
+export function loadSettings(settingsFile: string): Promise<Result<ReviewerSettings>> {
+    return failOnDiskError(async () => {
+        const value = await readJsonFile(settingsFile);
+        return value.isOk ? readSettings(value.value) : value;
+    }, "the reviewer's settings file");
 }
 
 /**

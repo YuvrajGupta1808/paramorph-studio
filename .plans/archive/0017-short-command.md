@@ -19,7 +19,7 @@ The owner types `claude-reviewer accept studio 12` in any folder. Nothing that t
 - `setup` links `~/.local/bin/claude-reviewer` to the launcher that it already writes. The launcher holds the paths, so the old way to start it keeps working.
 - Setup never replaces another program with that name. It says so and finishes.
 - When the terminal would not find the command, setup says which folder to put on the PATH.
-- `status` and `setup` print no path. A damaged JSON file is named with its folder only, for example `.claude/settings.json`.
+- `status` and `setup` print no path. A damaged JSON file is named with its folder only, for example `.claude/settings.json`, and a file that cannot be used is named by what it is for.
 - The Claude Code deny rules also match `accept` after a path in quotes.
 
 ## Steps
@@ -31,7 +31,7 @@ The owner types `claude-reviewer accept studio 12` in any folder. Nothing that t
 Unit tests show that:
 
 - setup links the command, does so again without an error, and leaves another program with that name alone,
-- `status` and `setup` print no folder of the owner,
+- `status` and `setup` print no folder of the owner, also when a file cannot be read or written,
 - the deny rules stop `accept` by the short command, by its full path with and without quotes, and through `main.ts`.
 
 ## Decisions

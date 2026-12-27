@@ -3,6 +3,7 @@ import { dirname } from "node:path";
 import type { RepositoryIdentity } from "../../models/repositoryIdentity.ts";
 import type { ReviewerSettings } from "../../models/reviewerSettings.ts";
 import type { ReviewGateway } from "../../models/reviewGateway.ts";
+import { failOnDiskError } from "../../utils/diskError.ts";
 import { fail, type Result, succeed } from "../../utils/result.ts";
 import { COMMAND_NAME, type ReviewerPaths } from "../../utils/reviewerPaths.ts";
 import type { Terminal } from "../../utils/terminal.ts";
@@ -55,6 +56,9 @@ async function resolveAppId(services: SetupServices): Promise<Result<string>> {
     if (saved.isOk) {
         return succeed(saved.value.appId);
     }
+    if (saved.error.category === "unavailable") {
+        return saved;
+    }
     services.terminal.print("Create the private GitHub App first. This link opens GitHub's form already filled in:\n");
     services.terminal.print(`  ${appRegistrationLink()}\n`);
     services.terminal.print("Then generate a private key on the App's page and install the App on these repos:");
@@ -94,11 +98,7 @@ async function reportInstallations(services: SetupServices, settings: ReviewerSe
     }
 }
 
-async function offerDenyRules(services: SetupServices): Promise<Result<void>> {
-    const answer = await services.terminal.ask("Add Claude Code deny rules for \"reviewer accept\" and for reading the App key to ~/.claude/settings.json? [y/N] ");
-    if (!YES_PATTERN.test(answer)) {
-        return succeed(undefined);
-    }
+async function addDenyRules(services: SetupServices): Promise<Result<void>> {
     const current = await readJsonFile(services.claudeSettingsFile);
     if (!current.isOk) {
         return current;
@@ -110,6 +110,14 @@ async function offerDenyRules(services: SetupServices): Promise<Result<void>> {
     await writeJsonFile(services.claudeSettingsFile, merged.value.settings);
     services.terminal.print(`Added ${merged.value.addedRules.length} deny rule(s).`);
     return succeed(undefined);
+}
+
+async function offerDenyRules(services: SetupServices): Promise<Result<void>> {
+    const answer = await services.terminal.ask("Add Claude Code deny rules for \"reviewer accept\" and for reading the App key to ~/.claude/settings.json? [y/N] ");
+    if (!YES_PATTERN.test(answer)) {
+        return succeed(undefined);
+    }
+    return failOnDiskError(() => addDenyRules(services), "~/.claude/settings.json");
 }
 
 async function installAgent(services: SetupServices, settings: ReviewerSettings): Promise<Result<void>> {
@@ -132,7 +140,7 @@ async function installAgent(services: SetupServices, settings: ReviewerSettings)
 async function installCommand({ findCommand, paths, terminal }: SetupServices): Promise<void> {
     const linked = await linkCommand(paths.commandFile, paths.launcherFile);
     if (!linked.isOk) {
-        terminal.print(`The command ${COMMAND_NAME} could not be put in ~/.local/bin: ${linked.error.message}.`);
+        terminal.print(`The command ${COMMAND_NAME} could not be put in ~/.local/bin: ${linked.error.message}. Fix that and run setup again.`);
         return;
     }
     const foundFile = await findCommand(COMMAND_NAME);
