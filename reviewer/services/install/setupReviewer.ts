@@ -1,10 +1,10 @@
 import { readFile } from "node:fs/promises";
-import { dirname, join } from "node:path";
+import { dirname } from "node:path";
 import type { RepositoryIdentity } from "../../models/repositoryIdentity.ts";
 import type { ReviewerSettings } from "../../models/reviewerSettings.ts";
 import type { ReviewGateway } from "../../models/reviewGateway.ts";
 import { fail, type Result, succeed } from "../../utils/result.ts";
-import type { ReviewerPaths } from "../../utils/reviewerPaths.ts";
+import { COMMAND_NAME, type ReviewerPaths } from "../../utils/reviewerPaths.ts";
 import type { Terminal } from "../../utils/terminal.ts";
 import { readJsonFile, writeJsonFile } from "../state/jsonFile.ts";
 import { isAppId, loadSettings, saveSettings } from "../state/settingsStore.ts";
@@ -13,6 +13,7 @@ import { mergeDenyRules } from "./claudeDenyRules.ts";
 import { installCopy, isInsideInstall } from "./installCopy.ts";
 import { type AppKeyStore, isPrivateKey } from "./keychain.ts";
 import type { LaunchAgentControl } from "./launchAgent.ts";
+import { linkCommand } from "./linkCommand.ts";
 
 /** What setup uses. */
 export interface SetupServices {
@@ -128,6 +129,17 @@ async function installAgent(services: SetupServices, settings: ReviewerSettings)
     });
 }
 
+async function installCommand({ findCommand, paths, terminal }: SetupServices): Promise<void> {
+    const linked = await linkCommand(paths.commandFile, paths.launcherFile);
+    if (!linked.isOk) {
+        terminal.print(`The command ${COMMAND_NAME} could not be put in ~/.local/bin: ${linked.error.message}.`);
+        return;
+    }
+    const foundFile = await findCommand(COMMAND_NAME);
+    const isFound = foundFile === paths.commandFile || foundFile === paths.launcherFile;
+    terminal.print(isFound ? `Run it from any folder, for example: ${COMMAND_NAME} status` : `To run ${COMMAND_NAME} from any folder, put ~/.local/bin first on your PATH.`);
+}
+
 async function findTools(services: SetupServices, appId: string): Promise<Result<ReviewerSettings>> {
     const claudePath = await services.findCommand("claude");
     const gitPath = await services.findCommand("git");
@@ -139,8 +151,8 @@ async function findTools(services: SetupServices, appId: string): Promise<Result
 
 /**
  * Sets the reviewer up, or updates it: checks Node, finds the App, stores its key in the
- * Keychain, saves the settings, copies the program out of the repo, installs the LaunchAgent
- * and offers Claude Code deny rules. Only setup installs or updates the LaunchAgent.
+ * Keychain, saves the settings, copies the program out of the repo, installs the LaunchAgent and
+ * the short command, and offers Claude Code deny rules. Only setup installs or updates the LaunchAgent.
  * @param services The terminal, the stores and the tools.
  * @returns Success, or the first failure.
  */
@@ -162,7 +174,7 @@ export async function setupReviewer(services: SetupServices): Promise<Result<voi
     if (!installed.isOk) {
         return installed;
     }
-    services.terminal.print(`Installed in ${services.paths.installDirectory}. It polls every 2 minutes; the log is ${services.paths.logFile}.`);
-    services.terminal.print(`Run it by hand with ${services.paths.launcherFile}, or add ${join(services.paths.applicationDirectory, "bin")} to your PATH.`);
+    services.terminal.print("Installed. It polls every 2 minutes.");
+    await installCommand(services);
     return offerDenyRules(services);
 }

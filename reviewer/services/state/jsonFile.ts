@@ -1,5 +1,5 @@
 import { mkdir, readFile, rename, writeFile } from "node:fs/promises";
-import { dirname } from "node:path";
+import { basename, dirname, join } from "node:path";
 import { errorCodeOf } from "../../utils/diskError.ts";
 import { fail, type Result, succeed } from "../../utils/result.ts";
 
@@ -24,7 +24,8 @@ export async function readJsonFile(path: string): Promise<Result<unknown>> {
     try {
         return succeed(JSON.parse(text));
     } catch {
-        return fail("invalid-input", `${path} is not valid JSON`);
+        // The whole path would show the owner's home folder. One folder tells the settings files apart.
+        return fail("invalid-input", `${join(basename(dirname(path)), basename(path))} is not valid JSON`);
     }
 }
 

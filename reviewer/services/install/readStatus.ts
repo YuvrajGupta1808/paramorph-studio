@@ -37,7 +37,7 @@ function describeState(state: Result<ReviewerState>, now: Date): string[] {
  * Reads how the reviewer stands: set up or not, the LaunchAgent, the key (present or not,
  * never its value), and the last round of the poll.
  * @param sources The clock, the stores and launchctl.
- * @returns One line per fact.
+ * @returns One line per fact, without a path: the README lists the files.
  */
 export async function readStatus(sources: StatusSources): Promise<string[]> {
     const settings = await loadSettings(sources.paths.settingsFile);
@@ -46,9 +46,7 @@ export async function readStatus(sources: StatusSources): Promise<string[]> {
     return [
         settings.isOk ? `App ID: ${settings.value.appId}` : `Settings: ${settings.error.message}`,
         `App key in the Keychain: ${hasKey ? "yes" : "no"}`,
-        `LaunchAgent: ${isLoaded ? "loaded" : "not loaded"} (${sources.paths.launchAgentFile})`,
-        `Installed copy: ${sources.paths.installDirectory}`,
-        `Log: ${sources.paths.logFile}`,
+        `LaunchAgent: ${isLoaded ? "loaded" : "not loaded"}`,
         ...describeState(await sources.loadState(), sources.clock.now()),
     ];
 }

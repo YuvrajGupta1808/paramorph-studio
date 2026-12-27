@@ -34,6 +34,12 @@ test("status counts reviews with failed attempts apart from head commits with ov
     assert.deepEqual(lines.slice(-2), ["Reviews with failed attempts: 1", "Head commits with overloads: 2"]);
 });
 
+test("status shows no folder of the owner", async () => {
+    const lines = await readStatusLines({});
+
+    assert.doesNotMatch(lines.join("\n"), /ada|Library/);
+});
+
 for (const [situation, limitedUntil, shown] of [
     ["ends later", "2026-12-25T12:10:00.000Z", "2026-12-25T12:10:00.000Z"],
     ["ends now", "2026-12-25T12:00:00.000Z", "not waiting"],
