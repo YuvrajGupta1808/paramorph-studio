@@ -1,14 +1,14 @@
 import type { Result } from "../../utils/result.ts";
 
 /**
- * Remembers failed attempts and plan-limit waits between runs. The state store is the real
+ * Remembers failed attempts, overloads and waits for Claude between runs. The state store is the real
  * one; tests pass a fake. Each change fails, and changes nothing, when the state cannot be used.
  */
 export interface ReviewLedger {
-    /** Keeps polls from starting reviews until this time, after Claude reported a plan limit. */
+    /** Keeps polls from starting reviews until this time, after Claude reported a plan limit or an overload. A later time that is already set stays. */
     backOffUntil(until: Date): Promise<Result<void>>;
-    /** Forgets the failed attempts at one review, once it is posted. */
-    clearAttempts(reviewKey: string): Promise<Result<void>>;
-    /** Counts one more failed attempt and returns the new count. */
-    recordAttempt(reviewKey: string): Promise<Result<number>>;
+    /** Forgets one count of failed attempts or overloads, once a review is posted and its check is completed. */
+    clearFailures(failureKey: string): Promise<Result<void>>;
+    /** Adds one to a count of failed attempts or overloads and returns the new count. The keys come from failureKeys.ts. */
+    recordFailure(failureKey: string): Promise<Result<number>>;
 }

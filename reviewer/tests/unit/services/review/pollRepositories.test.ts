@@ -67,7 +67,7 @@ test("a paused reviewer polls nothing", async () => {
     assert.equal(world.gateway.checks.length, 0);
 });
 
-test("a poll waits while Claude's plan limit is in force", async () => {
+test("a poll reviews nothing while a wait for Claude is in force", async () => {
     const world = worldWith([aPullRequest()]);
 
     await poll(world, { ...IDLE_STATE, limitedUntil: "2026-12-25T13:00:00Z" });
@@ -75,7 +75,7 @@ test("a poll waits while Claude's plan limit is in force", async () => {
     assert.equal(world.gateway.checks.length, 0);
 });
 
-test("a poll reviews again from the moment the plan limit ends", async () => {
+test("a poll reviews again from the moment the wait for Claude ends", async () => {
     const world = worldWith([aPullRequest()]);
 
     await poll(world, { ...IDLE_STATE, limitedUntil: fixedClock.now().toISOString() });
@@ -364,7 +364,7 @@ test("a pull request that closes after the list was read ends the check it left 
 test("a poll goes on to the next pull request when a posted review cannot be recorded", async () => {
     const second = aPullRequest({ headCommitId: "f".repeat(40), number: 13 });
     const world = worldWith([aPullRequest(), second]);
-    world.ledger.clearAttempts = async () => fail("unavailable", "the state is locked");
+    world.ledger.clearFailures = async () => fail("unavailable", "the state is locked");
 
     await poll(world);
 
@@ -381,15 +381,16 @@ test("an owner's accept stands when the target branch moves", async () => {
     assert.equal(world.gateway.postedReviews.length, 0);
 });
 
-test("a poll says that it stopped early for a plan limit", async () => {
-    const world = worldWith([aPullRequest()]);
-    world.claude.answer = fail("plan-limit", "Claude Code reported a usage limit");
+for (const [category, resumeAt] of [["overloaded", "2026-12-25T12:10:00.000Z"], ["plan-limit", "2026-12-25T12:30:00.000Z"]] as const) {
+    test(`a poll whose review ended as ${category} says until when it waits`, async () => {
+        const world = worldWith([aPullRequest()]);
+        world.claude.answer = fail(category, "no answer");
 
-    const { summary } = await poll(world);
+        const { summary } = await poll(world);
 
-    const limitedUntil = world.ledger.limitedUntil?.toISOString();
-    assert.equal(summary, `started nothing more: waiting for Claude's plan limit until ${limitedUntil}; reviews running: 0`);
-});
+        assert.equal(summary, `started nothing more: waiting for Claude until ${resumeAt}; reviews running: 0`);
+    });
+}
 
 test("a pull request closed during its review is reviewed again once it is reopened", async () => {
     const world = worldWith([aPullRequest()]);

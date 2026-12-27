@@ -1,13 +1,15 @@
 /**
- * Why an expected failure happened. The category decides how a caller reacts:
- * a plan limit waits, a held lock is left to its run (waitForFileLock tries again first), a timeout
- * and an unavailable service retry, the rest stop.
+ * Why an expected failure happened. The category decides how a caller reacts. A held lock is left to
+ * its run (waitForFileLock tries again first). After a review opened its check, a plan limit and an
+ * overload keep polls from starting reviews for a while, and every other failure counts as a failed
+ * attempt, which polls repeat until the third one. A failure before that, or in a dry run, is not counted.
  */
 export type ErrorCategory =
     | "held"
     | "invalid-input"
     | "invalid-output"
     | "not-found"
+    | "overloaded"
     | "plan-limit"
     | "rejected"
     | "timeout"

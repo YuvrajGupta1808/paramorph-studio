@@ -1,8 +1,8 @@
 import type { ClaudeUsage } from "../../models/claudeUsage.ts";
 import type { Finding } from "../../models/finding.ts";
 import type { PullRequestSnapshot } from "../../models/pullRequest.ts";
+import { pullRequestNameOf } from "../../models/repositoryIdentity.ts";
 import type { ReviewDecision } from "../../models/reviewDecision.ts";
-import { fullNameOf, pullRequestNameOf } from "../../models/repositoryIdentity.ts";
 import type { Clock } from "../../utils/clock.ts";
 import type { ReleaseLock } from "../../utils/fileLock.ts";
 import { type Logger, logIfFailed, withName } from "../../utils/logger.ts";
@@ -12,6 +12,7 @@ import { type Result, type ReviewerError, succeed } from "../../utils/result.ts"
 import type { WorkspaceOpener } from "../workspace/jobWorkspace.ts";
 import { type Assessment, type AssessmentServices, assessChange } from "./assessChange.ts";
 import { formatCheckMarker, parseCheckMarker } from "./checkMarker.ts";
+import { attemptKeyOf, overloadKeyOf } from "./failureKeys.ts";
 import { CLOSED_TITLE, needsReview } from "./needsReview.ts";
 import { type PlacedFindings, placeFindings } from "./placeFindings.ts";
 import { isSameSnapshot, readSnapshot } from "./pullRequestSnapshot.ts";
@@ -60,19 +61,30 @@ export type ReviewOutcome =
 
 type AttemptOutcome = Exclude<ReviewOutcome, { kind: "not-needed" }> | { kind: "not-needed" } | { kind: "restart" };
 
+/** A review that failed after its check was opened. */
+interface FailedReview {
+    checkId: number;
+    error: ReviewerError;
+    snapshot: PullRequestSnapshot;
+}
+
+// After this many failed attempts at the same review the check fails, so it never hangs and never passes.
+const ATTEMPT_LIMIT = 3;
+// An overload passes by itself, so it may end more reviews than another failure. With the wait below, polls alone need about two hours for 12.
+const OVERLOAD_LIMIT = 12;
+// Shorter than the wait for a plan limit, because an overload usually passes in minutes. Not shorter
+// still, because each new review starts from the beginning and spends its tokens again.
+const OVERLOAD_WAIT_MILLISECONDS = 10 * 60 * 1000;
+// Claude's plan limits reset on a rolling window, so polls start no review for this long.
+const PLAN_LIMIT_WAIT_MILLISECONDS = 30 * 60 * 1000;
 // A review restarts when the head or target branch moves while it runs. This counts every start,
 // the first one too. Past it the check stays in progress and the next poll tries again.
 const RESTART_LIMIT = 3;
-// After this many failed attempts at the same review the check fails, so it never hangs and never passes.
-const ATTEMPT_LIMIT = 3;
-// Claude's plan limits reset on a rolling window, so polls start no review for this long.
-const PLAN_LIMIT_WAIT_MILLISECONDS = 30 * 60 * 1000;
 const WAITING_OUTPUT = { summary: "The review starts once ci / passed from GitHub Actions is green on this commit.", title: "Waiting for ci / passed" };
-
-function reviewKeyOf(services: ReviewServices, snapshot: PullRequestSnapshot): string {
-    const { pullRequest } = snapshot;
-    return `${fullNameOf(services.gateway.repository)}#${pullRequest.number}@${pullRequest.headCommitId}:${snapshot.baseCommitId}`;
-}
+const WAITS = {
+    overloaded: { cause: "overload", milliseconds: OVERLOAD_WAIT_MILLISECONDS },
+    "plan-limit": { cause: "plan limit", milliseconds: PLAN_LIMIT_WAIT_MILLISECONDS },
+} as const;
 
 // Reuses the check a waiting review opened for the same target commit; otherwise opens a new one.
 async function prepareCheck(services: ReviewServices, snapshot: PullRequestSnapshot): Promise<Result<number>> {
@@ -97,34 +109,73 @@ function reportFailure(services: ReviewServices, error: ReviewerError): ReviewOu
     return { error, hasGivenUp: false, kind: "failed" };
 }
 
+// Every review that starts before the wait ends would meet the same limit, so polls start none.
+async function recordWait({ clock, ledger, logger }: ReviewServices, category: keyof typeof WAITS): Promise<void> {
+    const { cause, milliseconds } = WAITS[category];
+    const resumeAt = new Date(clock.now().getTime() + milliseconds);
+    logIfFailed(logger, await ledger.backOffUntil(resumeAt), `record the wait for Claude's ${cause}`);
+}
+
+async function showWaitForClaude({ gateway, logger }: ReviewServices, checkId: number, cause: string): Promise<void> {
+    const waiting = { summary: `${cause}. The review resumes later.`, title: "Waiting for Claude" };
+    logIfFailed(logger, await gateway.updateCheck(checkId, waiting), "mark the check as waiting for Claude");
+}
+
+// A message can name a branch, and git allows "<" in branch names, so HTML is escaped.
+function describeError({ category, message }: ReviewerError): string {
+    return `${category}: ${escapeHtml(maskSecrets(message))}`;
+}
+
+async function giveUp({ gateway, logger }: ReviewServices, { checkId, error, snapshot }: FailedReview, failureCount: Result<number>): Promise<ReviewOutcome> {
+    // Failures that cannot be counted could go on for ever, so the first one ends the review.
+    const attemptPhrase = failureCount.isOk ? `${failureCount.value} times` : "and its attempts cannot be counted";
+    const summary = `The review failed ${attemptPhrase} (${describeError(error)}). Run \`review\` on this pull request to try again.`;
+    const failed = await gateway.completeCheck(checkId, "failure", { summary, title: "The reviewer could not finish" }, snapshot.pullRequest.url);
+    logIfFailed(logger, failed, "fail the check");
+    return { error, hasGivenUp: true, kind: "failed" };
+}
+
+async function handleFailedAttempt(services: ReviewServices, failedReview: FailedReview): Promise<ReviewOutcome> {
+    const { gateway, ledger, logger } = services;
+    const { checkId, error, snapshot } = failedReview;
+    const attemptCount = await ledger.recordFailure(attemptKeyOf(gateway.repository, snapshot));
+    logIfFailed(logger, attemptCount, "record the failed attempt");
+    if (!attemptCount.isOk || attemptCount.value >= ATTEMPT_LIMIT) {
+        return giveUp(services, failedReview, attemptCount);
+    }
+    const retrying = { summary: `Attempt ${attemptCount.value} failed (${describeError(error)}). The next poll tries again.`, title: "Retrying the review" };
+    logIfFailed(logger, await gateway.updateCheck(checkId, retrying), "mark the check as retrying");
+    return { error, hasGivenUp: false, kind: "failed" };
+}
+
+// An overload is not the review's fault, so it has a count of its own with a higher limit.
+async function handleOverload(services: ReviewServices, failedReview: FailedReview): Promise<ReviewOutcome> {
+    const { gateway, ledger, logger } = services;
+    const { checkId, error, snapshot } = failedReview;
+    await recordWait(services, "overloaded");
+    const overloadCount = await ledger.recordFailure(overloadKeyOf(gateway.repository, snapshot));
+    logIfFailed(logger, overloadCount, "count the overload");
+    if (!overloadCount.isOk || overloadCount.value >= OVERLOAD_LIMIT) {
+        return giveUp(services, failedReview, overloadCount);
+    }
+    await showWaitForClaude(services, checkId, `Claude is overloaded or limits requests for a moment (${overloadCount.value} of ${OVERLOAD_LIMIT} times)`);
+    return { error, hasGivenUp: false, kind: "failed" };
+}
+
 async function handleFailure(services: ReviewServices, snapshot: PullRequestSnapshot, checkId: number | null, error: ReviewerError): Promise<ReviewOutcome> {
     const failure = reportFailure(services, error);
     if (checkId === null) {
         return failure;
     }
-    const { gateway } = services;
+    if (error.category === "overloaded") {
+        return handleOverload(services, { checkId, error, snapshot });
+    }
     if (error.category === "plan-limit") {
-        const resumeAt = new Date(services.clock.now().getTime() + PLAN_LIMIT_WAIT_MILLISECONDS);
-        logIfFailed(services.logger, await services.ledger.backOffUntil(resumeAt), "record the wait for Claude's plan limit");
-        const waiting = { summary: "Claude's plan limit was reached. The review resumes later.", title: "Waiting for Claude" };
-        logIfFailed(services.logger, await gateway.updateCheck(checkId, waiting), "mark the check as waiting for Claude");
+        await recordWait(services, "plan-limit");
+        await showWaitForClaude(services, checkId, "Claude's plan limit was reached");
         return failure;
     }
-    const attemptCount = await services.ledger.recordAttempt(reviewKeyOf(services, snapshot));
-    logIfFailed(services.logger, attemptCount, "record the failed attempt");
-    // A message can name a branch, and git allows "<" in branch names, so HTML is escaped.
-    const message = escapeHtml(maskSecrets(error.message));
-    if (attemptCount.isOk && attemptCount.value < ATTEMPT_LIMIT) {
-        const retrying = { summary: `Attempt ${attemptCount.value} failed (${error.category}: ${message}). The next poll tries again.`, title: "Retrying the review" };
-        logIfFailed(services.logger, await gateway.updateCheck(checkId, retrying), "mark the check as retrying");
-        return failure;
-    }
-    // Attempts that cannot be counted could go on for ever, so the first one ends the review.
-    const attemptPhrase = attemptCount.isOk ? `${attemptCount.value} times` : "and its attempts cannot be counted";
-    const summary = `The review failed ${attemptPhrase} (${error.category}: ${message}). Run \`review\` on this pull request to try again.`;
-    const failed = await gateway.completeCheck(checkId, "failure", { summary, title: "The reviewer could not finish" }, snapshot.pullRequest.url);
-    logIfFailed(services.logger, failed, "fail the check");
-    return { error, hasGivenUp: true, kind: "failed" };
+    return handleFailedAttempt(services, { checkId, error, snapshot });
 }
 
 // It fails, because nothing was decided, and does not stay in progress for good.
@@ -168,7 +219,8 @@ async function publish(services: ReviewServices, snapshot: PullRequestSnapshot, 
     if (!completed.isOk) {
         return handleFailure(services, snapshot, checkId, completed.error);
     }
-    logIfFailed(services.logger, await services.ledger.clearAttempts(reviewKeyOf(services, snapshot)), "clear the failed attempts");
+    logIfFailed(services.logger, await services.ledger.clearFailures(attemptKeyOf(gateway.repository, snapshot)), "clear the failed attempts");
+    logIfFailed(services.logger, await services.ledger.clearFailures(overloadKeyOf(gateway.repository, snapshot)), "clear the overloads");
     return { decision: assessment.decision, kind: "decided", report, usage: assessment.usage };
 }
 
@@ -265,8 +317,8 @@ async function attemptReview(request: ReviewRequest, services: ReviewServices): 
  * completes the check. A move of the head or target branch before posting starts it again, and a
  * pull request that is closed by then ends it. One that is closed already gets no new check, and
  * a check that an earlier review left unfinished on its head commit fails. A dry run reviews a
- * closed pull request too. An error, timeout or plan limit never passes the check. A start that
- * needs no review takes no lock. Every other one holds the lock of its own head commit, and
+ * closed pull request too. An error, timeout, overload or plan limit never passes the check. A start
+ * that needs no review takes no lock. Every other one holds the lock of its own head commit, and
  * writes nothing when it cannot take it. No later start replaces an accepted check or repeats a
  * finished review.
  * @param request The pull request, whether to post, whether a review is needed at all, and the lock.
