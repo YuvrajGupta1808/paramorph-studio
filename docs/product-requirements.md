@@ -78,7 +78,7 @@ These belong to the first public version. Login, including Google sign-in, was a
 | ACC-7 | Keep work that was started before signing in | Draw first, then sign in: the part is still there and can be saved | Should | Planned |
 | ACC-8 | Let people download their projects and delete their account | A downloaded project opens with the same volume, and the steps of a drawn part are still there and can still be edited. After deleting, no profile, project or file of theirs is left | Must | Planned |
 | ACC-9 | Say what is stored, on a privacy page linked from the home page | The page names everything the database and file storage hold | Must | Planned |
-| ACC-10 | Keep plugins away from accounts. Not needed once FORK-16 removes plugins | None | None | Withdrawn |
+| ACC-10 | Keep plugins away from accounts. Not needed, because the app can’t load plugins since FORK-16 was carried out | None | None | Withdrawn |
 
 ## What Chili3D gives Paramorph
 
