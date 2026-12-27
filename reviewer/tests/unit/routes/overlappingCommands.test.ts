@@ -78,35 +78,17 @@ for (const [name, command] of [["accept", acceptCommand], ["review", reviewComma
         return { ...fakes, exitCode };
     };
 
-    test(`${name} exits with a failure on the pull request that a poll reviews`, async (t) => {
-        const { exitCode } = await runOnPolledPullRequest(t);
+    test(`${name} refuses the pull request that a poll reviews`, async (t) => {
+        const { exitCode, terminal } = await runOnPolledPullRequest(t);
 
-        assert.equal(exitCode, 1);
+        assert.deepEqual([exitCode, countPrinted(terminal, "cannot lock paramorph-studio#12: another reviewer run")], [1, 1]);
     });
 
-    test(`${name} says that another run works on the pull request that a poll reviews`, async (t) => {
-        const { terminal } = await runOnPolledPullRequest(t);
+    test(`${name} asks nothing, starts no Claude and posts nothing on the pull request that a poll reviews`, async (t) => {
+        const { claude, gateway, terminal } = await runOnPolledPullRequest(t);
 
-        assert.equal(countPrinted(terminal, "cannot lock paramorph-studio#12: another reviewer run"), 1);
-    });
-
-    test(`${name} asks nothing about the pull request that a poll reviews`, async (t) => {
-        const { terminal } = await runOnPolledPullRequest(t);
-
-        assert.deepEqual(terminal.questions, []);
-    });
-
-    test(`${name} starts no second Claude on the pull request that a poll reviews`, async (t) => {
-        const { claude } = await runOnPolledPullRequest(t);
-
-        assert.equal(claude.prompts.length, 1);
-    });
-
-    test(`${name} posts nothing on the pull request that a poll reviews`, async (t) => {
-        const { gateway } = await runOnPolledPullRequest(t);
-
-        // The one review is the poll's.
-        assert.deepEqual(postedNumbers(gateway), [12]);
+        // The one prompt and the one review are the poll's.
+        assert.deepEqual([terminal.questions, claude.prompts.length, postedNumbers(gateway)], [[], 1, [12]]);
     });
 
     test(`${name} works on a pull request with the head commit of one that a poll reviews`, async (t) => {

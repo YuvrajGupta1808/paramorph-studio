@@ -146,7 +146,7 @@ It is built beside step 1 and merged after it, because the merge script needs an
   - What only the check showed goes from `decideReview.ts`, with its test assertions: the check's title, and two reasons that no review shows any more, "Critical findings and warnings request changes." and "No critical findings and no warnings, and nothing needs the owner."
   - The new name in `acceptPullRequest.ts`, and the README's text on the check.
 - [x] 5. Since 2026-12-27 plan 2's step 5 brings the new name to everything else in `reviewer/`, and it comes before step 3.
-- [ ] 6. `chore: archive the plan for reviews without a check` (about 620, because a moved file counts twice). This plan moves to the archive, and `acceptedCheck.test.ts` becomes `acceptedReview.test.ts`. Neither is in step 4, which would then be over the limit of 3,000 changed lines.
+- [ ] 6. `chore: archive the plan for reviews without a check` (about 620, because a moved file counts twice). This plan moves to the archive, and `acceptedCheck.test.ts` becomes `acceptedReview.test.ts`. Neither is in step 4, which would then be over the limit of 3,000 changed lines. The two suggestions from the last review of #49 go in here too.
 
 ### Phase 4: rollout on the owner's Mac
 
