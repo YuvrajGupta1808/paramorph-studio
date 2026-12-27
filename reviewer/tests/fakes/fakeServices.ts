@@ -1,4 +1,5 @@
-import { setImmediate, setTimeout as waitInRealTime } from "node:timers/promises";
+import { existsSync } from "node:fs";
+import { setImmediate } from "node:timers/promises";
 import type { ChangeSet } from "../../models/changeSet.ts";
 import type { ReviewFindings } from "../../models/finding.ts";
 import type { ReviewerState } from "../../models/reviewerSettings.ts";
@@ -83,8 +84,22 @@ export class FakeLedger implements ReviewLedger {
     }
 }
 
-/** A wait that uses no time: it only lets other work run first. For a lock that stays taken through the whole test. */
+/** A wait that only lets other work run first. For a lock that stays taken while the test waits. */
 export const letOthersRun: Sleep = () => setImmediate();
+
+/**
+ * Makes a wait without a timer that ends once nobody holds a lock. The number of tries to take a lock is limited, and its
+ * holder writes to a real disk, so a wait that ended sooner could use up all of them during one slow write.
+ * @param lockFile Where the lock lives.
+ * @returns The wait. It never ends while the lock stays taken.
+ */
+export function waitUntilFree(lockFile: string): Sleep {
+    return async () => {
+        while (existsSync(lockFile)) {
+            await setImmediate();
+        }
+    };
+}
 
 /** A clock stopped at one moment. */
 export const fixedClock: Clock = { now: () => new Date("2026-12-25T12:00:00Z") };
@@ -104,11 +119,10 @@ export const takeFileLock: FileLocker = (lockFile) => createFileLocker(new Recor
  * Opens a store on a real file with a real lock.
  * @param stateFile Where the state lives.
  * @param lockFile Where its lock lives.
- * @param sleep Waits between two tries to take the lock. The number of tries is limited and the lock is on a real
- * disk, so without a real wait one slow write of its holder can use them all up.
+ * @param sleep Waits between two tries to take the lock.
  * @returns The store.
  */
-export function aStateStore(stateFile: string, lockFile: string, sleep: Sleep = waitInRealTime): StateStore {
+export function aStateStore(stateFile: string, lockFile: string, sleep: Sleep = waitUntilFree(lockFile)): StateStore {
     return new StateStore(stateFile, fixedClock, () => waitForFileLock(() => takeFileLock(lockFile), sleep));
 }
 

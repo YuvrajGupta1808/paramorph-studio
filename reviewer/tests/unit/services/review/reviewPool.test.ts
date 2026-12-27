@@ -3,14 +3,15 @@ import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test, type TestContext } from "node:test";
-import { setImmediate as letEverythingRun, setTimeout as waitInRealTime } from "node:timers/promises";
+import { setImmediate as letEverythingRun } from "node:timers/promises";
 import type { ClaudeReview } from "../../../../services/claude/claudeCodeReviewer.ts";
 import { pollRepositories, type PollServices } from "../../../../services/review/pollRepositories.ts";
 import { ROUND_INTERVAL_MILLISECONDS } from "../../../../services/review/reviewPool.ts";
+import type { ReleaseLock, Sleep } from "../../../../utils/fileLock.ts";
 import { fail, type Result, succeed } from "../../../../utils/result.ts";
 import { aPullRequest, aRepository, BASE_COMMIT, IDLE_STATE, NEW_BASE_COMMIT, NEW_HEAD_COMMIT } from "../../../fakes/builders.ts";
 import { FakeGateway } from "../../../fakes/fakeGateway.ts";
-import { aPollServices, aRecordingLock, aReviewWorld, aStateStore, createLocks, FakeClaude, takeAnyLock, takeFileLock } from "../../../fakes/fakeServices.ts";
+import { aPollServices, aRecordingLock, aReviewWorld, aStateStore, createLocks, FakeClaude, letOthersRun, takeAnyLock, takeFileLock, waitUntilFree } from "../../../fakes/fakeServices.ts";
 
 const SMALL_REVIEW_LIMIT = 4;
 
@@ -684,14 +685,15 @@ test("a poll whose record throws fails at its end", async () => {
 /**
  * Starts two reviews that each have a failed attempt in a real state file.
  * @param t The test, which removes the files at its end.
+ * @param sleep Waits between two tries to take the state's lock, when it is not the store's default.
  * @returns The state's lock file, endBoth, which ends both reviews and the poll, and readAttempts.
  */
-async function startTwoReviewsWithFailedAttempts(t: TestContext) {
+async function startTwoReviewsWithFailedAttempts(t: TestContext, sleep?: Sleep) {
     const stateDirectory = await mkdtemp(join(tmpdir(), "reviewer-pool-test-"));
     t.after(() => rm(stateDirectory, { force: true, recursive: true }));
     const { claude, services, start } = await preparePoll([1, 2]);
     const lockFile = join(stateDirectory, "state.lock");
-    const store = aStateStore(join(stateDirectory, "state.json"), lockFile);
+    const store = aStateStore(join(stateDirectory, "state.json"), lockFile, sleep);
     services.ledger = store;
     const { waitForEnd } = await start();
     for (const number of [1, 2]) {
@@ -716,12 +718,23 @@ test("two reviews that end together both clear their failed attempts in the real
     assert.deepEqual(await readAttempts(), {});
 });
 
-test("two reviews that end while another run holds the state for 300 ms both clear their failed attempts", async (t) => {
-    const { endBoth, lockFile, readAttempts } = await startTwoReviewsWithFailedAttempts(t);
+test("two reviews that end while another run holds the state both clear their failed attempts", async (t) => {
+    let release: ReleaseLock = async () => undefined;
+    let waitedMilliseconds = 0;
+    const { endBoth, lockFile, readAttempts } = await startTwoReviewsWithFailedAttempts(t, async (milliseconds) => {
+        const isHeldBefore = waitedMilliseconds < 300;
+        waitedMilliseconds += milliseconds;
+        const isHeldAfter = waitedMilliseconds < 300;
+        if (isHeldBefore && !isHeldAfter) {
+            await release();
+        }
+        await (isHeldAfter ? letOthersRun : waitUntilFree(lockFile))(milliseconds);
+    });
     const held = await takeFileLock(lockFile);
     assert.ok(held.isOk);
+    release = held.value;
 
-    await Promise.all([endBoth(), waitInRealTime(300).then(held.value)]);
+    await endBoth();
 
     assert.deepEqual(await readAttempts(), {});
 });
