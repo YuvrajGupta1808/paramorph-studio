@@ -3,7 +3,7 @@ import type { ReviewDecision, ReviewEvent } from "../../models/reviewDecision.ts
 import type { CheckOutput } from "../../models/reviewerCheck.ts";
 import { toInlineCode } from "../../utils/markdownText.ts";
 import { maskSecrets, maskSecretsInName } from "../../utils/maskSecrets.ts";
-import { quoteProse, writeFinding } from "./findingText.ts";
+import { quoteProse, SEVERITY_SIGNS, writeFinding } from "./findingText.ts";
 import type { PlacedFindings } from "./placeFindings.ts";
 import { formatReviewHeading } from "./reviewHeading.ts";
 
@@ -35,9 +35,9 @@ const HEADLINES: Readonly<Record<ReviewEvent, string>> = {
 const NO_FINDINGS_LINE = "No findings.";
 // Worst first, so a report that is cut at the size limit loses suggestions before warnings.
 const SEVERITY_LABELS: readonly (readonly [FindingSeverity, string])[] = [
-    ["critical", "🔴 Critical"],
-    ["warning", "🟡 Warnings"],
-    ["suggestion", "💡 Suggestions"],
+    ["critical", `${SEVERITY_SIGNS.critical} Critical`],
+    ["warning", `${SEVERITY_SIGNS.warning} Warnings`],
+    ["suggestion", `${SEVERITY_SIGNS.suggestion} Suggestions`],
 ];
 // GitHub caps a check summary and a review body at 65,535 characters. The margin leaves room for the cut note.
 const TEXT_LIMIT = 65_000;
