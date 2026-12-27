@@ -10,7 +10,7 @@ How the Paramorph repos are run: the shared files every repo carries, the GitHub
 | `github-settings/` | Repository settings and rulesets | No, `scripts/configure-github.sh` applies them |
 | `scripts/` | The scripts below, `lib/` for what they share and `tests/` for their tests | No |
 | `sync-to-all-repos/` | `dependabot.yml`, the pull request template, `SECURITY.md`, `ci.yml`, `nightly.yml` and `.plans/` | Yes, to every repo |
-| `sync-to-non-forks/` | `.editorconfig`, `.gitignore` and `release.yml` | Yes, to repos we fully own. The `app` fork keeps Chili3D's own and is released by hand |
+| `sync-to-non-forks/` | `.editorconfig`, `.gitignore`, `LICENSE` (MIT) and `release.yml` | Yes, to repos we fully own. The `app` fork keeps Chili3D's own, its AGPL-3.0 license included, and is released by hand |
 
 ## When something changes
 
@@ -92,7 +92,7 @@ The settings and rulesets live in `github-settings/`. The rulesets have no bypas
 
 The order matters. The new repo's first pull request needs a reviewer and the GitHub settings, and the nightly drift check fails for a submodule whose `develop` lacks the shared files, so the submodule entry lands last.
 
-1. Create the repo on GitHub with a `main` branch, then create `develop` from `main` and push it.
+1. Create the repo on GitHub, public and with a `main` branch, then create `develop` from `main` and push it. It needs no license yet: step 5 brings the MIT one, and overwrites any other `LICENSE`.
 2. Through a pull request, add it to [the reviewer's list](../reviewer/models/paramorphRepositories.ts). In [the list's test](../reviewer/tests/unit/models/paramorphRepositories.test.ts), add it to the names that "the reviewer polls the expected repos" expects and to `REPOSITORIES_NOT_LINKED_YET`. Then install the reviewer's App on it, and run the reviewer's setup again, as described in [reviewer/README.md](../reviewer/README.md#update-the-installed-copy).
 3. On a new branch of paramorph-studio, add the repo as a submodule and check out its `develop`. Do not commit the entry yet: the next steps only need it on your machine, because the scripts read the repos from `.gitmodules`.
 4. Run `bash standards/scripts/configure-github.sh <path>`. Dependency review needs the dependency graph it turns on.
