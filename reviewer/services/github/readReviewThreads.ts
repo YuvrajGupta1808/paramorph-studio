@@ -2,23 +2,22 @@ import type { RepositoryIdentity } from "../../models/repositoryIdentity.ts";
 import type { ReviewThread, ThreadComment } from "../../models/reviewThread.ts";
 import { type Result, succeed } from "../../utils/result.ts";
 import { type ListedThread, parseThreadCommentPage, parseThreadPage } from "./githubParsers.ts";
-import { readAllPages } from "./readAllPages.ts";
+import { PAGE_SIZE, readAllPages } from "./readAllPages.ts";
 
 /** Sends one query to GitHub's GraphQL API and returns the answer's body. */
 export type QuerySender = (query: string, variables: Record<string, unknown>) => Promise<Result<unknown>>;
 
 const COMMENT_FIELDS = "nodes { author { login } body } pageInfo { endCursor hasNextPage }";
-// Both queries ask for 100 elements a page, GitHub's maximum.
 const MORE_COMMENTS_QUERY = `query($cursor: String!, $threadId: ID!) {
     node(id: $threadId) {
-        ... on PullRequestReviewThread { comments(first: 100, after: $cursor) { ${COMMENT_FIELDS} } }
+        ... on PullRequestReviewThread { comments(first: ${PAGE_SIZE}, after: $cursor) { ${COMMENT_FIELDS} } }
     }
 }`;
 const THREADS_QUERY = `query($cursor: String, $name: String!, $number: Int!, $owner: String!) {
     repository(owner: $owner, name: $name) {
         pullRequest(number: $number) {
-            reviewThreads(first: 100, after: $cursor) {
-                nodes { comments(first: 100) { ${COMMENT_FIELDS} } id isResolved }
+            reviewThreads(first: ${PAGE_SIZE}, after: $cursor) {
+                nodes { comments(first: ${PAGE_SIZE}) { ${COMMENT_FIELDS} } id isResolved }
                 pageInfo { endCursor hasNextPage }
             }
         }

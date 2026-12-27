@@ -7,8 +7,10 @@ export interface Page<Element> {
     nextPage: string | null;
 }
 
-// Enough for GitHub's maximum of 3,000 files, 100 a page. Comments and threads have no maximum, so a longer list of them fails.
+// Enough for GitHub's maximum of 3,000 files. Comments and threads have no maximum, so a longer list of them fails.
 const PAGE_LIMIT = 30;
+/** How many elements to ask for in one page. It is GitHub's maximum, in REST and in GraphQL. */
+export const PAGE_SIZE = 100;
 
 /**
  * Reads a list page by page, up to a fixed page limit.

@@ -21,6 +21,7 @@ import {
     pipelineStateOf,
 } from "./githubParsers.ts";
 import type { InstallationTokens, TokenPermissions } from "./installationTokens.ts";
+import { PAGE_SIZE } from "./readAllPages.ts";
 import { readReviewThreads } from "./readReviewThreads.ts";
 
 /** What the App has on a pull request. */
@@ -44,7 +45,6 @@ const GITHUB_ACTIONS_APP_ID = 15368;
 const COMMIT_LIST_LIMIT = 250;
 const GRAPHQL_PATH = "/graphql";
 const INTEGRATION_BRANCH = "develop";
-const PAGE_SIZE = 100;
 const PIPELINE_CHECK_NAME = "ci / passed";
 const RAW_MEDIA_TYPE = "application/vnd.github.raw+json";
 // With these the answer itself says that nothing was posted. Any other failure can hide a review that arrived.

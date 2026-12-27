@@ -181,7 +181,7 @@ Each step is one pull request into `develop`, but steps 8 and 15 share one with 
 
 1. Steps 3, 4 and 6 run beside plan 1, one after another. They are merged before plan 1's step 4, because all of them change `decideReview.ts`, `reviewReport.ts` or `reviewPullRequest.ts` too.
 2. Step 5 comes next, because the owner asked on 2026-12-27 to see the name and the short last line first. Then come steps 8 and 15 in one pull request with plan 1's steps 3 and 4, because the owner asked later that day to get the threads and the end of the check at the same time. After it the owner sees the whole format.
-3. Then steps 7, 9, 10, 11 and 12, one after another.
+3. Then steps 9, 7, 10, 11 and 12, one after another.
 
 Steps 3, 7 and 10 may change protected files, such as `decideReview.ts` and `assessChange.ts`, and then wait for the owner.
 
@@ -220,7 +220,7 @@ Dry runs use the owner's Claude login (`reviewer/README.md` has the times and co
 
 ### Rollout
 
-After step 5, after steps 8 and 15 together with plan 1's steps 3 and 4, and after steps 7, 10, 11 and 12, in that order and while no review is running, install the new version as [Update the installed copy](../reviewer/README.md#update-the-installed-copy) in the README describes. No GitHub setting changes.
+After step 5, after steps 8 and 15 together with plan 1's steps 3 and 4, and after steps 9, 7, 10, 11 and 12, in that order and while no review is running, install the new version as [Update the installed copy](../reviewer/README.md#update-the-installed-copy) in the README describes. No GitHub setting changes.
 
 GitHub cannot delete a check, and the version without the check cannot finish an old one, because it may only read checks. So, for the install after steps 8 and 15:
 
@@ -297,6 +297,10 @@ A separate checker sent the first version back. Besides the thread rule, these p
 ### After the owner's new order on 2026-12-26
 
 - The owner wants to see this format early. Step 8 moved before step 7 and is installed before it, with two rules for the time until the reviewer reads replies.
+
+### After the start of step 9 on 2026-12-27
+
+- Step 9 moved before step 7. It does not touch the prompt, which the work on issue #52 changes at the same time.
 
 ### After the reviews of step 4 on 2026-12-26
 
