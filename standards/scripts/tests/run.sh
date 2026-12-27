@@ -260,6 +260,19 @@ test_sync_agent_file() {
     assert_equals "the check fails while a repo still has a file that left the standard" "${EXIT_FAIL}" "$(sync_exit_code "${studio}" --check)"
 }
 
+test_sync_fork_license() {
+    local studio
+    studio="$(new_repository)"
+    cp -R "${STANDARDS_DIRECTORY}" "${studio}/"
+    git config --file "${studio}/.gitmodules" submodule.app.path app
+    git config --file "${studio}/.gitmodules" submodule.app.url https://github.com/example/app.git
+    git init --quiet "${studio}/app"
+    echo "The fork's own license" > "${studio}/app/LICENSE"
+
+    bash "${studio}/standards/scripts/sync-standards.sh" > /dev/null
+    assert_equals "the sync leaves a fork's license alone" "The fork's own license" "$(cat "${studio}/app/LICENSE")"
+}
+
 # --- clear-archived-plans.sh -------------------------------------------------
 
 # Builds a copy of the parent repo with one submodule, "child", that has an
@@ -733,6 +746,7 @@ main() {
     test_rulesets
     test_stack_step
     test_sync_agent_file
+    test_sync_fork_license
     test_version_step
     test_workflow_scripts
 

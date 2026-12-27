@@ -1,6 +1,6 @@
 /** One GitHub repo the reviewer works on. */
 export interface RepositoryIdentity {
-    /** True for the fork of Chili3D, which keeps its own .editorconfig and .gitignore. */
+    /** True for the fork of Chili3D, which keeps its own .editorconfig, .gitignore and LICENSE. */
     isFork: boolean;
     /** True for paramorph-studio, which keeps its own workflow files. */
     isParent: boolean;
