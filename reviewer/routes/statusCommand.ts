@@ -5,6 +5,7 @@ import { type Command, EXIT_CODES } from "./commandContext.ts";
 export const statusCommand: Command = {
     run: async (_commandArguments, context) => {
         const lines = await readStatus({
+            clock: context.clock,
             keyStore: context.keyStore,
             launchAgent: context.launchAgent,
             loadState: () => context.stateStore.load(),

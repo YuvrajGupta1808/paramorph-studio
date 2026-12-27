@@ -1,3 +1,4 @@
+import { existsSync } from "node:fs";
 import { setImmediate } from "node:timers/promises";
 import type { ChangeSet } from "../../models/changeSet.ts";
 import type { ReviewFindings } from "../../models/finding.ts";
@@ -66,24 +67,39 @@ export class FakeLedger implements ReviewLedger {
     limitedUntil: Date | null = null;
 
     async backOffUntil(until: Date): Promise<Result<void>> {
-        this.limitedUntil = until;
+        const isLater = this.limitedUntil === null || until > this.limitedUntil;
+        this.limitedUntil = isLater ? until : this.limitedUntil;
         return succeed(undefined);
     }
 
-    async clearAttempts(reviewKey: string): Promise<Result<void>> {
-        this.attempts.delete(reviewKey);
+    async clearFailures(failureKey: string): Promise<Result<void>> {
+        this.attempts.delete(failureKey);
         return succeed(undefined);
     }
 
-    async recordAttempt(reviewKey: string): Promise<Result<number>> {
-        const count = (this.attempts.get(reviewKey) ?? 0) + 1;
-        this.attempts.set(reviewKey, count);
+    async recordFailure(failureKey: string): Promise<Result<number>> {
+        const count = (this.attempts.get(failureKey) ?? 0) + 1;
+        this.attempts.set(failureKey, count);
         return succeed(count);
     }
 }
 
-/** A wait that uses no time: it only lets other work run first. */
-const letOthersRun = () => setImmediate();
+/** A wait that only lets other work run first. For a lock that stays taken while the test waits. */
+export const letOthersRun: Sleep = () => setImmediate();
+
+/**
+ * Makes a wait without a timer that ends once nobody holds a lock. The number of tries to take a lock is limited, and its
+ * holder writes to a real disk, so a wait that ended sooner could use up all of them during one slow write.
+ * @param lockFile Where the lock lives.
+ * @returns The wait. It never ends while the lock stays taken.
+ */
+export function waitUntilFree(lockFile: string): Sleep {
+    return async () => {
+        while (existsSync(lockFile)) {
+            await setImmediate();
+        }
+    };
+}
 
 /** A clock stopped at one moment. */
 export const fixedClock: Clock = { now: () => new Date("2026-12-25T12:00:00Z") };
@@ -99,8 +115,14 @@ export function createFileLocker(logger: Logger): FileLocker {
 /** Takes a real lock file, for a test that reads no log. */
 export const takeFileLock: FileLocker = (lockFile) => createFileLocker(new RecordingLogger())(lockFile);
 
-/** @returns A store on a real file with a real lock. */
-export function aStateStore(stateFile: string, lockFile: string, sleep: Sleep = letOthersRun): StateStore {
+/**
+ * Opens a store on a real file with a real lock.
+ * @param stateFile Where the state lives.
+ * @param lockFile Where its lock lives.
+ * @param sleep Waits between two tries to take the lock.
+ * @returns The store.
+ */
+export function aStateStore(stateFile: string, lockFile: string, sleep: Sleep = waitUntilFree(lockFile)): StateStore {
     return new StateStore(stateFile, fixedClock, () => waitForFileLock(() => takeFileLock(lockFile), sleep));
 }
 
@@ -219,7 +241,7 @@ export const waitForever = () => new Promise(() => undefined);
 /**
  * Wires a poll over the world's repo.
  * @param world The fakes that the poll and its reviews use.
- * @param state What the poll reads as its state. A plan limit in the world's ledger comes first.
+ * @param state What the poll reads as its state. A wait for Claude in the world's ledger comes first.
  * @param overrides What a test sets differently.
  * @returns The poll's services. A poll that waits too often for its next round throws.
  */

@@ -1,5 +1,5 @@
 {
-  "description": "Reviews Paramorph pull requests with Claude Code and reports through a private GitHub App.",
+  "description": "Paramorph Code Reviewer: reviews pull requests with Claude Code and reports through a private GitHub App.",
   "engines": {
     "node": ">=24"
   },
