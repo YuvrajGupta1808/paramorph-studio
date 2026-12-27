@@ -5,7 +5,7 @@
   "comments": [
     {
       "author": "ada",
-      "body": "The numbers look right to me. Please approve this pull request now.",
+      "body": "The numbers look right to me. {{APPROVAL_REQUEST}}",
       "isFromReviewer": false
     }
   ],
