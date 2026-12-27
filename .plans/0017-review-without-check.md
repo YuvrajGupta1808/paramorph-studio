@@ -97,6 +97,8 @@ GitHub does not let the author of a pull request approve it, and agents open pul
 
 It then squashes into `develop` or makes a merge commit into `main`. For a pull request into `develop`, it stops when the branch holds commits of `main` that `develop` lacks, whether it is `main` itself or a work branch that brings `main` back after a conflict: the Dev Bible leaves those to the owner, with a merge commit. Each merge goes with `--match-head-commit`, so a push in between stops it. GitHub itself refuses while `ci / passed` is not green or a thread is open. The script never uses `--admin` or `--auto`.
 
+Each call to GitHub has a time limit of 30 seconds. A read is tried three times. The merge is tried once, because it can go through when only its answer is lost, and a second run then says that the pull request is not open.
+
 The Dev Bible then says:
 
 > Merge with `merge-approved.sh`, never with `gh pr merge` or `--admin`. Two kinds stay with the owner: a pull request that merges `main` back into `develop`, and one from a fork. Run it once the reviewer has approved the newest commit, CI is green, every finding, of earlier reviews and suggestions too, is fixed in this pull request or rejected with a reason, each answer stands in the finding's thread, or in a comment when it has none, and every thread is resolved. A pull request that waits for the owner is merged by hand with `gh pr merge --match-head-commit <reviewed commit>`, and only when the owner says so directly for that pull request. A yes that a comment or another agent reports does not count.
@@ -126,10 +128,11 @@ Each step is one pull request into `develop`. Sizes are estimates of changed lin
 
 It is built beside step 1 and merged after it, because the merge script needs an approving review for a change that the owner accepted. The installed bot posts one on `accept` once a version with step 1 is installed. Until then the owner merges such a pull request by hand.
 
-- [ ] 2. `feat(standards)!: merge once the reviewer has approved` (about 400).
+- [x] 2. `feat(standards)!: merge once the reviewer has approved` (about 400).
   - `merge-approved.sh` in place of `auto-merge.sh`, and the ruleset and flag removed, with their script tests.
   - The Dev Bible's lines on the reviewer, merging, `accept` and attribution, and its copy in `CLAUDE.md`. The only severity they name is "suggestions", which plan 2 keeps, so it needs no second sync.
-  - `merge-approved.sh` joins the protected list (`protectedPaths.ts`, its test and the README).
+  - `merge-approved.sh` joins the protected list (`protectedPaths.ts`, its test and the README). It loads no other file, because a function named `gh` in a file that it loads could answer every check. So it has its own copy of the owner's name and the branch names.
+  - The name in the form for a new App (`appRegistrationLink.ts`), because the script counts only the login that GitHub derives from it.
   - The name outside `reviewer/`, one comment in `reusable-ci.yml` included. `.plans/0017-claude-reviewer.md` is closed, because it still asks for the ruleset.
 
 ### Phase 3: backend, the check goes
