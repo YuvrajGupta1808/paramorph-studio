@@ -79,7 +79,12 @@ export class AppKeyStore {
         if (exitCode === MISSING_ITEM_EXIT_CODE) {
             return fail("not-found", "the App key is not in the Keychain. Run setup.");
         }
-        return exitCode === 0 ? succeed(standardOutput) : fail("unavailable", `security could not look for the App key in the Keychain (exit code ${exitCode})`);
+        if (exitCode === 0) {
+            return succeed(standardOutput);
+        }
+        // A process that a signal ended has no exit code.
+        const ending = exitCode === null ? "a signal ended it" : `exit code ${exitCode}`;
+        return fail("unavailable", `security could not look for the App key in the Keychain (${ending})`);
     }
 
     async #security(commandArguments: string[], input: string): Promise<Result<ProcessOutcome>> {

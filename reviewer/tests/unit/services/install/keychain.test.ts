@@ -10,6 +10,7 @@ const FAILED_LOOKUPS = [
     { category: "timeout", message: "the Keychain did not answer within 30 seconds", outcome: { exitCode: null, isTimedOut: true }, situation: "does not answer in time" },
     { category: "unavailable", message: "/usr/bin/security did not start: spawn EAGAIN", outcome: { exitCode: null, spawnError: "spawn EAGAIN" }, situation: "does not start" },
     { category: "unavailable", message: "security could not look for the App key in the Keychain (exit code 36)", outcome: { exitCode: 36 }, situation: "ends with another error" },
+    { category: "unavailable", message: "security could not look for the App key in the Keychain (a signal ended it)", outcome: { exitCode: null }, situation: "is ended by a signal" },
 ] as const;
 // What security ends with for errSecItemNotFound.
 const MISSING_ITEM = { exitCode: 44 };
