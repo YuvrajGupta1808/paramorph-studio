@@ -3,6 +3,7 @@
   "engines": {
     "node": ">=24"
   },
+  "license": "MIT",
   "name": "claude-reviewer",
   "private": true,
   "scripts": {
