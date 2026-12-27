@@ -147,9 +147,9 @@ test("a small change that shows a deletion of stored data is reviewed at max, al
         "+TRUNCATE ${tableNames}",
         "+TRUNCATE\n+    parts;",
         "+alter table parts drop column name;",
-        "+drop\n+    table parts;",
         "+drop database parts;",
         "+drop schema parts;",
+        "+drop\n+    table parts;",
         "+indexedDB.deleteDatabase(name);",
         "+truncate\n+    table parts;",
     ];
