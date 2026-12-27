@@ -165,7 +165,7 @@ async function findTools(services: SetupServices, appId: string): Promise<Result
  * Keychain, saves the settings, copies the program out of the repo, installs the LaunchAgent and
  * the short command, and offers Claude Code deny rules. Only setup installs or updates the LaunchAgent.
  * @param services The terminal, the stores and the tools.
- * @returns Success, or the first failure.
+ * @returns Success, or the first failure. A short command that cannot be linked is only printed, because the reviewer works without it.
  */
 export async function setupReviewer(services: SetupServices): Promise<Result<void>> {
     const runtime = checkRuntime(services);

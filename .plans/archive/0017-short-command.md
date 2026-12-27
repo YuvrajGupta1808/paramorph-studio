@@ -13,7 +13,7 @@ The owner types `claude-reviewer accept studio 12` in any folder. The messages o
 - A new name for the command, the folder or the LaunchAgent.
 - The table "Files on the Mac" in the README. Whoever removes a stuck lock or reads the log needs those places. They start with `~`, so they name nobody.
 - `poll.log`, which stays on the Mac.
-- What Claude writes in a review. No description, comment, thread or review in the nine repos held a folder of the owner's Mac on 2026-12-27.
+- What Claude writes in a review. On 2026-12-27 no description, comment, thread or review in the ten repos showed the owner's home folder or user name.
 - The stack trace of an unexpected error. It names the program's files with their whole path, and without them nobody could find the bug.
 
 ## Approach
