@@ -137,7 +137,7 @@ test("a page of review threads gives each thread with its first comments and the
 test("a thread without a state counts as open, because an open one holds the merge", () => {
     const page = parseThreadPage(threadAnswer({ nodes: [{ comments: LAST_PAGE, id: "thread-1" }], pageInfo: LAST_PAGE.pageInfo }));
 
-    assert.equal(page.isOk && page.value.elements[0]?.isResolved, false);
+    assert.deepEqual(page.isOk && page.value.elements.map((thread) => thread.isResolved), [false]);
 });
 
 test("a GraphQL error is a failure, not a pull request without threads", () => {
