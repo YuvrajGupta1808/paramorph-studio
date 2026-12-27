@@ -101,7 +101,7 @@ The `app` repo is a fork of Chili3D 0.8.0. This list comes from its menus and co
 | FORK-13 | View and setup | Light and dark themes, and mouse styles from SOLIDWORKS, Creo, Revit and Blender. Comes in English, Chinese, Russian and Portuguese | **Decided.** Use, in English only |
 | FORK-14 | AI assistant | See the AI features below | Use and fix |
 | FORK-15 | Installing as an app | Keeps its files on the computer, and offers updates | Use as is |
-| FORK-16 | Plugins | Loads plugins from a link or a file. Comes with a macro editor and a visual programming editor | **Decided.** Remove |
+| FORK-16 | Plugins | Loads plugins from a link or a file. Comes with a macro editor and a visual programming editor | **Decided.** Remove (already removed) |
 | FORK-17 | Chili3D’s own extras | Microsoft Clarity tracking and the links to Chili3D’s pages (both already removed), the WeChat group button, the performance test and the videos on the home page | **Decided.** Remove |
 
 **Not in the fork:** joints between parts, drawing sheets, inches, 3MF, a cut-open view, a thread tool, and automatic saving. Dragging faces inside a double-clicked part belongs to Chili3D’s paid Pro edition.
