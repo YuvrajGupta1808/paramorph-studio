@@ -132,6 +132,19 @@ test("a job folder that the disk refuses is a failure and not an exception", asy
     assert.deepEqual(openedFolder, { error: { category: "unavailable", message: "the job folder cannot be used (ENOENT)" }, isOk: false });
 });
 
+for (const [ending, ended, error] of [
+    ["fails", { exitCode: 128 }, { category: "unavailable", message: "git checkout failed with exit code 128" }],
+    ["takes too long", { exitCode: null, isTimedOut: true }, { category: "timeout", message: "git checkout timed out" }],
+] as const) {
+    test(`a checkout that ${ending} is named in the failure, without the job folder's path`, async () => {
+        const endCheckout: ProcessRunner = async (request) => (request.arguments.includes("checkout") ? aProcessOutcome(ended) : runProcess(request));
+
+        const openedFolder = await openJobFolder({ runProcess: endCheckout });
+
+        assert.deepEqual(openedFolder, { error, isOk: false });
+    });
+}
+
 /** @returns An empty folder for job folders. It is removed at the test's end, also with a job folder that keepJobFolder kept. */
 async function aRootDirectory(t: TestContext): Promise<string> {
     const rootDirectory = await mkdtemp(join(tmpdir(), "reviewer-root-test-"));
