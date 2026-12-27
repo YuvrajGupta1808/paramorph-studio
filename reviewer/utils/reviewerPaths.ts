@@ -40,7 +40,7 @@ export function reviewerPathsFor(homeDirectory: string): ReviewerPaths {
         installDirectory: join(applicationDirectory, "app"),
         launchAgentFile: join(library, "LaunchAgents", `${LAUNCH_AGENT_LABEL}.plist`),
         launchAgentLabel: LAUNCH_AGENT_LABEL,
-        launcherFile: join(applicationDirectory, "bin", APPLICATION_FOLDER),
+        launcherFile: join(applicationDirectory, "bin", COMMAND_NAME),
         lockFile: join(applicationDirectory, "run.lock"),
         locksDirectory: join(applicationDirectory, "locks"),
         logFile: join(library, "Logs", APPLICATION_FOLDER, "poll.log"),
