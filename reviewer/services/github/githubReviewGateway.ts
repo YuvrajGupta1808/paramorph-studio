@@ -197,6 +197,8 @@ export class GitHubReviewGateway implements ReviewGateway {
                 return posted;
             }
             const isRefused = REFUSED_CATEGORIES.includes(posted.error.category);
+            // GitHub can still be storing a review whose answer was lost.
+            await this.#options.api.waitBeforeRetry(attempt);
             // Also after a refusal: an earlier try whose answer was lost can have arrived late.
             const after = await this.readLatestReview(pullRequestNumber, review.commitId);
             if (!after.isOk) {

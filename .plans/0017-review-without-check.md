@@ -48,7 +48,7 @@ All paths are under `reviewer/` unless they start with another top-level folder.
 | Nothing blocks | An approving review |
 | Something blocks | A review that requests changes |
 | Only the owner can decide | A review that comments, headed "waiting for the owner", with the reasons |
-| Three attempts failed, or the 12th overload on one commit | A review that comments, headed "the review could not finish". The log has the error |
+| Three attempts failed, or the 12th overload on one commit | A review that comments, headed "the review could not finish". The log has the error. Nothing when the newest review of the commit is an approval |
 | Claude's plan limit is reached, Claude is overloaded, or the pull request was closed meanwhile | Nothing. The log shows it |
 
 After a new push, GitHub goes on showing the old approval. It stands for the old commit only: the merge script and the release rule compare commits.

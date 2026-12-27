@@ -495,7 +495,7 @@ test("the check stays in progress while the review that could not finish cannot 
 test("a review that could not finish and cannot be posted is logged", async () => {
     const { logger } = await pollWithoutPosting();
 
-    assert.ok(logger.lines.includes("error paramorph-core#12: could not say that the review could not finish: GitHub is down"));
+    assert.ok(logger.lines.includes("error paramorph-core#12: could not end the unfinished review: GitHub is down"));
 });
 
 /** @returns The same fakes after one more poll, in which GitHub takes reviews again. */

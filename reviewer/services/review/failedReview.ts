@@ -17,7 +17,7 @@ export interface FailedReviewServices {
     logger: Logger;
 }
 
-/** A review that ended without a result. hasGivenUp is true once the pull request says so and polls stop trying. */
+/** A review that ended without a result. hasGivenUp is true once its check failed and polls stop trying. */
 export interface FailedReview {
     error: ReviewerError;
     hasGivenUp: boolean;
@@ -82,7 +82,7 @@ async function showWaitForClaude({ gateway, logger }: FailedReviewServices, chec
 
 async function giveUp(services: FailedReviewServices, pullRequest: PullRequest, checkId: number, { error, summary }: { error: ReviewerError; summary: string }): Promise<FailedReview> {
     const ended = await endUnfinishedReview(services.gateway, pullRequest, checkId, `${summary}. ${RETRY_HINT}`);
-    logIfFailed(services.logger, ended, "say that the review could not finish");
+    logIfFailed(services.logger, ended, "end the unfinished review");
     return { error, hasGivenUp: ended.isOk, kind: "failed" };
 }
 
@@ -125,7 +125,7 @@ async function handleOverload(services: FailedReviewServices, pullRequest: PullR
 
 /**
  * Ends a review that failed: a plan limit and an overload keep polls from starting reviews, and
- * every failure but a plan limit counts for the head commit. At the limit the pull request gets a review that says so.
+ * every failure but a plan limit counts for the head commit. At the limit endUnfinishedReview ends it.
  * @param services GitHub, the ledger, the clock and the logger.
  * @param pullRequest The pull request, with the head commit that was reviewed.
  * @param checkId The check to update, or null when there is none. Then the failure is only logged.

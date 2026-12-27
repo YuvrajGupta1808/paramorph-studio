@@ -10,8 +10,9 @@ import { type Result, type ReviewerError, succeed } from "../../utils/result.ts"
 import type { WorkspaceOpener } from "../workspace/jobWorkspace.ts";
 import { type Assessment, type AssessmentServices, assessChange } from "./assessChange.ts";
 import { formatCheckMarker, parseCheckMarker } from "./checkMarker.ts";
+import { failClosedCheck } from "./endUnfinishedReview.ts";
 import { clearFailureCounts, endWhenOutOfAttempts, type FailedReview, handleFailure, reportFailure } from "./failedReview.ts";
-import { CLOSED_TITLE, needsReview } from "./needsReview.ts";
+import { needsReview } from "./needsReview.ts";
 import { type PlacedFinding, placeFindings } from "./placeFindings.ts";
 import { postReport } from "./postReport.ts";
 import { isSameSnapshot, readSnapshot } from "./pullRequestSnapshot.ts";
@@ -85,10 +86,8 @@ async function prepareCheck(services: ReviewServices, snapshot: PullRequestSnaps
     });
 }
 
-// It fails, because nothing was decided, and does not stay in progress for good.
-async function failClosedCheck(services: ReviewServices, checkId: number, pullRequestUrl: string): Promise<void> {
-    const failed = await services.gateway.completeCheck(checkId, "failure", { summary: "No review was posted.", title: CLOSED_TITLE }, pullRequestUrl);
-    logIfFailed(services.logger, failed, "fail the check of a closed pull request");
+async function endCheckOfClosed({ gateway, logger }: ReviewServices, checkId: number, pullRequestUrl: string): Promise<void> {
+    logIfFailed(logger, await failClosedCheck(gateway, checkId, pullRequestUrl), "fail the check of a closed pull request");
 }
 
 // An earlier review can have left its check waiting, and no poll lists a closed pull request.
@@ -98,7 +97,7 @@ async function endClosedReview(services: ReviewServices, snapshot: PullRequestSn
         return handleFailure(services, snapshot.pullRequest, null, latest.error);
     }
     if (latest.value !== null && !latest.value.isCompleted) {
-        await failClosedCheck(services, latest.value.id, snapshot.pullRequest.url);
+        await endCheckOfClosed(services, latest.value.id, snapshot.pullRequest.url);
     }
     return { kind: "closed" };
 }
@@ -110,7 +109,7 @@ async function publish(services: ReviewServices, snapshot: PullRequestSnapshot, 
         return handleFailure(services, snapshot.pullRequest, checkId, current.error);
     }
     if (!current.value.pullRequest.isOpen) {
-        await failClosedCheck(services, checkId, snapshot.pullRequest.url);
+        await endCheckOfClosed(services, checkId, snapshot.pullRequest.url);
         return { kind: "closed" };
     }
     if (!isSameSnapshot(snapshot, current.value)) {
@@ -143,9 +142,12 @@ async function endBeforeStart(request: ReviewRequest, services: ReviewServices, 
     if (ended !== null) {
         return ended;
     }
-    // While GitHub does not give CI's result, no attempt counts: the review did not start.
+    // Until CI has finished, no attempt counts: the review did not start.
     const pipelineState = await services.gateway.readPipelineState(snapshot.pullRequest.headCommitId);
-    return pipelineState.isOk ? null : reportFailure(services.logger, pipelineState.error);
+    if (!pipelineState.isOk) {
+        return reportFailure(services.logger, pipelineState.error);
+    }
+    return pipelineState.value === "pending" ? { kind: "waiting-for-ci" } : null;
 }
 
 // The list is read before publish asks whether the pull request moved, so its lines belong to the
@@ -250,8 +252,9 @@ async function attemptReview(request: ReviewRequest, services: ReviewServices): 
  * pull request that is closed by then ends it. One that is closed already gets no new check, and
  * a check that an earlier review left unfinished on its head commit fails. A dry run reviews a
  * closed pull request too. An error, timeout, overload or plan limit never passes the check. After
- * three failed attempts, exceptions included, or twelve overloads at a head commit, a review says
- * that it could not finish, and polls stop there. An exception goes on to the caller. A start that
+ * three failed attempts, exceptions included, or twelve overloads at a head commit, the check fails
+ * and polls stop there. A review says so, unless the pull request is closed or the commit has an
+ * approval as its newest review. An exception goes on to the caller. A start that
  * needs no review takes no lock. Every other one holds the lock of its own head commit, and writes
  * nothing when it cannot take it. No later start replaces an accepted check or repeats a finished
  * review.

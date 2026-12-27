@@ -47,9 +47,9 @@ The reviewer never uses the `neutral` or `skipped` results, because GitHub count
 
 ### Failures
 
-- An error or a timeout keeps the check in progress, and the next poll tries again. After the third failed attempt at the same head commit, the reviewer posts a review that comments, "the review could not finish", and fails the check. So does the first one when `state.json` cannot be changed, because it cannot be counted. If that review cannot be posted, the next poll tries again without starting Claude. A later poll does not start Claude for this commit again, also when the target branch moves. A new commit or `review` by hand does. When the failure could not be counted, polls know no limit, so the next one starts Claude again after a moved target branch or when that review could not be posted.
-- An attempt counts once the result of `ci / passed` could be read. Until then the check stays in progress and every poll tries again.
-- A review and its threads are sent to GitHub in one request, and only once. When the answer is lost, the reviewer reads the reviews of that commit and sends the same review again only when it did not arrive, at most 3 times in all. When those reviews cannot be read, or the check cannot be completed after the review arrived, the attempt has failed and the next poll reviews the commit again.
+- An error or a timeout keeps the check in progress, and the next poll tries again. After the third failed attempt at the same head commit, the reviewer posts a review that comments, "the review could not finish", and fails the check. So does the first one when `state.json` cannot be changed, because it cannot be counted. When the newest review of the commit is an approval, or the pull request was closed meanwhile, the reviewer posts nothing and only fails the check. If the review has to be posted and cannot be, the next poll tries again without starting Claude. A later poll does not start Claude for this commit again, also when the target branch moves. A new commit or `review` by hand does. When the failure could not be counted, polls know no limit, so the next one starts Claude again after a moved target branch or when that review could not be posted.
+- An attempt counts once `ci / passed` has finished. Until then the check stays in progress and every poll tries again.
+- A review and its threads are sent to GitHub in one request, and only once. When the answer is lost, the reviewer waits a few seconds, reads the reviews of that commit and sends the same review again only when it is not there, at most 3 times in all. A first try that arrives still later leaves two reviews. When those reviews cannot be read, or the check cannot be completed after the review arrived, the attempt has failed and the next poll reviews the commit again.
 - A review that ends in an exception does not stop the others. The poll leaves that pull request out until it gets a new head commit, and `status` names it. At its end the poll exits with a failure, and the next one takes the pull request again. An exception counts as a failed attempt too, so after the third one polls no longer start Claude for that head commit.
 - An exception while a round lists pull requests, reads the state or is recorded does not stop the running reviews either. That round starts nothing more, the next one tries again, and the poll exits with a failure at its end.
 - A job folder that cannot be deleted is logged. A finished review still counts, and an error that came first stays the reason.
@@ -72,7 +72,7 @@ The main comment has these parts, in this order. A part with nothing to say is l
 4. "Could not be checked:" with a line for each part that was not judged.
 5. "Reviewed locally by Claude."
 
-When Claude read nothing, because `ci / passed` failed or an exemption applies, only the heading and the reason stand there. A review that could not finish has only the heading, that nothing was decided, and how to try again. The commits, the time and the tokens are not in the review: a poll writes them to `poll.log`, and a `review` by hand to the terminal.
+When Claude read nothing, because `ci / passed` failed or an exemption applies, only the heading and the reason stand there. A review that could not finish has only the heading, that it ended without a decision, and how to try again. The commits, the time and the tokens are not in the review: a poll writes them to `poll.log`, and a `review` by hand to the terminal.
 
 Each finding names its severity and category, the problem, the Dev Bible rule when one is broken, and the smallest fix. `services/review/findingText.ts` writes that text. Every finding becomes a comment on a line of GitHub's diff, which opens a thread, the worst first and without a limit on their number. `services/review/placeFindings.ts` picks the first of these lines that exists:
 
@@ -80,7 +80,7 @@ Each finding names its severity and category, the problem, the Dev Bible rule wh
 2. The nearest line of the same file that the diff shows. The thread starts with "About line 12 of this file.", or with "About this file." when the finding has no line.
 3. The first line that the diff shows in the whole change. The thread starts with the finding's file and line, or with "About the whole change."
 
-The main comment lists the findings, the worst first, in two cases only: the diff shows no line at all, for example when a change only renames files, or GitHub refuses the threads with a 422. After such a refusal the review is posted once more without them, unless an earlier try of it arrived after all. No other failure, such as a timeout, leads to that second form.
+The main comment lists the findings, the worst first, in two cases only: the diff shows no line at all, for example when a change only renames files, or GitHub refuses the threads with a 422. After such a refusal the review is posted once more without them, unless an earlier try of it arrived after all or that cannot be told. No other failure, such as a timeout, leads to that second form.
 
 The check's summary, and what `review` prints in the terminal, list every finding, up to GitHub's size limit. Anything that looks like a secret is masked before posting.
 
@@ -90,6 +90,8 @@ The rulesets block a merge while any thread is open, also that of a suggestion. 
 
 - Fix each finding, or answer why not. The answer stands in the thread and once more in a comment on the pull request that names the finding, because the reviewer reads those comments. Then resolve the thread.
 - Push, or run `review` by hand, only when every finding of the last review is fixed or answered. Otherwise the next review opens a second thread for the same finding.
+
+A merge into the target branch also starts a new review of every other open pull request into it, and that review opens the threads of unanswered findings again. This ends with step 15 of `.plans/0017-reviewer-comment-format.md` or step 4 of `.plans/0017-review-without-check.md`, whichever comes first.
 
 ## What it runs, and what it never runs
 

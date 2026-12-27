@@ -102,7 +102,7 @@ export class GitHubApiClient {
                 return outcome.result;
             }
             if (attempt < attemptLimit) {
-                await this.#options.sleep(this.#options.retryDelayMilliseconds * 2 ** (attempt - 1));
+                await this.waitBeforeRetry(attempt);
             }
         }
         return outcome.result;
@@ -131,6 +131,14 @@ export class GitHubApiClient {
             return fail("invalid-output", `${describe(request)} has more than ${PAGE_LIMIT} pages`);
         }
         return succeed(elements);
+    }
+
+    /**
+     * Waits before a call is made again. The wait doubles with each attempt.
+     * @param attempt The number of the attempt that failed, from 1.
+     */
+    waitBeforeRetry(attempt: number): Promise<void> {
+        return this.#options.sleep(this.#options.retryDelayMilliseconds * 2 ** (attempt - 1));
     }
 
     #nextPath(linkHeader: string | null): string | null {
