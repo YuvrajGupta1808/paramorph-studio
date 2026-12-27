@@ -110,7 +110,7 @@ export class GitHubApiClient {
     /**
      * Reads every page of a list endpoint, up to a fixed page limit.
      * @param request A GET request for the first page.
-     * @returns Every element of every page, or a failure: the first one, or pages left past the limit.
+     * @returns Every element of every page, or a failure: the first one, a next page on another host, or pages left past the limit.
      */
     requestAllPages(request: ApiRequest): Promise<Result<unknown[]>> {
         return readAllPages(async (nextPath) => {
@@ -119,7 +119,11 @@ export class GitHubApiClient {
                 return response;
             }
             const { body, linkHeader } = response.value;
-            return Array.isArray(body) ? succeed({ elements: body, nextPage: this.#nextPath(linkHeader) }) : fail("invalid-output", `${describe(request)} did not return a list`);
+            if (!Array.isArray(body)) {
+                return fail("invalid-output", `${describe(request)} did not return a list`);
+            }
+            const nextPage = this.#nextPath(linkHeader);
+            return nextPage.isOk ? succeed({ elements: body, nextPage: nextPage.value }) : nextPage;
         }, describe(request));
     }
 
@@ -131,12 +135,15 @@ export class GitHubApiClient {
         return this.#options.sleep(this.#options.retryDelayMilliseconds * 2 ** (attempt - 1));
     }
 
-    #nextPath(linkHeader: string | null): string | null {
+    // Null only when there is no next page. The token goes with every request, so it never follows a link to another host.
+    #nextPath(linkHeader: string | null): Result<string | null> {
         const next = linkHeader?.match(NEXT_LINK_PATTERN)?.[1];
-        if (next === undefined || !next.startsWith(this.#options.baseUrl)) {
-            return null;
+        if (next === undefined) {
+            return succeed(null);
         }
-        return next.slice(this.#options.baseUrl.length);
+        const { baseUrl } = this.#options;
+        // With the slash, because a longer host name can start with the same letters.
+        return next.startsWith(`${baseUrl}/`) ? succeed(next.slice(baseUrl.length)) : fail("invalid-output", "GitHub's link to the next page points to another host");
     }
 
     async #attempt(request: ApiRequest): Promise<AttemptOutcome> {
