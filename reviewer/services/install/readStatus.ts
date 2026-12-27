@@ -23,13 +23,13 @@ function describeState(state: Result<ReviewerState>, now: Date): string[] {
     }
     const { value } = state;
     const failureKeys = Object.keys(value.attempts);
-    const overloadCount = failureKeys.filter(isOverloadKey).length;
+    const overloadedCommitCount = failureKeys.filter(isOverloadKey).length;
     return [
         `Paused: ${value.paused ? "yes" : "no"}`,
         `Last poll: ${value.lastPollFinishedAt ?? "never"}${value.lastPollSummary === null ? "" : ` (${value.lastPollSummary})`}`,
         `Waiting for Claude until: ${isWaitInForce(value.limitedUntil, now) ? value.limitedUntil : "not waiting"}`,
-        `Reviews with failed attempts: ${failureKeys.length - overloadCount}`,
-        `Head commits with overloads: ${overloadCount}`,
+        `Reviews with failed attempts: ${failureKeys.length - overloadedCommitCount}`,
+        `Head commits with overloads: ${overloadedCommitCount}`,
     ];
 }
 
