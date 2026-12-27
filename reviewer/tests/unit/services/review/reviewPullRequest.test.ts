@@ -16,12 +16,14 @@ import {
     aFinding,
     aPullRequest,
     aPullRequestFile,
+    aRepository,
     BASE_COMMIT,
     HEAD_COMMIT,
     MERGE_BASE_COMMIT,
     NEW_BASE_COMMIT,
     NEW_HEAD_COMMIT,
 } from "../../../fakes/builders.ts";
+import { FakeGateway } from "../../../fakes/fakeGateway.ts";
 import { aRecordingLock, aReviewWorld, aStateStore, createLocks, FakeClaude, type FakeReviewWorld, takeAnyLock } from "../../../fakes/fakeServices.ts";
 
 const COULD_NOT_FINISH = /^## Paramorph Code Reviewer: the review could not finish\n\nThis review ended without a decision/;
@@ -33,8 +35,8 @@ async function failForLockedState() {
     return fail("unavailable", "the state is locked");
 }
 
-function worldWith(pipelineState: PipelineState = "passed"): FakeReviewWorld {
-    const world = aReviewWorld();
+function worldWith(pipelineState: PipelineState = "passed", gateway: FakeGateway = new FakeGateway()): FakeReviewWorld {
+    const world = aReviewWorld(gateway);
     world.gateway.pullRequests.set(PULL_REQUEST_NUMBER, aPullRequest());
     world.gateway.branchHeads.set("develop", BASE_COMMIT);
     world.gateway.branchHeads.set("main", BASE_COMMIT);
@@ -64,6 +66,21 @@ function changeDuringReview(world: FakeReviewWorld, changes: Parameters<typeof a
 function useClaude(world: FakeReviewWorld, claude: FakeClaude): void {
     world.claude = claude;
     world.services.claude = claude;
+}
+
+for (const [description, repositoryName, path, expected] of [
+    ["an ordinary small change", "paramorph-core", "src/volume.ts", "xhigh"],
+    ["a small change to a sign-in file", "paramorph-core", "src/login.ts", "max"],
+    ["a small change in the repo for sign-in", "paramorph-identity", "src/volume.ts", "max"],
+] as const) {
+    test(`Claude reviews ${description} at ${expected} effort`, async () => {
+        const world = worldWith("passed", new FakeGateway(aRepository({ name: repositoryName })));
+        world.workspaces.changeSet = aChangeSet({ changedFiles: [aChangedFile({ path })] });
+
+        await review(world, true);
+
+        assert.deepEqual(world.claude.efforts, [expected]);
+    });
 }
 
 for (const [description, change, isDryRun, expectedOutcome] of [
@@ -579,10 +596,10 @@ test("every log line about a review names its pull request", async () => {
 
     assert.deepEqual(world.logger.lines, [
         "info paramorph-core#12: review started",
-        "info paramorph-core#12: looked at head aaaaaaa, target develop at bbbbbbb: Claude took 90 s, 8 turns, 40000 input and 3000 output tokens",
+        "info paramorph-core#12: looked at head aaaaaaa, target develop at bbbbbbb: Claude took 90 s at xhigh effort, 8 turns, 40000 input and 3000 output tokens",
         "info paramorph-core#12: changed during the review",
         "info paramorph-core#12: review started",
-        "info paramorph-core#12: looked at head ddddddd, target develop at bbbbbbb: Claude took 90 s, 8 turns, 40000 input and 3000 output tokens",
+        "info paramorph-core#12: looked at head ddddddd, target develop at bbbbbbb: Claude took 90 s at xhigh effort, 8 turns, 40000 input and 3000 output tokens",
         "error paramorph-core#12: review failed: unavailable: GitHub is down",
         "info paramorph-core#12: failed attempts at this commit: 1, limit 3",
     ]);

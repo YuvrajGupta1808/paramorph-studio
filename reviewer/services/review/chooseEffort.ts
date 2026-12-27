@@ -1,0 +1,74 @@
+import type { ChangeSet } from "../../models/changeSet.ts";
+import type { RepositoryIdentity } from "../../models/repositoryIdentity.ts";
+import type { ReviewEffort } from "../../models/reviewEffort.ts";
+import { isProtectedPath } from "./protectedPaths.ts";
+
+// Sign-in and accounts, and the cloud setup.
+const IMPORTANT_REPOSITORY_NAMES: readonly string[] = ["paramorph-identity", "paramorph-infra"];
+// Set by the owner. 15 of the first 64 merged pull requests were this large.
+const LARGE_CHANGE_LINES = 500;
+// What reviews and merges follow, besides the protected files. In lower case, like every path below.
+const RULE_FILES: readonly string[] = [
+    "claude.md",
+    "reviewer/services/install/claudedenyrules.ts",
+    "reviewer/services/review/chooseeffort.ts",
+    "standards/dev-bible.md",
+    "standards/scripts/configure-github.sh",
+];
+const RULE_FOLDERS: readonly string[] = ["reviewer/services/claude/", "reviewer/services/workspace/", "standards/github-settings/"];
+// Cut short where a word has several endings, such as delete and deletion. A false match costs only time.
+const SECURITY_WORDS: readonly string[] = [
+    "auth",
+    "cookie",
+    "credential",
+    "crypt",
+    "csrf",
+    "forgery",
+    "jwt",
+    "keychain",
+    "login",
+    "password",
+    "permission",
+    "secret",
+    "secur",
+    "session",
+    "sign-in",
+    "signin",
+    "token",
+    "upload",
+];
+const STORED_DATA_PATH_PATTERN = /(^|\/)repositories\/|repository\.cs$|\.sql$/;
+const STORED_DATA_WORDS: readonly string[] = ["backup", "delet", "migrat", "save", "serializ", "storage"];
+// Statements that delete stored data. Between two words only spaces may stand: with .* there, one long
+// line could stop every review of the poll for minutes, because they share this process.
+const DATA_DELETION_PATTERN =
+    /\bDELETE\s+FROM\b|\bDROP\s+(COLUMN|DATABASE|SCHEMA|TABLE)\b|\bTRUNCATE\s+TABLE\b|\b(Directory|File)\.Delete\(|\.(deleteDatabase|deleteObjectStore|removeItem)\(/i;
+
+function isImportantPath(path: string): boolean {
+    const lowerPath = path.toLowerCase();
+    return (
+        isProtectedPath(path) ||
+        RULE_FILES.includes(lowerPath) ||
+        RULE_FOLDERS.some((folder) => lowerPath.startsWith(folder)) ||
+        [...SECURITY_WORDS, ...STORED_DATA_WORDS].some((word) => lowerPath.includes(word)) ||
+        STORED_DATA_PATH_PATTERN.test(lowerPath)
+    );
+}
+
+// The lines around a change count too: a changed WHERE can stand under an unchanged DELETE FROM.
+function isImportantChange({ changedFiles, diff }: ChangeSet, repository: RepositoryIdentity): boolean {
+    return IMPORTANT_REPOSITORY_NAMES.includes(repository.name) || changedFiles.some(({ path }) => isImportantPath(path)) || DATA_DELETION_PATTERN.test(diff);
+}
+
+/**
+ * Chooses how hard Claude thinks about a change. Only git's view of the change and the repo count, never a text
+ * of the pull request, because its author could lower the effort with that.
+ * @param changeSet The change, as git counts it.
+ * @param repository The repo it is made in.
+ * @returns "max" for a change that is large, that did not fit the prompt, or that touches the rules of reviews and
+ * merges, sign-in, security or stored data, and "xhigh" for any other.
+ */
+export function chooseEffort(changeSet: ChangeSet, repository: RepositoryIdentity): ReviewEffort {
+    const isLarge = changeSet.changedLineCount >= LARGE_CHANGE_LINES || changeSet.isDiffTruncated;
+    return isLarge || isImportantChange(changeSet, repository) ? "max" : "xhigh";
+}

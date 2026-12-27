@@ -102,5 +102,5 @@ export function aFinding(overrides: Partial<Finding> = {}): Finding {
 
 /** @returns What one Claude review cost. */
 export function aUsage(): ClaudeUsage {
-    return { costUsd: 0.5, durationMilliseconds: 90_000, inputTokens: 40_000, outputTokens: 3_000, turnCount: 8 };
+    return { costUsd: 0.5, durationMilliseconds: 90_000, effort: "xhigh", inputTokens: 40_000, outputTokens: 3_000, turnCount: 8 };
 }

@@ -1,5 +1,6 @@
 import type { ClaudeUsage } from "../../models/claudeUsage.ts";
 import type { ReviewFindings } from "../../models/finding.ts";
+import type { ReviewEffort } from "../../models/reviewEffort.ts";
 import { type ErrorCategory, fail, type Result, succeed } from "../../utils/result.ts";
 import type { ProcessOutcome, ProcessRunner } from "../../utils/runProcess.ts";
 import { FINDINGS_JSON_SCHEMA, validateFindings } from "./findingsSchema.ts";
@@ -12,7 +13,7 @@ export interface ClaudeReview {
 
 /** Runs Claude on a prompt in a job's parent folder. Tests pass a fake. */
 export interface ClaudeReviewer {
-    review(prompt: string, parentDirectory: string, changedPaths: ReadonlySet<string>): Promise<Result<ClaudeReview>>;
+    review(prompt: string, parentDirectory: string, changedPaths: ReadonlySet<string>, effort: ReviewEffort): Promise<Result<ClaudeReview>>;
 }
 
 /** How Claude Code is run. */
@@ -25,13 +26,10 @@ export interface ClaudeCodeOptions {
 }
 
 /**
- * How long one Claude session may take. Dry runs at max effort took up to 21 seconds a turn. The
- * 60-turn limit at that pace is 21 minutes, so the timeout stops a run only after the turn limit
- * would have. The longest review of a real pull request took 801 seconds, measured under the old
- * limit of 15 minutes.
+ * How long one Claude session may take, at any effort. The longest review so far took 1,435 seconds,
+ * for 5,123 changed lines at max effort. This is about twice that, because a pull request has no size limit.
  */
-export const CLAUDE_TIMEOUT_MILLISECONDS = 25 * 60 * 1000;
-const EFFORT = "max";
+export const CLAUDE_TIMEOUT_MILLISECONDS = 50 * 60 * 1000;
 // An ending whose list of errors can name an overload or a plan limit.
 // Source: https://code.claude.com/docs/en/agent-sdk/typescript#sdkresultmessage
 const EXECUTION_ERROR_SUBTYPE = "error_during_execution";
@@ -66,9 +64,10 @@ const UNEXPLAINED_SUBTYPES: readonly string[] = [EXECUTION_ERROR_SUBTYPE, "succe
 /**
  * The arguments Claude Code runs with: read-only tools, no settings, MCP servers, hooks or
  * customisations, no saved session, and a structured answer.
+ * @param effort How hard Claude thinks.
  * @returns The arguments, prompt excluded: the prompt goes on standard input.
  */
-export function claudeArguments(): string[] {
+export function claudeArguments(effort: ReviewEffort): string[] {
     return [
         "-p",
         "--restricted",
@@ -86,7 +85,7 @@ export function claudeArguments(): string[] {
         "--model",
         MODEL,
         "--effort",
-        EFFORT,
+        effort,
         "--max-turns",
         String(TURN_LIMIT),
     ];
@@ -121,11 +120,12 @@ function sumModelUsage(modelUsage: unknown): { inputTokens: number; outputTokens
     return totals;
 }
 
-function readUsage(result: Record<string, unknown>): ClaudeUsage {
+function readUsage(result: Record<string, unknown>, effort: ReviewEffort): ClaudeUsage {
     const number = (value: unknown) => (typeof value === "number" ? value : 0);
     return {
         costUsd: number(result.total_cost_usd),
         durationMilliseconds: number(result.duration_ms),
+        effort,
         turnCount: number(result.num_turns),
         ...sumModelUsage(result.modelUsage),
     };
@@ -189,7 +189,7 @@ function readResult(standardOutput: string): Record<string, unknown> | null {
     }
 }
 
-function parseOutput(standardOutput: string, changedPaths: ReadonlySet<string>): ParsedOutput {
+function parseOutput(standardOutput: string, changedPaths: ReadonlySet<string>, effort: ReviewEffort): ParsedOutput {
     const result = readResult(standardOutput);
     if (result === null) {
         return { isCauseNamed: false, review: fail("invalid-output", "Claude Code printed no result that can be read") };
@@ -198,12 +198,12 @@ function parseOutput(standardOutput: string, changedPaths: ReadonlySet<string>):
         return parseFailedRun(result);
     }
     const findings = validateFindings(result.structured_output, changedPaths);
-    return { isCauseNamed: false, review: findings.isOk ? succeed({ findings: findings.value, usage: readUsage(result) }) : findings };
+    return { isCauseNamed: false, review: findings.isOk ? succeed({ findings: findings.value, usage: readUsage(result, effort) }) : findings };
 }
 
 // Standard error counts only when Claude Code exited with a failure and its answer does not say why.
-function readReview({ exitCode, standardError, standardOutput }: ProcessOutcome, changedPaths: ReadonlySet<string>): Result<ClaudeReview> {
-    const { isCauseNamed, review } = parseOutput(standardOutput, changedPaths);
+function readReview({ exitCode, standardError, standardOutput }: ProcessOutcome, changedPaths: ReadonlySet<string>, effort: ReviewEffort): Result<ClaudeReview> {
+    const { isCauseNamed, review } = parseOutput(standardOutput, changedPaths, effort);
     if (exitCode === 0 || isCauseNamed) {
         return review;
     }
@@ -232,12 +232,13 @@ export class ClaudeCodeReviewer implements ClaudeReviewer {
      * @param prompt The prompt, sent on standard input.
      * @param parentDirectory The folder that holds only the job folder. Claude runs here.
      * @param changedPaths Every path in the change.
+     * @param effort How hard Claude thinks. The usage names it.
      * @returns The findings and usage, or a failure: timeout, overloaded when Claude is at capacity or limits
      * requests for a moment, plan-limit for a usage limit, invalid-output for a bad answer, and unavailable for every other failed run.
      */
-    async review(prompt: string, parentDirectory: string, changedPaths: ReadonlySet<string>): Promise<Result<ClaudeReview>> {
+    async review(prompt: string, parentDirectory: string, changedPaths: ReadonlySet<string>, effort: ReviewEffort): Promise<Result<ClaudeReview>> {
         const outcome = await this.#options.runProcess({
-            arguments: claudeArguments(),
+            arguments: claudeArguments(effort),
             command: this.#options.claudePath,
             environment: claudeEnvironment(this.#options.parentEnvironment),
             input: prompt,
@@ -246,11 +247,11 @@ export class ClaudeCodeReviewer implements ClaudeReviewer {
             workingDirectory: parentDirectory,
         });
         if (outcome.isTimedOut) {
-            return fail("timeout", "Claude Code ran past its time limit");
+            return fail("timeout", `Claude Code ran past its time limit at ${effort} effort`);
         }
         if (outcome.spawnError !== null) {
             return fail("unavailable", "Claude Code could not start");
         }
-        return readReview(outcome, changedPaths);
+        return readReview(outcome, changedPaths, effort);
     }
 }

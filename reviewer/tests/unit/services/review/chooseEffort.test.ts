@@ -1,0 +1,139 @@
+import assert from "node:assert/strict";
+import { existsSync } from "node:fs";
+import { join } from "node:path";
+import { test } from "node:test";
+import type { ChangeSet } from "../../../../models/changeSet.ts";
+import { chooseEffort } from "../../../../services/review/chooseEffort.ts";
+import { aChangedFile, aChangeSet, aRepository } from "../../../fakes/builders.ts";
+
+const REPOSITORY_ROOT = join(import.meta.dirname, "..", "..", "..", "..", "..");
+const RULE_FILES = [
+    "CLAUDE.md",
+    "reviewer/services/install/claudeDenyRules.ts",
+    "reviewer/services/review/chooseEffort.ts",
+    "standards/dev-bible.md",
+    "standards/scripts/configure-github.sh",
+];
+const RULE_FOLDERS = ["reviewer/services/claude", "reviewer/services/workspace", "standards/github-settings"];
+
+function effortOf(changes: Partial<ChangeSet>, repositoryName = "paramorph-core") {
+    return chooseEffort(aChangeSet(changes), aRepository({ name: repositoryName }));
+}
+
+function effortOfPath(path: string) {
+    return effortOf({ changedFiles: [aChangedFile(), aChangedFile({ path })] });
+}
+
+function effortOfLine(line: string) {
+    return effortOf({ diff: `diff --git a/src/volume.cs b/src/volume.cs\n@@ -1,2 +1,2 @@\n${line}\n` });
+}
+
+for (const [description, additions, deletions, expected] of [
+    ["499 changed lines", 300, 199, "xhigh"],
+    ["500 changed lines", 300, 200, "max"],
+    ["no changed lines", 0, 0, "xhigh"],
+] as const) {
+    test(`a change with ${description} is reviewed at ${expected}`, () => {
+        assert.equal(effortOf({ changedFiles: [aChangedFile({ additions, deletions })] }), expected);
+    });
+}
+
+test("the lines of all files count together", () => {
+    const changedFiles = [aChangedFile({ additions: 250, deletions: 0 }), aChangedFile({ additions: 0, deletions: 250, path: "src/area.ts" })];
+
+    assert.equal(effortOf({ changedFiles }), "max");
+});
+
+test("a diff that was cut is reviewed at max", () => {
+    assert.equal(effortOf({ isDiffTruncated: true }), "max");
+});
+
+test("a small change to approval rules, workflows, merge rules, sign-in, security or stored data is reviewed at max, in any case", () => {
+    const paths = [
+        ...RULE_FILES,
+        ...RULE_FOLDERS.map((folder) => `${folder}/file`),
+        ".github/workflows/ci.yml",
+        "LICENSE",
+        "reviewer/services/review/decideReview.ts",
+        "src/AntiforgeryOptions.cs",
+        "src/Migrations/0002_AddParts.cs",
+        "src/Services/PartRepository.cs",
+        "src/api/signIn.ts",
+        "src/authorization.ts",
+        "src/backup.ts",
+        "src/cookies.ts",
+        "src/credentials.ts",
+        "src/csrf.ts",
+        "src/deletePart.ts",
+        "src/encryption.ts",
+        "src/jwt.ts",
+        "src/keychain.ts",
+        "src/login/form.ts",
+        "src/objectStorage.ts",
+        "src/passwordRules.ts",
+        "src/permissions.ts",
+        "src/repositories/parts.ts",
+        "src/saveDocument.ts",
+        "src/secrets.ts",
+        "src/security.ts",
+        "src/serializer.ts",
+        "src/sessions.ts",
+        "src/sign-in.ts",
+        "src/tokens.ts",
+        "src/uploadStepFile.ts",
+        "tables.sql",
+    ];
+
+    const others = [...paths, ...paths.map((path) => path.toLowerCase()), ...paths.map((path) => path.toUpperCase())].filter((path) => effortOfPath(path) !== "max");
+
+    assert.deepEqual(others, []);
+});
+
+test("each named file and folder exists, so a rename cannot drop one from the list unnoticed", () => {
+    assert.deepEqual([...RULE_FILES, ...RULE_FOLDERS].filter((path) => !existsSync(join(REPOSITORY_ROOT, path))), []);
+});
+
+test("a small change to other files is reviewed at xhigh, the reviewer's other code included", () => {
+    const paths = [
+        "README.md",
+        "docs/CLAUDE.md",
+        "package.json",
+        "reviewer/models/repositoryIdentity.ts",
+        "reviewer/services/review/pollRepositories.ts",
+        "reviewer/services/review/reviewReport.ts",
+        "src/repositoriesList.ts",
+        "standards/scripts/sync-standards.sh",
+        "tests/volume.test.ts",
+    ];
+
+    assert.deepEqual(paths.filter((path) => effortOfPath(path) !== "xhigh"), []);
+});
+
+test("every change to the repos for sign-in and the cloud setup is reviewed at max", () => {
+    const efforts = ["paramorph-identity", "paramorph-infra", "paramorph-server"].map((name) => effortOf({}, name));
+
+    assert.deepEqual(efforts, ["max", "max", "xhigh"]);
+});
+
+test("a small change that shows a deletion of stored data is reviewed at max, also when that line did not change", () => {
+    const lines = [
+        " DELETE FROM parts",
+        "+    await connection.execute(`delete from parts where id = $1`, [partId]);",
+        "+    database.deleteObjectStore(STORE_NAME);",
+        "+    localStorage.removeItem(PART_KEY);",
+        "+ALTER TABLE parts DROP COLUMN name;",
+        "+DROP TABLE parts;",
+        "+Directory.Delete(folder, true);",
+        "+File.Delete(path);",
+        "+TRUNCATE  TABLE parts;",
+        "+indexedDB.deleteDatabase(name);",
+    ];
+
+    assert.deepEqual(lines.filter((line) => effortOfLine(line) !== "max"), []);
+});
+
+test("words that only look like a deletion of stored data do not raise the effort", () => {
+    const lines = ["+canvas.on(\"drop\", placePart);", "+// Drop the table name.", "+await rm(temporaryDirectory);", "+const shortName = truncate(name);", "+undelete from the list"];
+
+    assert.deepEqual(lines.filter((line) => effortOfLine(line) !== "xhigh"), []);
+});
