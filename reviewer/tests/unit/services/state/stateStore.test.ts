@@ -182,7 +182,7 @@ test("a saved wait whose date cannot be read is replaced by the next one", async
     });
 });
 
-test("a wait for the plan limit is read back", async () => {
+test("a wait for Claude is read back", async () => {
     await withStore(async (store) => {
         await store.backOffUntil(new Date("2026-12-25T12:30:00Z"));
 

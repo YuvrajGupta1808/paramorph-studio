@@ -174,7 +174,7 @@ function readReview({ exitCode, standardError, standardOutput }: ProcessOutcome,
     }
     const category = categoryOf(standardError, null);
     if (category !== "unavailable") {
-        return fail(category, category === "overloaded" ? "Claude Code reported a short limit on requests" : "Claude Code reported a usage limit");
+        return fail(category, category === "overloaded" ? "Claude Code reported an overload or a short limit on requests" : "Claude Code reported a usage limit");
     }
     return review.isOk ? fail("unavailable", `Claude Code printed an answer but exited with ${String(exitCode)}`) : review;
 }
