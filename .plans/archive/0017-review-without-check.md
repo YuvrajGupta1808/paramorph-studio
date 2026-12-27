@@ -1,9 +1,9 @@
 # Paramorph Code Reviewer, plan 1: a reviewer, not a CI check
 
 - Issue: #17 (the reviewer's issue, still open; this work has none of its own)
-- Status: Active
+- Status: Done
 - Started: 2026-12-26
-- Next: plan 2, [the comment format](0017-reviewer-comment-format.md)
+- Next: plan 2, [the comment format](../0017-reviewer-comment-format.md)
 
 ## Goal
 
@@ -30,7 +30,7 @@ So the merge script checks the approval, not GitHub. GitHub could check it only 
 
 - Pull request 26, the short protected list. Without it almost every change in this repo waits for the owner, and nearly nothing gets approved.
 - Pull request 36, which names the pull request in every log line. Merged.
-- Some of plan 2's steps before this plan's step 4. The start of "Steps" in [plan 2](0017-reviewer-comment-format.md) says which and why.
+- Some of plan 2's steps before this plan's step 4. The start of "Steps" in [plan 2](../0017-reviewer-comment-format.md) says which and why.
 - The rest of the parallel reviews before this plan's step 4: up to 12 reviews at once, together with the question before the lock, as one pull request. The owner asked for it early on 2026-12-26, so that reviews never become the bottleneck. The 12 is a constant and not a setting, because one Mac runs the reviewer.
 - Pull request 39, which tries a review again when Claude is overloaded. An overload does not count as a failed attempt. It has its own count for each head commit, with a limit of 12, so an overload that never ends does not start reviews for ever.
 
@@ -140,16 +140,22 @@ It is built beside step 1 and merged after it, because the merge script needs an
 - [x] 3. `fix(reviewer): post a review once and give up after three attempts` (about 350). "Posting once, and giving up", with exceptions counted as failed attempts, still beside the check.
 - [x] 4. `feat(reviewer)!: review without a check` (probably over 600, most of it removed lines and tests).
   - `needsReview`, `reviewPullRequest` and `accept` use reviews only, with one lock for each pull request. A failed or running CI posts nothing, so that branch leaves `decideReview.ts`.
-  - That a moved target branch starts no new review comes earlier, as plan 2's step 15.
+  - A finished review stands when the target branch moves. Plan 2 calls that its step 15.
   - The check's functions and `checkMarker.ts` go. What reads `ci / passed` stays. The token and the form for a new App ask for `checks: read`.
   - `dryRuns.ts` and `reviewCommand.ts` print the decision without a check's result.
-  - Two reasons in `decideReview.ts` that no review shows any more go, with their test assertions: "Critical findings and warnings request changes." and "No critical findings and no warnings, and nothing needs the owner."
+  - What only the check showed goes from `decideReview.ts`, with its test assertions: the check's title, and two reasons that no review shows any more, "Critical findings and warnings request changes." and "No critical findings and no warnings, and nothing needs the owner."
   - The new name in `acceptPullRequest.ts`, and the README's text on the check.
-- [x] 5. Since 2026-12-27 plan 2's step 5 brings the new name to everything else in `reviewer/`, and it comes before step 3, as plan 2's step 8 does. Step 4 also moves this plan to the archive.
+- [x] 5. Since 2026-12-27 plan 2's step 5 brings the new name to everything else in `reviewer/`, and it comes before step 3. Step 4 also moves this plan to the archive.
 
 ### Phase 4: rollout on the owner's Mac
 
-After step 4, install `develop` as [Update the installed copy](../reviewer/README.md#update-the-installed-copy) in the README describes, and watch the first poll. Then merge `develop` into each open pull request once. The new commit has no old check, and gets its review.
+After step 4, install `develop` as [Update the installed copy](../../reviewer/README.md#update-the-installed-copy) in the README describes, and watch the first poll. It reviews only head commits without a review by the App, so the open pull requests that have one are not reviewed again.
+
+GitHub cannot delete a check, and the new version cannot finish an old one, because it may only read checks. So:
+
+- Install when no open pull request has an unfinished check of the reviewer. Such a check would look as if a review still ran.
+- A finished check stays on its commit, and leaves the pull request with the next push.
+- The version from before also requested changes when `ci / passed` failed. If CI then turns green on the same commit, that review still counts as its review. Run `review` by hand there.
 
 To go back, install the version from before.
 
@@ -179,6 +185,8 @@ On GitHub: a pull request whose CI passed shows green checks only, and the bot's
 ## Decisions
 
 - The owner decided on 2026-12-26 that the bot is a reviewer and not part of CI, and that its approval is what lets a change go forward. This replaces the planned name `ci / code review` for the check.
+- The owner asked on 2026-12-27 that the reviewer leaves the list of checks as soon as possible. So steps 3 and 4 come before plan 2's step 8.
+- An approval by an exemption stands when the target branch moves, like every other review. Checking it again would need a mark that says which reviews were exemptions.
 - The bot reviews each commit once: again only after a new push, or when somebody asks with `review`. The owner decided that on 2026-12-26. Before, every merge into `develop` made it review all other open pull requests again, although their code was the same: one commit of pull request 19 was reviewed four times. What is lost: a change is not read again against what was merged after its review.
 - A change to the merge script always waits for the owner, because the script is the only place that checks the approval. The owner decided that on 2026-12-26.
 - The wait for a green CI (`reviewPullRequest.ts`) and the list of reviewed branches (`reviewedBranches.ts`) are not protected files. The owner wants the list of protected files short. GitHub requires `ci / passed` for every merge into `develop` or `main`, and `merge-approved.sh` itself stops while a CI run is unfinished and for any other target branch.

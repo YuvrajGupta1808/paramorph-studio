@@ -3,7 +3,7 @@
 - Issue: #17 (the reviewer's issue, still open; this work has none of its own)
 - Status: Active
 - Started: 2026-12-25
-- Before this: plan 1, [a reviewer, not a CI check](0017-review-without-check.md)
+- Before this: plan 1, [a reviewer, not a CI check](archive/0017-review-without-check.md)
 
 ## Goal
 
@@ -133,7 +133,7 @@ GitHub answers a comment on a line outside its diff with a 422 ([example](https:
 2. If GitHub refuses it with a 422, the reviewer posts the review once more with every finding in the main comment and none inline.
 3. If that also fails, the existing failure path runs: nothing is approved and the next poll tries again.
 
-A lost answer is not a refusal. From step 3 of [plan 1](0017-review-without-check.md) on, "Posting once, and giving up" covers it. Until then the client sends the request again after a timeout or a server error, as it does today. If GitHub had stored the first one, the review and its threads appear twice. That needs a lost answer at the moment of posting, so the owner does not have to wait for step 3 to see the threads.
+A lost answer is not a refusal. "Posting once, and giving up" in [plan 1](archive/0017-review-without-check.md) covers it, so no comment appears twice.
 
 ### Threads and what holds a merge
 
@@ -180,8 +180,9 @@ Everything the author writes stays fenced and labelled as data.
 Each step is one pull request into `develop`. Sizes are estimates of changed lines, tests included. Each step updates `reviewer/README.md`. After every step the reviewer still works if `setup` installs `develop` at that moment. The numbers are names, not the order. The order, after the owner asked on 2026-12-26 to see reviews in this format first:
 
 1. Steps 3, 4 and 6 run beside plan 1, one after another. They are merged before plan 1's step 4, because all of them change `decideReview.ts`, `reviewReport.ts` or `reviewPullRequest.ts` too.
-2. Steps 5 and 8 come next, ahead of plan 1's steps 3 and 4, because the owner asked on 2026-12-27 to see the name, the short last line and the threads first. After step 8 the owner sees the whole format. Step 15 runs beside step 8.
-3. Then steps 7, 9, 10, 11 and 12, one after another.
+2. Step 5 comes next, then plan 1's steps 3 and 4, because the owner asked on 2026-12-27 that the reviewer leaves the list of checks as soon as possible. Plan 1's step 4 brings step 15 with it.
+3. Then step 8. After it the owner sees the whole format.
+4. Then steps 7, 9, 10, 11 and 12, one after another.
 
 Steps 3, 7 and 10 may change protected files, such as `decideReview.ts` and `assessChange.ts`, and then wait for the owner.
 
@@ -202,7 +203,7 @@ Steps 3, 7 and 10 may change protected files, such as `decideReview.ts` and `ass
 - [x] 6. `feat(reviewer): work out which lines a comment can sit on` (about 330). `patch` in `PullRequestFile`, `commentableLines.ts` and `placeFindings.ts`. The main comment groups findings by it. Nothing is inline yet.
 - [ ] 7. `feat(reviewer): limit later suggestions to changed lines` (about 250). From the second review of a pull request on, a suggestion counts only on a line that was added both between the last reviewed commit and the head, and in the pull request's own diff. That holds after a push, a merge of the target branch and a force-push. The last reviewed commit is that of the App's newest review that shows counts, so not "could not finish", an exemption or an accept. The old commit is fetched on its own, because one unknown commit fails a whole fetch. If it is gone, nothing is dropped. Critical findings and warnings are always reported.
 - [ ] 8. `feat(reviewer): post each finding on its line` (about 350). Every finding as a thread, and the fallback.
-- [ ] 15. `fix(reviewer): review each commit once` (about 200). A finished review stands when only the tip of the target branch moved, so a merge into `develop` does not open the threads of the other pull requests a second time. It is taken out of plan 1's step 4.
+- [x] 15. Review each commit once. A finished review stands when only the tip of the target branch moved, so a merge into `develop` does not open the threads of the other pull requests a second time. Done with plan 1's step 4.
 
 ### Phase 3: answers in the threads
 
@@ -220,7 +221,7 @@ Dry runs use the owner's Claude login and take minutes a case (`reviewer/README.
 
 ### Rollout
 
-After step 5, after steps 8 and 15 together, and after steps 7, 10, 11 and 12, in that order and while no review is running, install the new version as plan 1 describes, without its last part: open pull requests do not get `develop` merged into them. No GitHub setting changes.
+After steps 5, 8, 7, 10, 11 and 12, in that order and while no review is running, install the new version as [Update the installed copy](../reviewer/README.md#update-the-installed-copy) in the README describes. Plan 1's step 4 has its own rollout. No GitHub setting changes.
 
 Between steps 8 and 10 the reviewer posts threads but cannot read the replies in them. Until step 10 is installed, two rules hold. Step 8 writes them into the README, and step 10 takes them out. The summary does not repeat them, because the owner wants it small. The cost: an agent in another repo that knows only the Dev Bible answers in the thread alone, so until step 10 a finding it rejected can come back in the next review.
 
@@ -260,7 +261,6 @@ After step 8 is installed, this work's next pull request shows the counts in one
 - A broken Dev Bible rule is at least a warning: the change is not correct by the repo's own standard.
 - A repeated finding whose thread is still open gets no second thread. It still counts.
 - The owner asked on 2026-12-26 for "one small summary comment". Empty parts are left out. The last line is "Reviewed locally by Claude." and nothing more, as the owner asked on 2026-12-27.
-- Plan 1 removes the check. Until then it has the new name too.
 - From the second review on, suggestions are limited to lines changed since the last one. The owner agreed on 2026-12-26, because every round found new suggestions and every fix is a new commit with a new review: each of the first 14 reviews of pull request 24 listed between 3 and 9 findings, and a round takes about ten minutes.
 
 ### After the plan check on 2026-12-25
