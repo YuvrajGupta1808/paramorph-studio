@@ -7,7 +7,7 @@ import { readStatus } from "../../../../services/install/readStatus.ts";
 import { attemptKeyOf, overloadKeyOf } from "../../../../services/review/failureKeys.ts";
 import { succeed } from "../../../../utils/result.ts";
 import { reviewerPathsFor } from "../../../../utils/reviewerPaths.ts";
-import { aProcessOutcome, aPullRequest, aRepository, BASE_COMMIT, NEW_HEAD_COMMIT } from "../../../fakes/builders.ts";
+import { aProcessOutcome, aPullRequest, aRepository, BASE_COMMIT, IDLE_STATE, NEW_HEAD_COMMIT } from "../../../fakes/builders.ts";
 import { fixedClock } from "../../../fakes/fakeServices.ts";
 
 const NEW_SNAPSHOT = { baseCommitId: BASE_COMMIT, pullRequest: aPullRequest({ headCommitId: NEW_HEAD_COMMIT }) };
@@ -21,7 +21,7 @@ function readStatusLines(changes: Partial<ReviewerState>): Promise<string[]> {
         clock: fixedClock,
         keyStore: new AppKeyStore(runProcess, {}),
         launchAgent: new LaunchAgentControl(runProcess, 0),
-        loadState: async () => succeed({ attempts: {}, lastPollFinishedAt: null, lastPollSummary: null, limitedUntil: null, paused: false, ...changes }),
+        loadState: async () => succeed({ ...IDLE_STATE, ...changes }),
         paths: reviewerPathsFor("/nonexistent/ada"),
     });
 }

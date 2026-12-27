@@ -8,6 +8,7 @@ import { logUntakenLock } from "../../utils/fileLock.ts";
 import { type Logger, logIfFailed, withName } from "../../utils/logger.ts";
 import { fail, type Result, succeed } from "../../utils/result.ts";
 import { isWaitInForce } from "../state/isWaitInForce.ts";
+import { ExceptionLog } from "./exceptionLog.ts";
 import { needsReview } from "./needsReview.ts";
 import { type PooledPullRequest, type PooledReview, ReviewPool, ROUND_INTERVAL_MILLISECONDS } from "./reviewPool.ts";
 import { type CommitLocker, type ReviewOutcome, reviewPullRequest, type ReviewServices } from "./reviewPullRequest.ts";
@@ -120,12 +121,13 @@ function allowsReviews(stopReason: Result<string | null>): boolean {
 }
 
 // Returns why it stopped early, or null, or a failure when the state cannot be read. Then it starts nothing more.
-async function startReviews(services: PollServices, pool: ReviewPool): Promise<Result<string | null>> {
+async function startReviews(services: PollServices, pool: ReviewPool<Candidate>): Promise<Result<string | null>> {
     let stopReason = await readStopReason(services);
     if (!allowsReviews(stopReason)) {
         return stopReason;
     }
-    for (const candidate of pool.selectStartable(await listCandidates(services))) {
+    pool.replaceCandidates(await listCandidates(services));
+    for (const candidate of pool.selectStartable()) {
         // A review that runs can reach a limit of Claude's, and the owner can pause, at any moment.
         stopReason = await readStopReason(services);
         if (!allowsReviews(stopReason)) {
@@ -140,16 +142,16 @@ async function startReviews(services: PollServices, pool: ReviewPool): Promise<R
 }
 
 // An exception here is a bug, and it must not end the reviews that run.
-async function tryStartReviews(services: PollServices, pool: ReviewPool): Promise<Result<string | null>> {
+async function tryStartReviews(services: PollServices, pool: ReviewPool<Candidate>, exceptionLog: ExceptionLog): Promise<Result<string | null>> {
     try {
         return await startReviews(services, pool);
     } catch (error) {
-        pool.recordException("the start of reviews", error);
+        exceptionLog.record("the start of reviews", error);
         return fail("unavailable", "an exception, see the log");
     }
 }
 
-function describeRound(stopReason: Result<string | null>, { leftOutNames, runningCount }: ReviewPool): string {
+function describeRound(stopReason: Result<string | null>, { leftOutNames, runningCount }: ReviewPool<Candidate>): string {
     const reason = stopReason.isOk ? stopReason.value : stopReason.error.message;
     const workPhrase = reason === null ? "polled every repo" : `started nothing more: ${reason}`;
     const leftOutPhrase = leftOutNames.length === 0 ? "" : `; left out after an exception: ${leftOutNames.join(", ")}`;
@@ -157,11 +159,11 @@ function describeRound(stopReason: Result<string | null>, { leftOutNames, runnin
 }
 
 // A round that cannot be recorded must not end the reviews that run.
-async function tryRecordRound(summary: string, services: PollServices, pool: ReviewPool): Promise<void> {
+async function tryRecordRound(summary: string, services: PollServices, exceptionLog: ExceptionLog): Promise<void> {
     try {
         logIfFailed(services.logger, await services.recordRound(summary), "record the round");
     } catch (error) {
-        pool.recordException("the record of the round", error);
+        exceptionLog.record("the record of the round", error);
     }
 }
 
@@ -179,15 +181,16 @@ async function waitForNextRound(reviewEnd: Promise<void>, services: PollServices
  * @returns What the last round did, and whether the poll failed.
  */
 export async function pollRepositories(services: PollServices): Promise<PollReport> {
-    const pool = new ReviewPool(services.clock, services.logger, services.reviewLimit);
+    const exceptionLog = new ExceptionLog(services.logger);
+    const pool = new ReviewPool<Candidate>(services.clock, exceptionLog, services.reviewLimit);
     for (;;) {
         const reviewEnd = pool.nextEnd;
-        const stopReason = await tryStartReviews(services, pool);
+        const stopReason = await tryStartReviews(services, pool, exceptionLog);
         const { runningCount } = pool;
         const summary = describeRound(stopReason, pool);
-        await tryRecordRound(summary, services, pool);
+        await tryRecordRound(summary, services, exceptionLog);
         if (runningCount === 0) {
-            return { hasFailed: pool.hasFailed || !stopReason.isOk, summary };
+            return { hasFailed: exceptionLog.hasExceptions || !stopReason.isOk, summary };
         }
         await waitForNextRound(reviewEnd, services);
     }

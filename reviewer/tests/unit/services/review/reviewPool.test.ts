@@ -4,17 +4,14 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
 import { setImmediate as letEverythingRun } from "node:timers/promises";
-import type { ReviewerState } from "../../../../models/reviewerSettings.ts";
 import type { ClaudeReview } from "../../../../services/claude/claudeCodeReviewer.ts";
 import { pollRepositories, type PollServices } from "../../../../services/review/pollRepositories.ts";
 import { ROUND_INTERVAL_MILLISECONDS } from "../../../../services/review/reviewPool.ts";
 import { fail, type Result, succeed } from "../../../../utils/result.ts";
-import { aPullRequest, aRepository, BASE_COMMIT, NEW_BASE_COMMIT, NEW_HEAD_COMMIT } from "../../../fakes/builders.ts";
+import { aPullRequest, aRepository, BASE_COMMIT, IDLE_STATE, NEW_BASE_COMMIT, NEW_HEAD_COMMIT } from "../../../fakes/builders.ts";
 import { FakeGateway } from "../../../fakes/fakeGateway.ts";
-import { aRecordingLock, aReviewWorld, aStateStore, createLocks, FakeClaude, limitWaits, takeAnyLock } from "../../../fakes/fakeServices.ts";
+import { aPollServices, aRecordingLock, aReviewWorld, aStateStore, createLocks, FakeClaude, takeAnyLock } from "../../../fakes/fakeServices.ts";
 
-// A stack frame in one of the reviewer's own files.
-const OWN_FRAME = `at readState (${new URL("../../../../services/state/stateStore.ts", import.meta.url).href}:1:2)`;
 const SMALL_REVIEW_LIMIT = 4;
 
 /** @returns The head commit of a pull request that preparePoll opens. */
@@ -70,8 +67,8 @@ class HeldClaude extends FakeClaude {
         }
     }
 
-    async throwIn(number: number, exception: unknown = new Error("a bug")): Promise<void> {
-        this.#reviews.get(number)?.reject(exception);
+    async throwIn(number: number): Promise<void> {
+        this.#reviews.get(number)?.reject(new Error("a bug"));
         await letEverythingRun();
     }
 }
@@ -81,7 +78,7 @@ async function preparePoll(numbers: number[], overrides: Partial<PollServices> =
     const world = aReviewWorld(new FakeGateway(aRepository()));
     const claude = new HeldClaude();
     const clock = new HandClock();
-    const state: ReviewerState = { attempts: {}, lastPollFinishedAt: null, lastPollSummary: null, limitedUntil: null, paused: false };
+    const state = { ...IDLE_STATE };
     Object.assign(world.services, { claude, clock });
     const open = (number: number, changes: Parameters<typeof aPullRequest>[0] = {}) => {
         const pullRequest = aPullRequest({ headCommitId: commitIdOf(number), number, title: `title-${number}`, ...changes });
@@ -91,23 +88,11 @@ async function preparePoll(numbers: number[], overrides: Partial<PollServices> =
     world.gateway.branchHeads.set("develop", BASE_COMMIT).set("main", BASE_COMMIT);
     numbers.forEach((number) => open(number));
     const start = async () => {
-        const services: PollServices = {
-            clock,
-            commitLockerFor: () => takeAnyLock,
-            gatewayFor: () => world.gateway,
-            loadState: async () => ({ isOk: true, value: { ...state, limitedUntil: world.ledger.limitedUntil?.toISOString() ?? null } }),
-            logger: world.logger,
-            recordRound: async (summary) => {
-                state.lastPollSummary = summary;
-                return succeed(undefined);
-            },
-            repositories: [world.gateway.repository],
-            reviewLimit: SMALL_REVIEW_LIMIT,
-            reviewServicesFor: () => world.services,
-            sleep: limitWaits(clock.sleep),
-            ...overrides,
+        const recordRound = async (summary: string) => {
+            state.lastPollSummary = summary;
+            return succeed(undefined);
         };
-        const runningPoll = pollRepositories(services);
+        const runningPoll = pollRepositories(aPollServices(world, state, { recordRound, reviewLimit: SMALL_REVIEW_LIMIT, sleep: clock.sleep, ...overrides }));
         await letEverythingRun();
         return { waitForEnd: () => runningPoll };
     };
@@ -379,17 +364,6 @@ for (const [category, waitMilliseconds] of [["overloaded", 10 * 60 * 1000], ["pl
     });
 }
 
-test("a review that ends in an exception stops neither the others nor new ones", async () => {
-    const { claude, clock, open, start } = await preparePoll([1, 2, 3]);
-    await start();
-
-    await claude.throwIn(1);
-    open(4);
-    await clock.advance(ROUND_INTERVAL_MILLISECONDS);
-
-    assert.deepEqual(claude.runningNumbers, [2, 3, 4]);
-});
-
 /** @returns A poll at work on pull request 2, after the review of pull request 1 ended in an exception. */
 async function startPollWithException() {
     const world = await preparePoll([1, 2]);
@@ -397,6 +371,21 @@ async function startPollWithException() {
     await world.claude.throwIn(1);
     return { ...world, ...startedPoll };
 }
+
+test("a review that ends in an exception does not stop the others", async () => {
+    const { claude } = await startPollWithException();
+
+    assert.deepEqual(claude.runningNumbers, [2]);
+});
+
+test("a poll starts new reviews after one ended in an exception", async () => {
+    const { claude, clock, open } = await startPollWithException();
+
+    open(3);
+    await clock.advance(ROUND_INTERVAL_MILLISECONDS);
+
+    assert.deepEqual(claude.runningNumbers, [2, 3]);
+});
 
 test("a pull request whose review ended in an exception is not taken again at the same head", async () => {
     const { claude, clock } = await startPollWithException();
@@ -410,6 +399,25 @@ test("a round names the pull request it leaves out after an exception", async ()
     const { state } = await startPollWithException();
 
     assert.equal(state.lastPollSummary, "polled every repo; left out after an exception: paramorph-core#1; reviews running: 1");
+});
+
+test("a round does not name a pull request that was closed after an exception", async () => {
+    const { clock, open, state } = await startPollWithException();
+
+    open(1, { isOpen: false });
+    await clock.advance(ROUND_INTERVAL_MILLISECONDS);
+
+    assert.equal(state.lastPollSummary, "polled every repo; reviews running: 1");
+});
+
+test("a round does not name a pull request whose new head waits for a place after an exception", async () => {
+    const { clock, open, state } = await startPollWithException();
+
+    [3, 4, 5].forEach((number) => open(number));
+    open(1, { headCommitId: NEW_HEAD_COMMIT });
+    await clock.advance(ROUND_INTERVAL_MILLISECONDS);
+
+    assert.equal(state.lastPollSummary, "started nothing more: every place is taken; reviews running: 4");
 });
 
 /** @returns The same poll, after pull request 1 got a new head commit and its review started again. */
@@ -450,28 +458,11 @@ test("a poll fails at its end when a review ended in an exception", async () => 
     assert.equal(hasFailed, true);
 });
 
-/** @returns An error with this stack. */
-function anErrorWithStack(message: string, stack: string | undefined): Error {
-    return Object.assign(new Error(message), { stack });
-}
+test("a review that ends in an exception is logged under its pull request's name", async () => {
+    const { logger } = await startPollWithException();
 
-for (const [kind, exception, message] of [
-    ["an error, with its first stack frame,", anErrorWithStack("a bug", "Error: a bug\n    at first (a.ts:1:2)\n    at second (b.ts:3:4)"), "a bug (at first (a.ts:1:2))"],
-    ["an error from Node, with the first stack frame of the reviewer,", anErrorWithStack("a bug", `SyntaxError: a bug\n    at JSON.parse (<anonymous>)\n    ${OWN_FRAME}`), `a bug (${OWN_FRAME})`],
-    ["an error of two lines, on one line,", anErrorWithStack("a bug\n  in two lines", "Error: a bug\n  in two lines\n    at first (a.ts:1:2)"), "a bug in two lines (at first (a.ts:1:2))"],
-    ["an error, with its secrets masked,", anErrorWithStack("PASSWORD=correct-horse is wrong", "Error\n    at PASSWORD=correct-horse (a.ts:1:2)"), "PASSWORD=[masked secret] is wrong (at PASSWORD=[masked secret] (a.ts:1:2))"],
-    ["an error without a stack", anErrorWithStack("a bug", undefined), "a bug"],
-    ["something else", null, "unknown"],
-] as const) {
-    test(`a review that throws ${kind} is logged`, async () => {
-        const { claude, logger, start } = await preparePoll([1]);
-        await start();
-
-        await claude.throwIn(1, exception);
-
-        assert.ok(logger.lines.includes(`error paramorph-core#1: the review ended in an exception: ${message}`));
-    });
-}
+    assert.ok(logger.lines.some((line) => line.startsWith("error paramorph-core#1: the review ended in an exception: a bug (at ")));
+});
 
 test("a review that ends while its round still starts others makes room at once, without a wait", async () => {
     const world = await preparePoll([1, 2], {
@@ -523,14 +514,13 @@ test("a repo that cannot be listed does not keep the poll from the next one", as
     assert.deepEqual(world.claude.runningNumbers, [1]);
 });
 
-test("a round that cannot be recorded lets the running reviews finish", async () => {
-    const { claude, gateway, start } = await preparePoll([1], { recordRound: async () => fail("unavailable", "the state is locked") });
+test("a poll whose rounds cannot be recorded ends as usual", async () => {
+    const { claude, start } = await preparePoll([1], { recordRound: async () => fail("unavailable", "the state is locked") });
     const { waitForEnd } = await start();
 
     await claude.end(1);
 
     assert.deepEqual(await waitForEnd(), { hasFailed: false, summary: "polled every repo; reviews running: 0" });
-    assert.equal(gateway.postedReviews.length, 1);
 });
 
 /** @returns A poll at work on pull request 1, whose second round throws while it lists pull requests. */
@@ -547,10 +537,15 @@ async function startPollThatThrowsInListing() {
     return { ...world, ...startedPoll };
 }
 
-test("a round that throws while it lists pull requests starts nothing more and says so", async () => {
-    const { claude, state } = await startPollThatThrowsInListing();
+test("a round that throws while it lists pull requests starts nothing more", async () => {
+    const { claude } = await startPollThatThrowsInListing();
 
     assert.deepEqual(claude.runningNumbers, [1]);
+});
+
+test("a round that throws while it lists pull requests says so", async () => {
+    const { state } = await startPollThatThrowsInListing();
+
     assert.equal(state.lastPollSummary, "started nothing more: an exception, see the log; reviews running: 1");
 });
 
@@ -560,14 +555,21 @@ test("a round that throws while it lists pull requests logs the exception", asyn
     assert.ok(logger.lines.some((line) => line.startsWith("error the start of reviews ended in an exception: a bug (at ")));
 });
 
-test("a poll whose round threw lets the running reviews finish, and then fails", async () => {
-    const { claude, gateway, waitForEnd } = await startPollThatThrowsInListing();
+test("a review that runs while a round throws finishes", async () => {
+    const { claude, gateway } = await startPollThatThrowsInListing();
+
+    await claude.end(1);
+
+    assert.equal(gateway.postedReviews.length, 1);
+});
+
+test("a poll whose round threw fails at its end", async () => {
+    const { claude, waitForEnd } = await startPollThatThrowsInListing();
 
     await claude.end(1);
     await claude.end(2);
 
     assert.deepEqual(await waitForEnd(), { hasFailed: true, summary: "polled every repo; reviews running: 0" });
-    assert.equal(gateway.postedReviews.length, 2);
 });
 
 /** @returns A poll at work on pull request 1, in which every record of a round throws. */
@@ -586,13 +588,12 @@ test("a round whose record throws logs the exception", async () => {
     assert.ok(logger.lines.some((line) => line.startsWith("error the record of the round ended in an exception: a bug (at ")));
 });
 
-test("a poll whose record throws lets the running reviews finish, and then fails", async () => {
-    const { claude, gateway, waitForEnd } = await startPollThatThrowsInRecord();
+test("a poll whose record throws fails at its end", async () => {
+    const { claude, waitForEnd } = await startPollThatThrowsInRecord();
 
     await claude.end(1);
 
     assert.deepEqual(await waitForEnd(), { hasFailed: true, summary: "polled every repo; reviews running: 0" });
-    assert.equal(gateway.postedReviews.length, 1);
 });
 
 test("two reviews that end together both clear their failed attempts in the real state", async (t) => {
