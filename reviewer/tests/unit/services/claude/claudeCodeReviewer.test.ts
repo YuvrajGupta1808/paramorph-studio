@@ -178,34 +178,53 @@ for (const [situation, ending] of [
     ["an ending of null", { subtype: null }],
     ["an ending that is no text", { subtype: { name: "error" } }],
 ] as const) {
-    test(`a failed run with ${situation} and no API status says that it named no error`, async () => {
+    test(`a failed run with ${situation} and no API status says that it has none`, async () => {
         const review = await reviewRun({ standardOutput: JSON.stringify({ ...ending, is_error: true, result: "", type: "result" }) });
 
-        assert.equal(review.isOk || review.error.message, "Claude Code ended with an error it did not name");
+        assert.equal(review.isOk || review.error.message, "Claude Code ended with an error but no API status");
     });
 }
 
 for (const [situation, outcome] of [
-    ["exited with a failure and printed nothing", { exitCode: 1, standardOutput: "" }],
+    ["printed nothing", { standardOutput: "" }],
     ["printed JSON that the size limit cut", { isOutputTruncated: true, standardOutput: successOutput({ findings: [], notJudged: [] }).slice(0, -1) }],
+    ["printed only null", { standardOutput: "null" }],
+    ["printed JSON that is no result", { standardOutput: '{"type":"assistant"}' }],
 ] as const) {
-    test(`a run that ${situation} says that its output could not be read`, async () => {
+    test(`a run that ${situation} says that its result could not be read`, async () => {
         const review = await reviewRun(outcome);
 
-        assert.equal(review.isOk || review.error.message, "Claude Code's output could not be read as JSON");
+        assert.deepEqual(review, { error: { category: "invalid-output", message: "Claude Code printed no result that can be read" }, isOk: false });
     });
 }
+
+for (const [ending, exitCode, message] of [
+    ["exited with a failure", 1, "Claude Code printed no result that can be read; the process exited with 1"],
+    ["was ended by a signal", null, "Claude Code printed no result that can be read; a signal ended the process"],
+] as const) {
+    test(`a run that ${ending} before it printed anything says so`, async () => {
+        const review = await reviewRun({ exitCode, standardOutput: "" });
+
+        assert.deepEqual(review, { error: { category: "invalid-output", message }, isOk: false });
+    });
+}
+
+test("a failed run that names no cause says how its process ended", async () => {
+    const error = await classifyFailure("API Error: Connection error.", null);
+
+    assert.equal(error.message, "Claude Code ended with an error but no API status; the process exited with 1");
+});
 
 test("a run that printed an answer and then failed names its exit code", async () => {
     const review = await reviewRun({ exitCode: 137, standardOutput: successOutput({ findings: [], notJudged: [] }) });
 
-    assert.equal(review.isOk || review.error.message, "Claude Code printed an answer but exited with 137");
+    assert.equal(review.isOk || review.error.message, "Claude Code printed an answer; the process exited with 137");
 });
 
 test("a run that printed an answer and was then ended by a signal says so", async () => {
     const review = await reviewRun({ exitCode: null, standardOutput: successOutput({ findings: [], notJudged: [] }) });
 
-    assert.equal(review.isOk || review.error.message, "Claude Code printed an answer but was ended by a signal");
+    assert.equal(review.isOk || review.error.message, "Claude Code printed an answer; a signal ended the process");
 });
 
 test("a result that is a list and no text is classed as unavailable", async () => {
@@ -214,25 +233,31 @@ test("a result that is a list and no text is classed as unavailable", async () =
     assert.equal(review.isOk || review.error.category, "unavailable");
 });
 
-for (const [name, standardError, category, message] of [
+for (const [name, text, category, message] of [
     ["a plan limit", "Claude AI usage limit reached", "plan-limit", "Claude Code reported a usage limit"],
     // Its text matches the pattern for plan limits too.
     ["a short limit", SHORT_LIMIT, "overloaded", "Claude Code reported an overload or a short limit on requests"],
 ] as const) {
     test(`${name} on standard error is classed as ${category}`, async () => {
-        const error = await classifyFailure("", null, standardError);
+        const error = await classifyFailure("", null, text);
 
         assert.equal(error.category, category);
     });
 
     test(`the message of ${name} on standard error names it`, async () => {
-        const error = await classifyFailure("", null, standardError);
+        const error = await classifyFailure("", null, text);
+
+        assert.equal(error.message, message);
+    });
+
+    test(`the message of ${name} in the answer names it when there is no API status`, async () => {
+        const error = await classifyFailure(text, null);
 
         assert.equal(error.message, message);
     });
 
     test(`${name} on standard error is classed as ${category} when Claude Code printed no answer`, async () => {
-        const review = await reviewRun({ exitCode: 1, standardError, standardOutput: "" });
+        const review = await reviewRun({ exitCode: 1, standardError: text, standardOutput: "" });
 
         assert.equal(review.isOk || review.error.category, category);
     });
@@ -307,11 +332,13 @@ test("a plan limit in the answer's list of errors wins over a short limit on sta
     assert.equal(errorCategory, "plan-limit");
 });
 
-test("a short limit on standard error counts when the answer has no ending", async () => {
-    const review = await reviewRun({ exitCode: 1, standardError: SHORT_LIMIT, standardOutput: JSON.stringify({ is_error: true, type: "result" }) });
+for (const [situation, ending] of [["no ending", {}], ["an ending of null", { subtype: null }]] as const) {
+    test(`a short limit on standard error counts when the answer has ${situation}`, async () => {
+        const review = await reviewRun({ exitCode: 1, standardError: SHORT_LIMIT, standardOutput: JSON.stringify({ ...ending, is_error: true, type: "result" }) });
 
-    assert.equal(review.isOk || review.error.category, "overloaded");
-});
+        assert.equal(review.isOk || review.error.category, "overloaded");
+    });
+}
 
 test("a short limit on standard error counts when the answer's list of errors is empty", async () => {
     const errorCategory = await classifyErrors([], SHORT_LIMIT);
