@@ -159,7 +159,7 @@ Setup writes a launcher to `~/Library/Application Support/claude-reviewer/bin/cl
 | `pause`, `resume` | Stops polls from starting reviews, and lets them start again. Running reviews finish. `review` and `accept` still work while paused. |
 | `poll` | Reviews what waits in every repo, until no review runs. The LaunchAgent starts it. |
 
-`<repo>` is a GitHub name such as `paramorph-core`, a folder name such as `core`, or `studio`. Only one poll runs at a time. `review` and `accept` work beside it, but never on a pull request that another run is working on. Each pull request has its own lock.
+`<repo>` is a GitHub name such as `paramorph-core`, a folder name such as `core`, or `studio`. `review` and `accept` refuse an argument that they do not know, such as a mistyped `--dry-run`, and start nothing. Only one poll runs at a time. `review` and `accept` work beside it, but never on a pull request that another run is working on. Each pull request has its own lock.
 
 ## Files on the Mac
 
