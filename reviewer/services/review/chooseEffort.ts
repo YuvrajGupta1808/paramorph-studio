@@ -23,6 +23,7 @@ const PLAN_PATTERN = /^\.plans\/(?!(.*\/)?\.claude\/).*\.md$/;
 // path below.
 const RULE_FILES: readonly string[] = [
     "claude.md",
+    "reviewer/models/paramorphrepositories.ts",
     "reviewer/services/install/claudedenyrules.ts",
     "reviewer/services/review/chooseeffort.ts",
     "standards/config.sh",

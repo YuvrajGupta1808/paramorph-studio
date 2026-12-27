@@ -56,7 +56,8 @@ By hand, before the merge of 4: in a test clone whose `refs/remotes/origin/devel
 
 ## What can go wrong
 
-- A branch changes the hooks or the script. Git runs the copy from `origin/develop`, so the change has no effect before it is reviewed and merged.
+- A branch changes the hooks or the script. Git runs the copy from `origin/develop`, so the change has no effect on the hooks before it is reviewed and merged.
+- A limit: the skill and the script that it runs come from the checked-out branch, so a branch that weakens them also clears its own push. The script at each commit still runs from `origin/develop`, and the reviewer sees the change to the skill.
 - A limit: a foreign branch can still run code through its own `.claude/settings.json`, only no longer through our git hooks. A session that is started in a checkout of such a branch reads that file. Claude Code also reloads it during a session, so when a running session checks out the branch in its own folder, the hooks and variables in it take effect at once. A foreign branch in a git worktree next to the project folder did not do that. This was tried with `claude -p` only.
 - A clone has no `origin/develop`, or an old one. Without it the session starts normally, with one line of warning and without the hooks. The copy is as new as the last fetch before the session started.
 - `core.hooksPath` hides every hook in a clone's `.git/hooks`, and only `pre-commit` and `pre-push` are called from ours. Another one, such as `commit-msg`, does not run in the shells that Claude opens. No repo of ours has one today: only app installs a hook, a `pre-commit`.

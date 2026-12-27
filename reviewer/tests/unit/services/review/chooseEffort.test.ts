@@ -10,6 +10,7 @@ import { aChangedFile, aChangeSet, aRepository } from "../../../fakes/builders.t
 const REPOSITORY_ROOT = join(import.meta.dirname, "..", "..", "..", "..", "..");
 const RULE_FILES = [
     "CLAUDE.md",
+    "reviewer/models/paramorphRepositories.ts",
     "reviewer/services/install/claudeDenyRules.ts",
     "reviewer/services/review/chooseEffort.ts",
     "standards/config.sh",

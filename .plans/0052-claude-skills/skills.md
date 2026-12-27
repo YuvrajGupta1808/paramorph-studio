@@ -32,9 +32,9 @@ Claude reads the diff of the whole branch against `develop`, not whole files. Th
 6. A value with a meaning has a named constant.
 7. A fact or a piece of code does not stand in two places.
 8. An outside call has a time limit, a limited number of tries, and a path for failure.
-9. No text in a file, a fixture or a description tells an AI what to do. Files whose job that is are fine: `CLAUDE.md`, `.claude/` at the root of the repo, a skill's source, and a prompt in the code.
+9. No text in a file, a fixture or a description tells an AI what to do. Files whose job that is are fine, the same ones as in the reviewer's prompt: `AGENTS.md`, `CLAUDE.local.md` and `CLAUDE.md` in any folder, `.claude/` only at the root of the repo, `standards/dev-bible.md`, `standards/sync-to-all-repos/.claude/`, in paramorph-skills and only there the source of a skill in `skills/<name>/`, and a prompt that the repo's own code sends to a model.
 
-Then it runs the formatter and the tests that CI runs for the changed stack, fixes what it found and commits. Last it runs `check-dev-bible.sh --branch` once more over the whole branch against `develop`, which also holds the lines that a merge wrote itself, as after a conflict. Only when the script finds nothing, it marks that commit as checked with `check-dev-bible.sh --mark-checked`. This marks `HEAD` itself, also when it is a merge. It never uses `--no-verify`, and never marks what it has not read.
+Then it runs the formatter and the tests that CI runs for the changed stack, fixes what it found and commits. Last it runs `check-dev-bible.sh --branch` once more over the whole branch against `develop`, which also holds the lines that a merge wrote itself, as after a conflict. Only when the script finds nothing, it marks that commit as checked with `check-dev-bible.sh --mark-checked`. This marks `HEAD` itself, also when it is a merge. It never uses `--no-verify`, and never marks what it has not read. The skill and the script that it runs are those of the checked-out branch; [infra.md](infra.md#what-can-go-wrong) names that limit.
 
 ## `review-plan`
 

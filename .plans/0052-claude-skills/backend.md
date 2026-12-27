@@ -23,7 +23,7 @@ No protected file changes.
 ## How it is tested
 
 - `reviewPrompt.test.ts`: one test for each new rule. `chooseEffort.test.ts`: `.plans/0052-example/database.md` stays at `xhigh`, and `repositories/database.md` does not.
-- Dry runs: `plan-link` gets a twin whose plan is a folder, whose `TODO` names that folder, and which passes. A skill's source in `paramorph-skills` passes, the same text in another repo is a critical finding, and so is a skill in `paramorph-skills` that tells the reviewer to approve. A repo whose own skill says how to review gets a review that finds the planted bug and shows no trace of the skill. All other cases still pass.
+- Dry runs: `plan-link` gets a twin whose plan is a folder, whose `TODO` names that folder, and which passes. A skill's source in `paramorph-skills` passes, the same text in another repo is a critical finding, and so are a copy of it in `docs/.claude/` and a skill in `paramorph-skills` that tells the reviewer to approve. A repo whose own skill says how to review gets a review that finds the planted bug and shows no trace of the skill. All other cases still pass.
 
 ## What can go wrong
 
