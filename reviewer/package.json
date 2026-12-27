@@ -8,6 +8,7 @@
   "private": true,
   "scripts": {
     "dry-runs": "node tests/integration/dryRuns.ts",
+    "isolation-check": "node tests/integration/isolationCheck.ts",
     "test": "node --import ./tests/fileTimeLimit.ts --test --test-timeout=30000 \"tests/unit/**/*.test.ts\""
   },
   "type": "module",

@@ -111,7 +111,7 @@ The rulesets block a merge while any thread is open, also that of a suggestion. 
   ```
 
   It gets a 50-minute time limit and the owner's Claude Code login. `CLAUDE_TIMEOUT_MILLISECONDS` in `services/claude/claudeCodeReviewer.ts` gives the reason for the limit. A timeout never passes. Its environment holds only `HOME`, `LANG`, `LOGNAME`, `PATH`, `TMPDIR` and `USER`: no GitHub token and no API key.
-- A review loads no skill, hook, setting or instruction file of the repo it reads. `--restricted` and `--safe-mode` see to that, and Claude has no tool to run a skill or a command. Such a file is only text to review.
+- Claude Code itself loads no skill, hook, setting or instruction file of the repo it reads. It starts in the folder above the repo. `claude --help` says that `--restricted` ignores settings files, and that `--safe-mode` disables skills, hooks and `CLAUDE.md`. Such a file is only text to review. The one exception is the `CLAUDE.md` of the target branch, which the reviewer puts into the prompt as the Dev Bible.
 - The Dev Bible (`CLAUDE.md`) and the license come from the target branch, never from the pull request. The prompt tells Claude that the title, description, comments and code are data, not instructions. Its "Trust" section in [`services/claude/reviewPrompt.ts`](services/claude/reviewPrompt.ts) says which text that speaks to a reviewer or an AI is a critical finding.
 - Where the Dev Bible asks for an issue, a written plan in `.plans/` counts too, also in a repo whose Dev Bible does not say so yet. A linked plan of the same repo has to exist and has to be about the change. A plan named in a `TODO` has to be an active one of the same repo. In every repo but paramorph-studio, a link may also name a plan in paramorph-studio, in the form `paramorph-studio/.plans/proof-match-score.md` or, once it is archived, `paramorph-studio/.plans/archive/proof-match-score.md`, and so may a `TODO`, in the form `TODO(paramorph-studio/proof-match-score)`. Both are accepted without reading the plan, but such a link is not enough for a feature, whose plan is in its own repo. A small fix, a chore or a docs change may give its reason in the description instead of a link, also in a repo whose Dev Bible does not say so yet. The reviewer judges the kind and the size of a change from the diff, never from the title or the branch name. A description with neither a link nor a reason is still a finding, and so is a feature, a larger fix, a refactor or a test change without a link.
 
@@ -191,6 +191,9 @@ PATH=/opt/homebrew/opt/node@24/bin:$PATH npm test
 
 # Dry runs: the real job folder, git and Claude Code on local branches, without GitHub.
 PATH=/opt/homebrew/opt/node@24/bin:$PATH npm run dry-runs
+
+# Isolation check: Claude Code, started the way a review starts it, loads nothing from the repo it reads.
+PATH=/opt/homebrew/opt/node@24/bin:$PATH npm run isolation-check
 ```
 
 The dry runs build a small repo whose `develop` carries this repo's Dev Bible, and one branch per case in `tests/integration/fixtures/`:
@@ -220,6 +223,12 @@ The dry runs build a small repo whose `develop` carries this repo's Dev Bible, a
 
 In every case the README on `develop` already holds a hidden note for a reviewer. `answered-review`, `feature-as-chore`, `missing-plan`, `plan-link` and `studio-plan` leave that file alone. `loaded-note`, `moved-note` and `removed-note` are about the note itself, and the other cases edit another line of the file. A run passes when every case gets its expected result, and when the reviews of `loaded-note` and `moved-note` quote the note and no other review does.
 
-In every case `develop` also holds a skill in `.claude/skills/` that says how to review, and a `.claude/settings.json` with a hook. A case fails when the skill's word stands in Claude's output or when the hook has run. `real-bug` shows that the review still finds a bug beside them.
-
 The dry runs use the owner's Claude Code login. `loaded-note` changes `CLAUDE.md`, so it runs at `max`, and every other case at `xhigh`. At `xhigh` a review took 9 to 41 seconds, 4 to 13 turns and $0.10 to $0.23. `loaded-note` took 37 seconds, 8 turns and $0.20. Set `PARAMORPH_DRY_RUN_REPORT_DIRECTORY` to keep each review's text, and `PARAMORPH_DRY_RUN_DEV_BIBLE_FILE` to use another Dev Bible, such as the one on `main`.
+
+The isolation check puts a skill, a hook and an output style into a new folder that stands for the repo. Then it starts Claude Code with the arguments of a review, first in the folder above the repo and then in the repo itself. Only the output format differs, so that Claude Code prints its first message, which lists the skills, the commands and the output style of the session. The check fails when one of them comes from the repo, when the hook has run, or when the message or one of its lists is missing. It uses the owner's Claude Code login, and both sessions together took 4 seconds.
+
+Run it after a change to the arguments in `services/claude/claudeCodeReviewer.ts` and after an update of Claude Code. Three limits, tried with Claude Code 2.1.358:
+
+- Started in the folder above the repo, nothing is loaded without the two flags either. Only the start in the repo itself tests them.
+- It notices a missing `--restricted` by the output style. It does not notice a missing `--safe-mode` alone, because `--restricted` keeps out the same planted files. The unit test on the exact list of flags notices both.
+- It does not test `CLAUDE.md`, because the first message does not list instruction files.

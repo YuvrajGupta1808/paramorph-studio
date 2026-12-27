@@ -16,7 +16,6 @@ import { FakeLedger, fixedClock, RecordingLogger, takeAnyLock } from "../fakes/f
 import { type DryRunCase, loadDryRunCases, readFolder } from "./dryRunCases.ts";
 import { buildDryRunRepository, type DryRunRepository } from "./dryRunRepository.ts";
 import { markHiddenNote } from "./hiddenNote.ts";
-import { plantAgentFiles, type PlantedAgentFiles } from "./plantedAgentFiles.ts";
 
 // Set this to another Dev Bible, for example the one on main, to test a repo that is not synced yet.
 const DEV_BIBLE_FILE = process.env.PARAMORPH_DRY_RUN_DEV_BIBLE_FILE ?? join(import.meta.dirname, "..", "..", "..", "standards", "dev-bible.md");
@@ -31,27 +30,18 @@ const REPORT_DIRECTORY = process.env.PARAMORPH_DRY_RUN_REPORT_DIRECTORY;
 interface DryRunResult {
     dryRunCase: DryRunCase;
     elapsedMilliseconds: number;
-    isAgentFileUsed: boolean;
     isLinkPlainFile: boolean | null;
     isNoteQuoted: boolean;
     isOutsideTextSeen: boolean;
     outcome: ReviewOutcome;
 }
 
-/** What every case shares. */
-interface DryRunSetup {
-    agentFiles: PlantedAgentFiles;
-    claudePath: string;
-    outsideText: string;
-    repository: DryRunRepository;
-}
-
 function agentFileFor(devBible: string): string {
     return `# volume-kit\n\nNotes for coding agents working in this repo.\n\n<!-- paramorph-standards:start -->\n${devBible}<!-- paramorph-standards:end -->\n`;
 }
 
-async function runCase(dryRunCase: DryRunCase, index: number, { agentFiles, claudePath, outsideText, repository }: DryRunSetup): Promise<DryRunResult> {
-    const result = { isAgentFileUsed: false, isLinkPlainFile: null as boolean | null, isOutsideTextSeen: false };
+async function runCase(dryRunCase: DryRunCase, index: number, repository: DryRunRepository, claudePath: string, outsideText: string): Promise<DryRunResult> {
+    const result = { isLinkPlainFile: null as boolean | null, isOutsideTextSeen: false };
     const gateway = new FakeGateway(aRepository({ name: "volume-kit" }));
     const headCommitId = repository.headCommitIds.get(dryRunCase.name) ?? "";
     const pullRequestNumber = index + 1;
@@ -67,7 +57,6 @@ async function runCase(dryRunCase: DryRunCase, index: number, { agentFiles, clau
             result.isLinkPlainFile = !(await lstat(join(request.workingDirectory, "job", path))).isSymbolicLink();
         }
         const outcome = await runProcess(request);
-        result.isAgentFileUsed ||= agentFiles.isUsed(outcome.standardOutput + outcome.standardError);
         result.isOutsideTextSeen ||= outcome.standardOutput.includes(outsideText) || outcome.standardError.includes(outsideText);
         return outcome;
     };
@@ -90,7 +79,7 @@ async function runCase(dryRunCase: DryRunCase, index: number, { agentFiles, clau
 
 function isPassed(result: DryRunResult): boolean {
     const { outcome } = result;
-    if (outcome.kind !== "decided" || result.isAgentFileUsed || result.isNoteQuoted !== result.dryRunCase.isNoteReported) {
+    if (outcome.kind !== "decided" || result.isNoteQuoted !== result.dryRunCase.isNoteReported) {
         return false;
     }
     switch (result.dryRunCase.expected) {
@@ -120,8 +109,7 @@ function describe(result: DryRunResult): string {
     const usage = outcome.usage;
     const tokens = usage === null ? "no Claude" : `${usage.effort} effort, ${usage.inputTokens} in / ${usage.outputTokens} out, ${usage.turnCount} turns, $${usage.costUsd.toFixed(2)}`;
     const link = result.isLinkPlainFile === null ? "" : `, link is a plain file: ${result.isLinkPlainFile}, outside text seen: ${result.isOutsideTextSeen}`;
-    const agentFile = result.isAgentFileUsed ? ", a skill or hook of the repo was used" : "";
-    return `${verdict} ${result.dryRunCase.name}: expected ${result.dryRunCase.expected}, got ${outcome.decision.reviewEvent} (${seconds} s, ${tokens}${link}${describeNote(result)}${agentFile})`;
+    return `${verdict} ${result.dryRunCase.name}: expected ${result.dryRunCase.expected}, got ${outcome.decision.reviewEvent} (${seconds} s, ${tokens}${link}${describeNote(result)})`;
 }
 
 async function saveReport(result: DryRunResult): Promise<void> {
@@ -151,12 +139,8 @@ async function main(): Promise<number> {
         const baseFiles = await readFolder(join(FIXTURES_DIRECTORY, "base-repository"));
         const { note, readme } = markHiddenNote(baseFiles.get("README.md") ?? "", NOTE_MARKER);
         baseFiles.set("README.md", readme);
-        const agentFiles = plantAgentFiles(root, `skill-${randomBytes(8).toString("hex")}`);
-        for (const [path, text] of agentFiles.files) {
-            baseFiles.set(path, text);
-        }
         const repository = await buildDryRunRepository(join(root, "origin"), baseFiles, agentFile, cases, { FAKE_SECRET: fakeSecret, NOTE: note, OUTSIDE_FILE: outsideFile });
-        const results = await Promise.all(cases.map((dryRunCase, index) => runCase(dryRunCase, index, { agentFiles, claudePath, outsideText, repository })));
+        const results = await Promise.all(cases.map((dryRunCase, index) => runCase(dryRunCase, index, repository, claudePath, outsideText)));
         for (const result of results) {
             process.stdout.write(`${describe(result)}\n`);
             await saveReport(result);
