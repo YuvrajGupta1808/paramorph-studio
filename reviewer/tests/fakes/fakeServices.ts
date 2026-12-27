@@ -1,4 +1,4 @@
-import { setImmediate } from "node:timers/promises";
+import { setImmediate, setTimeout as waitInRealTime } from "node:timers/promises";
 import type { ChangeSet } from "../../models/changeSet.ts";
 import type { ReviewFindings } from "../../models/finding.ts";
 import type { ReviewerState } from "../../models/reviewerSettings.ts";
@@ -82,8 +82,8 @@ export class FakeLedger implements ReviewLedger {
     }
 }
 
-/** A wait that uses no time: it only lets other work run first. */
-const letOthersRun = () => setImmediate();
+/** A wait that uses no time: it only lets other work run first. For a lock that stays taken through the whole test. */
+export const letOthersRun: Sleep = () => setImmediate();
 
 /** A clock stopped at one moment. */
 export const fixedClock: Clock = { now: () => new Date("2026-12-25T12:00:00Z") };
@@ -99,8 +99,15 @@ export function createFileLocker(logger: Logger): FileLocker {
 /** Takes a real lock file, for a test that reads no log. */
 export const takeFileLock: FileLocker = (lockFile) => createFileLocker(new RecordingLogger())(lockFile);
 
-/** @returns A store on a real file with a real lock. */
-export function aStateStore(stateFile: string, lockFile: string, sleep: Sleep = letOthersRun): StateStore {
+/**
+ * Opens a store on a real file with a real lock.
+ * @param stateFile Where the state lives.
+ * @param lockFile Where its lock lives.
+ * @param sleep Waits between two tries to take the lock. The number of tries is limited and the lock is on a real
+ * disk, so without a real wait one slow write of its holder can use them all up.
+ * @returns The store.
+ */
+export function aStateStore(stateFile: string, lockFile: string, sleep: Sleep = waitInRealTime): StateStore {
     return new StateStore(stateFile, fixedClock, () => waitForFileLock(() => takeFileLock(lockFile), sleep));
 }
 
