@@ -20,7 +20,7 @@ Fixes to behaviour come first, one pull request for each part of the reviewer. N
 
 ## Steps
 
-- [ ] `fix/`: `review`, `accept` and the other commands refuse arguments that they do not know (#63)
+- [x] `fix/`: `review`, `accept` and the other commands refuse arguments that they do not know (#63)
 - [x] `test/`: the missing tests for the commands, the token's end and a damaged state file
 - [ ] `fix/`: no test data holds an instruction to an AI or claims an approval
 - [ ] `fix/`: the prompt fences the pull request's metadata and says when a description was cut
