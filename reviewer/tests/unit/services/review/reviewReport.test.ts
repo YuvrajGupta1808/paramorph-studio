@@ -10,8 +10,7 @@ import { aFinding, aPullRequestFile, aUsage, BASE_COMMIT, HEAD_COMMIT, TEST_PRIV
 
 function reportWith(issue: string) {
     const findings = { findings: [aFinding({ severity: "suggestion" }), aFinding({ issue }), aFinding({ severity: "critical" })], notJudged: [{ file: "docs/logo.png", reason: "binary" }] };
-    const decision = decideReview({ changedLineCount: 10, exemption: null, findings: findings.findings, notJudged: findings.notJudged, pipelineState: "passed", protectedPaths: [] });
-    return buildReviewReport({ baseBranch: "develop", baseCommitId: BASE_COMMIT, decision, headCommitId: HEAD_COMMIT, notJudged: findings.notJudged, placedFindings: placeFindings(findings.findings, [aPullRequestFile()]), usage: aUsage() });
+    return reportFor([], findings);
 }
 
 test("the report lists critical findings, warnings, suggestions and what was not judged, in that order", () => {
@@ -27,20 +26,20 @@ test("a severity without findings gets no heading", () => {
     assert.deepEqual(report.body.match(/^### .*$/gm), ["### Warnings"]);
 });
 
-test("a finding stands under its file and line, and those without a line of the diff come after them", () => {
+test("findings without a line in the diff come after the others, each under its place", () => {
     const findings = [aFinding({ title: "First" }), aFinding({ line: null, title: "Second" }), aFinding({ file: null, line: null, title: "Third" })];
 
     const report = reportFor([], { findings, notJudged: [] });
 
     const warnings = report.body.slice(report.body.indexOf("### Warnings"), report.body.indexOf("<sub>")).trim();
     const texts = findings.map(writeFinding);
-    assert.equal(warnings, `### Warnings\n\n${toInlineCode("src/volume.ts:3")}\n\n${texts[0]}\n\nCould not be placed on a line of the diff:\n\n${toInlineCode("src/volume.ts")}\n\n${texts[1]}\n\nThe change\n\n${texts[2]}`);
+    assert.equal(warnings, `### Warnings\n\n${toInlineCode("src/volume.ts:3")}\n\n${texts[0]}\n\nFindings without a line in the diff:\n\n${toInlineCode("src/volume.ts")}\n\n${texts[1]}\n\nThe change\n\n${texts[2]}`);
 });
 
 test("a severity whose findings all have a line in the diff has no part for the others", () => {
     const report = reportFor([], { findings: [aFinding()], notJudged: [] });
 
-    assert.doesNotMatch(report.body, /Could not be placed/);
+    assert.doesNotMatch(report.body, /without a line in the diff/);
 });
 
 test("the report masks a private key quoted in an issue", () => {
@@ -57,7 +56,7 @@ test("the report is cut to GitHub's size limit", () => {
 
 function reportFor(protectedPaths: string[], findings: ReviewFindings = { findings: [], notJudged: [] }, baseBranch = "develop") {
     const decision = decideReview({ changedLineCount: 10, exemption: null, findings: findings.findings, notJudged: findings.notJudged, pipelineState: "passed", protectedPaths });
-    return buildReviewReport({ baseBranch, baseCommitId: BASE_COMMIT, decision, headCommitId: HEAD_COMMIT, notJudged: findings.notJudged, placedFindings: placeFindings(findings.findings, [aPullRequestFile()]), usage: null });
+    return buildReviewReport({ baseBranch, baseCommitId: BASE_COMMIT, decision, headCommitId: HEAD_COMMIT, notJudged: findings.notJudged, placedFindings: placeFindings(findings.findings, [aPullRequestFile()]), usage: aUsage() });
 }
 
 const KEY_PEM = TEST_PRIVATE_KEY_PEM.trim();

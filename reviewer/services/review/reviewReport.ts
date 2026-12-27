@@ -36,7 +36,7 @@ const SEVERITY_HEADINGS: readonly (readonly [FindingSeverity, string])[] = [
 const SHORT_COMMIT_LENGTH = 7;
 // GitHub caps a check summary and a review body at 65,535 characters. The margin leaves room for the cut note.
 const TEXT_LIMIT = 65_000;
-const UNPLACED_LABEL = "Could not be placed on a line of the diff:";
+const UNPLACED_LABEL = "Findings without a line in the diff:";
 
 // Each name is masked on its own, so a key header in one cannot mask the rest of the report.
 function showName(text: string): string {
@@ -60,19 +60,19 @@ function describeUnjudged(area: UnjudgedArea): string {
     return `- ${showPlace(area.file, null)}: ${quoteProse(area.reason)}`;
 }
 
-function findingSections({ inline, mainComment }: PlacedFindings): string[] {
+function writeFindingSections({ inline, mainComment }: PlacedFindings): string[] {
     const sections: string[] = [];
     for (const [severity, heading] of SEVERITY_HEADINGS) {
-        const onLines = inline.filter(({ finding }) => finding.severity === severity).map(({ finding }) => describeFinding(finding));
-        const others = mainComment.filter((finding) => finding.severity === severity).map(describeFinding);
-        if (onLines.length + others.length > 0) {
-            sections.push(`### ${heading}`, ...onLines, ...(others.length > 0 ? [UNPLACED_LABEL, ...others] : []));
+        const inlineTexts = inline.filter(({ finding }) => finding.severity === severity).map(({ finding }) => describeFinding(finding));
+        const mainCommentTexts = mainComment.filter((finding) => finding.severity === severity).map(describeFinding);
+        if (inlineTexts.length + mainCommentTexts.length > 0) {
+            sections.push(`### ${heading}`, ...inlineTexts, ...(mainCommentTexts.length > 0 ? [UNPLACED_LABEL, ...mainCommentTexts] : []));
         }
     }
     return sections;
 }
 
-function unjudgedSections(notJudged: UnjudgedArea[]): string[] {
+function writeUnjudgedSections(notJudged: UnjudgedArea[]): string[] {
     if (notJudged.length === 0) {
         return [];
     }
@@ -103,8 +103,8 @@ export function buildReviewReport(input: ReportInput): ReviewReport {
     const sections = [
         formatReviewHeading(input.decision.headline),
         reasons,
-        ...findingSections(input.placedFindings),
-        ...unjudgedSections(input.notJudged),
+        ...writeFindingSections(input.placedFindings),
+        ...writeUnjudgedSections(input.notJudged),
         footer(input),
     ];
     // Every value from the pull request was masked on its own above, never the report as a whole.

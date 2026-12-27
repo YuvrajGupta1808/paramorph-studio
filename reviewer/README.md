@@ -55,7 +55,7 @@ The reviewer never uses the `neutral` or `skipped` results, because GitHub count
 
 ### What gets posted
 
-Each finding names its severity and category, the problem, the Dev Bible rule when one is broken, and the smallest fix. `services/review/findingText.ts` writes that text. Under each severity, findings on a line that GitHub's diff shows come first. The others follow under "Could not be placed on a line of the diff".
+Each finding names its severity and category, the problem, the Dev Bible rule when one is broken, and the smallest fix. `services/review/findingText.ts` writes that text. Under each severity, findings on a line that GitHub's diff shows come first. The others follow under "Findings without a line in the diff", and so does every finding when GitHub's file list cannot be read.
 
 The findings go in the review's text and in the check's summary, never in inline threads: the rulesets block a merge while any thread is open. Anything that looks like a secret is masked before posting.
 

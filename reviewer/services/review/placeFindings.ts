@@ -13,13 +13,16 @@ export interface InlineFinding {
 
 /** Every finding of a review, each in exactly one of the two lists. */
 export interface PlacedFindings {
+    /** On a line that the diff shows. */
     inline: InlineFinding[];
+    /** Without such a line. */
     mainComment: Finding[];
 }
 
 const DELETED_STATUS = "removed";
 
-function sideFor(finding: Finding, files: ReadonlyMap<string, PullRequestFile>): DiffSide | null {
+// Returns null when GitHub would refuse a comment on the finding's line.
+function chooseSide(finding: Finding, files: ReadonlyMap<string, PullRequestFile>): DiffSide | null {
     if (finding.file === null || finding.line === null) {
         return null;
     }
@@ -45,7 +48,7 @@ export function placeFindings(findings: readonly Finding[], changedFiles: readon
     const files = new Map(changedFiles.map((file) => [file.path, file]));
     const placed: PlacedFindings = { inline: [], mainComment: [] };
     for (const finding of findings) {
-        const side = sideFor(finding, files);
+        const side = chooseSide(finding, files);
         if (side === null) {
             placed.mainComment.push(finding);
             continue;

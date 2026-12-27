@@ -18,29 +18,29 @@ const LINE_BREAK = "\n";
 export function readCommentableLines(patch: string): CommentableLines {
     const left = new Set<number>();
     const right = new Set<number>();
-    let oldLine = 0;
-    let newLine = 0;
+    let oldLineNumber = 0;
+    let newLineNumber = 0;
     for (const text of patch.split(LINE_BREAK)) {
         const header = HUNK_HEADER_PATTERN.exec(text);
         if (header !== null) {
-            oldLine = Number(header[1]);
-            newLine = Number(header[2]);
+            oldLineNumber = Number(header[1]);
+            newLineNumber = Number(header[2]);
             continue;
         }
         // The first character alone says what a line is: "+++ x" is an added line that holds "++ x".
         switch (text[0]) {
+            case " ":
+                right.add(newLineNumber);
+                oldLineNumber += 1;
+                newLineNumber += 1;
+                break;
             case "+":
-                right.add(newLine);
-                newLine += 1;
+                right.add(newLineNumber);
+                newLineNumber += 1;
                 break;
             case "-":
-                left.add(oldLine);
-                oldLine += 1;
-                break;
-            case " ":
-                right.add(newLine);
-                oldLine += 1;
-                newLine += 1;
+                left.add(oldLineNumber);
+                oldLineNumber += 1;
                 break;
             default:
                 // "\ No newline at end of file" is a note from git and no line of the file.
