@@ -15,7 +15,7 @@ export interface FailedReviewServices {
     logger: Logger;
 }
 
-/** A review that ended without a result. hasGivenUp is true once the pull request says so, and polls then stop trying. */
+/** A review that ended without a result. hasGivenUp is true when it posted that it could not finish, and polls then stop trying. */
 export interface FailedReview {
     error: ReviewerError;
     hasGivenUp: boolean;
@@ -98,7 +98,7 @@ async function handleCountedFailure(services: FailedReviewServices, pullRequest:
  * @param services GitHub, the ledger, the clock and the logger.
  * @param pullRequest The pull request, with the head commit that was reviewed.
  * @param error What failed.
- * @returns The failed review, and whether the pull request says so.
+ * @returns The failed review, and whether it was posted that it could not finish.
  */
 export async function handleFailure(services: FailedReviewServices, pullRequest: PullRequest, error: ReviewerError): Promise<FailedReview> {
     const failure = reportFailure(services.logger, error);

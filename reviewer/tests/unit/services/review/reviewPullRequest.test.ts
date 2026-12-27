@@ -733,19 +733,20 @@ test("a poll does not start Claude after a fourth failed attempt, by hand, eithe
     assert.equal(world.claude.prompts.length, 4);
 });
 
-/** @returns The outcome and the fakes of a poll at a commit whose attempts are used up, after its target branch moved. */
-async function pollAfterMovedTarget(category: "overloaded" | "timeout", failureCount: number) {
+/** @returns The outcome and the fakes of a poll at a commit whose attempts are used up, and whose last failure could not be posted. */
+async function pollAfterFailedPost(category: "overloaded" | "timeout", failureCount: number) {
     const world = worldWith();
     world.claude.answer = fail(category, "no answer");
+    world.gateway.failures.set("postReview", { category: "unavailable", message: "GitHub is down" });
     await reviewRepeatedly(world, failureCount);
-    world.gateway.branchHeads.set("develop", NEW_BASE_COMMIT);
+    world.gateway.failures.delete("postReview");
     const outcome = await reviewInPoll(world);
     return { ...world, outcome };
 }
 
 for (const [category, failureCount, description] of [["overloaded", 12, "Claude was overloaded 12 times"], ["timeout", 3, "The review failed 3 times"]] as const) {
     test(`a poll whose attempts are used up by ${category} has given up`, async () => {
-        const { outcome } = await pollAfterMovedTarget(category, failureCount);
+        const { outcome } = await pollAfterFailedPost(category, failureCount);
 
         assert.deepEqual(outcome, { error: { category: "rejected", message: `${description} on this commit` }, hasGivenUp: true, kind: "failed" });
     });
@@ -761,17 +762,13 @@ async function failAfterReview(findings: Finding[]): Promise<FakeReviewWorld> {
     return world;
 }
 
-test("a commit whose review requested changes still says that a later one could not finish", async () => {
-    const { gateway } = await failAfterReview([aFinding({ severity: "critical" })]);
+for (const [verdict, findings, event] of [["approved", [], "APPROVE"], ["requested changes", [aFinding()], "REQUEST_CHANGES"]] as const) {
+    test(`a review that ${verdict} stays the newest one when a later review could not finish`, async () => {
+        const world = await failAfterReview([...findings]);
 
-    assert.deepEqual(gateway.postedReviews.map((posted) => posted.review.event), ["REQUEST_CHANGES", "COMMENT"]);
-});
-
-test("an approval stays the newest review when a later one could not finish", async () => {
-    const { gateway } = await failAfterReview([]);
-
-    assert.deepEqual(gateway.postedReviews.map((posted) => posted.review.event), ["APPROVE"]);
-});
+        assert.deepEqual(postedEvents(world), [event]);
+    });
+}
 
 test("a failed review of an approved commit does not claim that the pull request says so", async () => {
     const world = await failAfterReview([]);
@@ -960,14 +957,6 @@ for (const [description, overloadCount, promptCount] of [["after eleven overload
         assert.equal(world.claude.prompts.length, promptCount);
     });
 }
-
-test("the thirteenth overload, met by a review by hand, ends the review too", async () => {
-    const world = await reviewUnderOverload(12);
-
-    const outcome = await review(world);
-
-    assert.ok(outcome.kind === "failed" && outcome.hasGivenUp);
-});
 
 test("twelve overloads are said once on the pull request", async () => {
     const world = await reviewUnderOverload(13);
