@@ -89,22 +89,10 @@ for (const [description, change, isDryRun, expectedOutcome] of [
         assert.deepEqual(outcome, expectedOutcome);
     });
 
-    test(`${description} takes no lock`, async () => {
-        const { events } = await reviewUnstarted();
+    test(`${description} is left alone: no lock, no Claude, no review`, async () => {
+        const { claude, events, gateway } = await reviewUnstarted();
 
-        assert.deepEqual(events, []);
-    });
-
-    test(`${description} does not start Claude`, async () => {
-        const { claude } = await reviewUnstarted();
-
-        assert.deepEqual(claude.prompts, []);
-    });
-
-    test(`${description} gets nothing posted`, async () => {
-        const { gateway } = await reviewUnstarted();
-
-        assert.deepEqual(gateway.postedReviews, []);
+        assert.deepEqual([events, claude.prompts, gateway.postedReviews], [[], [], []]);
     });
 }
 
@@ -377,16 +365,10 @@ for (const [change, changes, kind] of [
         assert.equal(outcome.kind, kind);
     });
 
-    test(`a pull request that ${change} during its review does not start Claude again`, async () => {
-        const { claude } = await reviewUntilChange();
+    test(`a pull request that ${change} during its review gets no second reading and no review`, async () => {
+        const { claude, gateway } = await reviewUntilChange();
 
-        assert.equal(claude.prompts.length, 1);
-    });
-
-    test(`a pull request that ${change} during its review gets nothing posted`, async () => {
-        const { gateway } = await reviewUntilChange();
-
-        assert.deepEqual(gateway.postedReviews, []);
+        assert.deepEqual([claude.prompts.length, gateway.postedReviews], [1, []]);
     });
 }
 
@@ -532,16 +514,10 @@ for (const isDryRun of [false, true]) {
         assert.equal(outcome.kind, "locked");
     });
 
-    test(`a ${runName} does not start Claude while another run holds the pull request's lock`, async () => {
-        const { claude } = await reviewWhileLocked();
+    test(`a ${runName} starts no Claude and posts nothing while another run holds the pull request's lock`, async () => {
+        const { claude, gateway } = await reviewWhileLocked();
 
-        assert.deepEqual(claude.prompts, []);
-    });
-
-    test(`a ${runName} posts nothing while another run holds the pull request's lock`, async () => {
-        const { gateway } = await reviewWhileLocked();
-
-        assert.deepEqual(gateway.postedReviews, []);
+        assert.deepEqual([claude.prompts, gateway.postedReviews], [[], []]);
     });
 }
 

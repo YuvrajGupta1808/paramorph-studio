@@ -1,9 +1,9 @@
 # Paramorph Code Reviewer, plan 1: a reviewer, not a CI check
 
 - Issue: #17 (the reviewer's issue, still open; this work has none of its own)
-- Status: Done
+- Status: Active
 - Started: 2026-12-26
-- Next: plan 2, [the comment format](../0017-reviewer-comment-format.md)
+- Next: plan 2, [the comment format](0017-reviewer-comment-format.md)
 
 ## Goal
 
@@ -30,7 +30,7 @@ So the merge script checks the approval, not GitHub. GitHub could check it only 
 
 - Pull request 26, the short protected list. Without it almost every change in this repo waits for the owner, and nearly nothing gets approved.
 - Pull request 36, which names the pull request in every log line. Merged.
-- Some of plan 2's steps before this plan's step 4. The start of "Steps" in [plan 2](../0017-reviewer-comment-format.md) says which and why.
+- Some of plan 2's steps before this plan's step 4. The start of "Steps" in [plan 2](0017-reviewer-comment-format.md) says which and why.
 - The rest of the parallel reviews before this plan's step 4: up to 12 reviews at once, together with the question before the lock, as one pull request. The owner asked for it early on 2026-12-26, so that reviews never become the bottleneck. The 12 is a constant and not a setting, because one Mac runs the reviewer.
 - Pull request 39, which tries a review again when Claude is overloaded. An overload does not count as a failed attempt. It has its own count for each head commit, with a limit of 12, so an overload that never ends does not start reviews for ever.
 
@@ -145,11 +145,12 @@ It is built beside step 1 and merged after it, because the merge script needs an
   - `dryRuns.ts` and `reviewCommand.ts` print the decision without a check's result.
   - What only the check showed goes from `decideReview.ts`, with its test assertions: the check's title, and two reasons that no review shows any more, "Critical findings and warnings request changes." and "No critical findings and no warnings, and nothing needs the owner."
   - The new name in `acceptPullRequest.ts`, and the README's text on the check.
-- [x] 5. Since 2026-12-27 plan 2's step 5 brings the new name to everything else in `reviewer/`, and it comes before step 3. Step 4 also moves this plan to the archive.
+- [x] 5. Since 2026-12-27 plan 2's step 5 brings the new name to everything else in `reviewer/`, and it comes before step 3.
+- [ ] 6. `chore: archive the plan for reviews without a check` (about 620, because a moved file counts twice). This plan moves to the archive, and `acceptedCheck.test.ts` becomes `acceptedReview.test.ts`. Neither is in step 4, which would then be over the limit of 3,000 changed lines.
 
 ### Phase 4: rollout on the owner's Mac
 
-After step 4, install `develop` as [Update the installed copy](../../reviewer/README.md#update-the-installed-copy) in the README describes, and watch the first poll. It reviews only head commits without a review by the App, so the open pull requests that have one are not reviewed again.
+After step 4, install `develop` as [Update the installed copy](../reviewer/README.md#update-the-installed-copy) in the README describes, and watch the first poll. It reviews only head commits without a review by the App, so the open pull requests that have one are not reviewed again.
 
 GitHub cannot delete a check, and the new version cannot finish an old one, because it may only read checks. So:
 
