@@ -1,6 +1,7 @@
 import { setImmediate } from "node:timers/promises";
 import type { ChangeSet } from "../../models/changeSet.ts";
 import type { ReviewFindings } from "../../models/finding.ts";
+import type { ReviewerState } from "../../models/reviewerSettings.ts";
 import type { ClaudeReview, ClaudeReviewer } from "../../services/claude/claudeCodeReviewer.ts";
 import type { PollServices } from "../../services/review/pollRepositories.ts";
 import type { ReviewLedger } from "../../services/review/reviewLedger.ts";
@@ -106,14 +107,10 @@ export function aStateStore(stateFile: string, lockFile: string, sleep: Sleep = 
 // More waits than any poll in a test needs.
 const WAIT_LIMIT = 100;
 
-/**
- * Limits how often a poll waits for its next round, so a poll without an end fails its test. The time
- * limit of `npm test` cannot stop such a poll: with these fakes it never lets a timer run.
- * @param sleep Waits between two rounds.
- * @returns The same wait, which throws after too many calls. It throws at once instead of rejecting, because
- *     the poll takes whatever ends first and would never see a late rejection.
- */
-export function limitWaits(sleep: PollServices["sleep"]): PollServices["sleep"] {
+// Without the limit, a poll without an end would hang its test. The time limit of `npm test` cannot stop such a
+// poll: with these fakes it never lets a timer run. The wait throws at once instead of rejecting, because the poll
+// takes whatever ends first and would never see a late rejection.
+function limitWaits(sleep: PollServices["sleep"]): PollServices["sleep"] {
     let waitCount = 0;
     return (milliseconds, signal) => {
         waitCount += 1;
@@ -214,4 +211,29 @@ export function aReviewWorld(gateway: FakeGateway = new FakeGateway()): FakeRevi
         openWorkspace: workspaces.open,
     };
     return { claude, gateway, ledger, logger, services, workspaces };
+}
+
+/** A wait for a poll whose reviews all end by themselves, so that no round has to start by time. */
+const waitForever = () => new Promise(() => undefined);
+
+/**
+ * Wires a poll over the world's repo.
+ * @param world The fakes that the poll and its reviews use.
+ * @param state What the poll reads as its state. A plan limit in the world's ledger comes first.
+ * @param overrides What a test sets differently.
+ * @returns The poll's services. A poll that waits too often for its next round throws.
+ */
+export function aPollServices(world: FakeReviewWorld, state: ReviewerState, overrides: Partial<PollServices> = {}): PollServices {
+    return {
+        clock: world.services.clock,
+        commitLockerFor: () => takeAnyLock,
+        gatewayFor: () => world.gateway,
+        loadState: async () => succeed({ ...state, limitedUntil: world.ledger.limitedUntil?.toISOString() ?? state.limitedUntil }),
+        logger: world.logger,
+        recordRound: async () => succeed(undefined),
+        repositories: [world.gateway.repository],
+        reviewServicesFor: () => world.services,
+        ...overrides,
+        sleep: limitWaits(overrides.sleep ?? waitForever),
+    };
 }

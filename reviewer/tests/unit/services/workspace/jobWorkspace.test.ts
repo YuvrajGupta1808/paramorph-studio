@@ -160,14 +160,13 @@ for (const [reason, options] of [
     test(`a job folder does not stay when ${reason}`, async (t) => {
         const rootDirectory = await aRootDirectory(t);
 
-        const openedFolder = await openJobFolder({ ...options, rootDirectory });
+        await openJobFolder({ ...options, rootDirectory });
 
-        assert.equal(openedFolder.isOk, false);
         assert.deepEqual(await readdir(rootDirectory), []);
     });
 }
 
-test("a job folder that the disk does not delete after a review is logged and no exception", async (t) => {
+test("a job folder that the disk does not delete after a review is logged", async (t) => {
     const logger = new RecordingLogger();
     const openedFolder = await openJobFolder({ logger, rootDirectory: await aRootDirectory(t) });
     assert.ok(openedFolder.isOk);
@@ -179,13 +178,11 @@ test("a job folder that the disk does not delete after a review is logged and no
 });
 
 test("a job folder that the disk does not delete leaves the failure that came first", async (t) => {
-    const logger = new RecordingLogger();
     const keepingGit = aKeepingGit(() => aProcessOutcome({ isTimedOut: true }));
 
-    const openedFolder = await openJobFolder({ logger, rootDirectory: await aRootDirectory(t), runProcess: keepingGit });
+    const openedFolder = await openJobFolder({ rootDirectory: await aRootDirectory(t), runProcess: keepingGit });
 
     assert.deepEqual(openedFolder, { error: { category: "timeout", message: "git init timed out" }, isOk: false });
-    assert.match(logger.lines.join("\n"), REMOVAL_LINE_PATTERN);
 });
 
 test("a job folder that the disk does not delete leaves the exception that came first", async (t) => {

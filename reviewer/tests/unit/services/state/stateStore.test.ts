@@ -4,6 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
 import type { StateStore } from "../../../../services/state/stateStore.ts";
+import { IDLE_STATE } from "../../../fakes/builders.ts";
 import { aStateStore, fixedClock, takeFileLock } from "../../../fakes/fakeServices.ts";
 
 async function withStore(body: (store: StateStore, stateFile: string, lockFile: string) => Promise<void>): Promise<void> {
@@ -128,19 +129,21 @@ test("a change that finds a damaged file fails and gives the lock back", async (
     });
 });
 
-test("a wait for the plan limit and a finished poll are both read back", async () => {
+test("a wait for the plan limit is read back", async () => {
     await withStore(async (store) => {
         await store.backOffUntil(new Date("2026-12-25T12:30:00Z"));
+
+        const state = await store.load();
+        assert.deepEqual(state.isOk && state.value, { ...IDLE_STATE, limitedUntil: "2026-12-25T12:30:00.000Z" });
+    });
+});
+
+test("a round of a poll is read back", async () => {
+    await withStore(async (store) => {
         await store.recordRound("polled every repo");
 
         const state = await store.load();
-        assert.deepEqual(state.isOk && state.value, {
-            attempts: {},
-            lastPollFinishedAt: "2026-12-25T12:00:00.000Z",
-            lastPollSummary: "polled every repo",
-            limitedUntil: "2026-12-25T12:30:00.000Z",
-            paused: false,
-        });
+        assert.deepEqual(state.isOk && state.value, { ...IDLE_STATE, lastPollFinishedAt: "2026-12-25T12:00:00.000Z", lastPollSummary: "polled every repo" });
     });
 });
 

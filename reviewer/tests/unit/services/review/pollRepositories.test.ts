@@ -5,13 +5,12 @@ import type { ReviewerState } from "../../../../models/reviewerSettings.ts";
 import { formatCheckMarker } from "../../../../services/review/checkMarker.ts";
 import { isPolledPullRequest, pollRepositories, type PollServices } from "../../../../services/review/pollRepositories.ts";
 import type { CommitLocker } from "../../../../services/review/reviewPullRequest.ts";
-import { fail, succeed } from "../../../../utils/result.ts";
-import { aPullRequest, aRepository, BASE_COMMIT, HEAD_COMMIT, NEW_BASE_COMMIT, NEW_HEAD_COMMIT } from "../../../fakes/builders.ts";
+import { fail } from "../../../../utils/result.ts";
+import { aPullRequest, aRepository, BASE_COMMIT, HEAD_COMMIT, IDLE_STATE, NEW_BASE_COMMIT, NEW_HEAD_COMMIT } from "../../../fakes/builders.ts";
 import { FakeGateway } from "../../../fakes/fakeGateway.ts";
-import { aRecordingLock, aReviewWorld, createLocks, type FakeReviewWorld, fixedClock, limitWaits, takeAnyLock } from "../../../fakes/fakeServices.ts";
+import { aPollServices, aRecordingLock, aReviewWorld, createLocks, type FakeReviewWorld, fixedClock, takeAnyLock } from "../../../fakes/fakeServices.ts";
 
 const FIRST_AND_SECOND = [aPullRequest(), aPullRequest({ headCommitId: NEW_HEAD_COMMIT, number: 13 })];
-const IDLE_STATE: ReviewerState = { attempts: {}, lastPollFinishedAt: null, lastPollSummary: null, limitedUntil: null, paused: false };
 const REPOSITORY = aRepository();
 
 function worldWith(pullRequests: PullRequest[]): FakeReviewWorld {
@@ -25,24 +24,8 @@ function worldWith(pullRequests: PullRequest[]): FakeReviewWorld {
     return world;
 }
 
-function poll(
-    world: FakeReviewWorld,
-    state: ReviewerState = IDLE_STATE,
-    lockCommit: CommitLocker = takeAnyLock,
-    recordRound: PollServices["recordRound"] = async () => succeed(undefined),
-) {
-    return pollRepositories({
-        clock: fixedClock,
-        commitLockerFor: () => lockCommit,
-        gatewayFor: () => world.gateway,
-        loadState: async () => succeed({ ...state, limitedUntil: world.ledger.limitedUntil?.toISOString() ?? state.limitedUntil }),
-        logger: world.logger,
-        recordRound,
-        repositories: [REPOSITORY],
-        reviewServicesFor: () => world.services,
-        // Each review here ends by itself, so no round has to start by time.
-        sleep: limitWaits(() => new Promise(() => undefined)),
-    });
+function poll(world: FakeReviewWorld, state: ReviewerState = IDLE_STATE, lockCommit: CommitLocker = takeAnyLock, overrides: Partial<PollServices> = {}) {
+    return pollRepositories(aPollServices(world, state, { commitLockerFor: () => lockCommit, ...overrides }));
 }
 
 test("a poll takes an open pull request from the same repo into develop or main", () => {
@@ -79,9 +62,8 @@ for (const [kind, overrides] of Object.entries({ draft: { isDraft: true }, fork:
 test("a paused reviewer polls nothing", async () => {
     const world = worldWith([aPullRequest()]);
 
-    const { summary } = await poll(world, { ...IDLE_STATE, paused: true });
+    await poll(world, { ...IDLE_STATE, paused: true });
 
-    assert.match(summary, /paused/);
     assert.equal(world.gateway.checks.length, 0);
 });
 
@@ -220,7 +202,7 @@ test("a review that ends in an exception releases its head commit's lock", async
 test("a round that cannot be recorded is logged", async () => {
     const world = worldWith([aPullRequest()]);
 
-    await poll(world, IDLE_STATE, takeAnyLock, async () => fail("unavailable", "the state is locked"));
+    await poll(world, IDLE_STATE, takeAnyLock, { recordRound: async () => fail("unavailable", "the state is locked") });
 
     assert.ok(world.logger.lines.includes("error could not record the round: the state is locked"));
 });

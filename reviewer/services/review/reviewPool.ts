@@ -1,8 +1,7 @@
 import type { Clock } from "../../utils/clock.ts";
-import type { Logger } from "../../utils/logger.ts";
-import { maskSecrets, maskSecretsInName } from "../../utils/maskSecrets.ts";
 import { MILLISECONDS_PER_SECOND } from "../../utils/timeUnits.ts";
 import { POLL_INTERVAL_SECONDS } from "../install/launchAgent.ts";
+import type { ExceptionLog } from "./exceptionLog.ts";
 
 /** A pull request that a poll takes. */
 export interface PooledPullRequest {
@@ -18,62 +17,33 @@ export type PooledReview = (reportStart: () => void) => Promise<void>;
 // of its 16 GB. A session mostly waits for Claude, so it uses little of the 10 cores.
 const DEFAULT_REVIEW_LIMIT = 12;
 
-// How V8 names the reviewer's own files in a stack.
-const REVIEWER_URL = new URL("../../", import.meta.url).href;
-
 /**
  * How long a poll waits before it looks for new work, and before it takes a pull request again
  * after its review ended. The same as the LaunchAgent's interval, so a running poll is as quick as a new one.
  */
 export const ROUND_INTERVAL_MILLISECONDS = POLL_INTERVAL_SECONDS * MILLISECONDS_PER_SECOND;
 
-// How V8 starts each line of a stack that names a place in the code.
-const STACK_FRAME_PREFIX = "    at ";
-
-// An error thrown inside Node has Node's own frames first, and those do not say where the reviewer went wrong.
-function findRevealingFrame(stack: string): string | undefined {
-    const frames = stack.split("\n").filter((line) => line.startsWith(STACK_FRAME_PREFIX));
-    return (frames.find((frame) => frame.includes(REVIEWER_URL)) ?? frames[0])?.trim();
-}
-
-// Such an exception is a bug, and one stack frame says where it is. The log holds one line per event.
-// The message can quote what the code was working on, so it is masked.
-function describeException(error: unknown): string {
-    if (!(error instanceof Error)) {
-        return "unknown";
-    }
-    const frame = findRevealingFrame(error.stack ?? "");
-    const message = maskSecrets(error.message);
-    const description = frame === undefined ? message : `${message} (${maskSecretsInName(frame)})`;
-    return description.replaceAll(/\s*\n\s*/g, " ");
-}
-
 /** Holds the reviews that run at the same time in one poll. */
-export class ReviewPool {
+export class ReviewPool<Candidate extends PooledPullRequest> {
+    #candidates: readonly Candidate[] = [];
     #clock: Clock;
     #endedAtMilliseconds = new Map<string, number>();
+    #exceptionLog: ExceptionLog;
     // The head commit whose review ended in an exception, by the pull request's name.
     #failedHeads = new Map<string, string>();
-    #hasFailed = false;
-    #logger: Logger;
     #nextEnd = Promise.withResolvers<void>();
     #reviewLimit: number;
     #runningNames = new Set<string>();
 
     /**
      * @param clock Tells when a review ended.
-     * @param logger Records each exception.
+     * @param exceptionLog Records a review that threw.
      * @param reviewLimit How many reviews may run at the same time.
      */
-    constructor(clock: Clock, logger: Logger, reviewLimit: number = DEFAULT_REVIEW_LIMIT) {
+    constructor(clock: Clock, exceptionLog: ExceptionLog, reviewLimit: number = DEFAULT_REVIEW_LIMIT) {
         this.#clock = clock;
-        this.#logger = logger;
+        this.#exceptionLog = exceptionLog;
         this.#reviewLimit = reviewLimit;
-    }
-
-    /** True when a review or a part of a round ended in an exception, which is a bug. */
-    get hasFailed(): boolean {
-        return this.#hasFailed;
     }
 
     /** True while one more review may start. */
@@ -81,9 +51,9 @@ export class ReviewPool {
         return this.runningCount < this.#reviewLimit;
     }
 
-    /** The pull requests that stay out after an exception, until they get a new head commit. */
+    /** The candidates that stay out after an exception, until they get a new head commit. */
     get leftOutNames(): string[] {
-        return [...this.#failedHeads.keys()];
+        return this.#candidates.filter((candidate) => this.#isLeftOut(candidate)).map(({ name }) => name);
     }
 
     /** Resolves when the next review that had started ends. Read it before a round, so that an end during the round counts. */
@@ -97,32 +67,29 @@ export class ReviewPool {
     }
 
     /**
-     * Logs an exception with its place in the code, and sets hasFailed.
-     * @param event What ended, for example "the start of reviews".
-     * @param exception What was thrown.
+     * Replaces the candidates of the round before.
+     * @param candidates The pull requests a poll takes, as listed just now.
      */
-    recordException(event: string, exception: unknown): void {
-        this.#hasFailed = true;
-        this.#logger.error(`${event} ended in an exception: ${describeException(exception)}`);
+    replaceCandidates(candidates: readonly Candidate[]): void {
+        this.#candidates = candidates;
     }
 
     /**
-     * Lists the pull requests that may start now, in the order in which they should.
-     * @param candidates The pull requests a poll takes.
+     * Lists the candidates that may start now, in the order in which they should.
      * @returns Those that do not run, did not end just now and did not throw at the same head commit. The
      * ones this poll has not reviewed come first, then the one whose review ended longest ago.
      */
-    selectStartable<Candidate extends PooledPullRequest>(candidates: readonly Candidate[]): Candidate[] {
+    selectStartable(): Candidate[] {
         const latestEndMilliseconds = this.#clock.now().getTime() - ROUND_INTERVAL_MILLISECONDS;
         const endMillisecondsOf = ({ name }: Candidate) => this.#endedAtMilliseconds.get(name) ?? 0;
-        return candidates
-            .filter(({ headCommitId, name }) => !this.#runningNames.has(name) && this.#failedHeads.get(name) !== headCommitId)
+        return this.#candidates
+            .filter((candidate) => !this.#runningNames.has(candidate.name) && !this.#isLeftOut(candidate))
             .filter((candidate) => endMillisecondsOf(candidate) <= latestEndMilliseconds)
             .toSorted((first, second) => endMillisecondsOf(first) - endMillisecondsOf(second));
     }
 
     /**
-     * Starts a review without waiting for its end. A review that throws is logged and sets hasFailed.
+     * Starts a review without waiting for its end. A review that throws is recorded.
      * @param pullRequest The pull request.
      * @param review The review.
      * @returns Once the review has started, or has ended without a start: none was needed, the pull
@@ -132,6 +99,10 @@ export class ReviewPool {
         const startSignal = Promise.withResolvers<void>();
         void this.#run(pullRequest, review, startSignal.resolve).then(startSignal.resolve);
         return startSignal.promise;
+    }
+
+    #isLeftOut({ headCommitId, name }: PooledPullRequest): boolean {
+        return this.#failedHeads.get(name) === headCommitId;
     }
 
     async #run({ headCommitId, name }: PooledPullRequest, review: PooledReview, reportStart: () => void): Promise<void> {
@@ -145,7 +116,7 @@ export class ReviewPool {
             });
         } catch (error) {
             this.#failedHeads.set(name, headCommitId);
-            this.recordException(`${name}: the review`, error);
+            this.#exceptionLog.record(`${name}: the review`, error);
         }
         this.#runningNames.delete(name);
         if (hasStarted) {

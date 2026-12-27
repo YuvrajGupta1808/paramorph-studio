@@ -92,10 +92,15 @@ test("a poll whose state cannot be read reviews nothing", async (t) => {
     assert.equal(world.gateway.checks.length, 0);
 });
 
-test("a poll whose state cannot be read fails and logs why", async (t) => {
-    const { exitCode, world } = await pollWithUnreadableState(t);
+test("a poll whose state cannot be read exits with a failure", async (t) => {
+    const { exitCode } = await pollWithUnreadableState(t);
 
     assert.equal(exitCode, 1);
+});
+
+test("a poll whose state cannot be read logs why", async (t) => {
+    const { world } = await pollWithUnreadableState(t);
+
     assert.deepEqual(world.logger.lines, [
         "error could not record the round: the state file cannot be used (EISDIR)",
         "error started nothing more: the state file cannot be used (EISDIR); reviews running: 0",
@@ -155,13 +160,21 @@ test("a poll that ends leaves no timer that keeps the process alive", async (t) 
     assert.equal(countTimers(), timerCount);
 });
 
-test("a poll logs and records what it did", async (t) => {
-    const { context, remove, world } = await aCommandWorld();
+test("a poll records what it did", async (t) => {
+    const { context, remove } = await aCommandWorld();
     t.after(remove);
 
     await pollCommand.run([], context);
 
     const state = await context.stateStore.load();
     assert.equal(state.isOk && state.value.lastPollSummary, "polled every repo; reviews running: 0");
+});
+
+test("a poll logs what it did", async (t) => {
+    const { context, remove, world } = await aCommandWorld();
+    t.after(remove);
+
+    await pollCommand.run([], context);
+
     assert.deepEqual(world.logger.lines, ["info polled every repo; reviews running: 0"]);
 });
