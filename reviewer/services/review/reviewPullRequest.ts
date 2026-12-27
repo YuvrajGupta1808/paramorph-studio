@@ -69,7 +69,7 @@ interface FailedReview {
 
 // After this many failed attempts at the same review the check fails, so it never hangs and never passes.
 const ATTEMPT_LIMIT = 3;
-// An overload passes by itself, so it may end more reviews than another failure. With the wait below, 12 take about two hours.
+// An overload passes by itself, so it may end more reviews than another failure. With the wait below, polls alone need about two hours for 12.
 const OVERLOAD_LIMIT = 12;
 // Shorter than the wait for a plan limit, because an overload usually passes in minutes. Not shorter
 // still, because each new review starts from the beginning and spends its tokens again.

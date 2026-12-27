@@ -220,7 +220,7 @@ export const waitForever = () => new Promise(() => undefined);
 /**
  * Wires a poll over the world's repo.
  * @param world The fakes that the poll and its reviews use.
- * @param state What the poll reads as its state. A plan limit in the world's ledger comes first.
+ * @param state What the poll reads as its state. A wait for Claude in the world's ledger comes first.
  * @param overrides What a test sets differently.
  * @returns The poll's services. A poll that waits too often for its next round throws.
  */

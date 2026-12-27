@@ -173,7 +173,7 @@ test("a failed run without an API status names its subtype", async () => {
 for (const [name, standardError, category, message] of [
     ["a plan limit", "Claude AI usage limit reached", "plan-limit", "Claude Code reported a usage limit"],
     // Its text matches the pattern for plan limits too.
-    ["a short limit", SHORT_LIMIT, "overloaded", "Claude Code reported a short limit on requests"],
+    ["a short limit", SHORT_LIMIT, "overloaded", "Claude Code reported an overload or a short limit on requests"],
 ] as const) {
     test(`${name} on standard error is classed as ${category}`, async () => {
         const error = await classifyFailure("", null, standardError);
@@ -185,6 +185,12 @@ for (const [name, standardError, category, message] of [
         const error = await classifyFailure("", null, standardError);
 
         assert.equal(error.message, message);
+    });
+
+    test(`${name} on standard error is classed as ${category} when Claude Code printed no answer`, async () => {
+        const review = await reviewRun({ exitCode: 1, standardError, standardOutput: "" });
+
+        assert.equal(review.isOk || review.error.category, category);
     });
 }
 
