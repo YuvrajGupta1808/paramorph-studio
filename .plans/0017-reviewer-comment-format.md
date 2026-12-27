@@ -3,7 +3,7 @@
 - Issue: #17 (the reviewer's issue, still open; this work has none of its own)
 - Status: Active
 - Started: 2026-12-25
-- Before this: plan 1, [a reviewer, not a CI check](0017-review-without-check.md)
+- Before this: plan 1, [a reviewer, not a CI check](archive/0017-review-without-check.md)
 
 ## Goal
 
@@ -133,7 +133,7 @@ GitHub answers a comment on a line outside its diff with a 422 ([example](https:
 2. If GitHub refuses it with a 422, the reviewer posts the review once more with every finding in the main comment and none inline.
 3. If that also fails, the existing failure path runs: nothing is approved and the next poll tries again.
 
-A lost answer is not a refusal. "Posting once, and giving up" in [plan 1](0017-review-without-check.md) covers it: the same review goes out again, with its threads, only when the first one did not arrive. When a 422 follows a lost answer, the reviews are read again before the form without threads is posted.
+A lost answer is not a refusal. "Posting once, and giving up" in [plan 1](archive/0017-review-without-check.md) covers it: the same review goes out again, with its threads, only when the first one did not arrive. When a 422 follows a lost answer, the reviews are read again before the form without threads is posted.
 
 ### Threads and what holds a merge
 

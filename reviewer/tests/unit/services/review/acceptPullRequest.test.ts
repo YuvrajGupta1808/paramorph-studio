@@ -16,6 +16,14 @@ function gatewayWithPullRequest(): FakeGateway {
     return gateway;
 }
 
+/** @returns An accept that is ready to run, with the number already typed, and its fakes. */
+function anAccept() {
+    const gateway = gatewayWithPullRequest();
+    const lockPullRequest = createLocks();
+    const terminal = new ScriptedTerminal(true, [String(PULL_REQUEST_NUMBER)]);
+    return { accept: () => acceptPullRequest(PULL_REQUEST_NUMBER, gateway, terminal, lockPullRequest), gateway, lockPullRequest, terminal };
+}
+
 test("accept refuses to run outside an interactive terminal and asks nothing", async () => {
     const gateway = gatewayWithPullRequest();
     const terminal = new ScriptedTerminal(false, [String(PULL_REQUEST_NUMBER)]);
@@ -137,13 +145,30 @@ for (const [description, changes, message] of [
     ["a pull request into a branch whose name holds control codes", { baseBranch: "feature/\u001b[2K" }, "not accepted: only a pull request into develop or main can be, and this one goes into feature/?[2K"],
     ["a closed pull request", { isOpen: false }, "not accepted: the pull request is closed or merged"],
 ] as const) {
-    test(`accept refuses ${description} and asks nothing`, async () => {
+    /** @returns The result of an accept of this pull request, and its fakes. */
+    const acceptRefused = async () => {
         const { accept, gateway, terminal } = anAccept();
         gateway.pullRequests.set(PULL_REQUEST_NUMBER, aPullRequest(changes));
-
         const accepted = await accept();
+        return { accepted, gateway, terminal };
+    };
 
-        assert.deepEqual([accepted, terminal.questions, gateway.postedReviews], [fail("rejected", message), [], []]);
+    test(`accept refuses ${description} and says why`, async () => {
+        const { accepted } = await acceptRefused();
+
+        assert.deepEqual(accepted, fail("rejected", message));
+    });
+
+    test(`accept asks nothing about ${description}`, async () => {
+        const { terminal } = await acceptRefused();
+
+        assert.deepEqual(terminal.questions, []);
+    });
+
+    test(`accept posts nothing on ${description}`, async () => {
+        const { gateway } = await acceptRefused();
+
+        assert.deepEqual(gateway.postedReviews, []);
     });
 }
 
@@ -183,14 +208,6 @@ test("a finished accept gives the pull request's lock back", async () => {
     const lock = await lockPullRequest(PULL_REQUEST_NUMBER);
     assert.equal(lock.isOk, true);
 });
-
-/** @returns An accept that is ready to run, with the number already typed, and its fakes. */
-function anAccept() {
-    const gateway = gatewayWithPullRequest();
-    const lockPullRequest = createLocks();
-    const terminal = new ScriptedTerminal(true, [String(PULL_REQUEST_NUMBER)]);
-    return { accept: () => acceptPullRequest(PULL_REQUEST_NUMBER, gateway, terminal, lockPullRequest), gateway, lockPullRequest, terminal };
-}
 
 test("accept holds the pull request's lock while it waits for the owner's answer", async () => {
     const { accept, lockPullRequest, terminal } = anAccept();

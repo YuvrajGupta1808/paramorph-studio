@@ -90,10 +90,22 @@ for (const [description, change, isDryRun, expectedOutcome] of [
         assert.deepEqual(outcome, expectedOutcome);
     });
 
-    test(`${description} is left alone: no lock, no Claude, no review`, async () => {
-        const { claude, events, gateway } = await reviewUnstarted();
+    test(`${description} takes no lock`, async () => {
+        const { events } = await reviewUnstarted();
 
-        assert.deepEqual([events, claude.prompts, gateway.postedReviews], [[], [], []]);
+        assert.deepEqual(events, []);
+    });
+
+    test(`${description} starts no Claude`, async () => {
+        const { claude } = await reviewUnstarted();
+
+        assert.deepEqual(claude.prompts, []);
+    });
+
+    test(`${description} gets no review`, async () => {
+        const { gateway } = await reviewUnstarted();
+
+        assert.deepEqual(gateway.postedReviews, []);
     });
 }
 
@@ -161,18 +173,9 @@ test("a change to the Dev Bible without findings is approved", async () => {
     assert.deepEqual(postedEvents(world), ["APPROVE"]);
 });
 
-test("a change over 3,000 lines waits for the owner", async () => {
+test("the size of a change does not make it wait for the owner", async () => {
     const world = worldWith();
-    world.workspaces.changeSet = aChangeSet({ changedFiles: [aChangedFile({ additions: 3001, deletions: 0 })] });
-
-    await review(world);
-
-    assert.deepEqual(postedEvents(world), ["COMMENT"]);
-});
-
-test("a change of exactly 3,000 lines is approved", async () => {
-    const world = worldWith();
-    world.workspaces.changeSet = aChangeSet({ changedFiles: [aChangedFile({ additions: 3000, deletions: 0 })] });
+    world.workspaces.changeSet = aChangeSet({ changedFiles: [aChangedFile({ additions: 9000, deletions: 1000 })] });
 
     await review(world);
 
@@ -366,10 +369,16 @@ for (const [change, changes, kind] of [
         assert.equal(outcome.kind, kind);
     });
 
-    test(`a pull request that ${change} during its review gets no second reading and no review`, async () => {
-        const { claude, gateway } = await reviewUntilChange();
+    test(`a pull request that ${change} during its review is not read a second time`, async () => {
+        const { claude } = await reviewUntilChange();
 
-        assert.deepEqual([claude.prompts.length, gateway.postedReviews], [1, []]);
+        assert.equal(claude.prompts.length, 1);
+    });
+
+    test(`a pull request that ${change} during its review gets no review`, async () => {
+        const { gateway } = await reviewUntilChange();
+
+        assert.deepEqual(gateway.postedReviews, []);
     });
 }
 
@@ -467,9 +476,9 @@ for (const [category, failure, counted] of [["overloaded", "an overload", "overl
     });
 
     test(`${failure} that cannot be counted posts a review that only comments`, async () => {
-        const { gateway } = await reviewWithoutCount(category);
+        const world = await reviewWithoutCount(category);
 
-        assert.deepEqual(gateway.postedReviews.map((posted) => posted.review.event), ["COMMENT"]);
+        assert.deepEqual(postedEvents(world), ["COMMENT"]);
     });
 
     test(`${failure} that cannot be counted is logged`, async () => {
@@ -515,10 +524,16 @@ for (const isDryRun of [false, true]) {
         assert.equal(outcome.kind, "locked");
     });
 
-    test(`a ${runName} starts no Claude and posts nothing while another run holds the pull request's lock`, async () => {
-        const { claude, gateway } = await reviewWhileLocked();
+    test(`a ${runName} starts no Claude while another run holds the pull request's lock`, async () => {
+        const { claude } = await reviewWhileLocked();
 
-        assert.deepEqual([claude.prompts, gateway.postedReviews], [[], []]);
+        assert.deepEqual(claude.prompts, []);
+    });
+
+    test(`a ${runName} posts nothing while another run holds the pull request's lock`, async () => {
+        const { gateway } = await reviewWhileLocked();
+
+        assert.deepEqual(gateway.postedReviews, []);
     });
 }
 
@@ -802,10 +817,18 @@ for (const [change, changes] of [
     ["gets a new head commit", { headCommitId: NEW_HEAD_COMMIT }],
     ["gets another target branch", { baseBranch: "main" }],
 ] as const) {
-    test(`a pull request that ${change} during the third attempt gets no review, and none is claimed`, async () => {
-        const world = await changeDuringThirdAttempt(({ gateway }) => gateway.pullRequests.set(PULL_REQUEST_NUMBER, aPullRequest(changes)));
+    const failDuringChange = () => changeDuringThirdAttempt(({ gateway }) => gateway.pullRequests.set(PULL_REQUEST_NUMBER, aPullRequest(changes)));
 
-        assert.deepEqual([postedEvents(world), world.outcome.kind === "failed" && world.outcome.hasGivenUp], [[], false]);
+    test(`a pull request that ${change} during the third attempt gets no review`, async () => {
+        const { gateway } = await failDuringChange();
+
+        assert.deepEqual(gateway.postedReviews, []);
+    });
+
+    test(`a review whose pull request ${change} during the third attempt does not claim that the pull request says so`, async () => {
+        const { outcome } = await failDuringChange();
+
+        assert.ok(outcome.kind === "failed" && !outcome.hasGivenUp);
     });
 }
 
@@ -866,9 +889,9 @@ for (const [description, exceptionCount, promptCount] of [["after two exceptions
 }
 
 test("the third exception posts a review that only comments", async () => {
-    const { gateway } = await reviewWithExceptions(3);
+    const world = await reviewWithExceptions(3);
 
-    assert.deepEqual(gateway.postedReviews.map((posted) => posted.review.event), ["COMMENT"]);
+    assert.deepEqual(postedEvents(world), ["COMMENT"]);
 });
 
 for (const category of ["overloaded", "plan-limit", "timeout"] as const) {
@@ -911,13 +934,24 @@ test("a review that could not finish and cannot say so is logged", async () => {
     assert.equal(world.logger.lines.at(-1), "error paramorph-core#12: could not end the unfinished review: GitHub is down");
 });
 
-test("a plan limit posts nothing and counts no attempt", async () => {
+/** @returns The fakes after a review that Claude's plan limit ended. */
+async function reviewAtPlanLimit(): Promise<FakeReviewWorld> {
     const world = worldWith();
     world.claude.answer = fail("plan-limit", "Claude Code reported a usage limit");
-
     await review(world);
+    return world;
+}
 
-    assert.deepEqual([postedEvents(world), world.ledger.attempts.size], [[], 0]);
+test("a plan limit posts nothing", async () => {
+    const { gateway } = await reviewAtPlanLimit();
+
+    assert.deepEqual(gateway.postedReviews, []);
+});
+
+test("a plan limit counts no attempt", async () => {
+    const { ledger } = await reviewAtPlanLimit();
+
+    assert.equal(ledger.attempts.size, 0);
 });
 
 /** @returns The fakes after this many reviews in a row that Claude was too busy for. */

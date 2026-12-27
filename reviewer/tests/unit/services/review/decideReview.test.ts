@@ -4,7 +4,7 @@ import { type DecisionInput, decideReview } from "../../../../services/review/de
 import { aFinding } from "../../../fakes/builders.ts";
 
 function inputWith(overrides: Partial<DecisionInput> = {}): DecisionInput {
-    return { changedLineCount: 10, exemption: null, findings: [], notJudged: [], protectedPaths: [], ...overrides };
+    return { exemption: null, findings: [], notJudged: [], protectedPaths: [], ...overrides };
 }
 
 test("a warning requests changes before a protected file is weighed", () => {
@@ -14,18 +14,21 @@ test("a warning requests changes before a protected file is weighed", () => {
 });
 
 test("an exemption passes a change that would otherwise wait", () => {
-    const decision = decideReview(inputWith({ changedLineCount: 9000, exemption: "release-of-passed-work", protectedPaths: ["standards/scripts/next-version.sh"] }));
+    const decision = decideReview(inputWith({ exemption: "release-of-passed-work", protectedPaths: ["standards/scripts/next-version.sh"] }));
 
     assert.equal(decision.reviewEvent, "APPROVE");
 });
 
-test("a protected file, a large change and an unjudged part each wait for the owner", () => {
-    const inputs = [inputWith({ protectedPaths: [".github/workflows/ci.yml"] }), inputWith({ changedLineCount: 3001 }), inputWith({ notJudged: [{ file: null, reason: "binary" }] })];
+for (const [description, input] of [
+    ["a protected file", inputWith({ protectedPaths: [".github/workflows/ci.yml"] })],
+    ["an unjudged part", inputWith({ notJudged: [{ file: null, reason: "binary" }] })],
+] as const) {
+    test(`${description} waits for the owner`, () => {
+        const decision = decideReview(input);
 
-    const events = inputs.map((input) => decideReview(input).reviewEvent);
-
-    assert.deepEqual(events, ["COMMENT", "COMMENT", "COMMENT"]);
-});
+        assert.equal(decision.reviewEvent, "COMMENT");
+    });
+}
 
 const [critical, suggestion, warning] = [aFinding({ severity: "critical" }), aFinding({ severity: "suggestion" }), aFinding({ severity: "warning" })];
 

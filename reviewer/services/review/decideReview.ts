@@ -8,16 +8,12 @@ export type ReviewExemption = "release-of-passed-work" | "standards-copy";
 
 /** Everything the decision reads. It never reads anything Claude says about passing. */
 export interface DecisionInput {
-    changedLineCount: number;
     exemption: ReviewExemption | null;
     findings: Finding[];
     notJudged: UnjudgedArea[];
     /** Changed protected paths, without those that are exact copies of the standards. */
     protectedPaths: string[];
 }
-
-/** Past this many changed lines, a person reviews the change. */
-export const CHANGED_LINES_LIMIT = 3000;
 
 const EXEMPTION_REASONS: Readonly<Record<ReviewExemption, string>> = {
     "release-of-passed-work": "Every commit came from a pull request that the reviewer approved.",
@@ -32,9 +28,6 @@ function waitingReasons(input: DecisionInput): string[] {
         const names = input.protectedPaths.map((path) => toInlineCode(maskSecretsInName(path)));
         reasons.push(`It changes protected files: ${names.join(", ")}.`);
     }
-    if (input.changedLineCount > CHANGED_LINES_LIMIT) {
-        reasons.push(`It changes ${input.changedLineCount} lines, over the ${CHANGED_LINES_LIMIT}-line limit.`);
-    }
     if (input.notJudged.length > 0) {
         reasons.push(`Claude could not judge ${input.notJudged.length} part(s) of it.`);
     }
@@ -43,8 +36,8 @@ function waitingReasons(input: DecisionInput): string[] {
 
 /**
  * Turns the facts of one review into its result, in a fixed order: a critical finding or a warning
- * requests changes; an exemption passes; a protected file, a large change or anything not judged
- * waits for the owner; everything else passes, also with suggestions.
+ * requests changes; an exemption passes; a protected file or anything not judged waits for the
+ * owner; everything else passes, also with suggestions. The size of the change does not count.
  * @param input The facts.
  * @returns The review to post.
  */

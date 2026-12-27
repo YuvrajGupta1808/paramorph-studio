@@ -14,7 +14,7 @@ const NOTHING_REPORTED: ReviewFindings = { findings: [], notJudged: [] };
 
 /** @returns The report on a change without an exemption. No line of the change takes a thread, so the main comment lists the findings, unless a file with a patch is given. */
 function reportFor(protectedPaths: string[], reported: ReviewFindings = NOTHING_REPORTED, changedFiles: PullRequestFile[] = []) {
-    const decision = decideReview({ changedLineCount: 10, exemption: null, ...reported, protectedPaths });
+    const decision = decideReview({ exemption: null, ...reported, protectedPaths });
     return buildReviewReport({ decision, placedFindings: placeFindings(reported.findings, changedFiles), reported });
 }
 
@@ -56,7 +56,7 @@ test("a change that waits for the owner says why under its counts", () => {
 });
 
 test("the report on an exempt change gives the reason only, because Claude read nothing", () => {
-    const decision = decideReview({ changedLineCount: 0, exemption: "standards-copy", ...NOTHING_REPORTED, protectedPaths: [] });
+    const decision = decideReview({ exemption: "standards-copy", ...NOTHING_REPORTED, protectedPaths: [] });
 
     const report = buildReviewReport({ decision, placedFindings: [], reported: null });
 

@@ -1,9 +1,9 @@
 # Paramorph Code Reviewer, plan 1: a reviewer, not a CI check
 
 - Issue: #17 (the reviewer's issue, still open; this work has none of its own)
-- Status: Active
+- Status: Done
 - Started: 2026-12-26
-- Next: plan 2, [the comment format](0017-reviewer-comment-format.md)
+- Next: plan 2, [the comment format](../0017-reviewer-comment-format.md)
 
 ## Goal
 
@@ -15,7 +15,7 @@ Today the bot posts a check beside its review. That check stays yellow while CI 
 
 - The look of the comments. That is plan 2.
 - Any change to a GitHub setting, ruleset or App permission.
-- What blocks and what waits for the owner. Those rules stay as they are.
+- What blocks and what waits for the owner. Those rules stay as they are, except that the size of a change is no longer a reason to wait.
 - A sign on the pull request that a review is running. The log shows it.
 
 ## What was tested first
@@ -30,7 +30,7 @@ So the merge script checks the approval, not GitHub. GitHub could check it only 
 
 - Pull request 26, the short protected list. Without it almost every change in this repo waits for the owner, and nearly nothing gets approved.
 - Pull request 36, which names the pull request in every log line. Merged.
-- Some of plan 2's steps before this plan's step 4. The start of "Steps" in [plan 2](0017-reviewer-comment-format.md) says which and why.
+- Some of plan 2's steps before this plan's step 4. The start of "Steps" in [plan 2](../0017-reviewer-comment-format.md) says which and why.
 - The rest of the parallel reviews before this plan's step 4: up to 12 reviews at once, together with the question before the lock, as one pull request. The owner asked for it early on 2026-12-26, so that reviews never become the bottleneck. The 12 is a constant and not a setting, because one Mac runs the reviewer.
 - Pull request 39, which tries a review again when Claude is overloaded. An overload does not count as a failed attempt. It has its own count for each head commit, with a limit of 12, so an overload that never ends does not start reviews for ever.
 
@@ -138,19 +138,20 @@ It is built beside step 1 and merged after it, because the merge script needs an
 ### Phase 3: backend, the check goes
 
 - [x] 3. `fix(reviewer): post a review once and give up after three attempts` (about 350). "Posting once, and giving up", with exceptions counted as failed attempts, still beside the check. It is one pull request with plan 2's step 8, because both rewrite how a review is posted.
-- [x] 4. `feat(reviewer)!: review without a check` (probably over 600, most of it removed lines and tests).
+- [x] 4. `feat(reviewer)!: review without a check or a size limit` (over 4,000, most of it tests).
   - `needsReview`, `reviewPullRequest` and `accept` use reviews only, with one lock for each pull request. A failed or running CI posts nothing, so that branch leaves `decideReview.ts`.
   - A finished review stands when the target branch moves. Plan 2 calls that its step 15.
   - The check's functions and `checkMarker.ts` go. What reads `ci / passed` stays. The token and the form for a new App ask for `checks: read`.
   - `dryRuns.ts` and `reviewCommand.ts` print the decision without a check's result.
   - What only the check showed goes from `decideReview.ts`, with its test assertions: the check's title, and two reasons that no review shows any more, "Critical findings and warnings request changes." and "No critical findings and no warnings, and nothing needs the owner."
   - The new name in `acceptPullRequest.ts`, and the README's text on the check.
+  - The limit of 3,000 changed lines goes from `decideReview.ts`, the README and the Dev Bible. A diff that is cut at the prompt limit still waits for the owner as "could not be checked".
+  - This plan moves to the archive, and `acceptedCheck.test.ts` becomes `acceptedReview.test.ts`.
 - [x] 5. Since 2026-12-27 plan 2's step 5 brings the new name to everything else in `reviewer/`, and it comes before step 3.
-- [ ] 6. `chore: archive the plan for reviews without a check` (about 620, because a moved file counts twice). This plan moves to the archive, and `acceptedCheck.test.ts` becomes `acceptedReview.test.ts`. Neither is in step 4, which would then be over the limit of 3,000 changed lines. The two suggestions from the last review of #49 go in here too.
 
 ### Phase 4: rollout on the owner's Mac
 
-After step 4, install `develop` as [Update the installed copy](../reviewer/README.md#update-the-installed-copy) in the README describes, and watch the first poll. It reviews only head commits without a review by the App, so the open pull requests that have one are not reviewed again.
+After step 4, install `develop` as [Update the installed copy](../../reviewer/README.md#update-the-installed-copy) in the README describes, and watch the first poll. It reviews only head commits without a review by the App, so the open pull requests that have one are not reviewed again.
 
 GitHub cannot delete a check, and the new version cannot finish an old one, because it may only read checks. So:
 
@@ -172,6 +173,7 @@ The other repos get the new Dev Bible lines through the weekly merge and the syn
 | 2 | `merge-approved.sh` stops for a closed pull request, a draft, another target branch, a CI run that is queued or running, no review, a review of an older commit, a request for changes on a later page than an approval, a dismissed approval and an approval by another account. It squashes into `develop`, makes a merge commit into `main`, stops for a fork, and in `develop` for `main` and for a work branch that brings `main` back, merges a hotfix into `main`, and always passes the head commit |
 | 3 | A lost answer posts no second review, and one that never arrived is posted without a second run of Claude. After three failures, exceptions included, or 12 overloads, Claude does not start again on that commit |
 | 4 | A target other than `develop` or `main` gets no review, also by hand. One test per row of "What a pull request shows" and of "Where the state lives". No call creates a check. While CI is not green, no lock is taken |
+| 4, for the size limit | A change of 10,000 lines is approved. A diff that was cut waits for the owner |
 | 4, for the name | `git grep -i "claude reviewer"` finds only `.plans/` and what reads the headings of reviews from before the rename |
 
 On GitHub: a pull request whose CI passed shows green checks only, and the bot's verdict stands under "Reviewers".
@@ -189,6 +191,7 @@ On GitHub: a pull request whose CI passed shows green checks only, and the bot's
 - The owner asked on 2026-12-27 that the reviewer leaves the list of checks as soon as possible. So step 4 comes right after step 3 and plan 2's step 8, before plan 2's other steps.
 - An approval by an exemption stands when the target branch moves, like every other review. Checking it again would need a mark that says which reviews were exemptions.
 - The bot reviews each commit once: again only after a new push, or when somebody asks with `review`. The owner decided that on 2026-12-26. Before, every merge into `develop` made it review all other open pull requests again, although their code was the same: one commit of pull request 19 was reviewed four times. What is lost: a change is not read again against what was merged after its review.
+- The size of a pull request is no reason to wait for the owner any more. The owner decided that on 2026-12-27. The same decision says that a fix is complete in its own pull request, with nothing left for a follow-up. So the limit goes in step 4, together with the check and this plan's move to the archive.
 - A change to the merge script always waits for the owner, because the script is the only place that checks the approval. The owner decided that on 2026-12-26.
 - The wait for a green CI (`reviewPullRequest.ts`) and the list of reviewed branches (`reviewedBranches.ts`) are not protected files. The owner wants the list of protected files short. GitHub requires `ci / passed` for every merge into `develop` or `main`, and `merge-approved.sh` itself stops while a CI run is unfinished and for any other target branch.
 - Every thread still has to be resolved before a merge. The owner decided that on 2026-12-25.

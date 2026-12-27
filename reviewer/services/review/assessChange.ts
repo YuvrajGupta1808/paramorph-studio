@@ -29,8 +29,7 @@ export interface Assessment {
     usage: ClaudeUsage | null;
 }
 
-const NO_FINDINGS: Pick<DecisionInput, "changedLineCount" | "findings" | "notJudged" | "protectedPaths"> = {
-    changedLineCount: 0,
+const NO_FINDINGS: Pick<DecisionInput, "findings" | "notJudged" | "protectedPaths"> = {
     findings: [],
     notJudged: [],
     protectedPaths: [],
@@ -100,7 +99,6 @@ async function reviewInWorkspace(
     const findings = { findings: review.value.findings.findings, notJudged: [...review.value.findings.notJudged, ...unjudgedByCode(changeSet)] };
     const decision = decideReview({
         ...findings,
-        changedLineCount: changeSet.changedLineCount,
         exemption: null,
         protectedPaths: [...changedPaths].filter((path) => isProtectedPath(path) && !copies.value.has(path)),
     });

@@ -18,7 +18,7 @@ A review starts only once `ci / passed` from GitHub Actions is green on the head
 | --- | --- |
 | Claude reported a critical finding or a warning | Requests changes |
 | An exemption below applies | Approves |
-| A protected file changed, more than 3,000 lines changed, or something was not judged | Comments, headed "Waiting for the owner", with the reasons |
+| A protected file changed, or something was not judged | Comments, headed "Waiting for the owner", with the reasons |
 | Anything else, suggestions included | Approves |
 
 - Severity: a critical finding has real impact, such as a break, lost data, a security hole or a secret. A warning means that the change is not correct, for example because it breaks a Dev Bible rule. A suggestion is a slight improvement. `services/claude/reviewPrompt.ts` defines all three.

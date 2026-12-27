@@ -236,10 +236,22 @@ for (const pipelineState of ["failed", "pending"] as const) {
         return { ...world, events };
     };
 
-    test(`a poll leaves a pull request whose CI is ${pipelineState} alone: no lock, no review, no line in the log`, async () => {
-        const { events, gateway, logger } = await pollWithoutGreenCi();
+    test(`a poll takes no lock for a pull request whose CI is ${pipelineState}`, async () => {
+        const { events } = await pollWithoutGreenCi();
 
-        assert.deepEqual([events, gateway.postedReviews, logger.lines], [[], [], []]);
+        assert.deepEqual(events, []);
+    });
+
+    test(`a poll posts nothing on a pull request whose CI is ${pipelineState}`, async () => {
+        const { gateway } = await pollWithoutGreenCi();
+
+        assert.deepEqual(gateway.postedReviews, []);
+    });
+
+    test(`a poll writes no log line about a pull request whose CI is ${pipelineState}`, async () => {
+        const { logger } = await pollWithoutGreenCi();
+
+        assert.deepEqual(logger.lines, []);
     });
 }
 
