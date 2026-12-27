@@ -18,14 +18,15 @@ export type PooledReview = (reportStart: () => void) => Promise<void>;
 // of its 16 GB. A session mostly waits for Claude, so it uses little of the 10 cores.
 const DEFAULT_REVIEW_LIMIT = 12;
 
+// How V8 names the reviewer's own files in a stack.
+const REVIEWER_URL = new URL("../../", import.meta.url).href;
+
 /**
  * How long a poll waits before it looks for new work, and before it takes a pull request again
  * after its review ended. The same as the LaunchAgent's interval, so a running poll is as quick as a new one.
  */
 export const ROUND_INTERVAL_MILLISECONDS = POLL_INTERVAL_SECONDS * MILLISECONDS_PER_SECOND;
 
-// How V8 names the reviewer's own files in a stack.
-const REVIEWER_URL = new URL("../../", import.meta.url).href;
 // How V8 starts each line of a stack that names a place in the code.
 const STACK_FRAME_PREFIX = "    at ";
 

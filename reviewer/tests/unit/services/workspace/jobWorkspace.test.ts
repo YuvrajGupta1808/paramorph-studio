@@ -12,6 +12,9 @@ import { RecordingLogger } from "../../../fakes/fakeServices.ts";
 
 const GIT = "/usr/bin/git";
 const OUTSIDE_TEXT = "outside-canary-not-a-secret";
+// The folder in each job folder that holds only the checkout.
+const PARENT_FOLDER = "review";
+const REMOVAL_LINE_PATTERN = /^error claude-reviewer-\w+: could not remove the job folder: the job folder cannot be used \(EACCES\)$/;
 
 interface OriginRepository {
     baseCommitId: string;
@@ -129,9 +132,6 @@ test("a job folder that the disk refuses is a failure and not an exception", asy
     assert.deepEqual(openedFolder, { error: { category: "unavailable", message: "the job folder cannot be used (ENOENT)" }, isOk: false });
 });
 
-// The folder in each job folder that holds only the checkout.
-const PARENT_FOLDER = "review";
-
 /** @returns An empty folder for job folders. It is removed at the test's end, also with a job folder that keepJobFolder kept. */
 async function aRootDirectory(t: TestContext): Promise<string> {
     const rootDirectory = await mkdtemp(join(tmpdir(), "reviewer-root-test-"));
@@ -152,8 +152,6 @@ const aKeepingGit = (endCommand: () => ProcessOutcome): ProcessRunner => async (
     await keepJobFolder(join(workingDirectory, PARENT_FOLDER));
     return endCommand();
 };
-
-const REMOVAL_LINE_PATTERN = /^error claude-reviewer-\w+: could not remove the job folder: the job folder cannot be used \(EACCES\)$/;
 
 for (const [reason, options] of [
     ["the disk refuses it half-way", { runProcess: () => Promise.reject(aDiskError("ENOSPC")) }],

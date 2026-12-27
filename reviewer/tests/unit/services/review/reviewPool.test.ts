@@ -13,6 +13,8 @@ import { aPullRequest, aRepository, BASE_COMMIT, NEW_BASE_COMMIT, NEW_HEAD_COMMI
 import { FakeGateway } from "../../../fakes/fakeGateway.ts";
 import { aRecordingLock, aReviewWorld, aStateStore, createLocks, FakeClaude, limitStateReads, takeAnyLock } from "../../../fakes/fakeServices.ts";
 
+// A stack frame in one of the reviewer's own files.
+const OWN_FRAME = `at readState (${new URL("../../../../services/state/stateStore.ts", import.meta.url).href}:1:2)`;
 const SMALL_REVIEW_LIMIT = 4;
 
 /** @returns The head commit of a pull request that preparePoll opens. */
@@ -435,8 +437,6 @@ test("a poll fails at its end when a review ended in an exception", async () => 
 
     assert.equal(hasFailed, true);
 });
-
-const OWN_FRAME = `at readState (${new URL("../../../../services/state/stateStore.ts", import.meta.url).href}:1:2)`;
 
 /** @returns An error with this stack. */
 function anErrorWithStack(message: string, stack: string | undefined): Error {
