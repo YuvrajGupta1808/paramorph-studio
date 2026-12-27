@@ -1,6 +1,6 @@
-# Claude reviewer
+# Paramorph Code Reviewer
 
-Claude reviewer reviews pull requests from the owner's Mac, in every repo that `models/paramorphRepositories.ts` lists. Claude Code reads the change and reports findings. Fixed rules in code turn the findings into one check, "Claude reviewer", and one review, both posted by a private GitHub App. A pull request is merged once the reviewer has approved its newest commit.
+Paramorph Code Reviewer reviews pull requests from the owner's Mac, in every repo that `models/paramorphRepositories.ts` lists. Claude Code reads the change and reports findings. Fixed rules in code turn the findings into one check, "Paramorph Code Reviewer", and one review, both posted by a private GitHub App. A pull request is merged once the reviewer has approved its newest commit.
 
 `standards/scripts/merge-approved.sh` merges one pull request, and stops unless the App's newest review of the newest commit is an approval.
 
@@ -59,6 +59,17 @@ The reviewer never uses the `neutral` or `skipped` results, because GitHub count
 - Claude's answer is rejected when it does not fit the schema, holds a verdict, names a file that is not in the change, or gives a finding a line without a file.
 
 ### What gets posted
+
+A review has these parts, in this order. A part with nothing to say is left out:
+
+1. The heading: approved, changes requested or waiting for the owner.
+2. The number of critical findings, warnings and suggestions.
+3. "No findings." for an approval without any, or the reasons why the change waits for the owner.
+4. The findings, the worst first.
+5. "Could not be checked:" with a line for each part that was not judged.
+6. "Reviewed locally by Claude."
+
+When Claude read nothing, because `ci / passed` failed or an exemption applies, only the heading and the reason stand there. The commits, the time and the tokens are not in the review: a poll writes them to `poll.log`, and a `review` by hand to the terminal.
 
 Each finding names its severity and category, the problem, the Dev Bible rule when one is broken, and the smallest fix. `services/review/findingText.ts` writes that text. Under each severity, findings on a line that GitHub's diff shows come first. The others follow under "Findings without a line in the diff", and so does every finding when GitHub's file list cannot be read.
 
@@ -119,7 +130,7 @@ Setup writes a launcher to `~/Library/Application Support/claude-reviewer/bin/cl
 | `status` | Shows the App ID, whether the key is in the Keychain (never the key), the LaunchAgent, the last round of the poll with how many reviews run and which pull requests it left out after an exception, and any plan-limit pause. |
 | `waiting` | Lists the open pull requests whose newest commit waits for the owner, and the approved ones that an open comment thread keeps from merging. |
 | `review <repo> <number> [--dry-run]` | Reviews one pull request now, a fork's or a draft included. With `--dry-run` it prints the result and posts nothing. It still counts as a run on that head commit: until it ends, `accept` refuses it and polls leave it out. |
-| `accept <repo> <number>` | In an interactive terminal only: says first when auto-merge is on, because accepting then merges the pull request; shows the change, asks for the pull request's number, then posts an approving review, "Accepted by the owner", and passes the check. |
+| `accept <repo> <number>` | In an interactive terminal only: says first when auto-merge is on, because accepting then merges the pull request; shows the change, asks for the pull request's number, then posts an approving review, "accepted by the owner", and passes the check. |
 | `pause`, `resume` | Stops polls from starting reviews, and lets them start again. Running reviews finish. `review` and `accept` still work while paused. |
 | `poll` | Reviews what waits in every repo, until no review runs. The LaunchAgent starts it. |
 
@@ -136,7 +147,7 @@ Setup writes a launcher to `~/Library/Application Support/claude-reviewer/bin/cl
 | `~/Library/Application Support/claude-reviewer/state.json` | Paused or not, the last round of the poll, failed attempts, any plan-limit pause |
 | `~/Library/Application Support/claude-reviewer/state.lock` | The lock of `state.json` |
 | `~/Library/LaunchAgents/com.paramorph.claude-reviewer.plist` | The LaunchAgent |
-| `~/Library/Logs/claude-reviewer/poll.log` | One line per event, with IDs only. A line about an exception also has the message and the place in the code. A line about a review starts with its pull request, for example `paramorph-core#12`. A lock that the disk does not release is logged under the name of its file, for example `state.lock`, and a job folder that stays under its own name |
+| `~/Library/Logs/claude-reviewer/poll.log` | One line per event, with IDs only. A line about an exception also has the message and the place in the code. A line about a review starts with its pull request, for example `paramorph-core#12`. After each reading, one names both commits, the time, the turns and the tokens. A lock that the disk does not release is logged under the name of its file, for example `state.lock`, and a job folder that stays under its own name |
 | Keychain item `claude-reviewer` | The App key |
 
 ### When a lock stays
