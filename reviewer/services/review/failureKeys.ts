@@ -18,7 +18,8 @@ export function attemptKeyOf(repository: RepositoryIdentity, { baseCommitId, pul
 }
 
 /**
- * Names the count of overloads at one head commit. Only a new head commit starts a new count.
+ * Names the count of overloads at one head commit of a pull request. A new head commit starts a new count, a moved target
+ * branch does not.
  * @param repository The pull request's repo.
  * @param snapshot The pull request.
  * @returns The key in the ledger.

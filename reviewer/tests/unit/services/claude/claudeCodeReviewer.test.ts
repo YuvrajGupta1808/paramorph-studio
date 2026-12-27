@@ -164,10 +164,30 @@ test("a failed run names its API status", async () => {
     assert.equal(error.message, "Claude Code ended with API status 500");
 });
 
-test("a failed run without an API status names its subtype", async () => {
-    const review = await reviewRun({ standardOutput: JSON.stringify({ is_error: true, result: "", subtype: "error_max_turns", type: "result" }) });
+for (const [situation, status] of [["no API status", {}], ["an API status of null", { api_error_status: null }]] as const) {
+    test(`a failed run with ${situation} names its subtype`, async () => {
+        const review = await reviewRun({ standardOutput: JSON.stringify({ ...status, is_error: true, result: "", subtype: "error_max_turns", type: "result" }) });
 
-    assert.equal(review.isOk || review.error.message, "Claude Code ended with error_max_turns");
+        assert.equal(review.isOk || review.error.message, "Claude Code ended with error_max_turns");
+    });
+}
+
+test("a run that exited with a failure and printed no answer says so", async () => {
+    const review = await reviewRun({ exitCode: 1, standardError: "", standardOutput: "" });
+
+    assert.equal(review.isOk || review.error.message, "Claude Code did not print JSON");
+});
+
+test("a run that printed an answer and then failed names its exit code", async () => {
+    const review = await reviewRun({ exitCode: 137, standardOutput: successOutput({ findings: [], notJudged: [] }) });
+
+    assert.equal(review.isOk || review.error.message, "Claude Code printed an answer but exited with 137");
+});
+
+test("a result that is a list and no text is classed as unavailable", async () => {
+    const review = await reviewRun({ standardOutput: JSON.stringify({ is_error: true, result: ["Claude AI usage limit reached"], subtype: "success", type: "result" }) });
+
+    assert.equal(review.isOk || review.error.category, "unavailable");
 });
 
 for (const [name, standardError, category, message] of [
@@ -246,6 +266,9 @@ async function classifyErrors(errors: unknown, standardError = "", subtype = "er
 for (const [name, text, category] of [
     ["a plan limit", "You've hit your session limit · resets 3pm (America/New_York)", "plan-limit"],
     ["an overload", CAPACITY_WORDING, "overloaded"],
+    // The API's own text. Source: https://platform.claude.com/docs/en/api/errors
+    ["an overload with only its API name", '{"type":"error","error":{"type":"overloaded_error","message":"Overloaded"}}', "overloaded"],
+    ["high load on one model", "Opus is experiencing high load, please use /model to switch to Sonnet", "overloaded"],
 ] as const) {
     test(`${name} in the answer's list of errors is classed as ${category}`, async () => {
         const errorCategory = await classifyErrors(["The run was interrupted", text]);
@@ -260,6 +283,12 @@ test("a plan limit in the answer's list of errors wins over a short limit on sta
     assert.equal(errorCategory, "plan-limit");
 });
 
+test("a short limit on standard error counts when the answer has no ending", async () => {
+    const review = await reviewRun({ exitCode: 1, standardError: SHORT_LIMIT, standardOutput: JSON.stringify({ is_error: true, type: "result" }) });
+
+    assert.equal(review.isOk || review.error.category, "overloaded");
+});
+
 test("a short limit on standard error counts when the answer's list of errors is empty", async () => {
     const errorCategory = await classifyErrors([], SHORT_LIMIT);
 
@@ -272,7 +301,11 @@ test("a run that ended with error_max_turns is no overload, whatever its list of
     assert.equal(errorCategory, "unavailable");
 });
 
-for (const [name, errors] of [["a list of errors that holds no text", [null, 529]], ["errors that are no list", { message: CAPACITY_WORDING }]] as const) {
+for (const [name, errors] of [
+    ["a list of errors that holds no text", [null, 529, [CAPACITY_WORDING]]],
+    ["a limit that only two errors read together would name", ["You've reached your last file", "The time limit passed"]],
+    ["errors that are no list", { message: CAPACITY_WORDING }],
+] as const) {
     test(`${name} is classed as unavailable`, async () => {
         const errorCategory = await classifyErrors(errors);
 

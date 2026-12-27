@@ -37,9 +37,9 @@ const EFFORT = "max";
 const EXECUTION_ERROR_SUBTYPE = "error_during_execution";
 const MODEL = "claude-opus-5-6";
 const OUTPUT_LIMIT_BYTES = 16 * 1024 * 1024;
-// Claude Code's messages when Claude is at capacity or limits requests for a moment.
-// Source: https://code.claude.com/docs/en/errors
-const OVERLOAD_PATTERN = /temporarily limiting requests|request rejected \(429\)|529 overloaded/i;
+// Claude Code's messages when Claude is at capacity or limits requests for a moment, and the API's own name for the first.
+// Source: https://code.claude.com/docs/en/errors and https://platform.claude.com/docs/en/api/errors
+const OVERLOAD_PATTERN = /temporarily limiting requests|request rejected \(429\)|529 overloaded|overloaded_error|experiencing high load/i;
 // The API's status when it is at capacity. Source: https://code.claude.com/docs/en/errors
 const OVERLOAD_STATUS = 529;
 // Only what Claude Code needs to find the user's login in the Keychain and run. No GitHub
@@ -54,8 +54,8 @@ const REQUEST_LIMIT_STATUS = 429;
 // A review reads the diff, then opens files to check context. 60 turns covers a large change
 // and still stops a run that loops.
 const TURN_LIMIT = 60;
-// The endings that do not say by themselves why a run failed: a failed API request ends as "success" too. Every other one names a cause,
-// such as error_max_turns. Source: https://code.claude.com/docs/en/agent-sdk/agent-loop#handle-the-result
+// The endings that do not say by themselves why a run failed: a failed API request ends as "success" too, and an answer
+// can lack its ending. Every other one names a cause, such as error_max_turns. Source: https://code.claude.com/docs/en/agent-sdk/agent-loop#handle-the-result
 const UNEXPLAINED_SUBTYPES: readonly unknown[] = [EXECUTION_ERROR_SUBTYPE, "success", undefined];
 
 /**
@@ -178,7 +178,7 @@ function parseOutput(standardOutput: string, changedPaths: ReadonlySet<string>):
     return { isCauseNamed: false, review: findings.isOk ? succeed({ findings: findings.value, usage: readUsage(result) }) : findings };
 }
 
-// Standard error counts only when the run failed and its answer does not say why.
+// Standard error counts only when Claude Code exited with a failure and its answer does not say why.
 function readReview({ exitCode, standardError, standardOutput }: ProcessOutcome, changedPaths: ReadonlySet<string>): Result<ClaudeReview> {
     const { isCauseNamed, review } = parseOutput(standardOutput, changedPaths);
     if (exitCode === 0 || isCauseNamed) {
@@ -205,8 +205,8 @@ export class ClaudeCodeReviewer implements ClaudeReviewer {
      * @param prompt The prompt, sent on standard input.
      * @param parentDirectory The folder that holds only the job folder. Claude runs here.
      * @param changedPaths Every path in the change.
-     * @returns The findings and usage, or a failure: timeout, overloaded for API status 529 or a short limit on
-     * requests, plan-limit for a usage limit, invalid-output for a bad answer, and unavailable for every other failed run.
+     * @returns The findings and usage, or a failure: timeout, overloaded when Claude is at capacity or limits
+     * requests for a moment, plan-limit for a usage limit, invalid-output for a bad answer, and unavailable for every other failed run.
      */
     async review(prompt: string, parentDirectory: string, changedPaths: ReadonlySet<string>): Promise<Result<ClaudeReview>> {
         const outcome = await this.#options.runProcess({

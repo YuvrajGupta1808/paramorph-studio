@@ -181,6 +181,30 @@ test("a wait for Claude is read back", async () => {
     });
 });
 
+test("a wait for Claude does not end a pause", async () => {
+    await withStore(async (store) => {
+        await store.update((state) => ({ ...state, paused: true }));
+
+        await store.backOffUntil(new Date("2026-12-25T12:30:00Z"));
+
+        const state = await store.load();
+        assert.equal(state.isOk && state.value.paused, true);
+    });
+});
+
+for (const [countedReviews, droppedReviews] of [[500, 0], [501, 1]] as const) {
+    test(`of ${countedReviews} counted reviews the oldest ${droppedReviews} are dropped`, async () => {
+        await withStore(async (store) => {
+            const reviewKeys = Array.from({ length: countedReviews }, (_, index) => `core#${index}`);
+
+            await store.update((state) => ({ ...state, attempts: Object.fromEntries(reviewKeys.map((key) => [key, 1])) }));
+
+            const state = await store.load();
+            assert.deepEqual(state.isOk && Object.keys(state.value.attempts), reviewKeys.slice(droppedReviews));
+        });
+    });
+}
+
 test("a round of a poll is read back", async () => {
     await withStore(async (store) => {
         await store.recordRound("polled every repo");
