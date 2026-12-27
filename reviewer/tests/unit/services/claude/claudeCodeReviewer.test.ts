@@ -172,16 +172,40 @@ for (const [situation, status] of [["no API status", {}], ["an API status of nul
     });
 }
 
-test("a run that exited with a failure and printed no answer says so", async () => {
-    const review = await reviewRun({ exitCode: 1, standardError: "", standardOutput: "" });
+for (const [situation, ending] of [
+    ['the ending "success"', { subtype: "success" }],
+    ["no ending", {}],
+    ["an ending of null", { subtype: null }],
+    ["an ending that is no text", { subtype: { name: "error" } }],
+] as const) {
+    test(`a failed run with ${situation} and no API status says that it named no error`, async () => {
+        const review = await reviewRun({ standardOutput: JSON.stringify({ ...ending, is_error: true, result: "", type: "result" }) });
 
-    assert.equal(review.isOk || review.error.message, "Claude Code did not print JSON");
-});
+        assert.equal(review.isOk || review.error.message, "Claude Code ended with an error it did not name");
+    });
+}
+
+for (const [situation, outcome] of [
+    ["exited with a failure and printed nothing", { exitCode: 1, standardOutput: "" }],
+    ["printed JSON that the size limit cut", { isOutputTruncated: true, standardOutput: successOutput({ findings: [], notJudged: [] }).slice(0, -1) }],
+] as const) {
+    test(`a run that ${situation} says that its output could not be read`, async () => {
+        const review = await reviewRun(outcome);
+
+        assert.equal(review.isOk || review.error.message, "Claude Code's output could not be read as JSON");
+    });
+}
 
 test("a run that printed an answer and then failed names its exit code", async () => {
     const review = await reviewRun({ exitCode: 137, standardOutput: successOutput({ findings: [], notJudged: [] }) });
 
     assert.equal(review.isOk || review.error.message, "Claude Code printed an answer but exited with 137");
+});
+
+test("a run that printed an answer and was then ended by a signal says so", async () => {
+    const review = await reviewRun({ exitCode: null, standardOutput: successOutput({ findings: [], notJudged: [] }) });
+
+    assert.equal(review.isOk || review.error.message, "Claude Code printed an answer but was ended by a signal");
 });
 
 test("a result that is a list and no text is classed as unavailable", async () => {

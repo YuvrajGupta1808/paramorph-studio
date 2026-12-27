@@ -154,14 +154,22 @@ function readFailureText({ errors, result, subtype }: Record<string, unknown>): 
     return typeof result === "string" ? result : "";
 }
 
+// api_error_status is the HTTP status of the API error that ended the run, and missing or null without one.
+// Source: https://code.claude.com/docs/en/agent-sdk/typescript#sdkresultmessage
+function describeEnding({ api_error_status: apiStatus, subtype }: Record<string, unknown>): string {
+    if (typeof apiStatus === "number") {
+        return `API status ${apiStatus}`;
+    }
+    // A failed API request can end as "success" too, which would read as if nothing had failed.
+    if (typeof subtype !== "string" || subtype === "success") {
+        return "an error it did not name";
+    }
+    return subtype;
+}
+
 function parseFailedRun(result: Record<string, unknown>): ParsedOutput {
-    // api_error_status is the HTTP status of the API error that ended the run, and missing or null without one.
-    // Source: https://code.claude.com/docs/en/agent-sdk/typescript#sdkresultmessage
-    const { api_error_status: apiStatus, subtype } = result;
-    const category = categoryOf(readFailureText(result), apiStatus);
-    // An API error can carry the subtype "success", so its status says more.
-    const ending = typeof apiStatus === "number" ? `API status ${apiStatus}` : String(subtype);
-    return { isCauseNamed: namesCause(result, category), review: fail(category, `Claude Code ended with ${ending}`) };
+    const category = categoryOf(readFailureText(result), result.api_error_status);
+    return { isCauseNamed: namesCause(result, category), review: fail(category, `Claude Code ended with ${describeEnding(result)}`) };
 }
 
 function parseOutput(standardOutput: string, changedPaths: ReadonlySet<string>): ParsedOutput {
@@ -169,7 +177,7 @@ function parseOutput(standardOutput: string, changedPaths: ReadonlySet<string>):
     try {
         result = JSON.parse(standardOutput) as Record<string, unknown>;
     } catch {
-        return { isCauseNamed: false, review: fail("invalid-output", "Claude Code did not print JSON") };
+        return { isCauseNamed: false, review: fail("invalid-output", "Claude Code's output could not be read as JSON") };
     }
     if (result.is_error === true || result.subtype !== "success") {
         return parseFailedRun(result);
@@ -188,7 +196,9 @@ function readReview({ exitCode, standardError, standardOutput }: ProcessOutcome,
     if (category !== "unavailable") {
         return fail(category, category === "overloaded" ? "Claude Code reported an overload or a short limit on requests" : "Claude Code reported a usage limit");
     }
-    return review.isOk ? fail("unavailable", `Claude Code printed an answer but exited with ${String(exitCode)}`) : review;
+    // A process that a signal ended has no exit code.
+    const exit = exitCode === null ? "was ended by a signal" : `exited with ${exitCode}`;
+    return review.isOk ? fail("unavailable", `Claude Code printed an answer but ${exit}`) : review;
 }
 
 /** Runs the real Claude Code CLI with the user's own login. */
