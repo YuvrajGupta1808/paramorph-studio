@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { test, type TestContext } from "node:test";
+import { EXIT_CODES } from "../../../routes/commandContext.ts";
 import { reviewCommand } from "../../../routes/reviewCommand.ts";
 import { fail } from "../../../utils/result.ts";
 import { aFinding, aPullRequest, aPullRequestFile, BASE_COMMIT, HEAD_COMMIT } from "../../fakes/builders.ts";
@@ -112,6 +113,15 @@ test("a review that fails exits with a failure", async (t) => {
     const exitCode = await review();
 
     assert.equal(exitCode, 1);
+});
+
+test("review refuses a mistyped --dry-run, and starts no review", async (t) => {
+    const { openedRepositories, review, terminal } = await aWorldToReview(t);
+
+    const exitCode = await review("--dryrun");
+
+    assert.equal(exitCode, EXIT_CODES.usage);
+    assert.deepEqual([openedRepositories, terminal.printed], [[], ["unknown argument '--dryrun'. Usage: review <repo> <number> [--dry-run]"]]);
 });
 
 test("a dry run posts nothing", async (t) => {
