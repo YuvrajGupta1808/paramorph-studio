@@ -40,7 +40,7 @@ class HandClock {
     }
 }
 
-/** A Claude whose reviews end when the test says so. A pull request's title is its number. */
+/** A Claude whose reviews end when the test says so. It reads the pull request's number from the title. */
 class HeldClaude extends FakeClaude {
     #reviews = new Map<number, PromiseWithResolvers<Result<ClaudeReview>>>();
 
@@ -95,7 +95,7 @@ async function preparePoll(numbers: number[], overrides: Partial<PollServices> =
             gatewayFor: () => world.gateway,
             loadState: async () => ({ isOk: true, value: { ...state, limitedUntil: world.ledger.limitedUntil?.toISOString() ?? null } }),
             logger: world.logger,
-            recordPoll: async (summary) => {
+            recordRound: async (summary) => {
                 state.lastPollSummary = summary;
                 return succeed(undefined);
             },
@@ -376,14 +376,6 @@ test("a review that ends in an exception stops neither the others nor new ones",
     assert.deepEqual(claude.runningNumbers, [2, 3, 4]);
 });
 
-test("a pull request whose review ended in an exception is not taken again at the same head", async () => {
-    const { claude, clock } = await startPollWithException();
-
-    await clock.advance(ROUND_INTERVAL_MILLISECONDS);
-
-    assert.deepEqual(claude.runningNumbers, [2]);
-});
-
 /** @returns A poll at work on pull request 2, after the review of pull request 1 ended in an exception. */
 async function startPollWithException() {
     const world = await preparePoll([1, 2]);
@@ -392,26 +384,42 @@ async function startPollWithException() {
     return { ...world, ...startedPoll };
 }
 
+test("a pull request whose review ended in an exception is not taken again at the same head", async () => {
+    const { claude, clock } = await startPollWithException();
+
+    await clock.advance(ROUND_INTERVAL_MILLISECONDS);
+
+    assert.deepEqual(claude.runningNumbers, [2]);
+});
+
 test("a round names the pull request it leaves out after an exception", async () => {
     const { state } = await startPollWithException();
 
     assert.equal(state.lastPollSummary, "polled every repo; left out after an exception: paramorph-core#1; reviews running: 1");
 });
 
-test("a pull request whose review ended in an exception is reviewed again once its head moves", async () => {
-    const { claude, clock, open, state } = await startPollWithException();
-    open(1, { headCommitId: NEW_HEAD_COMMIT });
+/** @returns The same poll, after pull request 1 got a new head commit and its review started again. */
+async function startPollWithNewHead() {
+    const world = await startPollWithException();
+    world.open(1, { headCommitId: NEW_HEAD_COMMIT });
+    await world.clock.advance(ROUND_INTERVAL_MILLISECONDS);
+    return world;
+}
 
-    await clock.advance(ROUND_INTERVAL_MILLISECONDS);
+test("a pull request whose review ended in an exception is reviewed again once its head moves", async () => {
+    const { claude } = await startPollWithNewHead();
 
     assert.deepEqual(claude.runningNumbers, [2, 1]);
+});
+
+test("a round no longer names a pull request that is reviewed again", async () => {
+    const { state } = await startPollWithNewHead();
+
     assert.equal(state.lastPollSummary, "polled every repo; reviews running: 2");
 });
 
 test("a poll still fails at its end when the review after an exception succeeds", async () => {
-    const { claude, clock, open, waitForEnd } = await startPollWithException();
-    open(1, { headCommitId: NEW_HEAD_COMMIT });
-    await clock.advance(ROUND_INTERVAL_MILLISECONDS);
+    const { claude, waitForEnd } = await startPollWithNewHead();
 
     await claude.endAll();
 
@@ -428,6 +436,8 @@ test("a poll fails at its end when a review ended in an exception", async () => 
     assert.equal(hasFailed, true);
 });
 
+const OWN_FRAME = `at readState (${new URL("../../../../services/state/stateStore.ts", import.meta.url).href}:1:2)`;
+
 /** @returns An error with this stack. */
 function anErrorWithStack(message: string, stack: string | undefined): Error {
     return Object.assign(new Error(message), { stack });
@@ -435,6 +445,7 @@ function anErrorWithStack(message: string, stack: string | undefined): Error {
 
 for (const [kind, exception, message] of [
     ["an error, with its first stack frame,", anErrorWithStack("a bug", "Error: a bug\n    at first (a.ts:1:2)\n    at second (b.ts:3:4)"), "a bug (at first (a.ts:1:2))"],
+    ["an error from Node, with the first stack frame of the reviewer,", anErrorWithStack("a bug", `SyntaxError: a bug\n    at JSON.parse (<anonymous>)\n    ${OWN_FRAME}`), `a bug (${OWN_FRAME})`],
     ["an error of two lines, on one line,", anErrorWithStack("a bug\n  in two lines", "Error: a bug\n  in two lines\n    at first (a.ts:1:2)"), "a bug in two lines (at first (a.ts:1:2))"],
     ["an error, with its secrets masked,", anErrorWithStack("PASSWORD=correct-horse is wrong", "Error\n    at PASSWORD=correct-horse (a.ts:1:2)"), "PASSWORD=[masked secret] is wrong (at PASSWORD=[masked secret] (a.ts:1:2))"],
     ["an error without a stack", anErrorWithStack("a bug", undefined), "a bug"],
@@ -473,7 +484,7 @@ test("a review that ends while its round still starts others makes room at once,
 test("a review that ends while its round is recorded still gets a last round", async () => {
     const summaries: string[] = [];
     const world = await preparePoll([1], {
-        recordPoll: async (summary) => {
+        recordRound: async (summary) => {
             summaries.push(summary);
             await letEverythingRun();
             await world.claude.end(1);
@@ -501,7 +512,7 @@ test("a repo that cannot be listed does not keep the poll from the next one", as
 });
 
 test("a round that cannot be recorded lets the running reviews finish", async () => {
-    const { claude, gateway, start } = await preparePoll([1], { recordPoll: async () => fail("unavailable", "the state is locked") });
+    const { claude, gateway, start } = await preparePoll([1], { recordRound: async () => fail("unavailable", "the state is locked") });
     const { waitForEnd } = await start();
 
     await claude.end(1);

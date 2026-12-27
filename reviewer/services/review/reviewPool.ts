@@ -24,16 +24,24 @@ const DEFAULT_REVIEW_LIMIT = 12;
  */
 export const ROUND_INTERVAL_MILLISECONDS = POLL_INTERVAL_SECONDS * MILLISECONDS_PER_SECOND;
 
+// How V8 names the reviewer's own files in a stack.
+const REVIEWER_URL = new URL("../../", import.meta.url).href;
 // How V8 starts each line of a stack that names a place in the code.
 const STACK_FRAME_PREFIX = "    at ";
 
-// Such an exception is a bug, and the first stack frame says where it is. The log holds one line per event.
+// An error thrown inside Node has Node's own frames first, and those do not say where the reviewer went wrong.
+function findRevealingFrame(stack: string): string | undefined {
+    const frames = stack.split("\n").filter((line) => line.startsWith(STACK_FRAME_PREFIX));
+    return (frames.find((frame) => frame.includes(REVIEWER_URL)) ?? frames[0])?.trim();
+}
+
+// Such an exception is a bug, and one stack frame says where it is. The log holds one line per event.
 // The message can quote what the code was working on, so it is masked.
 function describeException(error: unknown): string {
     if (!(error instanceof Error)) {
         return "unknown";
     }
-    const frame = error.stack?.split("\n").find((line) => line.startsWith(STACK_FRAME_PREFIX))?.trim();
+    const frame = findRevealingFrame(error.stack ?? "");
     const message = maskSecrets(error.message);
     const description = frame === undefined ? message : `${message} (${maskSecretsInName(frame)})`;
     return description.replaceAll(/\s*\n\s*/g, " ");
@@ -88,7 +96,7 @@ export class ReviewPool {
     }
 
     /**
-     * Picks the pull requests that may start now and puts them in order.
+     * Lists the pull requests that may start now, in the order in which they should.
      * @param candidates The pull requests a poll takes.
      * @returns Those that do not run, did not end just now and did not throw at the same head commit. The
      * ones this poll has not reviewed come first, then the one whose review ended longest ago.
@@ -103,7 +111,7 @@ export class ReviewPool {
     }
 
     /**
-     * Starts a review and leaves it running. A review that throws is logged and sets hasFailed.
+     * Starts a review without waiting for its end. A review that throws is logged and sets hasFailed.
      * @param pullRequest The pull request.
      * @param review The review.
      * @returns Once the review has started, or has ended without a start: none was needed, the pull

@@ -7,16 +7,15 @@ import { fail } from "../../../utils/result.ts";
 import { commitLockFileFor } from "../../../utils/reviewerPaths.ts";
 import { aStudioPullRequest, BASE_COMMIT, HEAD_COMMIT, NEW_HEAD_COMMIT } from "../../fakes/builders.ts";
 import { aCommandWorld } from "../../fakes/fakeCommandContext.ts";
-import type { FakeReviewWorld } from "../../fakes/fakeServices.ts";
 
-/**
- * Opens one pull request that waits for a review.
- * @param world The fakes.
- */
-function openPullRequest(world: FakeReviewWorld): void {
+/** @returns A command world, removed at the test's end, with one pull request that waits for a review. */
+async function aWaitingWorld(t: TestContext) {
+    const { context, remove, world } = await aCommandWorld();
+    t.after(remove);
     world.gateway.pullRequests.set(12, aStudioPullRequest());
     world.gateway.branchHeads.set("develop", BASE_COMMIT);
     world.gateway.pipelineStates.set(HEAD_COMMIT, "passed");
+    return { context, world };
 }
 
 /**
@@ -25,9 +24,7 @@ function openPullRequest(world: FakeReviewWorld): void {
  * @returns The fakes, after the poll.
  */
 async function pollWithStuckLock(t: TestContext) {
-    const { context, remove, world } = await aCommandWorld();
-    t.after(remove);
-    openPullRequest(world);
+    const { context, world } = await aWaitingWorld(t);
     world.gateway.pullRequests.set(13, aStudioPullRequest({ headCommitId: NEW_HEAD_COMMIT, number: 13 }));
     world.gateway.pipelineStates.set(NEW_HEAD_COMMIT, "passed");
     const lockFile = commitLockFileFor(context.paths, STANDARDS_REPOSITORY, HEAD_COMMIT);
@@ -80,9 +77,7 @@ test("a poll that ends in an exception gives the run lock back", async (t) => {
  * @returns The poll's exit code and the fakes.
  */
 async function pollWithUnreadableState(t: TestContext) {
-    const { context, remove, world } = await aCommandWorld();
-    t.after(remove);
-    openPullRequest(world);
+    const { context, world } = await aWaitingWorld(t);
     // A folder in place of the file, so the disk refuses to read it.
     await mkdir(context.paths.stateFile, { recursive: true });
     const exitCode = await pollCommand.run([], context);
@@ -140,9 +135,7 @@ test("a poll that cannot connect fails and logs why", async (t) => {
 });
 
 test("a poll exits with a failure when a review ended in an exception", async (t) => {
-    const { context, remove, world } = await aCommandWorld();
-    t.after(remove);
-    openPullRequest(world);
+    const { context, world } = await aWaitingWorld(t);
     world.claude.review = () => Promise.reject(new Error("a bug"));
 
     const exitCode = await pollCommand.run([], context);
@@ -151,9 +144,7 @@ test("a poll exits with a failure when a review ended in an exception", async (t
 });
 
 test("a poll that ends leaves no timer that keeps the process alive", async (t) => {
-    const { context, remove, world } = await aCommandWorld();
-    t.after(remove);
-    openPullRequest(world);
+    const { context } = await aWaitingWorld(t);
     const countTimers = () => process.getActiveResourcesInfo().filter((resource) => resource === "Timeout").length;
     const timerCount = countTimers();
 

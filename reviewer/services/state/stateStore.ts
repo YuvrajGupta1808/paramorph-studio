@@ -116,7 +116,7 @@ export class StateStore implements ReviewLedger {
      * @param summary One line on what the round did, what it left out and how many reviews run.
      * @returns Success, or update's failure.
      */
-    recordPoll(summary: string): Promise<Result<void>> {
+    recordRound(summary: string): Promise<Result<void>> {
         return this.#save((state) => ({ ...state, lastPollFinishedAt: this.#clock.now().toISOString(), lastPollSummary: summary }));
     }
 

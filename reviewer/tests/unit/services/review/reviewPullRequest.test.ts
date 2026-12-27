@@ -7,11 +7,10 @@ import type { PipelineState } from "../../../../models/reviewDecision.ts";
 import { CLOSED_TITLE } from "../../../../services/review/needsReview.ts";
 import { type CommitLocker, reviewPullRequest } from "../../../../services/review/reviewPullRequest.ts";
 import { toInlineCode } from "../../../../utils/markdownText.ts";
-import { fail, succeed } from "../../../../utils/result.ts";
+import { fail } from "../../../../utils/result.ts";
 import {
     aChangedFile,
     aChangeSet,
-    aDiskError,
     aFinding,
     aPullRequest,
     BASE_COMMIT,
@@ -618,20 +617,6 @@ test("the job folder is removed even when Claude fails", async () => {
     await review(world);
 
     assert.equal(world.workspaces.removedCount, world.workspaces.openCount);
-});
-
-test("a job folder that cannot be removed is logged, and the finished review is still posted", async () => {
-    const world = worldWith();
-    const { openWorkspace } = world.services;
-    world.services.openWorkspace = async (job) => {
-        const workspace = await openWorkspace(job);
-        return workspace.isOk ? succeed({ ...workspace.value, remove: () => Promise.reject(aDiskError("EBUSY")) }) : workspace;
-    };
-
-    await review(world);
-
-    assert.equal(world.gateway.postedReviews.length, 1);
-    assert.ok(world.logger.lines.includes("error paramorph-core#12: could not remove the job folder: the job folder cannot be used (EBUSY)"));
 });
 
 test("a review waiting on CI reuses its check instead of opening another", async () => {

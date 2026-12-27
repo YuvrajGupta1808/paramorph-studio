@@ -1,8 +1,9 @@
 import { mkdir, mkdtemp, readdir, realpath, rm } from "node:fs/promises";
-import { join } from "node:path";
+import { basename, join } from "node:path";
 import type { ChangedFile, ChangeSet, TargetBranchFile } from "../../models/changeSet.ts";
 import type { FetchSource } from "../../models/reviewGateway.ts";
 import { failOnDiskError } from "../../utils/diskError.ts";
+import { type Logger, logIfFailed, withName } from "../../utils/logger.ts";
 import type { ProcessRunner } from "../../utils/runProcess.ts";
 import { fail, type Result, succeed } from "../../utils/result.ts";
 import { IsolatedGit } from "./isolatedGit.ts";
@@ -26,6 +27,7 @@ export interface JobWorkspace {
      * @returns The text, null when the file is not there, or a failure when it is too large.
      */
     readFile(commitId: string, path: string): Promise<Result<string | null>>;
+    /** Deletes the job folder. One that the disk does not delete is logged and never an exception. */
     remove(): Promise<void>;
 }
 
@@ -36,6 +38,8 @@ export type WorkspaceOpener = (request: WorkspaceRequest) => Promise<Result<JobW
 export interface WorkspaceOptions {
     allowedProtocol: "file" | "https";
     gitPath: string;
+    /** Records a job folder that stays. */
+    logger: Logger;
     rootDirectory: string;
     runProcess: ProcessRunner;
     timeoutMilliseconds: number;
@@ -49,6 +53,8 @@ const DEV_BIBLE_PATH = "CLAUDE.md";
 export const DIFF_LIMIT_BYTES = 600 * 1024;
 const FILE_LIMIT_BYTES = 1024 * 1024;
 const JOB_FOLDER = "job";
+// Names the folder in the message of a disk error.
+const JOB_FOLDER_SUBJECT = "the job folder";
 const LICENSE_PATTERN = /^(licen[cs]e|copying)(\.[a-z]+)?$/i;
 const NUL = "\0";
 // git's file mode for a submodule pin.
@@ -242,9 +248,15 @@ async function fillWorkspace(rootDirectory: string, options: WorkspaceOptions, r
     });
 }
 
+// Only logged, so that a folder that stays replaces neither a finished review nor the error that came first.
+async function removeJobFolder(rootDirectory: string, logger: Logger): Promise<void> {
+    const removal = await failOnDiskError(async () => succeed(await rm(rootDirectory, { force: true, recursive: true })), JOB_FOLDER_SUBJECT);
+    logIfFailed(withName(logger, basename(rootDirectory)), removal, "remove the job folder");
+}
+
 async function openWorkspace(options: WorkspaceOptions, request: WorkspaceRequest): Promise<Result<JobWorkspace>> {
     const rootDirectory = await mkdtemp(join(await realpath(options.rootDirectory), "claude-reviewer-"));
-    const remove = () => rm(rootDirectory, { force: true, recursive: true });
+    const remove = () => removeJobFolder(rootDirectory, options.logger);
     let isFilled = false;
     try {
         const workspace = await fillWorkspace(rootDirectory, options, request);
@@ -260,9 +272,9 @@ async function openWorkspace(options: WorkspaceOptions, request: WorkspaceReques
 /**
  * Builds the function that opens job folders. Each folder is new and empty, holds the head
  * commit with links and hooks off and no submodules, and is never built or run.
- * @param options The git binary, transport, temporary root and limits.
+ * @param options The git binary, transport, temporary root, limits and logger.
  * @returns The opener. A folder that the disk refuses, for example because it is full, is a failed result.
  */
 export function createWorkspaceOpener(options: WorkspaceOptions): WorkspaceOpener {
-    return (request) => failOnDiskError(() => openWorkspace(options, request), "the job folder");
+    return (request) => failOnDiskError(() => openWorkspace(options, request), JOB_FOLDER_SUBJECT);
 }

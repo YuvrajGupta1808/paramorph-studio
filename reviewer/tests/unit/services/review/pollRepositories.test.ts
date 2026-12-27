@@ -29,7 +29,7 @@ function poll(
     world: FakeReviewWorld,
     state: ReviewerState = IDLE_STATE,
     lockCommit: CommitLocker = takeAnyLock,
-    recordPoll: PollServices["recordPoll"] = async () => succeed(undefined),
+    recordRound: PollServices["recordRound"] = async () => succeed(undefined),
 ) {
     return pollRepositories({
         clock: fixedClock,
@@ -37,7 +37,7 @@ function poll(
         gatewayFor: () => world.gateway,
         loadState: limitStateReads(async () => succeed({ ...state, limitedUntil: world.ledger.limitedUntil?.toISOString() ?? state.limitedUntil })),
         logger: world.logger,
-        recordPoll,
+        recordRound,
         repositories: [REPOSITORY],
         reviewServicesFor: () => world.services,
         // Each review here ends by itself, so no round has to start by time.
