@@ -1,5 +1,5 @@
 import { mkdir, readFile, rename, writeFile } from "node:fs/promises";
-import { basename, dirname, join } from "node:path";
+import { dirname } from "node:path";
 import { errorCodeOf } from "../../utils/diskError.ts";
 import { fail, type Result, succeed } from "../../utils/result.ts";
 
@@ -9,7 +9,7 @@ const OWNER_ONLY_MODE = 0o600;
 /**
  * Reads a JSON file.
  * @param path The file.
- * @returns The parsed value, null when the file does not exist, or a failure when it is not JSON.
+ * @returns The parsed value, null when the file does not exist, or a failure when it is not JSON. The failure does not name the file, because its path would show the owner's home folder: the caller names it.
  */
 export async function readJsonFile(path: string): Promise<Result<unknown>> {
     let text: string;
@@ -24,8 +24,7 @@ export async function readJsonFile(path: string): Promise<Result<unknown>> {
     try {
         return succeed(JSON.parse(text));
     } catch {
-        // The whole path would show the owner's home folder. One folder says which settings are meant.
-        return fail("invalid-input", `${join(basename(dirname(path)), basename(path))} is not valid JSON`);
+        return fail("invalid-input", "the file is not valid JSON");
     }
 }
 

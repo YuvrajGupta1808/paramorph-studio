@@ -160,6 +160,18 @@ test("setup stops without a path when the Claude Code settings cannot be read", 
     assert.equal(!outcome.isOk && outcome.error.message, "~/.claude/settings.json cannot be used (EISDIR)");
 });
 
+test("setup names the Claude Code settings of the home folder when they are not valid JSON", async (t) => {
+    const { outcome } = await runSetup(t, {
+        denyRulesAnswer: "y",
+        prepare: async (_paths, claudeSettingsFile) => {
+            await mkdir(dirname(claudeSettingsFile), { recursive: true });
+            await writeFile(claudeSettingsFile, "{");
+        },
+    });
+
+    assert.equal(!outcome.isOk && outcome.error.message, "~/.claude/settings.json is not valid JSON");
+});
+
 test("setup without an App ID stops at settings that cannot be read, and does not ask for a new App", async (t) => {
     const { outcome, printed } = await runSetup(t, { appId: undefined, prepare: ({ settingsFile }) => blockFile(settingsFile) });
 

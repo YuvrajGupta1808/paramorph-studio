@@ -21,7 +21,7 @@ The owner types `claude-reviewer accept studio 12` in any folder. The messages o
 - `setup` links `~/.local/bin/claude-reviewer` to the launcher that it already writes. The launcher holds the paths, so the old way to start it keeps working.
 - Setup never replaces another program with that name. It says so and finishes.
 - When the terminal would not find the command, setup says which folder to put on the PATH.
-- `status` and `setup` print no path that shows the owner's home folder. The two places in it that `setup` has to name start with `~`: `~/.local/bin` and `~/.claude/settings.json`. The reviewer's own files are named by what they are for, for example "the reviewer's settings file", and Claude Code's settings with their folder, as `.claude/settings.json`, when they are not valid JSON.
+- `status` and `setup` print no path that shows the owner's home folder. The two places in it that `setup` has to name start with `~`: `~/.local/bin` and `~/.claude/settings.json`. The reviewer's own files are named by what they are for, for example "the reviewer's settings file".
 - The Claude Code deny rules match `accept` anywhere after the program's name, such as after the quote that closes a path.
 
 ## Steps

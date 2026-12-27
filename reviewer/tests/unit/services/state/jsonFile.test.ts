@@ -1,18 +1,17 @@
 import assert from "node:assert/strict";
-import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
+import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
 import { readJsonFile } from "../../../../services/state/jsonFile.ts";
 
-test("a damaged file is named with its folder and not with the path to it", async (t) => {
+test("the failure for a damaged file does not show its path", async (t) => {
     const homeDirectory = await mkdtemp(join(tmpdir(), "reviewer-json-test-"));
     t.after(() => rm(homeDirectory, { force: true, recursive: true }));
-    await mkdir(join(homeDirectory, ".claude"));
-    const settingsFile = join(homeDirectory, ".claude", "settings.json");
+    const settingsFile = join(homeDirectory, "settings.json");
     await writeFile(settingsFile, "{");
 
     const value = await readJsonFile(settingsFile);
 
-    assert.equal(!value.isOk && value.error.message, ".claude/settings.json is not valid JSON");
+    assert.equal(!value.isOk && value.error.message, "the file is not valid JSON");
 });

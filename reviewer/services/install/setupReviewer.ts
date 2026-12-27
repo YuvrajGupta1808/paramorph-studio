@@ -104,7 +104,7 @@ async function reportInstallations(services: SetupServices, settings: ReviewerSe
 async function addDenyRules(services: SetupServices): Promise<Result<void>> {
     const current = await readJsonFile(services.claudeSettingsFile);
     if (!current.isOk) {
-        return current;
+        return fail("invalid-input", "~/.claude/settings.json is not valid JSON");
     }
     const merged = mergeDenyRules(current.value);
     if (!merged.isOk) {
