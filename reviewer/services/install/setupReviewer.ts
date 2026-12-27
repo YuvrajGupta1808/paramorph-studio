@@ -5,7 +5,7 @@ import type { ReviewerSettings } from "../../models/reviewerSettings.ts";
 import type { ReviewGateway } from "../../models/reviewGateway.ts";
 import { failOnDiskError } from "../../utils/diskError.ts";
 import { fail, type Result, succeed } from "../../utils/result.ts";
-import { COMMAND_NAME, type ReviewerPaths } from "../../utils/reviewerPaths.ts";
+import { COMMAND_FOLDER, COMMAND_NAME, type ReviewerPaths } from "../../utils/reviewerPaths.ts";
 import type { Terminal } from "../../utils/terminal.ts";
 import { readJsonFile, writeJsonFile } from "../state/jsonFile.ts";
 import { isAppId, loadSettings, saveSettings } from "../state/settingsStore.ts";
@@ -116,7 +116,7 @@ async function addDenyRules(services: SetupServices): Promise<Result<void>> {
 }
 
 async function offerDenyRules(services: SetupServices): Promise<Result<void>> {
-    const answer = await services.terminal.ask("Add Claude Code deny rules for \"reviewer accept\" and for reading the App key to ~/.claude/settings.json? [y/N] ");
+    const answer = await services.terminal.ask(`Add Claude Code deny rules for "${COMMAND_NAME} accept" and for reading the App key to ~/.claude/settings.json? [y/N] `);
     if (!YES_PATTERN.test(answer)) {
         return succeed(undefined);
     }
@@ -143,12 +143,12 @@ async function installAgent(services: SetupServices, settings: ReviewerSettings)
 async function installCommand({ findCommand, paths, terminal }: SetupServices): Promise<void> {
     const linked = await linkCommand(paths.commandFile, paths.launcherFile);
     if (!linked.isOk) {
-        terminal.print(`The command ${COMMAND_NAME} could not be put in ~/.local/bin: ${linked.error.message}. Fix that and run setup again.`);
+        terminal.print(`The command ${COMMAND_NAME} could not be put in ~/${COMMAND_FOLDER}: ${linked.error.message}. Fix that and run setup again.`);
         return;
     }
     const foundFile = await findCommand(COMMAND_NAME);
     const isFound = foundFile === paths.commandFile || foundFile === paths.launcherFile;
-    terminal.print(isFound ? `Run it from any folder, for example: ${COMMAND_NAME} status` : `To run ${COMMAND_NAME} from any folder, put ~/.local/bin first on your PATH.`);
+    terminal.print(isFound ? `Run it from any folder, for example: ${COMMAND_NAME} status` : `To run ${COMMAND_NAME} from any folder, put ~/${COMMAND_FOLDER} first on your PATH.`);
 }
 
 async function findTools(services: SetupServices, appId: string): Promise<Result<ReviewerSettings>> {

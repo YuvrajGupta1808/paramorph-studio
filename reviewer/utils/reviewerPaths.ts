@@ -2,6 +2,8 @@ import { join } from "node:path";
 import type { RepositoryIdentity } from "../models/repositoryIdentity.ts";
 
 const APPLICATION_FOLDER = "claude-reviewer";
+/** The folder of the short command, inside the home folder. */
+export const COMMAND_FOLDER = ".local/bin";
 /** What the owner types to run the reviewer. The Claude Code deny rules are built from it. */
 export const COMMAND_NAME = "claude-reviewer";
 const LAUNCH_AGENT_LABEL = "com.paramorph.claude-reviewer";
@@ -34,7 +36,7 @@ export function reviewerPathsFor(homeDirectory: string): ReviewerPaths {
     const library = join(homeDirectory, "Library");
     const applicationDirectory = join(library, "Application Support", APPLICATION_FOLDER);
     return {
-        commandFile: join(homeDirectory, ".local", "bin", COMMAND_NAME),
+        commandFile: join(homeDirectory, COMMAND_FOLDER, COMMAND_NAME),
         installDirectory: join(applicationDirectory, "app"),
         launchAgentFile: join(library, "LaunchAgents", `${LAUNCH_AGENT_LABEL}.plist`),
         launchAgentLabel: LAUNCH_AGENT_LABEL,

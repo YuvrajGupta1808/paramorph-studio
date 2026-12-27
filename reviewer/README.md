@@ -126,7 +126,7 @@ Run every step from the repo's `reviewer/` folder with Node 24. Setup is the onl
    ```
 
 2. Create the App, generate a private key on its page, and install it on the repos that step 1 printed. Keep the name Paramorph Code Reviewer: `merge-approved.sh` counts only reviews by the login that GitHub derives from it. An App with another name needs a change to `REVIEWER_LOGIN` in that script.
-3. Run setup with the App's ID. It asks for the `.pem` file, stores the key in the Keychain, lists which repos the App can reach, copies the program out of the repo, loads the LaunchAgent, installs the command `claude-reviewer`, and offers Claude Code deny rules for `reviewer accept` and for reading the key. The rules hold in every project on this Mac, and they also stop a harmless command that names `claude-reviewer` or `main.ts` and has `accept` later on.
+3. Run setup with the App's ID. It asks for the `.pem` file, stores the key in the Keychain, lists which repos the App can reach, copies the program out of the repo, loads the LaunchAgent, installs the command `claude-reviewer`, and offers Claude Code deny rules for `claude-reviewer accept` and for reading the key. The rules hold in every project on this Mac, and they also stop a harmless command that names `claude-reviewer` or `main.ts` and has `accept` later on.
 
    ```bash
    PARAMORPH_REVIEWER_APP_ID=<App ID> /opt/homebrew/opt/node@24/bin/node main.ts setup
