@@ -1,9 +1,19 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import { FINDING_CATEGORIES } from "../../../../models/finding.ts";
 import { FINDINGS_JSON_SCHEMA, validateFindings } from "../../../../services/claude/findingsSchema.ts";
 import { aFinding } from "../../../fakes/builders.ts";
 
 const CHANGED = new Set(["src/volume.ts"]);
+
+function readMessage(fields: Record<string, unknown>): string {
+    const findings = validateFindings({ findings: [{ ...aFinding(), ...fields }], notJudged: [] }, CHANGED);
+    return findings.isOk ? "accepted" : findings.error.message;
+}
+
+function acceptsUnjudged(notJudged: unknown[]): boolean {
+    return validateFindings({ findings: [], notJudged }, CHANGED).isOk;
+}
 
 test("a well-formed answer is accepted", () => {
     const answer = { findings: [aFinding()], notJudged: [{ file: null, reason: "Needs a run." }] };
@@ -47,13 +57,68 @@ test("the schema given to Claude allows the three severities and no other", () =
     assert.deepEqual(FINDINGS_JSON_SCHEMA.properties.findings.items.properties.severity.enum, ["critical", "suggestion", "warning"]);
 });
 
+test("a finding with each of the 16 known categories is accepted", () => {
+    const messages = FINDING_CATEGORIES.map((category) => readMessage({ category }));
+
+    assert.deepEqual(messages, Array.from({ length: 16 }, () => "accepted"));
+});
+
+test("a finding with an unknown category rejects the whole answer", () => {
+    const categories = ["Performance", "security", "", null];
+
+    const messages = categories.map((category) => readMessage({ category }));
+
+    assert.deepEqual(messages, categories.map(() => "a finding has an unknown category"));
+});
+
+test("the schema given to Claude allows the known categories and no other", () => {
+    assert.deepEqual(FINDINGS_JSON_SCHEMA.properties.findings.items.properties.category.enum, FINDING_CATEGORIES);
+});
+
+test("each text of a finding is accepted up to its limit, and rejected when empty or one past it", () => {
+    const limits = { fix: 1000, issue: 1500, rule: 500, title: 200 };
+    const fieldChanges = Object.entries(limits).flatMap(([field, limit]) => ["", " ", "x", "x".repeat(limit), "x".repeat(limit + 1)].map((text) => ({ [field]: text })));
+
+    const messages = fieldChanges.map(readMessage);
+
+    const proseMessage = "a finding has an empty or overlong title, issue or fix";
+    const listMessages = (message: string) => [message, message, "accepted", "accepted", message];
+    assert.deepEqual(messages, [proseMessage, proseMessage, "a finding has an empty or overlong rule", proseMessage].flatMap(listMessages));
+});
+
+test("the limits in the schema given to Claude are the limits of the check", () => {
+    const { findings, notJudged } = FINDINGS_JSON_SCHEMA.properties;
+    const { fix, issue, line, rule, title } = findings.items.properties;
+
+    assert.deepEqual([fix.maxLength, issue.maxLength, line.maximum, rule.maxLength, title.maxLength], [1000, 1500, 10_000_000, 500, 200]);
+    assert.deepEqual([findings.maxItems, notJudged.maxItems, notJudged.items.properties.reason.maxLength], [200, 100, 1000]);
+});
+
+test("the schema given to Claude lets only the file, the line and the rule be null", () => {
+    const fields = Object.entries(FINDINGS_JSON_SCHEMA.properties.findings.items.properties);
+
+    assert.deepEqual(fields.filter(([, field]) => field.type.includes("null")).map(([name]) => name), ["file", "line", "rule"]);
+});
+
+test("a finding may have no rule, no line, or neither file nor line", () => {
+    const messages = [{ rule: null }, { line: null }, { file: null, line: null }].map(readMessage);
+
+    assert.deepEqual(messages, ["accepted", "accepted", "accepted"]);
+});
+
+test("a finding with a line but no file is rejected", () => {
+    const message = readMessage({ file: null, line: 1 });
+
+    assert.equal(message, "a finding has a line without a file");
+});
+
 test("a finding with a bad severity, line or extra field is rejected", () => {
     const answers = [
         { findings: [{ ...aFinding(), severity: "approve" }], notJudged: [] },
         { findings: [{ ...aFinding(), line: 0 }], notJudged: [] },
         { findings: [{ ...aFinding(), line: 2.5 }], notJudged: [] },
         { findings: [{ ...aFinding(), approved: true }], notJudged: [] },
-        { findings: [{ ...aFinding(), evidence: " " }], notJudged: [] },
+        { findings: [{ ...aFinding(), evidence: "return 1;" }], notJudged: [] },
     ];
 
     assert.deepEqual(answers.map((answer) => validateFindings(answer, CHANGED).isOk), [false, false, false, false, false]);
@@ -65,10 +130,28 @@ test("an answer that is not an object, or misses a list, is rejected", () => {
     assert.deepEqual(answers.map((answer) => validateFindings(answer, CHANGED).isOk), [false, false, false, false, false]);
 });
 
-test("too many findings are rejected", () => {
-    const findings = validateFindings({ findings: Array.from({ length: 201 }, () => aFinding()), notJudged: [] }, CHANGED);
+test("a line is accepted up to its limit, and rejected one past it", () => {
+    const messages = [1, 10_000_000, 10_000_001].map((line) => readMessage({ line }));
 
-    assert.equal(findings.isOk, false);
+    assert.deepEqual(messages, ["accepted", "accepted", "a finding has a line that is not a whole number from 1 to 10000000"]);
+});
+
+test("up to 200 findings are accepted, and one more is rejected", () => {
+    const answers = [200, 201].map((length) => ({ findings: Array.from({ length }, () => aFinding()), notJudged: [] }));
+
+    assert.deepEqual(answers.map((answer) => validateFindings(answer, CHANGED).isOk), [true, false]);
+});
+
+test("up to 100 not-judged entries are accepted, and one more is rejected", () => {
+    const lists = [100, 101].map((length) => Array.from({ length }, () => ({ file: null, reason: "binary" })));
+
+    assert.deepEqual(lists.map(acceptsUnjudged), [true, false]);
+});
+
+test("the reason of a not-judged entry is accepted up to its limit, and rejected when empty or one past it", () => {
+    const reasons = ["", " ", "x", "x".repeat(1000), "x".repeat(1001)];
+
+    assert.deepEqual(reasons.map((reason) => acceptsUnjudged([{ file: null, reason }])), [false, false, true, true, false]);
 });
 
 test("the schema given to Claude has no field for a verdict", () => {

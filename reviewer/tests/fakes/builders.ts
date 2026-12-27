@@ -83,7 +83,17 @@ export function aDiskError(code: string): Error {
 
 /** @returns A warning about src/volume.ts. */
 export function aFinding(overrides: Partial<Finding> = {}): Finding {
-    return { evidence: "return width * depth;", file: "src/volume.ts", line: 3, rule: "Every behaviour change ships with a test.", severity: "warning", ...overrides };
+    return {
+        category: "Tests",
+        file: "src/volume.ts",
+        fix: "Add a test for the volume.",
+        issue: "Nothing checks return width * depth;",
+        line: 3,
+        rule: "Every behaviour change ships with a test.",
+        severity: "warning",
+        title: "The new volume has no test",
+        ...overrides,
+    };
 }
 
 /** @returns What one Claude review cost. */

@@ -752,7 +752,7 @@ test("findings go in the review body and never in inline comments", async () => 
 test("a secret quoted in a finding is masked before posting", async () => {
     const world = worldWith();
     const fakeKey = `AIza${"Q".repeat(35)}`;
-    useClaude(world, new FakeClaude({ findings: [aFinding({ evidence: `const key = "${fakeKey}";` })], notJudged: [] }));
+    useClaude(world, new FakeClaude({ findings: [aFinding({ issue: `const key = "${fakeKey}";` })], notJudged: [] }));
 
     await review(world);
 
