@@ -65,7 +65,7 @@ export class IsolatedGit {
 
     /**
      * Runs one git command.
-     * @param commandArguments The git subcommand and its arguments.
+     * @param commandArguments The git subcommand and its arguments. Before it, only options of the form --name=value may stand.
      * @param workingDirectory Where git runs. Only checkout needs the job folder.
      * @returns The output, or a failure that names the subcommand but never the credentials.
      */
@@ -78,7 +78,7 @@ export class IsolatedGit {
             timeoutMilliseconds: this.#options.timeoutMilliseconds,
             workingDirectory,
         });
-        const subcommand = commandArguments[0] ?? "";
+        const subcommand = commandArguments.find((argument) => !argument.startsWith("-")) ?? "";
         if (outcome.isTimedOut) {
             return fail("timeout", `git ${subcommand} timed out`);
         }
