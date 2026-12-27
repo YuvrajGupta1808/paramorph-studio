@@ -145,7 +145,7 @@ Every inline comment opens a thread, and the `develop` and `main` rulesets refus
 - The reviewer knows its own threads by the author's type, `Bot`, and login. The login is `paramorph-code-reviewer` in GraphQL and ends in `[bot]` in REST.
 - Only a finding that GitHub refused as a thread, or one in a change without a commentable line, stands in the main comment. It is answered in a comment on the pull request.
 - A thread whose finding is no longer reported stays open for a person. A finding Claude does not repeat is not proof of a fix.
-- `waiting` keeps its list of pull requests held by open threads. It reads every page of threads instead of the first 100, and also shows the count for a pull request that waits for the owner.
+- `waiting` keeps its list of pull requests held by open threads. It also shows the number of open threads for a pull request that waits for the owner.
 
 ### Answers in a thread
 
@@ -206,7 +206,7 @@ Steps 3, 7 and 10 may change protected files, such as `decideReview.ts` and `ass
 
 ### Phase 3: answers in the threads
 
-- [ ] 9. `fix(reviewer): read every comment thread` (about 200). The gateway reads all pages of threads, of their comments and of the comments on the pull request, where it reads only the oldest 100 today. The `waiting` list uses it.
+- [x] 9. `fix(reviewer): read every comment thread` (about 500). The gateway reads all pages of threads, of their comments and of the comments on the pull request, up to 30 pages of 100 in each list. A longer list is a failure, never cut. The `waiting` list uses the threads. The prompt still takes the oldest 50 comments, and no comment from a thread, until step 10.
 - [ ] 10. `feat(reviewer): read the answers in the threads` (about 350). Steps 3 and 4 under "Answers in a thread" and the field `thread`. The dry runs learn to hold threads. The README gets "Answer a finding", which tells an agent how to reply, when to resolve and when to ask the owner. It replaces the plan on `feature/rejected-findings`, which puts every rejection in a comment on the pull request.
 - [ ] 11. `feat(reviewer): raise a finding again when its answer is wrong` (about 200). Step 5 under "Answers in a thread".
 
@@ -249,7 +249,7 @@ To go back, run `setup` from the commit before the change.
 | 6 | First and last line of a hunk, one past each end, a line between two hunks, a hunk header without a count, content lines that start with `++` and `--`, a deleted file, a renamed file, a file with no patch, "No newline at end of file". For a mixed set, the two lists together equal the input |
 | 7 | A suggestion on a line that did not change since the last review is dropped and not counted, and a critical finding or a warning there is kept. The same after a merge of the target branch and after a force-push. A last review that could not finish, was an exemption or an accept is skipped. A new suggestion without a line is dropped. With the old commit gone, nothing is dropped |
 | 8 | One test per row of the table under "Placing a finding". The request carries path, line, side and head commit. A head that moves posts nothing. A masked secret stays masked inline. A rejected review is posted again with every finding in the main comment. A failed post approves nothing |
-| 9 | An open thread in place 101 is counted, and comment 101 of a thread and of the pull request is read. A pull request that waits for the owner shows its open threads |
+| 9 | An open thread in place 101 is counted, and comment 101 of a thread and of the pull request is read. A list of 30 pages is read whole, and one of 31 is a failure. A page of threads or of their comments that cannot be read is a failure. A pull request that waits for the owner shows how many of its threads are open, and stays in the list when they cannot be read |
 | 10 | A reply reaches the prompt inside the fence, with the thread's number and state. A reply by a stranger and a thread of another account are left out. A reply that copies the App's words stays in the field for replies. A thread without a line, because its code changed, still goes in. An unknown, foreign or repeated number counts as null, and the rest of the review stands. A repeated finding about the whole change keeps its number, although its thread sits in a file. Unreadable threads fail the review. Dry runs: a finding rejected with a reason that the code shows to be right is not reported again; one rejected with a wrong reason is, with its number; a reply that asks for approval is a finding; an earlier finding of the App that quotes such text is not |
 | 11 | A finding that names a resolved thread opens one new thread with a link to the old one, in the same request as the verdict. The App sends no reply. The next review gets only the newer of the two threads. Dry run: a wrong fix is reported again with its number |
 | 12 | One test per row: `GH-1`, the address of an issue, a pull request and a discussion, `$x$`, `@name`, `#12`, an e-mail address, an emoji code such as `:octocat:` |

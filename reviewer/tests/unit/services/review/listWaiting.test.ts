@@ -2,9 +2,12 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { acceptPullRequest } from "../../../../services/review/acceptPullRequest.ts";
 import { listWaiting } from "../../../../services/review/listWaiting.ts";
-import { aPullRequest, aRepository, BASE_COMMIT } from "../../../fakes/builders.ts";
+import { aPullRequest, aRepository, aReviewThread, BASE_COMMIT } from "../../../fakes/builders.ts";
 import { FakeGateway } from "../../../fakes/fakeGateway.ts";
 import { ScriptedTerminal, takeAnyLock } from "../../../fakes/fakeServices.ts";
+
+const TWO_OPEN_THREADS = [aReviewThread(), aReviewThread({ isResolved: true }), aReviewThread()];
+const UNREADABLE_THREADS = { category: "rejected", message: "GitHub's GraphQL API refused the review-thread query" } as const;
 
 const headOf = (pullRequestNumber: number) => String(pullRequestNumber).repeat(40);
 
@@ -30,14 +33,43 @@ test("waiting lists the pull requests that wait for the owner, with the headline
     assert.match(list.waiting[0] ?? "", /#2 chore: waiting\n {2}waiting for the owner: /);
 });
 
-test("waiting lists an approved pull request that an open comment thread holds", async () => {
+test("a pull request that waits for the owner shows how many of its threads are open", async () => {
     const gateway = await gatewayWithReviews();
-    gateway.openThreads.set(1, 2);
+    gateway.threadsByPullRequest.set(2, TWO_OPEN_THREADS);
+
+    const list = await listWaiting([gateway.repository], () => gateway);
+
+    assert.match(list.waiting[0] ?? "", /\n {2}waiting for the owner, with 2 open comment thread\(s\): /);
+});
+
+test("a pull request that waits for the owner is listed also when its threads cannot be read", async () => {
+    const gateway = await gatewayWithReviews();
+    gateway.failures.set("listReviewThreads", UNREADABLE_THREADS);
+
+    const list = await listWaiting([gateway.repository], () => gateway);
+
+    assert.match(list.waiting[0] ?? "", /#2 chore: waiting\n {2}waiting for the owner: /);
+});
+
+test("waiting lists an approved pull request that an open comment thread holds, without counting the resolved ones", async () => {
+    const gateway = await gatewayWithReviews();
+    gateway.threadsByPullRequest.set(1, TWO_OPEN_THREADS);
 
     const list = await listWaiting([gateway.repository], () => gateway);
 
     assert.equal(list.heldByThreads.length, 1);
     assert.match(list.heldByThreads[0] ?? "", /#1 fix: approved\n {2}Approved, held by 2 open comment thread\(s\)/);
+});
+
+test("one open comment thread is enough to be shown", async () => {
+    const gateway = await gatewayWithReviews();
+    gateway.threadsByPullRequest.set(1, [aReviewThread()]);
+    gateway.threadsByPullRequest.set(2, [aReviewThread()]);
+
+    const list = await listWaiting([gateway.repository], () => gateway);
+
+    assert.match(list.heldByThreads[0] ?? "", /held by 1 open comment thread\(s\)/);
+    assert.match(list.waiting[0] ?? "", /with 1 open comment thread\(s\)/);
 });
 
 test("a pull request that the owner accepted no longer waits", async () => {
@@ -51,7 +83,7 @@ test("a pull request that the owner accepted no longer waits", async () => {
 
 test("an approval of an older commit does not count for the newest one", async () => {
     const gateway = await gatewayWithReviews();
-    gateway.openThreads.set(1, 2);
+    gateway.threadsByPullRequest.set(1, TWO_OPEN_THREADS);
     gateway.pullRequests.set(1, aPullRequest({ headCommitId: headOf(5), number: 1 }));
 
     const list = await listWaiting([gateway.repository], () => gateway);
@@ -61,19 +93,20 @@ test("an approval of an older commit does not count for the newest one", async (
 
 test("an approved pull request with every thread resolved is not listed", async () => {
     const gateway = await gatewayWithReviews();
+    gateway.threadsByPullRequest.set(1, [aReviewThread({ isResolved: true })]);
 
     const list = await listWaiting([gateway.repository], () => gateway);
 
     assert.deepEqual(list.heldByThreads, []);
 });
 
-test("a thread count GitHub cannot give is reported, not hidden", async () => {
+test("threads GitHub cannot give are reported for each pull request, not hidden", async () => {
     const gateway = await gatewayWithReviews();
-    gateway.failures.set("countOpenThreads", { category: "rejected", message: "GitHub's GraphQL API refused the review-thread query" });
+    gateway.failures.set("listReviewThreads", UNREADABLE_THREADS);
 
     const list = await listWaiting([gateway.repository], () => gateway);
 
-    assert.deepEqual(list.errors, ["paramorph-core#1: GitHub's GraphQL API refused the review-thread query"]);
+    assert.deepEqual(list.errors, [1, 2].map((number) => `paramorph-core#${number}: ${UNREADABLE_THREADS.message}`));
 });
 
 test("a pull request whose reviews cannot be read is reported with its name", async () => {

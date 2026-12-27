@@ -6,6 +6,7 @@ import { STANDARDS_REPOSITORY } from "../../models/paramorphRepositories.ts";
 import type { PullRequest, PullRequestFile } from "../../models/pullRequest.ts";
 import { fullNameOf, type RepositoryIdentity } from "../../models/repositoryIdentity.ts";
 import type { ReviewerState } from "../../models/reviewerSettings.ts";
+import type { ReviewThread } from "../../models/reviewThread.ts";
 import type { ProcessOutcome } from "../../utils/runProcess.ts";
 
 /** Fixed commit IDs, one letter repeated, so a failing test shows which commit it means. */
@@ -98,6 +99,11 @@ export function aFinding(overrides: Partial<Finding> = {}): Finding {
         title: "The new volume has no test",
         ...overrides,
     };
+}
+
+/** @returns An open thread with one comment. */
+export function aReviewThread(overrides: Partial<ReviewThread> = {}): ReviewThread {
+    return { comments: [{ author: "ada", body: "Why a new function?" }], isResolved: false, ...overrides };
 }
 
 /** @returns What one Claude review cost. */

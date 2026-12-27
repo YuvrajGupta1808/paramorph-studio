@@ -1,4 +1,5 @@
 import { fail, type Result, succeed } from "../../utils/result.ts";
+import { readAllPages } from "./readAllPages.ts";
 
 /** One call to the GitHub REST API. */
 export interface ApiRequest {
@@ -38,8 +39,6 @@ const HTTP_TOO_MANY_REQUESTS = 429;
 const HTTP_UNPROCESSABLE = 422;
 const JSON_CONTENT_TYPE_PATTERN = /^application\/json\b/i;
 const NEXT_LINK_PATTERN = /<([^>]+)>;\s*rel="next"/;
-// GitHub lists at most 3,000 files for a pull request, 100 a page.
-const PAGE_LIMIT = 30;
 const RATE_LIMIT_STATUSES: readonly number[] = [403, HTTP_TOO_MANY_REQUESTS];
 const USER_AGENT = "paramorph-claude-reviewer";
 
@@ -113,24 +112,15 @@ export class GitHubApiClient {
      * @param request A GET request for the first page.
      * @returns Every element of every page, or a failure: the first one, or pages left past the limit.
      */
-    async requestAllPages(request: ApiRequest): Promise<Result<unknown[]>> {
-        const elements: unknown[] = [];
-        let path: string | null = request.path;
-        for (let page = 0; path !== null && page < PAGE_LIMIT; page += 1) {
-            const response = await this.request({ ...request, path });
+    requestAllPages(request: ApiRequest): Promise<Result<unknown[]>> {
+        return readAllPages(async (nextPath) => {
+            const response = await this.request({ ...request, path: nextPath ?? request.path });
             if (!response.isOk) {
                 return response;
             }
-            if (!Array.isArray(response.value.body)) {
-                return fail("invalid-output", `${describe(request)} did not return a list`);
-            }
-            elements.push(...response.value.body);
-            path = this.#nextPath(response.value.linkHeader);
-        }
-        if (path !== null) {
-            return fail("invalid-output", `${describe(request)} has more than ${PAGE_LIMIT} pages`);
-        }
-        return succeed(elements);
+            const { body, linkHeader } = response.value;
+            return Array.isArray(body) ? succeed({ elements: body, nextPage: this.#nextPath(linkHeader) }) : fail("invalid-output", `${describe(request)} did not return a list`);
+        }, describe(request));
     }
 
     /**

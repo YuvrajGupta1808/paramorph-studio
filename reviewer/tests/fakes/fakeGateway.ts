@@ -3,6 +3,7 @@ import type { PullRequest, PullRequestComment, PullRequestFile } from "../../mod
 import type { RepositoryIdentity } from "../../models/repositoryIdentity.ts";
 import type { PipelineState } from "../../models/reviewDecision.ts";
 import type { FetchSource, ReviewGateway, ReviewToPost } from "../../models/reviewGateway.ts";
+import type { ReviewThread } from "../../models/reviewThread.ts";
 import { fail, type Result, type ReviewerError, succeed } from "../../utils/result.ts";
 import { aRepository } from "./builders.ts";
 
@@ -21,20 +22,16 @@ export class FakeGateway implements ReviewGateway {
     mergeBase = "e".repeat(40);
     /** Called before each readPullRequest, so a test can move the head mid-review. */
     onReadPullRequest: (readCount: number) => void = () => undefined;
-    openThreads = new Map<number, number>();
     passedCommits = new Set<string>();
     pipelineStates = new Map<string, PipelineState>();
     postedReviews: { pullRequestNumber: number; review: ReviewToPost & Record<string, unknown> }[] = [];
     pullRequests = new Map<number, PullRequest>();
     readPullRequestCount = 0;
     standardsFiles = new Map<string, string>();
+    threadsByPullRequest = new Map<number, ReviewThread[]>();
 
     constructor(repository: RepositoryIdentity = aRepository()) {
         this.repository = repository;
-    }
-
-    async countOpenThreads(pullRequestNumber: number): Promise<Result<number>> {
-        return this.#outcome("countOpenThreads", this.openThreads.get(pullRequestNumber) ?? 0);
     }
 
     async isCommitFromPassedPullRequest(commitId: string): Promise<Result<boolean>> {
@@ -55,6 +52,10 @@ export class FakeGateway implements ReviewGateway {
 
     async listOpenPullRequests(): Promise<Result<PullRequest[]>> {
         return this.#outcome("listOpenPullRequests", [...this.pullRequests.values()].filter((pull) => pull.isOpen));
+    }
+
+    async listReviewThreads(pullRequestNumber: number): Promise<Result<ReviewThread[]>> {
+        return this.#outcome("listReviewThreads", this.threadsByPullRequest.get(pullRequestNumber) ?? []);
     }
 
     async postReview(pullRequestNumber: number, review: ReviewToPost): Promise<Result<void>> {

@@ -18,20 +18,23 @@ function describe(gateway: ReviewGateway, pullRequest: PullRequest, detail: stri
 }
 
 async function sortPullRequest(gateway: ReviewGateway, pullRequest: PullRequest, review: PostedReview, list: WaitingList): Promise<void> {
+    if (review.state === "CHANGES_REQUESTED") {
+        return;
+    }
+    const threads = await gateway.listReviewThreads(pullRequest.number);
+    if (!threads.isOk) {
+        list.errors.push(`${pullRequestNameOf(gateway.repository, pullRequest.number)}: ${threads.error.message}`);
+    }
+    const openThreadCount = threads.isOk ? threads.value.filter((thread) => !thread.isResolved).length : 0;
+    const openThreads = `${openThreadCount} open comment thread(s)`;
     if (review.state === "COMMENTED") {
-        list.waiting.push(describe(gateway, pullRequest, readReviewHeadline(review.body)));
+        // It waits for the owner whether or not its threads can be read.
+        const headline = readReviewHeadline(review.body);
+        list.waiting.push(describe(gateway, pullRequest, openThreadCount > 0 ? `${headline}, with ${openThreads}` : headline));
         return;
     }
-    if (review.state !== "APPROVED") {
-        return;
-    }
-    const openThreads = await gateway.countOpenThreads(pullRequest.number);
-    if (!openThreads.isOk) {
-        list.errors.push(`${pullRequestNameOf(gateway.repository, pullRequest.number)}: ${openThreads.error.message}`);
-        return;
-    }
-    if (openThreads.value > 0) {
-        list.heldByThreads.push(describe(gateway, pullRequest, `Approved, held by ${openThreads.value} open comment thread(s)`));
+    if (openThreadCount > 0) {
+        list.heldByThreads.push(describe(gateway, pullRequest, `Approved, held by ${openThreads}`));
     }
 }
 
