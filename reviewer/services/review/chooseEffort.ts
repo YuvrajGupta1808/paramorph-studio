@@ -23,12 +23,11 @@ const RULE_FILES: readonly string[] = [
     "standards/scripts/configure-github.sh",
 ];
 const RULE_FOLDERS: readonly string[] = ["reviewer/services/claude/", "reviewer/services/workspace/", "standards/ci-variables/", "standards/github-settings/"];
-// Words in the path, for what the Dev Bible's security section names and for the settings of agents. Cut short where one has several endings, such as secure and security. A false match costs only time and tokens.
+// Words in the path without its hyphens and underscores, for what the Dev Bible's security section names and for the settings of agents. Cut short where one has several endings, such as secure and security. A false match costs only time and tokens.
 const SECURITY_WORDS: readonly string[] = [
     ".claude/",
     ".env",
     ".mcp.json",
-    "api-key",
     "apikey",
     "auth",
     "connectionstring",
@@ -43,12 +42,11 @@ const SECURITY_WORDS: readonly string[] = [
     "logout",
     "password",
     "permission",
+    "privatekey",
     "saniti",
     "secret",
     "secur",
     "session",
-    "sign-in",
-    "sign-out",
     "signin",
     "signout",
     "token",
@@ -60,11 +58,13 @@ const STORED_DATA_WORDS: readonly string[] = ["backup", "database", "delet", "mi
 
 function isImportantPath(path: string): boolean {
     const lowerPath = path.toLowerCase();
+    // So that one word finds privateKey, private-key and private_key.
+    const joinedPath = lowerPath.replaceAll(/[-_]/g, "");
     return (
         isProtectedPath(path) ||
         RULE_FILES.includes(lowerPath) ||
         RULE_FOLDERS.some((folder) => lowerPath.startsWith(folder)) ||
-        [...SECURITY_WORDS, ...STORED_DATA_WORDS].some((word) => lowerPath.includes(word)) ||
+        [...SECURITY_WORDS, ...STORED_DATA_WORDS].some((word) => joinedPath.includes(word)) ||
         STORED_DATA_PATH_PATTERN.test(lowerPath)
     );
 }
