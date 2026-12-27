@@ -9,8 +9,8 @@ const ONE_HOUR_MILLISECONDS = 60 * 60 * 1000;
 const REFRESH_MARGIN_MILLISECONDS = 20 * 60 * 1000;
 const START_MILLISECONDS = Date.parse("2026-12-25T12:00:00Z");
 
-/** Tokens over a fake GitHub that numbers them and lets each one last an hour, with a clock that a test moves on. */
-function tokensWithClock() {
+/** Creates tokens over a fake GitHub that numbers them and lets each one last an hour, with a clock that a test moves on. */
+function createTokensWithClock() {
     const time = { nowMilliseconds: START_MILLISECONDS };
     let mintedCount = 0;
     const fetchFunction = async (url: string | URL | Request) => {
@@ -32,7 +32,7 @@ for (const [description, remainingMilliseconds, expectedToken] of [
     ["past its end is replaced", -1, "test-token-2"],
 ] as const) {
     test(`a token ${description}`, async () => {
-        const { time, tokens } = tokensWithClock();
+        const { time, tokens } = createTokensWithClock();
         await tokens.tokenFor(aRepository(), { contents: "read" });
         time.nowMilliseconds = START_MILLISECONDS + ONE_HOUR_MILLISECONDS - remainingMilliseconds;
 

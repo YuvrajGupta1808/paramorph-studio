@@ -27,6 +27,15 @@ for (const commandLine of [[], ["approve"], ["constructor"]]) {
     });
 }
 
+test("the exit code of a command that works is given back", async (t) => {
+    const { context, remove } = await aCommandWorld();
+    t.after(remove);
+
+    const exitCode = await runCommand(["pause"], context);
+
+    assert.equal(exitCode, EXIT_CODES.success);
+});
+
 test("the exit code of a command that fails is given back", async (t) => {
     const { context, remove } = await aCommandWorld();
     t.after(remove);
