@@ -1,3 +1,4 @@
+import { COMMAND_NAME } from "../utils/reviewerPaths.ts";
 import { acceptCommand } from "./acceptCommand.ts";
 import { type Command, type CommandContext, EXIT_CODES } from "./commandContext.ts";
 import { pauseCommand, resumeCommand } from "./pauseCommands.ts";
@@ -20,7 +21,7 @@ const COMMANDS: Readonly<Record<string, Command>> = {
 
 function usageText(): string {
     const lines = Object.values(COMMANDS).map((command) => `  ${command.usage}`);
-    return `Usage: claude-reviewer <command>\n${lines.join("\n")}`;
+    return `Usage: ${COMMAND_NAME} <command>\n${lines.join("\n")}`;
 }
 
 /**

@@ -2,11 +2,16 @@ import { join } from "node:path";
 import type { RepositoryIdentity } from "../models/repositoryIdentity.ts";
 
 const APPLICATION_FOLDER = "claude-reviewer";
+/** The folder of the short command, inside the home folder. */
+export const COMMAND_FOLDER = ".local/bin";
+/** What the owner types to run the reviewer. The Claude Code deny rules are built from it. */
+export const COMMAND_NAME = "claude-reviewer";
 const LAUNCH_AGENT_LABEL = "com.paramorph.claude-reviewer";
 
 /** Where the reviewer keeps its files on this Mac. None of them is inside a repo. */
 export interface ReviewerPaths {
-    applicationDirectory: string;
+    /** The short command, a link to the launcher. */
+    commandFile: string;
     installDirectory: string;
     launchAgentFile: string;
     launchAgentLabel: string;
@@ -25,17 +30,17 @@ export interface ReviewerPaths {
 /**
  * Works out every path the reviewer uses.
  * @param homeDirectory The user's home folder.
- * @returns The reviewer's paths under ~/Library.
+ * @returns The reviewer's paths under ~/Library, and the short command in ~/.local/bin.
  */
 export function reviewerPathsFor(homeDirectory: string): ReviewerPaths {
     const library = join(homeDirectory, "Library");
     const applicationDirectory = join(library, "Application Support", APPLICATION_FOLDER);
     return {
-        applicationDirectory,
+        commandFile: join(homeDirectory, COMMAND_FOLDER, COMMAND_NAME),
         installDirectory: join(applicationDirectory, "app"),
         launchAgentFile: join(library, "LaunchAgents", `${LAUNCH_AGENT_LABEL}.plist`),
         launchAgentLabel: LAUNCH_AGENT_LABEL,
-        launcherFile: join(applicationDirectory, "bin", APPLICATION_FOLDER),
+        launcherFile: join(applicationDirectory, "bin", COMMAND_NAME),
         lockFile: join(applicationDirectory, "run.lock"),
         locksDirectory: join(applicationDirectory, "locks"),
         logFile: join(library, "Logs", APPLICATION_FOLDER, "poll.log"),
