@@ -363,15 +363,19 @@ install_fake_command() {
     echo "${directory}"
 }
 
-# Runs a script with the fake gh and prints its exit code. The calls land in gh.log.
-fake_gh_exit_code() {
+# Runs a script with the fake gh, which answers from $1. Its calls land in gh.log, which starts empty.
+run_with_fake_gh() {
     local responses="$1"
     shift
     local bin_directory
     bin_directory="$(install_fake_gh)"
     : > "${WORK_DIRECTORY}/gh.log"
-    print_exit_code env FAKE_GH_LOG="${WORK_DIRECTORY}/gh.log" FAKE_GH_RESPONSES="${responses}" \
-        PATH="${bin_directory}:${PATH}" bash "$@"
+    env FAKE_GH_LOG="${WORK_DIRECTORY}/gh.log" FAKE_GH_RESPONSES="${responses}" PATH="${bin_directory}:${PATH}" bash "$@"
+}
+
+# Prints the exit code of a script that runs with the fake gh.
+fake_gh_exit_code() {
+    print_exit_code run_with_fake_gh "$@"
 }
 
 gh_log_count() {
@@ -420,19 +424,16 @@ merge_responses() {
 }
 
 merge_exit_code() {
-    fake_gh_exit_code "$(merge_responses "${1:-.}")" "${MERGE_APPROVED}" "${2:-studio}" "${3:-12}"
+    fake_gh_exit_code "$(merge_responses "${1:-.}")" "${MERGE_APPROVED}" "${2:-studio}" 12
 }
 
 # Prints what the script says about an approved pull request. $1 changes the answers, as in merge_responses, and the
 # script gets the other arguments. Its errors land in merge-errors.log and its calls in gh.log.
 merge_output() {
-    local responses="$1"
+    local responses
+    responses="$(merge_responses "$1")"
     shift
-    local bin_directory
-    bin_directory="$(install_fake_gh)"
-    : > "${WORK_DIRECTORY}/gh.log"
-    env FAKE_GH_LOG="${WORK_DIRECTORY}/gh.log" FAKE_GH_RESPONSES="$(merge_responses "${responses}")" PATH="${bin_directory}:${PATH}" \
-        bash "${MERGE_APPROVED}" "$@" 2> "${WORK_DIRECTORY}/merge-errors.log" || true
+    run_with_fake_gh "${responses}" "${MERGE_APPROVED}" "$@" 2> "${WORK_DIRECTORY}/merge-errors.log" || true
 }
 
 # Checks that the script fails and merges nothing.
