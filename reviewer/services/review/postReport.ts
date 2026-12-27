@@ -26,10 +26,10 @@ const LOST_THREADS_CATEGORIES: readonly ErrorCategory[] = ["unprocessable", "uns
  * @returns A failure when no review was posted, or when that is not known.
  */
 export async function postReport({ commitId, event, pullRequestNumber, report }: ReportToPost, { gateway, logger }: { gateway: ReviewGateway; logger: Logger }): Promise<Result<void>> {
-    const posted = await gateway.postReview(pullRequestNumber, { body: report.body, comments: report.comments, commitId, event });
-    if (posted.isOk || !LOST_THREADS_CATEGORIES.includes(posted.error.category) || report.comments.length === 0) {
-        return posted;
+    const postResult = await gateway.postReview(pullRequestNumber, { body: report.body, comments: report.comments, commitId, event });
+    if (postResult.isOk || !LOST_THREADS_CATEGORIES.includes(postResult.error.category) || report.comments.length === 0) {
+        return postResult;
     }
-    logger.error(`GitHub did not take the threads, so the findings go in the main comment: ${posted.error.message}`);
+    logger.error(`GitHub did not take the threads, so the findings go in the main comment: ${postResult.error.message}`);
     return gateway.postReview(pullRequestNumber, { body: report.fullText, commitId, event });
 }

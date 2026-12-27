@@ -100,7 +100,7 @@ The first row that fits decides:
 | Everything else: no file, a file without a patch, a file outside the change | The first line of the change that can carry a comment. The thread starts with the file and line, or with "About the whole change." |
 | The change has no line that can carry a comment, such as one that only renames files | Main comment |
 
-Claude may report up to 200 findings, and there is no lower limit on the number of threads.
+Claude may report up to 200 findings, and each gets its thread.
 
 From step 11 on, a finding that names a resolved thread starts with a link to that thread, wherever it goes. Two findings on one line are two threads: on pull request 24, six reviews named the same README line, each with a different finding.
 

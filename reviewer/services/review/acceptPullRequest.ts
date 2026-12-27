@@ -31,11 +31,11 @@ async function showChange(gateway: ReviewGateway, terminal: Terminal, pullReques
     if (!files.isOk) {
         return files;
     }
-    const latest = await gateway.readLatestReview(pullRequest.number, pullRequest.headCommitId);
-    if (!latest.isOk) {
-        return latest;
+    const latestReview = await gateway.readLatestReview(pullRequest.number, pullRequest.headCommitId);
+    if (!latestReview.isOk) {
+        return latestReview;
     }
-    const headline = latest.value === null ? "no review of this commit yet" : readReviewHeadline(latest.value.body);
+    const headline = latestReview.value === null ? "no review of this commit yet" : readReviewHeadline(latestReview.value.body);
     terminal.print(describeChange(pullRequest, files.value, headline));
     return succeed(undefined);
 }
@@ -46,22 +46,22 @@ async function postApproval(gateway: ReviewGateway, { headCommitId, number }: Pu
 }
 
 async function acceptShown(gateway: ReviewGateway, terminal: Terminal, shown: PullRequest): Promise<Result<void>> {
-    const isShown = await showChange(gateway, terminal, shown);
-    if (!isShown.isOk) {
-        return isShown;
+    const showResult = await showChange(gateway, terminal, shown);
+    if (!showResult.isOk) {
+        return showResult;
     }
     const answer = await terminal.ask("\nType the pull request's number to accept it: ");
     if (answer !== String(shown.number)) {
         return fail("rejected", "not accepted: the number did not match");
     }
-    const current = await gateway.readPullRequest(shown.number);
-    if (!current.isOk) {
-        return current;
+    const currentPullRequest = await gateway.readPullRequest(shown.number);
+    if (!currentPullRequest.isOk) {
+        return currentPullRequest;
     }
-    if (!isSameChange(shown, current.value)) {
+    if (!isSameChange(shown, currentPullRequest.value)) {
         return fail("rejected", "not accepted: the pull request changed while it was shown. Run accept again.");
     }
-    return postApproval(gateway, current.value);
+    return postApproval(gateway, currentPullRequest.value);
 }
 
 /**

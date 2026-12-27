@@ -35,8 +35,8 @@ async function aWorldToAccept(t: TestContext) {
 
 /** @returns The headline of the newest review of a commit. */
 async function headlineOn(gateway: FakeGateway, commitId: string): Promise<string | null> {
-    const latest = await gateway.readLatestReview(12, commitId);
-    return latest.isOk && latest.value !== null ? readReviewHeadline(latest.value.body) : null;
+    const latestReview = await gateway.readLatestReview(12, commitId);
+    return latestReview.isOk && latestReview.value !== null ? readReviewHeadline(latestReview.value.body) : null;
 }
 
 for (const [runner, run] of [["a poll", runPoll], ["a review by hand", runReview]] as const) {

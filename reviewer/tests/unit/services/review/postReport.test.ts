@@ -20,8 +20,8 @@ async function postTo(answers: Result<void>[], comments: readonly (typeof COMMEN
         return answers.shift() ?? succeed(undefined);
     };
     const report = { body: "The summary", comments: [...comments], fullText: "Every finding" };
-    const result = await postReport({ commitId: HEAD_COMMIT, event: "REQUEST_CHANGES", pullRequestNumber: 12, report }, { gateway, logger });
-    return { logger, posts, result };
+    const postResult = await postReport({ commitId: HEAD_COMMIT, event: "REQUEST_CHANGES", pullRequestNumber: 12, report }, { gateway, logger });
+    return { logger, postResult, posts };
 }
 
 const refusal = (category: ErrorCategory) => fail(category, "POST /reviews failed");
@@ -47,9 +47,9 @@ for (const category of ["unprocessable", "unsubmitted"] as const) {
 }
 
 test("a review that GitHub refuses without its threads too is not posted", async () => {
-    const { result } = await postTo([refusal("unprocessable"), refusal("unprocessable")]);
+    const { postResult } = await postTo([refusal("unprocessable"), refusal("unprocessable")]);
 
-    assert.equal(result.isOk, false);
+    assert.equal(postResult.isOk, false);
 });
 
 for (const category of ["rejected", "timeout", "unavailable"] as const) {

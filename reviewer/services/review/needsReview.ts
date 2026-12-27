@@ -10,6 +10,6 @@ import { type Result, succeed } from "../../utils/result.ts";
  * @returns True to review it, or a failure when the reviews cannot be read.
  */
 export async function needsReview({ headCommitId, number }: PullRequest, gateway: ReviewGateway): Promise<Result<boolean>> {
-    const latest = await gateway.readLatestReview(number, headCommitId);
-    return latest.isOk ? succeed(latest.value === null) : latest;
+    const latestReview = await gateway.readLatestReview(number, headCommitId);
+    return latestReview.isOk ? succeed(latestReview.value === null) : latestReview;
 }

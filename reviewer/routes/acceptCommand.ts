@@ -21,9 +21,9 @@ export const acceptCommand: Command = {
             return EXIT_CODES.failure;
         }
         const { pullRequestNumber, repository } = target.value;
-        const accepted = await acceptPullRequest(pullRequestNumber, connected.value.gatewayFor(repository), context.terminal, pullRequestLockerFor(context, repository));
-        context.terminal.print(accepted.isOk ? "Accepted by the owner: the approving review is posted." : accepted.error.message);
-        return accepted.isOk ? EXIT_CODES.success : EXIT_CODES.failure;
+        const acceptResult = await acceptPullRequest(pullRequestNumber, connected.value.gatewayFor(repository), context.terminal, pullRequestLockerFor(context, repository));
+        context.terminal.print(acceptResult.isOk ? "Accepted by the owner: the approving review is posted." : acceptResult.error.message);
+        return acceptResult.isOk ? EXIT_CODES.success : EXIT_CODES.failure;
     },
     usage: "accept <repo> <number>",
 };

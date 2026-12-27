@@ -26,7 +26,7 @@ import type { InstallationTokens, TokenPermissions } from "./installationTokens.
 interface AppReviews {
     draftIds: number[];
     /** Its newest review of one commit. */
-    latest: PostedReview | null;
+    latestReview: PostedReview | null;
 }
 
 /** What the gateway is built from. */
@@ -142,46 +142,46 @@ export class GitHubReviewGateway implements ReviewGateway {
     }
 
     async postReview(pullRequestNumber: number, review: ReviewToPost): Promise<Result<void>> {
-        const before = await this.#readAppReviews(pullRequestNumber, review.commitId);
-        if (!before.isOk) {
-            return before;
+        const reviewsBefore = await this.#readAppReviews(pullRequestNumber, review.commitId);
+        if (!reviewsBefore.isOk) {
+            return reviewsBefore;
         }
-        const cleared = await this.#deleteDrafts(pullRequestNumber, before.value.draftIds);
-        if (!cleared.isOk) {
-            return cleared;
+        const firstDeletion = await this.#deleteDrafts(pullRequestNumber, reviewsBefore.value.draftIds);
+        if (!firstDeletion.isOk) {
+            return firstDeletion;
         }
-        let posted: Result<void> = fail("unavailable", "no review sent");
+        let postResult: Result<void> = fail("unavailable", "no review sent");
         for (let attempt = 1; attempt <= REVIEW_POST_LIMIT; attempt += 1) {
-            posted = await this.#sendReview(pullRequestNumber, review);
-            if (posted.isOk) {
-                return posted;
+            postResult = await this.#sendReview(pullRequestNumber, review);
+            if (postResult.isOk) {
+                return postResult;
             }
-            const isRefused = REFUSED_CATEGORIES.includes(posted.error.category);
+            const isRefused = REFUSED_CATEGORIES.includes(postResult.error.category);
             // GitHub can still be storing a review whose answer was lost.
             await this.#options.api.waitBeforeRetry(attempt);
             // Also after a refusal: an earlier try whose answer was lost can have arrived late.
-            const after = await this.#readAppReviews(pullRequestNumber, review.commitId);
-            if (!after.isOk) {
+            const reviewsAfter = await this.#readAppReviews(pullRequestNumber, review.commitId);
+            if (!reviewsAfter.isOk) {
                 // Not the refusal, because the caller could then post the findings in another form beside a review that arrived.
-                return isRefused ? after : posted;
+                return isRefused ? reviewsAfter : postResult;
             }
-            if (after.value.latest !== null && after.value.latest.id > (before.value.latest?.id ?? 0)) {
+            if (reviewsAfter.value.latestReview !== null && reviewsAfter.value.latestReview.id > (reviewsBefore.value.latestReview?.id ?? 0)) {
                 return succeed(undefined);
             }
-            const deleted = await this.#deleteDrafts(pullRequestNumber, after.value.draftIds);
-            if (!deleted.isOk) {
-                return deleted;
+            const draftDeletion = await this.#deleteDrafts(pullRequestNumber, reviewsAfter.value.draftIds);
+            if (!draftDeletion.isOk) {
+                return draftDeletion;
             }
-            const hasDraft = after.value.draftIds.length > 0;
+            const hasDraft = reviewsAfter.value.draftIds.length > 0;
             if (isRefused && !hasDraft) {
-                return posted;
+                return postResult;
             }
             if (hasDraft) {
                 // Beside a draft GitHub refuses every review, so that refusal says nothing about this one.
-                posted = fail(isRefused ? "unavailable" : "unsubmitted", posted.error.message);
+                postResult = fail(isRefused ? "unavailable" : "unsubmitted", postResult.error.message);
             }
         }
-        return posted;
+        return postResult;
     }
 
     async readBranchHead(branch: string): Promise<Result<string>> {
@@ -203,7 +203,7 @@ export class GitHubReviewGateway implements ReviewGateway {
 
     async readLatestReview(pullRequestNumber: number, commitId: string): Promise<Result<PostedReview | null>> {
         const reviews = await this.#readAppReviews(pullRequestNumber, commitId);
-        return reviews.isOk ? succeed(reviews.value.latest) : reviews;
+        return reviews.isOk ? succeed(reviews.value.latestReview) : reviews;
     }
 
     async readMergeBase(baseCommitId: string, headCommitId: string): Promise<Result<string>> {
@@ -248,11 +248,11 @@ export class GitHubReviewGateway implements ReviewGateway {
     // It may leave one behind when it cuts off a slow request.
     async #deleteDrafts(pullRequestNumber: number, draftIds: readonly number[]): Promise<Result<void>> {
         for (const draftId of draftIds) {
-            const deleted = await this.#send({ method: "DELETE", path: `${this.#prefix}/pulls/${pullRequestNumber}/reviews/${draftId}` });
+            const draftDeletion = await this.#send({ method: "DELETE", path: `${this.#prefix}/pulls/${pullRequestNumber}/reviews/${draftId}` });
             // A draft that is not found is gone, for example after a delete whose answer was lost.
-            if (!deleted.isOk && deleted.error.category !== "not-found") {
+            if (!draftDeletion.isOk && draftDeletion.error.category !== "not-found") {
                 // Not GitHub's own category: "unprocessable" would tell the caller that the threads were refused.
-                return fail("unavailable", deleted.error.message);
+                return fail("unavailable", draftDeletion.error.message);
             }
         }
         return succeed(undefined);
@@ -267,7 +267,7 @@ export class GitHubReviewGateway implements ReviewGateway {
         if (!reviews.isOk) {
             return reviews;
         }
-        return succeed({ draftIds: listDraftReviewIds(reviews.value, appLogin.value), latest: parseLatestReview(reviews.value, commitId, appLogin.value) });
+        return succeed({ draftIds: listDraftReviewIds(reviews.value, appLogin.value), latestReview: parseLatestReview(reviews.value, commitId, appLogin.value) });
     }
 
     async #send(request: Omit<ApiRequest, "authorization">): Promise<Result<unknown>> {

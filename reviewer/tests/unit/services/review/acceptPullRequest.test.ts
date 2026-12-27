@@ -68,8 +68,8 @@ test("accept posts an approving review of the head commit", async () => {
 
     await accept();
 
-    const posted = gateway.postedReviews.map(({ pullRequestNumber, review }) => [pullRequestNumber, review.commitId, review.event]);
-    assert.deepEqual(posted, [[PULL_REQUEST_NUMBER, HEAD_COMMIT, "APPROVE"]]);
+    const acceptances = gateway.postedReviews.map(({ pullRequestNumber, review }) => [pullRequestNumber, review.commitId, review.event]);
+    assert.deepEqual(acceptances, [[PULL_REQUEST_NUMBER, HEAD_COMMIT, "APPROVE"]]);
 });
 
 test("the review that accept posts says who accepted the commit", async () => {

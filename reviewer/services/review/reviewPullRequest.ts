@@ -105,18 +105,18 @@ async function placeOnDiff({ gateway }: ReviewServices, pullRequestNumber: numbe
 async function publish(services: ReviewServices, pullRequest: PullRequest, review: DecidedReview): Promise<AttemptOutcome> {
     const { gateway, logger } = services;
     const { headCommitId: commitId, number: pullRequestNumber } = pullRequest;
-    const current = await gateway.readPullRequest(pullRequestNumber);
-    if (!current.isOk) {
-        return handleFailure(services, pullRequest, current.error);
+    const currentPullRequest = await gateway.readPullRequest(pullRequestNumber);
+    if (!currentPullRequest.isOk) {
+        return handleFailure(services, pullRequest, currentPullRequest.error);
     }
     // A pull request that was closed meanwhile ends at the next start.
-    if (!isSameChange(pullRequest, current.value)) {
+    if (!isSameChange(pullRequest, currentPullRequest.value)) {
         logger.info("changed during the review");
-        return { kind: "restart", pullRequest: current.value };
+        return { kind: "restart", pullRequest: currentPullRequest.value };
     }
-    const posted = await postReport({ commitId, event: review.decision.reviewEvent, pullRequestNumber, report: review.report }, services);
-    if (!posted.isOk) {
-        return handleFailure(services, pullRequest, posted.error);
+    const postResult = await postReport({ commitId, event: review.decision.reviewEvent, pullRequestNumber, report: review.report }, services);
+    if (!postResult.isOk) {
+        return handleFailure(services, pullRequest, postResult.error);
     }
     await clearFailureCounts(services, pullRequest);
     return review;
@@ -169,8 +169,8 @@ async function attemptReview(request: ReviewRequest, services: ReviewServices, p
         return earlyEnd;
     }
     request.onStart?.(pullRequest.headCommitId);
-    const ended = request.isAttemptLimited === true ? await endWhenOutOfAttempts(services, pullRequest) : null;
-    return ended ?? reviewHead(request, services, pullRequest);
+    const failedReview = request.isAttemptLimited === true ? await endWhenOutOfAttempts(services, pullRequest) : null;
+    return failedReview ?? reviewHead(request, services, pullRequest);
 }
 
 // The lock stays held between two starts, so no other run can review or accept in between.

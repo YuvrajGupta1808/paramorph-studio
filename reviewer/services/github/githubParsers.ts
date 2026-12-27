@@ -129,9 +129,9 @@ export function listDraftReviewIds(reviews: readonly unknown[], appLogin: string
  * @returns The review, or null when there is none or the newest was dismissed.
  */
 export function parseLatestReview(reviews: readonly unknown[], commitId: string, appLogin: string): PostedReview | null {
-    const latest = listAppReviews(reviews, appLogin).findLast((review) => review.commit_id === commitId && review.state !== DRAFT_REVIEW_STATE);
-    const state = POSTED_REVIEW_STATES.find((known) => known === latest?.state);
-    return state === undefined ? null : { body: asString(latest?.body), id: asNumber(latest?.id), state };
+    const latestReview = listAppReviews(reviews, appLogin).findLast((review) => review.commit_id === commitId && review.state !== DRAFT_REVIEW_STATE);
+    const state = POSTED_REVIEW_STATES.find((known) => known === latestReview?.state);
+    return state === undefined ? null : { body: asString(latestReview?.body), id: asNumber(latestReview?.id), state };
 }
 
 /**

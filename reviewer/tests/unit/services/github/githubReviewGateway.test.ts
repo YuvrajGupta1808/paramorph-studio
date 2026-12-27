@@ -139,9 +139,9 @@ for (const [description, reviews, isPassed] of [
 test("the newest review is found on a later page", async () => {
     const { gateway } = gatewayWith({ [`GET ${REVIEWS_PATH}`]: [aReview("APPROVED")], [`GET ${REVIEWS_PATH}?page=2`]: [aReview("CHANGES_REQUESTED", "text")] });
 
-    const latest = await gateway.readLatestReview(7, SOURCE_HEAD);
+    const latestReview = await gateway.readLatestReview(7, SOURCE_HEAD);
 
-    assert.deepEqual(latest, succeed({ body: "text", id: 1, state: "CHANGES_REQUESTED" }));
+    assert.deepEqual(latestReview, succeed({ body: "text", id: 1, state: "CHANGES_REQUESTED" }));
 });
 
 test("the App's login is read once for all reviews", async () => {
@@ -157,9 +157,9 @@ test("the App's login is read once for all reviews", async () => {
 test("no review counts while GitHub does not name the App", async () => {
     const { gateway } = gatewayWith({ "GET /repos/example/paramorph-core/installation": { id: 5 }, [`GET ${REVIEWS_PATH}`]: [aReview("APPROVED")] });
 
-    const latest = await gateway.readLatestReview(7, SOURCE_HEAD);
+    const latestReview = await gateway.readLatestReview(7, SOURCE_HEAD);
 
-    assert.deepEqual(latest, fail("invalid-output", "the App installation of paramorph-core names no App"));
+    assert.deepEqual(latestReview, fail("invalid-output", "the App installation of paramorph-core names no App"));
 });
 
 /**
@@ -205,18 +205,18 @@ for (const [situation, lostPosts, reviewsBefore, sentCount] of [
     test(`a review ${situation}`, async () => {
         const { gateway, reviews, sent } = gatewayWithPostFates([...lostPosts], [...reviewsBefore]);
 
-        const posted = await gateway.postReview(7, REVIEW_TO_POST);
+        const postResult = await gateway.postReview(7, REVIEW_TO_POST);
 
-        assert.deepEqual([posted.isOk, sentTo(sent, "POST", REVIEWS_PATH).length, reviews.length], [true, sentCount, reviewsBefore.length + 1]);
+        assert.deepEqual([postResult.isOk, sentTo(sent, "POST", REVIEWS_PATH).length, reviews.length], [true, sentCount, reviewsBefore.length + 1]);
     });
 }
 
 test("a review that never arrives is sent three times, then reported", async () => {
     const { gateway, sent } = gatewayWithPostFates(["dropped", "dropped", "dropped", "dropped"]);
 
-    const posted = await gateway.postReview(7, REVIEW_TO_POST);
+    const postResult = await gateway.postReview(7, REVIEW_TO_POST);
 
-    assert.deepEqual([posted, sentTo(sent, "POST", REVIEWS_PATH).length], [fail("unavailable", `POST ${REVIEWS_PATH} failed: TypeError`), 3]);
+    assert.deepEqual([postResult, sentTo(sent, "POST", REVIEWS_PATH).length], [fail("unavailable", `POST ${REVIEWS_PATH} failed: TypeError`), 3]);
 });
 
 for (const [status, category] of [[400, "rejected"], [404, "not-found"], [422, "unprocessable"]] as const) {
@@ -224,9 +224,9 @@ for (const [status, category] of [[400, "rejected"], [404, "not-found"], [422, "
         const refuse = () => new Response("{}", { status });
         const { gateway, sent } = gatewayWith({ [`GET ${REVIEWS_PATH}`]: [], [`POST ${REVIEWS_PATH}`]: refuse });
 
-        const posted = await gateway.postReview(7, REVIEW_TO_POST);
+        const postResult = await gateway.postReview(7, REVIEW_TO_POST);
 
-        assert.deepEqual([posted, sentTo(sent, "POST", REVIEWS_PATH).length], [fail(category, `POST ${REVIEWS_PATH} returned ${status}`), 1]);
+        assert.deepEqual([postResult, sentTo(sent, "POST", REVIEWS_PATH).length], [fail(category, `POST ${REVIEWS_PATH} returned ${status}`), 1]);
     });
 }
 
@@ -277,9 +277,9 @@ for (const [situation, postFates, reviewsBefore, sentCount] of [["before the fir
             const refuseDelete = () => new Response("{}", { status });
             const { gateway, sent } = gatewayWithPostFates([...postFates], [...reviewsBefore], { [`DELETE ${DRAFT_PATH}`]: refuseDelete });
 
-            const posted = await gateway.postReview(7, REVIEW_TO_POST);
+            const postResult = await gateway.postReview(7, REVIEW_TO_POST);
 
-            assert.deepEqual([posted, sentTo(sent, "POST", REVIEWS_PATH).length], [fail("unavailable", `DELETE ${DRAFT_PATH} returned ${status}`), sentCount]);
+            assert.deepEqual([postResult, sentTo(sent, "POST", REVIEWS_PATH).length], [fail("unavailable", `DELETE ${DRAFT_PATH} returned ${status}`), sentCount]);
         });
     }
 }
@@ -303,9 +303,9 @@ test("a review that arrived counts as posted, also beside a draft that cannot be
         },
     });
 
-    const posted = await gateway.postReview(7, REVIEW_TO_POST);
+    const postResult = await gateway.postReview(7, REVIEW_TO_POST);
 
-    assert.equal(posted.isOk, true);
+    assert.equal(postResult.isOk, true);
 });
 
 const THREADS = [{ body: "A finding", line: 3, path: "src/volume.ts", side: "RIGHT" }] as const;
@@ -316,9 +316,9 @@ const WITHOUT_THREADS = { body: "Every finding", comments: [] };
 async function postThreads(postFates: PostFate[]) {
     const { gateway, reviews, sent } = gatewayWithPostFates(postFates);
     const report = { body: WITH_THREADS.body, comments: [...THREADS], fullText: WITHOUT_THREADS.body };
-    const posted = await postReport({ commitId: SOURCE_HEAD, event: "COMMENT", pullRequestNumber: 7, report }, { gateway, logger: new RecordingLogger() });
+    const postResult = await postReport({ commitId: SOURCE_HEAD, event: "COMMENT", pullRequestNumber: 7, report }, { gateway, logger: new RecordingLogger() });
     const sentForms = sentTo(sent, "POST", REVIEWS_PATH).map(({ body }) => ({ body: body?.body, comments: body?.comments }));
-    return { posted, reviews, sentForms };
+    return { postResult, reviews, sentForms };
 }
 
 // Posting once needs both the gateway and postReport, so these tests run the two together.
@@ -335,14 +335,14 @@ for (const [situation, postFates, sentForms] of [
     test(`a review ${situation}`, async () => {
         const outcome = await postThreads([...postFates]);
 
-        assert.deepEqual([outcome.posted.isOk, outcome.reviews.length, outcome.sentForms], [true, 1, sentForms]);
+        assert.deepEqual([outcome.postResult.isOk, outcome.reviews.length, outcome.sentForms], [true, 1, sentForms]);
     });
 }
 
 test("a review that GitHub leaves as a draft at every send is posted once without its threads", async () => {
-    const { posted, reviews, sentForms } = await postThreads(["drafted", "drafted", "drafted"]);
+    const { postResult, reviews, sentForms } = await postThreads(["drafted", "drafted", "drafted"]);
 
-    assert.deepEqual([posted.isOk, reviews.length, sentForms], [true, 1, [WITH_THREADS, WITH_THREADS, WITH_THREADS, WITHOUT_THREADS]]);
+    assert.deepEqual([postResult.isOk, reviews.length, sentForms], [true, 1, [WITH_THREADS, WITH_THREADS, WITH_THREADS, WITHOUT_THREADS]]);
 });
 
 for (const [situation, postFates] of [
@@ -351,9 +351,9 @@ for (const [situation, postFates] of [
     ["whose last send leaves no draft, after two that did,", ["drafted", "drafted", "dropped"]],
 ] as const) {
     test(`a review ${situation} is unavailable and keeps its threads`, async () => {
-        const { posted, sentForms } = await postThreads([...postFates]);
+        const { postResult, sentForms } = await postThreads([...postFates]);
 
-        assert.deepEqual([posted.isOk || posted.error.category, sentForms], ["unavailable", [WITH_THREADS, WITH_THREADS, WITH_THREADS]]);
+        assert.deepEqual([postResult.isOk || postResult.error.category, sentForms], ["unavailable", [WITH_THREADS, WITH_THREADS, WITH_THREADS]]);
     });
 }
 
@@ -371,9 +371,9 @@ test("a refused review is not sent without its threads when it cannot be told wh
         },
     });
 
-    const posted = await gateway.postReview(7, { ...REVIEW_TO_POST, comments: THREADS });
+    const postResult = await gateway.postReview(7, { ...REVIEW_TO_POST, comments: THREADS });
 
-    assert.deepEqual([posted, sentTo(sent, "POST", REVIEWS_PATH).length], [fail("unavailable", `GET ${REVIEWS_PATH} returned 502`), 2]);
+    assert.deepEqual([postResult, sentTo(sent, "POST", REVIEWS_PATH).length], [fail("unavailable", `GET ${REVIEWS_PATH} returned 502`), 2]);
 });
 
 function throwTimeout(): never {
@@ -392,9 +392,9 @@ for (const [situation, answerPost] of [
         };
         const { gateway } = gatewayWith({ [`GET ${REVIEWS_PATH}`]: () => reviews, [`POST ${REVIEWS_PATH}`]: storeAndAnswer });
 
-        const posted = await gateway.postReview(7, REVIEW_TO_POST);
+        const postResult = await gateway.postReview(7, REVIEW_TO_POST);
 
-        assert.equal(posted.isOk, true);
+        assert.equal(postResult.isOk, true);
     });
 }
 
@@ -411,9 +411,9 @@ for (const [situation, readableCount, sentCount, failedMethod] of [
         const loseAnswer = () => new Response("{}", { status: 502 });
         const { gateway, sent } = gatewayWith({ [`GET ${REVIEWS_PATH}`]: readReviews, [`POST ${REVIEWS_PATH}`]: loseAnswer });
 
-        const posted = await gateway.postReview(7, REVIEW_TO_POST);
+        const postResult = await gateway.postReview(7, REVIEW_TO_POST);
 
-        assert.deepEqual([posted, sentTo(sent, "POST", REVIEWS_PATH).length], [fail("unavailable", `${failedMethod} ${REVIEWS_PATH} returned 502`), sentCount]);
+        assert.deepEqual([postResult, sentTo(sent, "POST", REVIEWS_PATH).length], [fail("unavailable", `${failedMethod} ${REVIEWS_PATH} returned 502`), sentCount]);
     });
 }
 
@@ -428,9 +428,9 @@ for (const [reason, answers, privateKey, failure] of [
     test(`reading the newest review fails when ${reason}`, async () => {
         const { gateway } = gatewayWith(answers, privateKey);
 
-        const latest = await gateway.readLatestReview(7, SOURCE_HEAD);
+        const latestReview = await gateway.readLatestReview(7, SOURCE_HEAD);
 
-        assert.deepEqual(latest, failure);
+        assert.deepEqual(latestReview, failure);
     });
 }
 

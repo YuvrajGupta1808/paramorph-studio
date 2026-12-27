@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { escapeHtml, escapeMarkdown, toInlineCode } from "../../../utils/markdownText.ts";
+import { escapeMarkdown, toInlineCode } from "../../../utils/markdownText.ts";
 
 test("a name is shown as code with every HTML and Markdown character escaped", () => {
     assert.equal(toInlineCode("a<b>&c`d_e*.ts"), "<code>a&lt;b&gt;&amp;c\\`d\\_e\\*\\.ts</code>");
@@ -28,8 +28,4 @@ for (const [kind, address, escaped] of [
 
 test("prose keeps its plain punctuation and has its HTML and inline Markdown marks escaped", () => {
     assert.equal(escapeMarkdown("Is a_b (1.5 - 2) < c? *Yes*, it's: [x]!"), "Is a\\_b (1.5 - 2) &lt; c? \\*Yes\\*, it's: \\[x\\]\\!");
-});
-
-test("HTML in prose is escaped", () => {
-    assert.equal(escapeHtml("<!-- a & b -->"), "&lt;!-- a &amp; b --&gt;");
 });

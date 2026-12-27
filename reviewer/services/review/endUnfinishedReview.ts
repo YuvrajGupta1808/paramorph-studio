@@ -18,20 +18,20 @@ const HEADLINE = "the review could not finish";
  */
 export async function endUnfinishedReview(gateway: ReviewGateway, pullRequest: PullRequest): Promise<Result<boolean>> {
     const { headCommitId, number } = pullRequest;
-    const current = await gateway.readPullRequest(number);
-    if (!current.isOk) {
-        return current;
+    const currentPullRequest = await gateway.readPullRequest(number);
+    if (!currentPullRequest.isOk) {
+        return currentPullRequest;
     }
-    if (!isSameChange(pullRequest, current.value)) {
+    if (!isSameChange(pullRequest, currentPullRequest.value)) {
         return succeed(false);
     }
-    const latest = await gateway.readLatestReview(number, headCommitId);
-    if (!latest.isOk) {
-        return latest;
+    const latestReview = await gateway.readLatestReview(number, headCommitId);
+    if (!latestReview.isOk) {
+        return latestReview;
     }
-    if (latest.value !== null) {
+    if (latestReview.value !== null) {
         return succeed(false);
     }
-    const posted = await gateway.postReview(number, { body: `${formatReviewHeading(HEADLINE)}\n\n${EXPLANATION}`, commitId: headCommitId, event: "COMMENT" });
-    return posted.isOk ? succeed(true) : posted;
+    const postResult = await gateway.postReview(number, { body: `${formatReviewHeading(HEADLINE)}\n\n${EXPLANATION}`, commitId: headCommitId, event: "COMMENT" });
+    return postResult.isOk ? succeed(true) : postResult;
 }

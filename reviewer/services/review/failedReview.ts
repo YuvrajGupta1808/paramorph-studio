@@ -73,9 +73,9 @@ async function recordWait({ clock, ledger, logger }: FailedReviewServices, categ
 }
 
 async function giveUp({ gateway, logger }: FailedReviewServices, pullRequest: PullRequest, error: ReviewerError): Promise<FailedReview> {
-    const ended = await endUnfinishedReview(gateway, pullRequest);
-    logIfFailed(logger, ended, "end the unfinished review");
-    return { error, hasGivenUp: ended.isOk && ended.value, kind: "failed" };
+    const endResult = await endUnfinishedReview(gateway, pullRequest);
+    logIfFailed(logger, endResult, "end the unfinished review");
+    return { error, hasGivenUp: endResult.isOk && endResult.value, kind: "failed" };
 }
 
 async function handleCountedFailure(services: FailedReviewServices, pullRequest: PullRequest, error: ReviewerError): Promise<FailedReview> {
