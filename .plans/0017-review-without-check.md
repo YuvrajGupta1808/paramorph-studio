@@ -145,7 +145,7 @@ It is built beside step 1 and merged after it, because the merge script needs an
   - `dryRuns.ts` and `reviewCommand.ts` print the decision without a check's result.
   - Two reasons in `decideReview.ts` that no review shows any more go, with their test assertions: "Critical findings and warnings request changes." and "No critical findings and no warnings, and nothing needs the owner."
   - The new name in `acceptPullRequest.ts`, and the README's text on the check.
-- [x] 5. Since 2026-12-27 plan 2's step 5 brings the new name to everything else in `reviewer/`, and it comes before step 3, as plan 2's step 8 does. Step 4 also moves this plan to the archive.
+- [x] 5. Since 2026-12-27 plan 2's step 5 brings the new name to everything else in `reviewer/`, and it comes before step 3. Step 4 also moves this plan to the archive.
 
 ### Phase 4: rollout on the owner's Mac
 

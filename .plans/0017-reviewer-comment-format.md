@@ -180,7 +180,7 @@ Everything the author writes stays fenced and labelled as data.
 Each step is one pull request into `develop`. Sizes are estimates of changed lines, tests included. Each step updates `reviewer/README.md`. After every step the reviewer still works if `setup` installs `develop` at that moment. The numbers are names, not the order. The order, after the owner asked on 2026-12-26 to see reviews in this format first:
 
 1. Steps 3, 4 and 6 run beside plan 1, one after another. They are merged before plan 1's step 4, because all of them change `decideReview.ts`, `reviewReport.ts` or `reviewPullRequest.ts` too.
-2. Steps 5 and 8 come next, ahead of plan 1's steps 3 and 4, because the owner asked on 2026-12-27 to see the name, the short last line and the threads first. After step 8 the owner sees the whole format. Step 15 runs beside step 8.
+2. Step 5 comes next, because the owner asked on 2026-12-27 to see the name and the short last line first. Then come plan 1's steps 3 and 4, because the owner asked later that day that the reviewer no longer stands among the checks. Step 8 follows, and after it the owner sees the whole format. Step 15 runs beside step 8.
 3. Then steps 7, 9, 10, 11 and 12, one after another.
 
 Steps 3, 7 and 10 may change protected files, such as `decideReview.ts` and `assessChange.ts`, and then wait for the owner.
