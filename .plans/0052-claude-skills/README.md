@@ -22,7 +22,7 @@ Answers to questions, the same day: the hook comes to all nine repos at once. Th
 
 ## Goal
 
-The repo `paramorph-skills` holds the skills `pre-commit`, `review-plan` and `write-plan`, and every Paramorph repo has them. Claude cannot push a change that the pre-commit skill has not checked. A plan is a folder that a person can read on GitHub, with one file for each area that changes.
+The repo `paramorph-skills` holds the skills `pre-commit`, `review-plan` and `write-plan`, and every Paramorph repo has them. A push by Claude is refused until the pre-commit skill has checked the change. A plan is a folder that a person can read on GitHub, with one file for each area that changes.
 
 ## What changes, by area
 
@@ -58,7 +58,7 @@ The repo `paramorph-skills` holds the skills `pre-commit`, `review-plan` and `wr
 
 ## Done when
 
-- In a new session in each of the nine repos, a push with an unchecked commit is refused, and the same push passes after the skill has run.
+- In a new session in each repo on the reviewer's list, a push with an unchecked commit is refused, and the same push passes after the skill has run.
 - A mistake planted for each rule of the script is found, also in a file name with a space, on macOS and on Linux. The script reports nothing on the 110 own commits so far except the fake keys in two old tests.
 - `pre-commit` finds the mistakes planted for the points that need judgement.
 - `review-plan` finds the mistakes planted in a copy of this plan.

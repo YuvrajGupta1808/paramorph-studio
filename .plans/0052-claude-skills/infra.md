@@ -15,7 +15,7 @@
 
 Git runs a copy of them outside the work tree, so a branch cannot change what runs. In the work tree, a branch from a fork could bring its own `pre-commit` or add a `post-checkout`, and git would run it on the computer that checks the branch out.
 
-A `SessionStart` hook in `.claude/settings.json` switches the copy on in each session that Claude opens, without a setting in any clone. `skills/pre-commit/settings.json` holds that block, and its command runs `skills/pre-commit/switch-on.sh`, which it reads with `git show` from `develop` and never from the work tree. The script does two things:
+A `SessionStart` hook in `.claude/settings.json` switches the copy on in each session that Claude opens, without a setting in any clone. `skills/pre-commit/settings.json` holds that block, and its command runs `.claude/skills/pre-commit/switch-on.sh`, the synced copy that every repo has. It reads the script with `git show` from `develop` and never from the work tree. The script does two things:
 
 1. It copies the hooks and what they call to `<common git directory>/dev-bible-hooks/`, which all worktrees of a clone share and no checkout changes. The folder then holds exactly `check-added-lines.awk`, `check-dev-bible.sh`, `hooks/pre-commit`, `hooks/pre-push` and `run-hook.sh`. Anything else in it is removed.
 2. It writes the git setting `core.hooksPath`, with the path of the copied `hooks` folder, to the file that `CLAUDE_ENV_FILE` names, as `GIT_CONFIG_COUNT`, `GIT_CONFIG_KEY_<n>` and `GIT_CONFIG_VALUE_<n>`. Claude Code sets these variables in every shell that it opens in this session. An entry that is there already stays, and this one is added as the last.
@@ -60,6 +60,7 @@ By hand, before the merge of 4: in a test clone whose `refs/remotes/origin/devel
 - A limit: a foreign branch can still run code through its own `.claude/settings.json`, only no longer through our git hooks. A session that is started in a checkout of such a branch reads that file. Claude Code also reloads it during a session, so when a running session checks out the branch in its own folder, the hooks and variables in it take effect at once. A foreign branch in a git worktree next to the project folder did not do that. This was tried with `claude -p` only.
 - A clone has no `origin/develop`, or an old one. Without it the session starts normally, with one line of warning and without the hooks. The copy is as new as the last fetch before the session started.
 - `core.hooksPath` hides every hook in a clone's `.git/hooks`, and only `pre-commit` and `pre-push` are called from ours. Another one, such as `commit-msg`, does not run in the shells that Claude opens. No repo of ours has one today: only app installs a hook, a `pre-commit`.
+- `git commit` and `git push` skip our hooks when they carry `--no-verify`. The message of a refusal does not name that flag, and the skill forbids it, but nothing stops it. CI and the reviewer are the checks that are left then.
 - A session that starts in a subfolder, or in a repo without the settings, has no hooks. Cloud sessions with several repos do not read them either.
 - The other repos get the hooks only after `paramorph-studio`'s weekly merge into `main`.
 - The hook refuses good pushes everywhere at once. The way back is to empty `hooks` in the one `settings.json` and sync.
