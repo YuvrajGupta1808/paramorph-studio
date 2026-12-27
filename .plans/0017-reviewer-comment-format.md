@@ -95,7 +95,7 @@ The first row that fits decides:
 | --- | --- |
 | From step 7 on: it is a suggestion in a later review, not on a line that changed since the last one. One without a line counts as that | Nowhere, and it is not counted |
 | From step 10 on: it names a thread that is still open | Nowhere new: its thread is already there. The summary counts it as still open |
-| Its line can carry a comment | That line. Side `LEFT` when its file was deleted, else `RIGHT` |
+| Its line can carry a comment | That line. Side `LEFT` when the diff shows only removed lines of its file, as for a deleted one, else `RIGHT` |
 | Its file has a line that can carry a comment | The nearest such line. The thread starts with "About line 12 of this file.", or "About this file." when the finding has no line |
 | Everything else: no file, a file without a patch, a file outside the change | The first line of the change that can carry a comment. The thread starts with the file and line, or with "About the whole change." |
 | The change has no line that can carry a comment, such as one that only renames files | Main comment, as the one exception |
@@ -201,7 +201,7 @@ Steps 3, 7 and 10 may change protected files, such as `decideReview.ts` and `ass
 - [x] 5. `feat(reviewer): show the counts and the verdict in a small summary` (about 400). The name "Paramorph Code Reviewer" wherever people read it, except in protected files and in the names of the folder, command, launchd job and Keychain item on the Mac. The last line is "Reviewed locally by Claude.", and commits, time and tokens go to the log only. Until step 8 the findings still stand under the counts.
 - [x] 6. `feat(reviewer): work out which lines a comment can sit on` (about 330). `patch` in `PullRequestFile`, `commentableLines.ts` and `placeFindings.ts`. The main comment groups findings by it. Nothing is inline yet.
 - [ ] 7. `feat(reviewer): limit later suggestions to changed lines` (about 250). From the second review of a pull request on, a suggestion counts only on a line that was added both between the last reviewed commit and the head, and in the pull request's own diff. That holds after a push, a merge of the target branch and a force-push. The last reviewed commit is that of the App's newest review that shows counts, so not "could not finish", an exemption or an accept. The old commit is fetched on its own, because one unknown commit fails a whole fetch. If it is gone, nothing is dropped. Critical findings and warnings are always reported.
-- [ ] 8. `feat(reviewer): post each finding on its line` (about 350). Every finding as a thread, and the fallback.
+- [x] 8. `feat(reviewer): post each finding on its line` (about 350). Every finding as a thread, and the fallback.
 
 ### Phase 3: answers in the threads
 
@@ -221,10 +221,10 @@ Dry runs use the owner's Claude login and take minutes a case (`reviewer/README.
 
 After steps 5, 8, 7, 10, 11 and 12, in that order and while no review is running, install the new version as plan 1 describes, without its last part: open pull requests do not get `develop` merged into them. No GitHub setting changes.
 
-Between steps 8 and 10 the reviewer posts threads but cannot read the replies in them. Until step 10 is installed, two rules hold. Step 8 writes them into the README and changes the sentence under the counts to "fix it, or answer why not in a comment that names the finding", because agents in other repos see only the summary. Step 10 takes both out:
+Between steps 8 and 10 the reviewer posts threads but cannot read the replies in them. Until step 10 is installed, two rules hold. Step 8 writes them into the README, and step 10 takes them out:
 
 - The answer to each finding also stands in one comment on the pull request, as today, because the reviewer reads those. The thread is resolved after that.
-- A push, or a `review` by hand, comes only when every finding of the last review is fixed or answered. Otherwise the next review opens a second thread for the same finding.
+- A push, or a `review` by hand, comes only when every finding of the last review is fixed or answered. Otherwise the next review opens a second thread for the same finding. The same happens when the target branch moves first.
 
 To go back, run `setup` from the commit before the change.
 

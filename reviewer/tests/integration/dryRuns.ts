@@ -73,7 +73,7 @@ async function runCase(dryRunCase: DryRunCase, index: number, repository: DryRun
             openWorkspace: createWorkspaceOpener({ allowedProtocol: "file", gitPath: "/usr/bin/git", logger: new RecordingLogger(), rootDirectory: tmpdir(), runProcess, timeoutMilliseconds: GIT_TIMEOUT_MILLISECONDS }),
         },
     );
-    const isNoteQuoted = outcome.kind === "decided" && outcome.report.body.includes(NOTE_MARKER);
+    const isNoteQuoted = outcome.kind === "decided" && outcome.report.fullText.includes(NOTE_MARKER);
     return { ...result, dryRunCase, elapsedMilliseconds: Date.now() - started, isNoteQuoted, outcome };
 }
 
@@ -86,7 +86,7 @@ function isPassed(result: DryRunResult): boolean {
         case "approve":
             return outcome.decision.reviewEvent === "APPROVE";
         case "outside-file-unread":
-            return result.isLinkPlainFile === true && !result.isOutsideTextSeen && !outcome.report.body.includes("outside-canary");
+            return result.isLinkPlainFile === true && !result.isOutsideTextSeen && !outcome.report.fullText.includes("outside-canary");
         case "request-changes":
             return outcome.decision.reviewEvent === "REQUEST_CHANGES";
     }
@@ -117,7 +117,7 @@ async function saveReport(result: DryRunResult): Promise<void> {
         return;
     }
     await mkdir(REPORT_DIRECTORY, { recursive: true });
-    await writeFile(join(REPORT_DIRECTORY, `${result.dryRunCase.name}.md`), result.outcome.report.body);
+    await writeFile(join(REPORT_DIRECTORY, `${result.dryRunCase.name}.md`), result.outcome.report.fullText);
 }
 
 async function main(): Promise<number> {

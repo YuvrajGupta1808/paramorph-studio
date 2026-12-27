@@ -61,6 +61,16 @@ test("a missing resource is reported as not found", async () => {
     assert.equal(response.isOk ? "" : response.error.category, "not-found");
 });
 
+for (const [status, category] of [[401, "rejected"], [422, "unprocessable"]] as const) {
+    test(`an answer of ${status} is reported as ${category}`, async () => {
+        const { client } = clientWith([json({}, status)]);
+
+        const response = await client.request({ authorization: "Bearer x", method: "POST", path: "/repos/a/b/pulls/1/reviews" });
+
+        assert.equal(response.isOk ? "" : response.error.category, category);
+    });
+}
+
 test("every page of a list is read by following the next link on the same host", async () => {
     const { client } = clientWith([
         json([1, 2], 200, { link: '<https://api.github.invalid/repos/a/b/pulls?page=2>; rel="next"' }),

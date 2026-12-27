@@ -1,5 +1,5 @@
 import type { ClaudeUsage } from "../../models/claudeUsage.ts";
-import type { Finding } from "../../models/finding.ts";
+import type { ReviewFindings } from "../../models/finding.ts";
 import type { PullRequestSnapshot } from "../../models/pullRequest.ts";
 import type { ReviewDecision } from "../../models/reviewDecision.ts";
 import { fullNameOf, pullRequestNameOf } from "../../models/repositoryIdentity.ts";
@@ -13,7 +13,8 @@ import type { WorkspaceOpener } from "../workspace/jobWorkspace.ts";
 import { type Assessment, type AssessmentServices, assessChange } from "./assessChange.ts";
 import { formatCheckMarker, parseCheckMarker } from "./checkMarker.ts";
 import { CLOSED_TITLE, needsReview } from "./needsReview.ts";
-import { type PlacedFindings, placeFindings } from "./placeFindings.ts";
+import { type PlacedFinding, placeFindings } from "./placeFindings.ts";
+import { postReport } from "./postReport.ts";
 import { isSameSnapshot, readSnapshot } from "./pullRequestSnapshot.ts";
 import { summarizeReading } from "./readingSummary.ts";
 import type { ReviewLedger } from "./reviewLedger.ts";
@@ -159,8 +160,8 @@ async function publish(services: ReviewServices, snapshot: PullRequestSnapshot, 
         services.logger.info("moved during the review; starting again");
         return { kind: "restart" };
     }
-    const number = snapshot.pullRequest.number;
-    const posted = await gateway.postReview(number, { body: report.body, commitId: snapshot.pullRequest.headCommitId, event: assessment.decision.reviewEvent });
+    const { headCommitId: commitId, number: pullRequestNumber } = snapshot.pullRequest;
+    const posted = await postReport({ commitId, event: assessment.decision.reviewEvent, pullRequestNumber, report }, services);
     if (!posted.isOk) {
         return handleFailure(services, snapshot, checkId, posted.error);
     }
@@ -181,14 +182,13 @@ function logStartOnOpening({ logger, openWorkspace }: ReviewServices): Workspace
 }
 
 // The list is read before publish asks whether the pull request moved, so its lines belong to the
-// reviewed commit. When it cannot be read, every finding goes in the main comment.
-async function placeOnDiff({ gateway, logger }: ReviewServices, pullRequestNumber: number, findings: Finding[]): Promise<PlacedFindings> {
-    if (findings.length === 0) {
-        return { inline: [], mainComment: [] };
+// reviewed commit.
+async function placeOnDiff({ gateway }: ReviewServices, pullRequestNumber: number, reported: ReviewFindings | null): Promise<Result<PlacedFinding[]>> {
+    if (reported === null || reported.findings.length === 0) {
+        return succeed([]);
     }
     const changedFiles = await gateway.listChangedFiles(pullRequestNumber);
-    logIfFailed(logger, changedFiles, "read the lines of the diff");
-    return placeFindings(findings, changedFiles.isOk ? changedFiles.value : []);
+    return changedFiles.isOk ? succeed(placeFindings(reported.findings, changedFiles.value)) : changedFiles;
 }
 
 async function reviewSnapshot(request: ReviewRequest, services: ReviewServices, snapshot: PullRequestSnapshot): Promise<AttemptOutcome> {
@@ -209,8 +209,11 @@ async function reviewSnapshot(request: ReviewRequest, services: ReviewServices, 
     }
     const { decision, findings, usage } = assessment.value;
     services.logger.info(summarizeReading(snapshot, usage));
-    const placedFindings = await placeOnDiff(services, snapshot.pullRequest.number, findings?.findings ?? []);
-    const report = buildReviewReport({ decision, findings: findings === null ? null : { ...placedFindings, notJudged: findings.notJudged } });
+    const placedFindings = await placeOnDiff(services, snapshot.pullRequest.number, findings);
+    if (!placedFindings.isOk) {
+        return handleFailure(services, snapshot, checkId, placedFindings.error);
+    }
+    const report = buildReviewReport({ decision, placedFindings: placedFindings.value, reported: findings });
     if (checkId === null) {
         return { decision, kind: "decided", report, usage };
     }

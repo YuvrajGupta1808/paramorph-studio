@@ -60,12 +60,14 @@ test("a check is completed with the conclusion the decision gave, never another"
     assert.deepEqual(bodies.map((body) => [body?.conclusion, body?.status]), [["failure", "completed"], ["action_required", "completed"]]);
 });
 
-test("a review is posted with the event the decision gave, on the head commit, with no inline comments", async () => {
+test("a review is posted with the event the decision gave, on the head commit, with its comments", async () => {
     const { gateway, sent } = gatewayWith();
 
-    await gateway.postReview(12, { body: "text", commitId: HEAD_COMMIT, event: "REQUEST_CHANGES" });
+    const comments = [{ body: "A finding", line: 3, path: "src/volume.ts", side: "RIGHT" }] as const;
 
-    assert.deepEqual(sentTo(sent, "POST", "/repos/example/paramorph-core/pulls/12/reviews")[0]?.body, { body: "text", commit_id: HEAD_COMMIT, event: "REQUEST_CHANGES" });
+    await gateway.postReview(12, { body: "text", comments, commitId: HEAD_COMMIT, event: "REQUEST_CHANGES" });
+
+    assert.deepEqual(sentTo(sent, "POST", "/repos/example/paramorph-core/pulls/12/reviews")[0]?.body, { body: "text", comments, commit_id: HEAD_COMMIT, event: "REQUEST_CHANGES" });
 });
 
 test("ci / passed counts only from GitHub Actions, and the reviewer's check only from this App, under any name", async () => {

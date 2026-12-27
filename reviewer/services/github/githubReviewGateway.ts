@@ -183,7 +183,7 @@ export class GitHubReviewGateway implements ReviewGateway {
     }
 
     async postReview(pullRequestNumber: number, review: ReviewToPost): Promise<Result<void>> {
-        const body = { body: review.body, commit_id: review.commitId, event: review.event };
+        const body = { body: review.body, comments: review.comments ?? [], commit_id: review.commitId, event: review.event };
         return this.#discard(this.#send({ body, method: "POST", path: `${this.#prefix}/pulls/${pullRequestNumber}/reviews` }));
     }
 

@@ -1,28 +1,32 @@
-import type { Finding, FindingSeverity, UnjudgedArea } from "../../models/finding.ts";
+import type { Finding, FindingSeverity, ReviewFindings, UnjudgedArea } from "../../models/finding.ts";
 import type { ReviewDecision, ReviewEvent } from "../../models/reviewDecision.ts";
 import type { CheckOutput } from "../../models/reviewerCheck.ts";
+import type { CommentPlace, ReviewComment } from "../../models/reviewGateway.ts";
 import { toInlineCode } from "../../utils/markdownText.ts";
 import { maskSecrets, maskSecretsInName } from "../../utils/maskSecrets.ts";
 import { quoteProse, writeFinding } from "./findingText.ts";
-import type { PlacedFindings } from "./placeFindings.ts";
+import type { PlacedFinding } from "./placeFindings.ts";
 import { formatReviewHeading } from "./reviewHeading.ts";
 
-/** The text posted for one decision: the review body and the check's output carry the same report. */
+/** The texts of one review. */
 export interface ReviewReport {
+    /** The main comment. It lists the findings only when no line of the change can hold their threads. */
     body: string;
+    /** The title and the full text. */
     checkOutput: CheckOutput;
-}
-
-/** What Claude reported, with a place for each finding. */
-export interface ReportedFindings extends PlacedFindings {
-    notJudged: UnjudgedArea[];
+    /** One comment for each finding that has a place, the worst first. */
+    comments: ReviewComment[];
+    /** The main comment with every finding listed in it. */
+    fullText: string;
 }
 
 /** What the report describes. */
 export interface ReportInput {
     decision: ReviewDecision;
+    /** The findings with the places of their threads. Empty when no line of the change can hold one. */
+    placedFindings: PlacedFinding[];
     /** Null when Claude read nothing: CI failed, or an exemption applied. */
-    findings: ReportedFindings | null;
+    reported: ReviewFindings | null;
 }
 
 const CLOSING_LINE = "Reviewed locally by Claude.";
@@ -42,7 +46,6 @@ const SEVERITY_LABELS: readonly (readonly [FindingSeverity, string])[] = [
 // GitHub caps a check summary and a review body at 65,535 characters. The margin leaves room for the cut note.
 const TEXT_LIMIT = 65_000;
 const UNJUDGED_LABEL = "Could not be checked:";
-const UNPLACED_LABEL = "Findings without a line in the diff:";
 
 // Each name is masked on its own, so a key header in one cannot mask the rest of the report.
 function showName(text: string): string {
@@ -66,25 +69,43 @@ function describeUnjudged(area: UnjudgedArea): string {
     return `- ${showPlace(area.file, null)}: ${quoteProse(area.reason)}`;
 }
 
-function writeFindingSections({ inline, mainComment }: PlacedFindings): string[] {
-    const sections: string[] = [];
-    for (const [severity, label] of SEVERITY_LABELS) {
-        const inlineTexts = inline.filter(({ finding }) => finding.severity === severity).map(({ finding }) => describeFinding(finding));
-        const mainCommentTexts = mainComment.filter((finding) => finding.severity === severity).map(describeFinding);
-        if (inlineTexts.length + mainCommentTexts.length > 0) {
-            sections.push(`### ${label}`, ...inlineTexts, ...(mainCommentTexts.length > 0 ? [UNPLACED_LABEL, ...mainCommentTexts] : []));
-        }
+function writeFindingSections(findings: readonly Finding[]): string[] {
+    return SEVERITY_LABELS.flatMap(([severity, label]) => {
+        const texts = findings.filter((finding) => finding.severity === severity).map(describeFinding);
+        return texts.length === 0 ? [] : [`### ${label}`, ...texts];
+    });
+}
+
+// Without this sentence, a thread away from its finding's line would blame the wrong text.
+function describeMove({ file, line }: Finding, place: CommentPlace): string | null {
+    if (file === null) {
+        return "About the whole change.";
     }
-    return sections;
+    if (file !== place.path) {
+        return `About ${showPlace(file, line)}.`;
+    }
+    if (line === null) {
+        return "About this file.";
+    }
+    return line === place.line ? null : `About line ${line} of this file.`;
+}
+
+function writeComment({ finding, place }: PlacedFinding): ReviewComment {
+    const move = describeMove(finding, place);
+    const text = writeFinding(finding);
+    return { ...place, body: move === null ? text : `${move}\n\n${text}` };
+}
+
+function writeComments(placedFindings: readonly PlacedFinding[]): ReviewComment[] {
+    return SEVERITY_LABELS.flatMap(([severity]) => placedFindings.filter(({ finding }) => finding.severity === severity).map(writeComment));
 }
 
 function writeUnjudgedSections(notJudged: UnjudgedArea[]): string[] {
     return notJudged.length === 0 ? [] : [[UNJUDGED_LABEL, ...notJudged.map(describeUnjudged)].join("\n")];
 }
 
-function writeCounts({ inline, mainComment }: PlacedFindings): string {
-    const severities = [...inline.map(({ finding }) => finding), ...mainComment].map((finding) => finding.severity);
-    return SEVERITY_LABELS.map(([severity, label]) => `${label}: ${severities.filter((candidate) => candidate === severity).length}`).join(", ");
+function writeCounts(findings: readonly Finding[]): string {
+    return SEVERITY_LABELS.map(([severity, label]) => `${label}: ${findings.filter((finding) => finding.severity === severity).length}`).join(", ");
 }
 
 function writeReasons({ reasons }: ReviewDecision): string {
@@ -92,34 +113,43 @@ function writeReasons({ reasons }: ReviewDecision): string {
 }
 
 // The counts already say why changes are requested, and that an approval has suggestions only.
-function writeOutcomeSections(decision: ReviewDecision, { inline, mainComment }: PlacedFindings): string[] {
+function writeOutcomeSections(decision: ReviewDecision, findings: readonly Finding[]): string[] {
     if (decision.reviewEvent === "COMMENT") {
         return [writeReasons(decision)];
     }
-    return inline.length + mainComment.length === 0 ? [NO_FINDINGS_LINE] : [];
+    return findings.length === 0 ? [NO_FINDINGS_LINE] : [];
 }
 
-function writeSections({ decision, findings }: ReportInput): string[] {
-    if (findings === null) {
+function writeSections(decision: ReviewDecision, reported: ReviewFindings | null, listedFindings: readonly Finding[]): string[] {
+    if (reported === null) {
         return [writeReasons(decision)];
     }
-    return [writeCounts(findings), ...writeOutcomeSections(decision, findings), ...writeFindingSections(findings), ...writeUnjudgedSections(findings.notJudged), CLOSING_LINE];
+    const { findings, notJudged } = reported;
+    return [writeCounts(findings), ...writeOutcomeSections(decision, findings), ...writeFindingSections(listedFindings), ...writeUnjudgedSections(notJudged), CLOSING_LINE];
 }
 
 function limitLength(text: string): string {
     return text.length <= TEXT_LIMIT ? text : `${text.slice(0, TEXT_LIMIT)}${CUT_NOTE}`;
 }
 
+// Every value from the pull request was masked on its own before, never the text as a whole.
+function writeMainComment(decision: ReviewDecision, reported: ReviewFindings | null, listedFindings: readonly Finding[]): string {
+    return limitLength([formatReviewHeading(HEADLINES[decision.reviewEvent]), ...writeSections(decision, reported, listedFindings)].join("\n\n"));
+}
+
 /**
- * Writes the review text: the verdict, the counts, the findings and what could not be checked.
- * Findings go in the body, never in inline threads, and anything that looks like a secret is
- * masked, value by value, before it leaves the machine.
- * @param input The decision, and what Claude reported.
- * @returns The review body and the check output.
+ * Writes the main comment, with the verdict, the counts and what could not be checked, and a thread
+ * for each finding. Anything that looks like a secret is masked, value by value, before it leaves the
+ * machine. A path that a thread stands on is not: it is GitHub's own.
+ * @param input The decision, what Claude reported, and where the threads go.
+ * @returns The main comment, the threads, and the full text for the check and for a review whose threads GitHub refuses.
  */
-export function buildReviewReport(input: ReportInput): ReviewReport {
-    const { decision } = input;
-    // Every value from the pull request was masked on its own above, never the report as a whole.
-    const body = limitLength([formatReviewHeading(HEADLINES[decision.reviewEvent]), ...writeSections(input)].join("\n\n"));
-    return { body, checkOutput: { summary: body, title: maskSecrets(decision.headline) } };
+export function buildReviewReport({ decision, placedFindings, reported }: ReportInput): ReviewReport {
+    const fullText = writeMainComment(decision, reported, reported?.findings ?? []);
+    return {
+        body: placedFindings.length === 0 ? fullText : writeMainComment(decision, reported, []),
+        checkOutput: { summary: fullText, title: maskSecrets(decision.headline) },
+        comments: writeComments(placedFindings),
+        fullText,
+    };
 }

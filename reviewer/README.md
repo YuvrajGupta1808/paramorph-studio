@@ -1,6 +1,6 @@
 # Paramorph Code Reviewer
 
-Paramorph Code Reviewer reviews pull requests from the owner's Mac, in every repo that `models/paramorphRepositories.ts` lists. Claude Code reads the change and reports findings. Fixed rules in code turn the findings into one check, "Paramorph Code Reviewer", and one review, both posted by a private GitHub App. A pull request is merged once the reviewer has approved its newest commit.
+Paramorph Code Reviewer reviews pull requests from the owner's Mac, in every repo that `models/paramorphRepositories.ts` lists. Claude Code reads the change and reports findings. Fixed rules in code turn the findings into one check, "Paramorph Code Reviewer", and one review with a thread for each finding, both posted by a private GitHub App. A pull request is merged once the reviewer has approved its newest commit.
 
 `standards/scripts/merge-approved.sh` merges one pull request, and stops unless the App's newest review of the newest commit is an approval.
 
@@ -60,20 +60,32 @@ The reviewer never uses the `neutral` or `skipped` results, because GitHub count
 
 ### What gets posted
 
-A review has these parts, in this order. A part with nothing to say is left out:
+The main comment has these parts, in this order. A part with nothing to say is left out:
 
 1. The heading: approved, changes requested or waiting for the owner.
 2. The number of critical findings, warnings and suggestions.
 3. "No findings." for an approval without any, or the reasons why the change waits for the owner.
-4. The findings, the worst first.
-5. "Could not be checked:" with a line for each part that was not judged.
-6. "Reviewed locally by Claude."
+4. "Could not be checked:" with a line for each part that was not judged.
+5. "Reviewed locally by Claude."
 
 When Claude read nothing, because `ci / passed` failed or an exemption applies, only the heading and the reason stand there. The commits, the time and the tokens are not in the review: a poll writes them to `poll.log`, and a `review` by hand to the terminal.
 
-Each finding names its severity and category, the problem, the Dev Bible rule when one is broken, and the smallest fix. `services/review/findingText.ts` writes that text. Under each severity, findings on a line that GitHub's diff shows come first. The others follow under "Findings without a line in the diff", and so does every finding when GitHub's file list cannot be read.
+Each finding names its severity and category, the problem, the Dev Bible rule when one is broken, and the smallest fix. `services/review/findingText.ts` writes that text. Every finding becomes a comment on a line of GitHub's diff, which opens a thread, the worst first and without a limit on their number. `services/review/placeFindings.ts` picks the first of these lines that exists:
 
-The findings go in the review's text and in the check's summary, never in inline threads: the rulesets block a merge while any thread is open. Anything that looks like a secret is masked before posting.
+1. The finding's own line.
+2. The nearest line of the same file that the diff shows. The thread starts with "About line 12 of this file.", or with "About this file." when the finding has no line.
+3. The first line that the diff shows in the whole change. The thread starts with the finding's file and line, or with "About the whole change."
+
+The main comment lists the findings, the worst first, in two cases only: the diff shows no line at all, for example when a change only renames files, or GitHub refuses the threads with a 422. After such a refusal the review is posted once more without them. After any other failure, such as a timeout, it is not, because the first one may have arrived.
+
+The check's summary, and what `review` prints in the terminal, list every finding, up to GitHub's size limit. Anything that looks like a secret is masked before posting.
+
+### Answer the findings
+
+The rulesets block a merge while any thread is open, also that of a suggestion. The reviewer cannot resolve a thread, and it does not read the replies in threads yet. Two rules hold until it does:
+
+- Fix each finding, or answer why not. The answer stands in the thread and once more in a comment on the pull request that names the finding, because the reviewer reads those comments. Then resolve the thread.
+- Push, or run `review` by hand, only when every finding of the last review is fixed or answered. Otherwise the next review opens a second thread for the same finding. The same happens when the target branch moves first, because the reviewer then reads the commit again.
 
 ## What it runs, and what it never runs
 

@@ -4,9 +4,9 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
 import type { PipelineState } from "../../../../models/reviewDecision.ts";
+import { writeFinding } from "../../../../services/review/findingText.ts";
 import { CLOSED_TITLE } from "../../../../services/review/needsReview.ts";
 import { type CommitLocker, reviewPullRequest } from "../../../../services/review/reviewPullRequest.ts";
-import { toInlineCode } from "../../../../utils/markdownText.ts";
 import { fail, succeed } from "../../../../utils/result.ts";
 import {
     aChangedFile,
@@ -577,25 +577,19 @@ test("a failed post leaves the check unpassed", async () => {
     assert.equal(world.gateway.latestCheckOn(HEAD_COMMIT)?.status, "in_progress");
 });
 
-test("findings go in the review body and never in inline comments", async () => {
-    const world = worldWith();
-    useClaude(world, new FakeClaude({ findings: [aFinding()], notJudged: [] }));
-
-    await review(world);
-
-    const posted = world.gateway.postedReviews[0]?.review;
-    assert.ok((posted?.body ?? "").includes(toInlineCode("src/volume.ts:3")));
-    assert.equal(posted?.comments, undefined);
-});
-
-test("a finding on a line of the diff is told apart from one GitHub would refuse there", async () => {
+test("each finding is posted as a thread on its line, in one review", async () => {
     const world = worldWith();
     world.gateway.changedFiles.set(PULL_REQUEST_NUMBER, [aPullRequestFile()]);
-    useClaude(world, new FakeClaude({ findings: [aFinding({ line: 90, title: "Far away" }), aFinding({ title: "On its line" })], notJudged: [] }));
+    const [first, second] = [aFinding(), aFinding({ line: 5, title: "Another problem" })];
+    useClaude(world, new FakeClaude({ findings: [first, second], notJudged: [] }));
 
     await review(world);
 
-    assert.match(world.gateway.postedReviews[0]?.review.body ?? "", /On its line[\s\S]*Findings without a line in the diff:[\s\S]*Far away/);
+    const threads = world.gateway.postedReviews.map((posted) => posted.review.comments);
+    assert.deepEqual(threads, [[
+        { body: writeFinding(first), line: 3, path: "src/volume.ts", side: "RIGHT" },
+        { body: writeFinding(second), line: 5, path: "src/volume.ts", side: "RIGHT" },
+    ]]);
 });
 
 /** @returns The fakes after a review with one finding, for which GitHub's file list could not be read. */
@@ -607,16 +601,16 @@ async function reviewWithoutFileList() {
     return world;
 }
 
-test("a review still posts its findings when GitHub's file list cannot be read", async () => {
+test("nothing is posted when GitHub's file list cannot be read", async () => {
     const world = await reviewWithoutFileList();
 
-    assert.match(world.gateway.postedReviews[0]?.review.body ?? "", /Findings without a line in the diff:[\s\S]*The new volume has no test/);
+    assert.equal(world.gateway.postedReviews.length, 0);
 });
 
-test("a file list that cannot be read is logged", async () => {
+test("a review whose file list cannot be read is tried again by the next poll", async () => {
     const world = await reviewWithoutFileList();
 
-    assert.ok(world.logger.lines.includes("error paramorph-core#12: could not read the lines of the diff: GitHub is down"));
+    assert.equal(world.gateway.latestCheckOn(HEAD_COMMIT)?.output.title, "Retrying the review");
 });
 
 test("a head that moves while the file list is read gets the only review", async () => {
@@ -647,12 +641,13 @@ test("a review without findings does not ask for the file list", async () => {
 
 test("a secret quoted in a finding is masked before posting", async () => {
     const world = worldWith();
+    world.gateway.changedFiles.set(PULL_REQUEST_NUMBER, [aPullRequestFile()]);
     const fakeKey = `AIza${"Q".repeat(35)}`;
     useClaude(world, new FakeClaude({ findings: [aFinding({ issue: `const key = "${fakeKey}";` })], notJudged: [] }));
 
     await review(world);
 
-    assert.doesNotMatch(world.gateway.postedReviews[0]?.review.body ?? "", new RegExp(fakeKey));
+    assert.doesNotMatch(world.gateway.postedReviews[0]?.review.comments?.[0]?.body ?? fakeKey, new RegExp(fakeKey));
     assert.doesNotMatch(world.gateway.latestCheckOn(HEAD_COMMIT)?.output.summary ?? "", new RegExp(fakeKey));
 });
 
