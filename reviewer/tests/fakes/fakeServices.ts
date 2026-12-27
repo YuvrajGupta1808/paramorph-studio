@@ -110,11 +110,12 @@ const WAIT_LIMIT = 100;
  * Limits how often a poll waits for its next round, so a poll without an end fails its test. The time
  * limit of `npm test` cannot stop such a poll: with these fakes it never lets a timer run.
  * @param sleep Waits between two rounds.
- * @returns The same wait, which throws after too many calls.
+ * @returns The same wait, which throws after too many calls. It throws at once instead of rejecting, because
+ *     the poll takes whatever ends first and would never see a late rejection.
  */
 export function limitWaits(sleep: PollServices["sleep"]): PollServices["sleep"] {
     let waitCount = 0;
-    return async (milliseconds, signal) => {
+    return (milliseconds, signal) => {
         waitCount += 1;
         if (waitCount > WAIT_LIMIT) {
             throw new Error("the poll does not end");
