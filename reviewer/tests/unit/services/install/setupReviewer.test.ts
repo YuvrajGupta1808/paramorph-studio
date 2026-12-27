@@ -56,15 +56,20 @@ test("setup without an App ID names the repos to install the App on", async (t) 
     assert.ok(commandWorld.terminal.printed.includes("  paramorph-core, paramorph-server\n"));
 });
 
-test("setup stops without asking for a key file when the Keychain does not answer", async (t) => {
-    const commandWorld = await aCommandWorld();
-    t.after(commandWorld.remove);
-    const { keyStore } = aKeychainWith({ exitCode: null, isTimedOut: true });
+for (const [situation, foundItem, failure] of [
+    ["does not answer in time", { exitCode: null, isTimedOut: true }, fail("timeout", "the Keychain did not answer within 30 seconds")],
+    ["answers with an error", { exitCode: 36 }, fail("unavailable", "security could not look for the App key in the Keychain (exit code 36)")],
+] as const) {
+    test(`setup stops without asking for a key file when the Keychain ${situation}`, async (t) => {
+        const commandWorld = await aCommandWorld();
+        t.after(commandWorld.remove);
+        const { keyStore } = aKeychainWith(foundItem);
 
-    const outcome = await setupReviewer(setupServicesOf(commandWorld, { appIdFromEnvironment: APP_ID, keyStore }));
+        const outcome = await setupReviewer(setupServicesOf(commandWorld, { appIdFromEnvironment: APP_ID, keyStore }));
 
-    assert.deepEqual({ outcome, questions: commandWorld.terminal.questions }, { outcome: fail("timeout", "the Keychain did not answer within 30 seconds"), questions: [] });
-});
+        assert.deepEqual({ outcome, questions: commandWorld.terminal.questions }, { outcome: failure, questions: [] });
+    });
+}
 
 test("setup keeps an App key that is in the Keychain and asks for none", async (t) => {
     const commandWorld = await aCommandWorld();
