@@ -3,7 +3,7 @@ import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { type TestContext, test } from "node:test";
-import { loadSettings } from "../../../../services/state/settingsStore.ts";
+import { loadSettings, saveSettings } from "../../../../services/state/settingsStore.ts";
 import { succeed } from "../../../../utils/result.ts";
 
 const SAVED_SETTINGS = { appId: "424242", claudePath: "/claude", gitPath: "/git", nodePath: "/node" };
@@ -55,6 +55,24 @@ test("a settings file that is not JSON says to run setup again", async (t) => {
     const settings = await loadSettings(settingsFile);
 
     assert.equal(!settings.isOk && settings.error.message, "the reviewer's settings file is damaged. Run setup again.");
+});
+
+test("saved settings are read back", async (t) => {
+    const settingsFile = await aSettingsFile(t, "{}");
+
+    const saved = await saveSettings(settingsFile, SAVED_SETTINGS);
+
+    assert.ok(saved.isOk);
+    assert.deepEqual(await loadSettings(settingsFile), succeed(SAVED_SETTINGS));
+});
+
+test("settings that cannot be saved are a failed result without the path", async (t) => {
+    // A file in the folder's place: the disk refuses to make the settings file inside it.
+    const settingsFile = join(await aSettingsFile(t, "{}"), "settings.json");
+
+    const saved = await saveSettings(settingsFile, SAVED_SETTINGS);
+
+    assert.match(saved.isOk ? "" : saved.error.message, /^the reviewer's settings file cannot be used \(E[A-Z]+\)$/);
 });
 
 test("a missing settings file says to run setup", async () => {

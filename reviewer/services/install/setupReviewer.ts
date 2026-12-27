@@ -178,7 +178,7 @@ export async function setupReviewer(services: SetupServices): Promise<Result<voi
     if (!settings.isOk) {
         return settings;
     }
-    const saved = await failOnDiskError(async () => succeed(await saveSettings(services.paths.settingsFile, settings.value)), "the reviewer's settings file");
+    const saved = await saveSettings(services.paths.settingsFile, settings.value);
     if (!saved.isOk) {
         return saved;
     }

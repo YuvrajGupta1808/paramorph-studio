@@ -7,6 +7,7 @@ import { readJsonFile, writeJsonFile } from "./jsonFile.ts";
 const APP_ID_PATTERN = /^[0-9]{1,12}$/;
 const DAMAGED_MESSAGE = "the reviewer's settings file is damaged. Run setup again.";
 const PATH_KEYS = ["claudePath", "gitPath", "nodePath"] as const;
+const SETTINGS_FILE_SUBJECT = "the reviewer's settings file";
 
 /**
  * Checks an App ID before it reaches a URL.
@@ -35,14 +36,18 @@ export function loadSettings(settingsFile: string): Promise<Result<ReviewerSetti
     return failOnDiskError(async () => {
         const value = await readJsonFile(settingsFile);
         return value.isOk ? readSettings(value.value) : fail("invalid-input", DAMAGED_MESSAGE);
-    }, "the reviewer's settings file");
+    }, SETTINGS_FILE_SUBJECT);
 }
 
 /**
  * Saves the settings.
  * @param settingsFile Where they live.
  * @param settings The App ID and the absolute paths of the tools.
+ * @returns Success, or "unavailable" for a file that cannot be written.
  */
-export async function saveSettings(settingsFile: string, settings: ReviewerSettings): Promise<void> {
-    await writeJsonFile(settingsFile, settings);
+export function saveSettings(settingsFile: string, settings: ReviewerSettings): Promise<Result<void>> {
+    return failOnDiskError(async () => {
+        await writeJsonFile(settingsFile, settings);
+        return succeed(undefined);
+    }, SETTINGS_FILE_SUBJECT);
 }
