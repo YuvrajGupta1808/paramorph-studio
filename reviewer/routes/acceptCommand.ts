@@ -10,7 +10,7 @@ export const acceptCommand: Command = {
             context.terminal.print("accept works only in an interactive terminal.");
             return EXIT_CODES.failure;
         }
-        const target = parsePullRequestTarget(commandArguments[0], commandArguments[1]);
+        const target = parsePullRequestTarget(commandArguments);
         if (!target.isOk) {
             context.terminal.print(`${target.error.message}. Usage: ${acceptCommand.usage}`);
             return EXIT_CODES.usage;

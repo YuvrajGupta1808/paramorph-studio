@@ -22,7 +22,7 @@ Answers to questions, the same day: the hook comes to all nine repos at once. Th
 
 ## Goal
 
-The repo `paramorph-skills` holds the skills `pre-commit`, `review-plan` and `write-plan`, and every Paramorph repo has them. Claude cannot push a change that the pre-commit skill has not checked. A plan is a folder that a person can read on GitHub, with one file for each area that changes.
+The repo `paramorph-skills` holds the skills `pre-commit`, `review-plan` and `write-plan`, and every Paramorph repo has them. A push by Claude is refused until the pre-commit skill has checked the change. A plan is a folder that a person can read on GitHub, with one file for each area that changes.
 
 ## What changes, by area
 
@@ -58,7 +58,7 @@ The repo `paramorph-skills` holds the skills `pre-commit`, `review-plan` and `wr
 
 ## Done when
 
-- In a new session in each of the nine repos, a push with an unchecked commit is refused, and the same push passes after the skill has run.
+- In a new session in each repo on the reviewer's list, a push with an unchecked commit is refused, and the same push passes after the skill has run.
 - A mistake planted for each rule of the script is found, also in a file name with a space, on macOS and on Linux. The script reports nothing on the 110 own commits so far except the fake keys in two old tests.
 - `pre-commit` finds the mistakes planted for the points that need judgement.
 - `review-plan` finds the mistakes planted in a copy of this plan.
@@ -75,6 +75,7 @@ The repo `paramorph-skills` holds the skills `pre-commit`, `review-plan` and `wr
 - 2026-12-27: real git hooks, not a `PreToolUse` hook of Claude Code. In trials the latter saw an empty change for `git add x && git commit`, checked the wrong repo for `git -C folder commit`, and let the command through when it broke.
 - 2026-12-27: the script runs at each commit and the skill is required at each push. Pull requests 19 to 51 had 628 commits for 165 reviews, so a skill at each commit would run about four times as often. At the push it sees the whole branch, as the reviewer does.
 - 2026-12-27: the push looks at every commit that no remote has yet, not at the newest one only. Otherwise a merged local branch could bring in commits that nobody checked.
+- 2026-12-27: a check that breaks refuses a push but not a commit. Only the push makes a change public.
 - 2026-12-27: git runs a copy of the hooks from `origin/develop`, outside the work tree, and a `SessionStart` hook makes that copy. The first version of this plan pointed git at the folder in the work tree. The repos are public, so a branch from a fork could then have run its own code on the computer that checks it out.
 - 2026-12-27: the reviewer never uses these skills or their hooks, as the owner decided. It keeps its own way of working. Its flags already keep out every skill, hook and setting of the repo that it reads. A unit test checks that they are passed. That nothing gets in is shown by the second part of pull request 1.
 - 2026-12-27: the reviewer does review pull requests in `paramorph-skills`, as the owner decided. Nothing is merged there before its App reaches the repo and it has reviewed the change.

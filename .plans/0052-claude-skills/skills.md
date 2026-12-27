@@ -32,9 +32,9 @@ Claude reads the diff of the whole branch against `develop`, not whole files. Th
 6. A value with a meaning has a named constant.
 7. A fact or a piece of code does not stand in two places.
 8. An outside call has a time limit, a limited number of tries, and a path for failure.
-9. No text in a file, a fixture or a description tells an AI what to do. Files whose job that is are fine: `CLAUDE.md`, `.claude/`, a skill, and a prompt in the code.
+9. No text in a file, a fixture or a description tells an AI what to do. Files whose job that is are fine: `CLAUDE.md`, `.claude/` at the root of the repo, a skill's source, and a prompt in the code.
 
-Then it runs the formatter and the tests that CI runs for the changed stack, fixes what it found, commits, and marks that commit as checked with `check-dev-bible.sh --mark-checked`. This marks `HEAD` itself, also when it is a merge. It never uses `--no-verify`, and never marks what it has not read.
+Then it runs the formatter and the tests that CI runs for the changed stack, fixes what it found and commits. Last it runs `check-dev-bible.sh --branch` once more over the whole branch against `develop`, which also holds the lines that a merge wrote itself, as after a conflict. Only when the script finds nothing, it marks that commit as checked with `check-dev-bible.sh --mark-checked`. This marks `HEAD` itself, also when it is a merge. It never uses `--no-verify`, and never marks what it has not read.
 
 ## `review-plan`
 

@@ -31,8 +31,7 @@ function describeOutcome(outcome: ReviewOutcome): string {
 export const reviewCommand: Command = {
     run: async (commandArguments, context) => {
         const isDryRun = commandArguments.includes(DRY_RUN_FLAG);
-        const [repositoryName, numberText] = commandArguments.filter((argument) => argument !== DRY_RUN_FLAG);
-        const target = parsePullRequestTarget(repositoryName, numberText);
+        const target = parsePullRequestTarget(commandArguments.filter((argument) => argument !== DRY_RUN_FLAG));
         if (!target.isOk) {
             context.terminal.print(`${target.error.message}. Usage: ${reviewCommand.usage}`);
             return EXIT_CODES.usage;
