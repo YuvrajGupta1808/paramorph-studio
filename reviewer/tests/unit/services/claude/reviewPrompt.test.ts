@@ -123,7 +123,7 @@ test("the prompt says what goes in each field of a finding, and that the issue q
     assert.match(prompt, /- fix: the smallest change that solves it\./);
 });
 
-test("the prompt gives a finding no line rather than another one", () => {
+test("the prompt asks for no file or no line when a finding has none", () => {
     const prompt = promptWith("");
 
     assert.match(prompt, /or null when the finding is about the change as a whole\./);

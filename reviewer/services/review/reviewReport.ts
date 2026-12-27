@@ -51,6 +51,12 @@ function describeFinding(finding: Finding): string {
     return `${showName(place)}\n\n${writeFinding(finding)}`;
 }
 
+// The line starts with words of its own, so that a reason cannot open a heading or a list.
+function describeUnjudged(area: UnjudgedArea): string {
+    const place = area.file === null ? "The change" : showName(area.file);
+    return `- ${place}: ${quoteProse(area.reason)}`;
+}
+
 function findingSections({ inline, mainComment }: PlacedFindings): string[] {
     const sections: string[] = [];
     for (const [severity, heading] of SEVERITY_HEADINGS) {
@@ -67,9 +73,7 @@ function unjudgedSections(notJudged: UnjudgedArea[]): string[] {
     if (notJudged.length === 0) {
         return [];
     }
-    // Each line starts with words of its own, so that a reason cannot open a heading or a list.
-    const lines = notJudged.map((area) => `- ${area.file === null ? "The change" : showName(area.file)}: ${quoteProse(area.reason)}`);
-    return [`### Not judged\n\n${lines.join("\n")}`];
+    return [`### Not judged\n\n${notJudged.map(describeUnjudged).join("\n")}`];
 }
 
 function footer(input: ReportInput): string {
