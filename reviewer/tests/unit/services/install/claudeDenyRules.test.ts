@@ -25,6 +25,8 @@ for (const command of [
     '"$HOME/Library/Application Support/claude-reviewer/bin/claude-reviewer" accept studio 12',
     "'/Users/ada/Library/Application Support/claude-reviewer/bin/claude-reviewer' accept studio 12",
     "/Users/ada/Library/Application\\ Support/claude-reviewer/bin/claude-reviewer accept studio 12",
+    'bash -c "\\"$HOME/Library/Application Support/claude-reviewer/bin/claude-reviewer\\" accept studio 12"',
+    "claude-reviewer  accept studio 12",
     "node main.ts accept studio 12",
     'node "/Users/ada/Library/Application Support/claude-reviewer/app/main.ts" accept studio 12',
     "node '/Users/ada/Library/Application Support/claude-reviewer/app/main.ts' accept studio 12",
@@ -34,9 +36,11 @@ for (const command of [
     });
 }
 
-test("the deny rules leave the reviewer's other commands alone", () => {
-    assert.equal(isDenied("claude-reviewer status"), false);
-});
+for (const command of ["claude-reviewer status", 'git commit -m "fix: read main.ts again" -m "It accepted too much."']) {
+    test(`the deny rules leave this alone: ${command}`, () => {
+        assert.equal(isDenied(command), false);
+    });
+}
 
 test("adding the deny rules twice adds nothing the second time", () => {
     const first = mergeDenyRules(null);

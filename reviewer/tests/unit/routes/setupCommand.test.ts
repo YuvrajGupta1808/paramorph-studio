@@ -20,5 +20,5 @@ test("setup that cannot copy the program stops without showing a path", async (t
     const exitCode = await setupCommand.run([], { ...context, environment: { PARAMORPH_REVIEWER_APP_ID: "424242", PATH: toolsDirectory } });
 
     assert.equal(exitCode, EXIT_CODES.failure);
-    assert.equal(terminal.printed.at(-1), "Setup stopped: a file or folder that setup needs cannot be used (ENOENT).");
+    assert.equal(terminal.printed.at(-1), "Setup stopped: the installed copy or the LaunchAgent cannot be used (ENOENT).");
 });

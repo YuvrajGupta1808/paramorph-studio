@@ -20,7 +20,7 @@ The owner types `claude-reviewer accept studio 12` in any folder. Nothing that t
 - Setup never replaces another program with that name. It says so and finishes.
 - When the terminal would not find the command, setup says which folder to put on the PATH.
 - `status` and `setup` print no path. A damaged JSON file is named with its folder only, for example `.claude/settings.json`, and a file that cannot be used is named by what it is for.
-- The Claude Code deny rules also match `accept` after a path in quotes.
+- The Claude Code deny rules match `accept` after the program's name with anything in between, such as the quote that closes a path.
 
 ## Steps
 
@@ -32,10 +32,10 @@ Unit tests show that:
 
 - setup links the command, does so again without an error, and leaves another program with that name alone,
 - `status` and `setup` print no folder of the owner, also when a file cannot be read or written,
-- the deny rules stop `accept` by the short command, by its full path with and without quotes, and through `main.ts`.
+- the deny rules stop `accept` by the short command, by its full path with and without quotes, with escaped quotes and with extra spaces, and through `main.ts`.
 
 ## Decisions
 
 - The command keeps the name `claude-reviewer`. The deny rule that every Mac with the reviewer already has matches it, so there is no moment in which an agent could run the short command's `accept`. A new name would need a new rule in place first.
-- The old launcher path has a space, so it is typed in quotes, and the old rule did not match a quote between the name and `accept`. The new rules close that. Until the owner lets `setup` add them, `accept` still refuses to run outside an interactive terminal.
+- The old launcher path has a space, so it is typed in quotes, and the old rule did not match a quote between the name and `accept`. One rule with a star for each program closes that, and escaped quotes and extra spaces too. Rules with the two quotes were tried first: they missed an escaped quote. A try in Claude Code itself on 2026-12-27, with a rule of the same form for a harmless stand-in program, stopped all five ways to type the command and let its other commands run. The cost: a shell command that names the program and has the word `accept` later on is stopped too. Until the owner lets `setup` add them, `accept` still refuses to run outside an interactive terminal.
 - `~/.local/bin` is where Claude Code's own installer puts `claude`, so it is usually on the PATH already, and it needs no administrator rights.

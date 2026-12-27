@@ -2,18 +2,15 @@ import { fail, type Result, succeed } from "../../utils/result.ts";
 
 /**
  * Claude Code permission rules that stop any agent from accepting a pull request or reading
- * the App key. They go in the user's ~/.claude/settings.json, which every session reads. A path
- * with a space is typed in quotes, so accept is named with each closing quote as well.
+ * the App key. They go in the user's ~/.claude/settings.json, which every session reads. The
+ * star before accept covers a closing quote after a path with a space, an escaped quote and extra
+ * spaces. The space after accept leaves words such as "accepted" alone.
  */
 export const REVIEWER_DENY_RULES: readonly string[] = [
-    "Bash(*claude-reviewer accept*)",
-    "Bash(*claude-reviewer\" accept*)",
-    "Bash(*claude-reviewer' accept*)",
+    "Bash(*claude-reviewer* accept *)",
     "Bash(*find-generic-password*claude-reviewer*)",
     "Bash(*github-app-private-key*)",
-    "Bash(*main.ts accept*)",
-    "Bash(*main.ts\" accept*)",
-    "Bash(*main.ts' accept*)",
+    "Bash(*main.ts* accept *)",
     "Bash(*security dump-keychain*)",
     "Bash(*security -i*)",
     "Read(~/Library/Keychains/**)",

@@ -59,6 +59,9 @@ async function resolveAppId(services: SetupServices): Promise<Result<string>> {
     if (saved.error.category === "unavailable") {
         return saved;
     }
+    if (saved.error.category !== "not-found") {
+        return fail("invalid-input", "the reviewer's settings file is damaged. Run setup again with PARAMORPH_REVIEWER_APP_ID=<the App ID>");
+    }
     services.terminal.print("Create the private GitHub App first. This link opens GitHub's form already filled in:\n");
     services.terminal.print(`  ${appRegistrationLink()}\n`);
     services.terminal.print("Then generate a private key on the App's page and install the App on these repos:");
@@ -175,10 +178,13 @@ export async function setupReviewer(services: SetupServices): Promise<Result<voi
     if (!settings.isOk) {
         return settings;
     }
-    await saveSettings(services.paths.settingsFile, settings.value);
+    const saved = await failOnDiskError(async () => succeed(await saveSettings(services.paths.settingsFile, settings.value)), "the reviewer's settings file");
+    if (!saved.isOk) {
+        return saved;
+    }
     services.terminal.print("Where the App can reach:");
     await reportInstallations(services, settings.value);
-    const installed = await installAgent(services, settings.value);
+    const installed = await failOnDiskError(() => installAgent(services, settings.value), "the installed copy or the LaunchAgent");
     if (!installed.isOk) {
         return installed;
     }

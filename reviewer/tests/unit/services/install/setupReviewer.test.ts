@@ -153,3 +153,23 @@ test("setup without an App ID stops at settings that cannot be read, and does no
     assert.equal(!outcome.isOk && outcome.error.message, "the reviewer's settings file cannot be used (EISDIR)");
     assert.equal(printed, "");
 });
+
+test("setup without an App ID says that damaged settings need the App ID, and does not ask for a new App", async (t) => {
+    const { outcome, printed } = await runSetup(t, {
+        appId: undefined,
+        prepare: async ({ settingsFile }) => {
+            await mkdir(dirname(settingsFile), { recursive: true });
+            await writeFile(settingsFile, "{");
+        },
+    });
+
+    assert.equal(!outcome.isOk && outcome.error.message, "the reviewer's settings file is damaged. Run setup again with PARAMORPH_REVIEWER_APP_ID=<the App ID>");
+    assert.equal(printed, "");
+});
+
+test("setup names the settings file when it cannot save the settings", async (t) => {
+    const { outcome } = await runSetup(t, { prepare: ({ settingsFile }) => blockFile(settingsFile) });
+
+    // Linux and macOS give this case different codes.
+    assert.match(outcome.isOk ? "" : outcome.error.message, /^the reviewer's settings file cannot be used \(E[A-Z]+\)$/);
+});
