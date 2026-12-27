@@ -798,10 +798,22 @@ async function failAfterReview(findings: Finding[]): Promise<FakeReviewWorld> {
     return world;
 }
 
-test("a commit whose review requested changes still says that a later one could not finish", async () => {
+test("a review that requested changes stays the newest when a later one could not finish", async () => {
     const { gateway } = await failAfterReview([aFinding({ severity: "critical" })]);
 
-    assert.deepEqual(gateway.postedReviews.map((posted) => posted.review.event), ["REQUEST_CHANGES", "COMMENT"]);
+    assert.deepEqual(gateway.postedReviews.map((posted) => posted.review.event), ["REQUEST_CHANGES"]);
+});
+
+test("a review posted by the third attempt stays the newest when its check cannot be completed", async () => {
+    const world = worldWith();
+    world.claude.answer = fail("timeout", "no answer");
+    await reviewRepeatedly(world, 2);
+    useClaude(world, new FakeClaude({ findings: [aFinding({ severity: "critical" })], notJudged: [] }));
+    world.gateway.failures.set("completeCheck", { category: "unavailable", message: "GitHub is down" });
+
+    await review(world);
+
+    assert.deepEqual(world.gateway.postedReviews.map((posted) => posted.review.event), ["REQUEST_CHANGES"]);
 });
 
 test("an approval stays the newest review when a later one could not finish", async () => {
@@ -827,20 +839,26 @@ async function changeDuringThirdAttempt(change: (pullRequests: Map<number, PullR
     return world;
 }
 
-const closeDuringThirdAttempt = () => changeDuringThirdAttempt((pullRequests) => pullRequests.set(PULL_REQUEST_NUMBER, aPullRequest({ isOpen: false })));
+for (const [change, changes, checkTitle] of [
+    ["is closed", { isOpen: false }, CLOSED_TITLE],
+    ["gets a new head commit", { headCommitId: NEW_HEAD_COMMIT }, "The review could not finish"],
+    ["gets another target branch", { baseBranch: "main" }, "The review could not finish"],
+] as const) {
+    const failDuringChange = () => changeDuringThirdAttempt((pullRequests) => pullRequests.set(PULL_REQUEST_NUMBER, aPullRequest(changes)));
 
-test("a pull request that is closed during the third attempt gets no review", async () => {
-    const { gateway } = await closeDuringThirdAttempt();
+    test(`a pull request that ${change} during the third attempt gets no review`, async () => {
+        const { gateway } = await failDuringChange();
 
-    assert.equal(gateway.postedReviews.length, 0);
-});
+        assert.equal(gateway.postedReviews.length, 0);
+    });
 
-test("the check of a pull request that is closed during the third attempt fails and says so", async () => {
-    const { gateway } = await closeDuringThirdAttempt();
+    test(`the check of a pull request that ${change} during the third attempt fails`, async () => {
+        const { gateway } = await failDuringChange();
 
-    const check = gateway.latestCheckOn(HEAD_COMMIT);
-    assert.deepEqual([check?.conclusion, check?.output.title, check?.detailsUrl], ["failure", CLOSED_TITLE, aPullRequest().url]);
-});
+        const check = gateway.latestCheckOn(HEAD_COMMIT);
+        assert.deepEqual([check?.conclusion, check?.output.title, check?.detailsUrl], ["failure", checkTitle, aPullRequest().url]);
+    });
+}
 
 test("the check stays in progress when the pull request cannot be read after the third failed attempt", async () => {
     const { gateway } = await changeDuringThirdAttempt((pullRequests) => pullRequests.delete(PULL_REQUEST_NUMBER));

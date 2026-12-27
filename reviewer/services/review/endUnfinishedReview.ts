@@ -1,27 +1,22 @@
-import type { PostedReview } from "../../models/postedReview.ts";
 import type { PullRequest } from "../../models/pullRequest.ts";
 import type { ReviewGateway } from "../../models/reviewGateway.ts";
 import { type Result, succeed } from "../../utils/result.ts";
+import { isSameChange } from "./isSameChange.ts";
 import { CLOSED_TITLE } from "./needsReview.ts";
-import { formatReviewHeading, readReviewHeadline } from "./reviewHeading.ts";
+import { formatReviewHeading } from "./reviewHeading.ts";
 
 const CHECK_TITLE = "The review could not finish";
 // The review leaves the error out. The check shows it, with secrets masked.
 const EXPLANATION = "This review ended without a decision. The reviewer's log has the error. Run `review` on this pull request to try again, or push a new commit.";
-// Written the way readReviewHeadline returns it, or every poll would post this review again.
 const HEADLINE = "the review could not finish";
 
-// An approval stays the newest review: one review for each commit is enough, and a release counts the newest.
-function needsNoMoreReview({ body, state }: PostedReview): boolean {
-    return state === "APPROVED" || readReviewHeadline(body) === HEADLINE;
-}
-
-async function postOnce(gateway: ReviewGateway, { headCommitId, number }: PullRequest): Promise<Result<void>> {
+// A review that the commit already has stays the newest: one for each commit is enough, and the newest one counts.
+async function postUnlessReviewed(gateway: ReviewGateway, { headCommitId, number }: PullRequest): Promise<Result<void>> {
     const latest = await gateway.readLatestReview(number, headCommitId);
     if (!latest.isOk) {
         return latest;
     }
-    if (latest.value !== null && needsNoMoreReview(latest.value)) {
+    if (latest.value !== null) {
         return succeed(undefined);
     }
     return gateway.postReview(number, { body: `${formatReviewHeading(HEADLINE)}\n\n${EXPLANATION}`, commitId: headCommitId, event: "COMMENT" });
@@ -40,8 +35,8 @@ export function failClosedCheck(gateway: ReviewGateway, checkId: number, pullReq
 
 /**
  * Says on the pull request that the review of its head commit could not finish, then fails the
- * check. Only the check fails when the pull request was closed meanwhile, and when the commit's
- * newest review is an approval or says so already.
+ * check. Only the check fails when the commit already has a review by the App, and when the pull
+ * request was closed or got another head commit or target branch meanwhile.
  * @param gateway GitHub.
  * @param pullRequest The pull request, with the commit that has no result.
  * @param checkId The check to fail.
@@ -56,6 +51,6 @@ export async function endUnfinishedReview(gateway: ReviewGateway, pullRequest: P
     if (!current.value.isOpen) {
         return failClosedCheck(gateway, checkId, pullRequest.url);
     }
-    const posted = await postOnce(gateway, pullRequest);
+    const posted = isSameChange(pullRequest, current.value) ? await postUnlessReviewed(gateway, pullRequest) : succeed(undefined);
     return posted.isOk ? gateway.completeCheck(checkId, "failure", { summary: checkSummary, title: CHECK_TITLE }, pullRequest.url) : posted;
 }

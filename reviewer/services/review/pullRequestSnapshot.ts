@@ -1,6 +1,7 @@
 import type { PullRequestSnapshot } from "../../models/pullRequest.ts";
 import type { ReviewGateway } from "../../models/reviewGateway.ts";
 import { type Result, succeed } from "../../utils/result.ts";
+import { isSameChange } from "./isSameChange.ts";
 
 /**
  * Reads a pull request and the commit its target branch points at now.
@@ -27,10 +28,5 @@ export async function readSnapshot(gateway: ReviewGateway, pullRequestNumber: nu
  * @returns True when the head commit, the target branch and its tip are unchanged and the pull request is still open.
  */
 export function isSameSnapshot(reviewed: PullRequestSnapshot, current: PullRequestSnapshot): boolean {
-    return (
-        current.pullRequest.isOpen &&
-        current.pullRequest.headCommitId === reviewed.pullRequest.headCommitId &&
-        current.pullRequest.baseBranch === reviewed.pullRequest.baseBranch &&
-        current.baseCommitId === reviewed.baseCommitId
-    );
+    return isSameChange(reviewed.pullRequest, current.pullRequest) && current.baseCommitId === reviewed.baseCommitId;
 }

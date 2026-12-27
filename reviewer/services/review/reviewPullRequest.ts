@@ -253,8 +253,8 @@ async function attemptReview(request: ReviewRequest, services: ReviewServices): 
  * a check that an earlier review left unfinished on its head commit fails. A dry run reviews a
  * closed pull request too. An error, timeout, overload or plan limit never passes the check. After
  * three failed attempts, exceptions included, or twelve overloads at a head commit, the check fails
- * and polls stop there. A review says so, unless the pull request is closed or the commit has an
- * approval as its newest review. An exception goes on to the caller. A start that
+ * and polls stop there. A review says so, unless the commit already has one or the pull request was
+ * closed or changed meanwhile. An exception goes on to the caller. A start that
  * needs no review takes no lock. Every other one holds the lock of its own head commit, and writes
  * nothing when it cannot take it. No later start replaces an accepted check or repeats a finished
  * review.
