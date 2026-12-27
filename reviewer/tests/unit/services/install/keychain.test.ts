@@ -50,6 +50,14 @@ test("an App key that the Keychain does not hold sends the owner to setup", asyn
     assert.deepEqual(key, fail("not-found", "the App key is not in the Keychain. Run setup."));
 });
 
+test("a Keychain entry that is not a private key sends the owner to setup", async () => {
+    const { store } = storeWith({ standardOutput: "bm90LWEta2V5\n" });
+
+    const key = await store.readKey();
+
+    assert.deepEqual(key, fail("invalid-input", "the Keychain entry is not a private key. Run setup."));
+});
+
 test("looking for an App key that the Keychain does not hold finds none", async () => {
     const { store } = storeWith(MISSING_ITEM);
 

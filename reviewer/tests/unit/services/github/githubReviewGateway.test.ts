@@ -382,7 +382,7 @@ function throwTimeout(): never {
 
 for (const [situation, answerPost] of [
     ["whose answer came too late", throwTimeout],
-    ["whose answer was cut off", () => new Response('{"id":', { headers: { "content-type": "application/json" } })],
+    ["whose answer was not JSON", () => new Response('{"id":', { headers: { "content-type": "application/json" } })],
 ] as const) {
     test(`a review ${situation} counts as posted once GitHub lists it`, async () => {
         const reviews: ReturnType<typeof aReview>[] = [];
