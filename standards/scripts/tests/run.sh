@@ -8,13 +8,12 @@ readonly SCRIPTS_DIRECTORY
 STANDARDS_DIRECTORY="$(cd "${SCRIPTS_DIRECTORY}/.." && pwd)"
 readonly STANDARDS_DIRECTORY
 readonly WORKFLOWS_DIRECTORY="${STANDARDS_DIRECTORY}/../.github/workflows"
-readonly AUTO_MERGE="${SCRIPTS_DIRECTORY}/auto-merge.sh"
-readonly CLAUDE_REVIEWER_RULESET="${STANDARDS_DIRECTORY}/github-settings/claude-reviewer/ruleset.json"
 readonly CONFIGURE_GITHUB="${SCRIPTS_DIRECTORY}/configure-github.sh"
 readonly EXIT_FAIL=1
 readonly EXIT_PASS=0
 # The GitHub Actions App's ID on github.com. Only its "ci / passed" may count.
 readonly GITHUB_ACTIONS_APP_ID=15368
+readonly MERGE_APPROVED="${SCRIPTS_DIRECTORY}/merge-approved.sh"
 readonly NEXT_VERSION="${SCRIPTS_DIRECTORY}/next-version.sh"
 readonly POLICY="${SCRIPTS_DIRECTORY}/check-pr-policy.sh"
 readonly REUSABLE_CI_WORKFLOW="${WORKFLOWS_DIRECTORY}/reusable-ci.yml"
@@ -300,17 +299,21 @@ test_clear_archived_plans() {
         "$(print_exit_code bash "${studio}/standards/scripts/clear-archived-plans.sh" child)"
 }
 
-# --- configure-github.sh and auto-merge.sh ------------------------------------
+# --- configure-github.sh and merge-approved.sh --------------------------------
 
 # Puts a fake gh first on the PATH. It logs every call and its input. For "gh api <path>" it
 # answers from FAKE_GH_RESPONSES, a JSON object of path to body, applying any --jq filter,
-# so the scripts run without GitHub.
+# so the scripts run without GitHub. With --paginate it also answers "<path>&page=2", as real gh
+# does: each page through the filter on its own. The path "pr merge" stands for the merge itself.
+# The body "unreadable" makes the call fail and "hanging" keeps it from ending. A body with a first_answer
+# gives its later_answer from the second call of that path on. A fake sleep logs each wait and takes no time.
 install_fake_gh() {
     local bin_directory="${WORK_DIRECTORY}/fake-bin"
     mkdir -p "${bin_directory}"
     cat > "${bin_directory}/gh" <<'FAKE_GH'
 #!/usr/bin/env bash
 printf 'CALL %s\n' "$*" >> "${FAKE_GH_LOG}"
+pages=("")
 path=""
 filter=""
 previous=""
@@ -322,110 +325,225 @@ for argument in "$@"; do
     if [ -z "${path}" ] && [[ "${argument}" == repos/* ]] && [ "$1" = "api" ]; then
         path="${argument}"
     fi
+    if [ "${argument}" = "--paginate" ]; then
+        pages=("" "&page=2")
+    fi
     previous="${argument}"
 done
-body="$(jq --compact-output --arg path "${path}" '.[$path] // empty' <<< "${FAKE_GH_RESPONSES:-{\}}")"
-if [ -z "${body}" ]; then
-    exit 0
+if [ "$1 $2" = "pr merge" ]; then
+    path="pr merge"
 fi
-if [ -n "${filter}" ]; then
-    jq --raw-output "${filter}" <<< "${body}"
-else
-    echo "${body}"
-fi
+call_number="$(grep -cF -- " ${path} " "${FAKE_GH_LOG}")"
+for page in "${pages[@]}"; do
+    body="$(jq --compact-output --arg path "${path}${page}" --argjson call_number "${call_number}" '
+        .[$path] // empty
+        | if type != "object" or (has("first_answer") | not) then . elif $call_number == 1 then .first_answer else .later_answer end
+    ' <<< "${FAKE_GH_RESPONSES:-{\}}")"
+    case "${body}" in
+        '"hanging"') exec /bin/sleep 60 ;;
+        '"unreadable"') exit 1 ;;
+        ?*) jq --raw-output "${filter:-.}" <<< "${body}" ;;
+    esac
+done
 FAKE_GH
-    chmod +x "${bin_directory}/gh"
+    cat > "${bin_directory}/sleep" <<'FAKE_SLEEP'
+#!/usr/bin/env bash
+printf 'WAIT %s\n' "$*" >> "${FAKE_GH_LOG}"
+FAKE_SLEEP
+    chmod +x "${bin_directory}/gh" "${bin_directory}/sleep"
     echo "${bin_directory}"
 }
 
-# Runs a script with the fake gh and prints its exit code. The calls land in gh.log.
-fake_gh_exit_code() {
+# Saves its input as a command named $1 and prints the directory, to be put on the PATH.
+install_fake_command() {
+    local directory
+    directory="$(mktemp -d "${WORK_DIRECTORY}/fake-command.XXXXXX")"
+    cat > "${directory}/$1"
+    chmod +x "${directory}/$1"
+    echo "${directory}"
+}
+
+# Runs a script with the fake gh, which answers from $1. Its calls land in gh.log, which starts empty.
+run_with_fake_gh() {
     local responses="$1"
-    local app_id="$2"
-    shift 2
+    shift
     local bin_directory
     bin_directory="$(install_fake_gh)"
     : > "${WORK_DIRECTORY}/gh.log"
-    print_exit_code env FAKE_GH_LOG="${WORK_DIRECTORY}/gh.log" FAKE_GH_RESPONSES="${responses}" \
-        PARAMORPH_REVIEWER_APP_ID="${app_id}" PATH="${bin_directory}:${PATH}" bash "$@"
+    env FAKE_GH_LOG="${WORK_DIRECTORY}/gh.log" FAKE_GH_RESPONSES="${responses}" PATH="${bin_directory}:${PATH}" bash "$@"
+}
+
+# Prints the exit code of a script that runs with the fake gh.
+fake_gh_exit_code() {
+    print_exit_code run_with_fake_gh "$@"
 }
 
 gh_log_count() {
     grep -c -- "$1" "${WORK_DIRECTORY}/gh.log" || true
 }
 
-readonly STUDIO_PATH="repos/YuvrajGupta1808/paramorph-studio"
-
-# Answers for the rulesets list of the parent repo.
-rulesets_response() {
-    jq --null-input --compact-output --arg path "${STUDIO_PATH}/rulesets" --argjson rulesets "$1" '{($path): $rulesets}'
-}
-
 test_configure_github() {
-    local active
-    local disabled
-    active="$(rulesets_response '[{"enforcement":"active","id":7,"name":"claude-reviewer"}]')"
-    disabled="$(rulesets_response '[{"enforcement":"disabled","id":7,"name":"claude-reviewer"}]')"
-
-    assert_equals "the default run succeeds" "${EXIT_PASS}" "$(fake_gh_exit_code "${active}" "" "${CONFIGURE_GITHUB}" .)"
-    assert_equals "the default run never applies the claude-reviewer ruleset" "0" "$(gh_log_count '"Claude reviewer"')"
-    assert_equals "the default run leaves auto-merge alone" "0" "$(gh_log_count 'allow_auto_merge')"
-
-    assert_equals "the reviewer flag fails without an App ID" "${EXIT_FAIL}" "$(fake_gh_exit_code "${active}" "" "${CONFIGURE_GITHUB}" --claude-reviewer .)"
-    assert_equals "the reviewer flag fails with an App ID that is not a number" "${EXIT_FAIL}" "$(fake_gh_exit_code "${active}" "12a" "${CONFIGURE_GITHUB}" --claude-reviewer .)"
-    assert_equals "the reviewer flag changes nothing without an App ID" "0" "$(gh_log_count 'CALL api --method')"
-
-    assert_equals "the reviewer flag succeeds once the ruleset is active" "${EXIT_PASS}" "$(fake_gh_exit_code "${active}" "123456" "${CONFIGURE_GITHUB}" --claude-reviewer .)"
-    assert_equals "the reviewer ruleset requires the check from the given App only" "1" "$(gh_log_count '"integration_id": 123456')"
-    assert_equals "the reviewer flag allows auto-merge" "1" "$(gh_log_count 'allow_auto_merge=true')"
-    assert_equals "the reviewer flag applies nothing from the default run" "0" "$(gh_log_count 'vulnerability-alerts')"
-
-    assert_equals "the reviewer flag fails when the ruleset is not active" "${EXIT_FAIL}" "$(fake_gh_exit_code "${disabled}" "123456" "${CONFIGURE_GITHUB}" --claude-reviewer .)"
-    assert_equals "auto-merge stays off when the ruleset is not active" "0" "$(gh_log_count 'allow_auto_merge=true')"
+    assert_equals "the settings are applied" "${EXIT_PASS}" "$(fake_gh_exit_code "{}" "${CONFIGURE_GITHUB}" .)"
+    assert_equals "the settings leave auto-merge alone" "0" "$(gh_log_count 'allow_auto_merge')"
+    assert_equals "the settings script stops for a repo that is not linked" "${EXIT_FAIL}" "$(fake_gh_exit_code "{}" "${CONFIGURE_GITHUB}" --claude-reviewer)"
 }
 
-# Builds the answers for a pull request into a branch, that branch's active rules and ruleset 7.
-auto_merge_responses() {
-    local state="$1"
-    local base="$2"
-    local rule_app_id="$3"
-    local enforcement="$4"
-    local include_rule="$5"
+readonly HEAD_COMMIT="aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+readonly OLD_COMMIT="bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+readonly RELEASE_COMMIT="cccccccccccccccccccccccccccccccccccccccc"
+readonly REVIEWER_LOGIN="paramorph-code-reviewer[bot]"
+readonly STUDIO_PATH="repos/YuvrajGupta1808/paramorph-studio"
+readonly STUDIO_REPOSITORY="YuvrajGupta1808/paramorph-studio"
+
+# Builds one review: its state, then the commit, the author's login and the author's type.
+review_of() {
+    jq --null-input --compact-output --arg state "$1" --arg commit "${2:-${HEAD_COMMIT}}" --arg login "${3:-${REVIEWER_LOGIN}}" --arg type "${4:-Bot}" \
+        '{ commit_id: $commit, state: $state, user: { login: $login, type: $type } }'
+}
+
+# Builds the answers for an approved pull request 12 with finished CI, in a repo whose main holds a
+# commit that develop lacks. $1 is a jq filter that changes them: $pull, $runs, $reviews, $second_page,
+# $head_commits, $more_head_commits and $release_commits name their paths.
+merge_responses() {
     jq --null-input --compact-output \
-        --arg pull "${STUDIO_PATH}/pulls/12" --arg rules "${STUDIO_PATH}/rules/branches/${base}" --arg ruleset "${STUDIO_PATH}/rulesets/7" \
-        --arg state "${state}" --arg base "${base}" --argjson app "${rule_app_id}" --arg enforcement "${enforcement}" --argjson include "${include_rule}" '
+        --arg pull "${STUDIO_PATH}/pulls/12" \
+        --arg runs "${STUDIO_PATH}/actions/workflows/ci.yml/runs?head_sha=${HEAD_COMMIT}&per_page=100" \
+        --arg reviews "${STUDIO_PATH}/pulls/12/reviews?per_page=100" \
+        --arg second_page "${STUDIO_PATH}/pulls/12/reviews?per_page=100&page=2" \
+        --arg head_commits "${STUDIO_PATH}/compare/develop...${HEAD_COMMIT}?per_page=100" \
+        --arg more_head_commits "${STUDIO_PATH}/compare/develop...${HEAD_COMMIT}?per_page=100&page=2" \
+        --arg release_commits "${STUDIO_PATH}/compare/develop...main?per_page=100" \
+        --arg commit "${HEAD_COMMIT}" --arg release_commit "${RELEASE_COMMIT}" --arg repository "${STUDIO_REPOSITORY}" --argjson approval "$(review_of APPROVED)" '
         {
-            ($pull): { base: { ref: $base }, state: $state },
-            ($rules): ([{ parameters: { required_status_checks: [{ context: "ci / passed", integration_id: 15368 }] }, ruleset_id: 3, type: "required_status_checks" }]
-                + (if $include then [{ parameters: { required_status_checks: [{ context: "Claude reviewer", integration_id: $app }] }, ruleset_id: 7, type: "required_status_checks" }] else [] end)),
-            ($ruleset): { enforcement: $enforcement }
-        }'
+            ($pull): { base: { ref: "develop" }, draft: false, head: { repo: { full_name: $repository }, sha: $commit }, state: "open" },
+            ($runs): { workflow_runs: [{ status: "completed" }] },
+            ($reviews): [$approval],
+            ($head_commits): { commits: [{ sha: $commit }] },
+            ($release_commits): { commits: [{ sha: $release_commit }] }
+        } | '"${1:-.}"
 }
 
-auto_merge_exit_code() {
-    fake_gh_exit_code "$1" "${2-123456}" "${AUTO_MERGE}" "${3:-studio}" "${4:-12}"
+merge_exit_code() {
+    fake_gh_exit_code "$(merge_responses "${1:-.}")" "${MERGE_APPROVED}" "${2:-studio}" 12
 }
 
-test_auto_merge() {
-    local ready
-    ready="$(auto_merge_responses open develop 123456 active true)"
+# Prints what the script says about an approved pull request. $1 changes the answers, as in merge_responses, and the
+# script gets the other arguments. Its errors land in merge-errors.log and its calls in gh.log.
+merge_output() {
+    local responses
+    responses="$(merge_responses "$1")"
+    shift
+    run_with_fake_gh "${responses}" "${MERGE_APPROVED}" "$@" 2> "${WORK_DIRECTORY}/merge-errors.log" || true
+}
 
-    assert_equals "auto-merge turns on where the reviewer rule is active" "${EXIT_PASS}" "$(auto_merge_exit_code "${ready}")"
-    assert_equals "auto-merge squashes into develop" "1" "$(gh_log_count 'CALL pr merge 12 --repo YuvrajGupta1808/paramorph-studio --auto --squash')"
-    assert_equals "auto-merge never uses --admin" "0" "$(gh_log_count '--admin')"
+# Checks that the script fails and merges nothing.
+assert_not_merged() {
+    local name="$1"
+    shift
+    assert_equals "the merge stops for ${name}" "${EXIT_FAIL} 0" "$(merge_exit_code "$@") $(gh_log_count 'CALL pr merge')"
+}
 
-    assert_equals "auto-merge into main succeeds" "${EXIT_PASS}" "$(auto_merge_exit_code "$(auto_merge_responses open main 123456 active true)")"
-    assert_equals "auto-merge makes a merge commit into main" "1" "$(gh_log_count 'CALL pr merge 12 --repo YuvrajGupta1808/paramorph-studio --auto --merge')"
+test_merge_approved() {
+    local broken_sort status
+    assert_not_merged "a closed pull request" '.[$pull].state = "closed"'
+    assert_not_merged "a draft" '.[$pull].draft = true'
+    assert_not_merged "a pull request that cannot be read" '.[$pull] = "unreadable"'
+    assert_not_merged "a pull request from a fork" '.[$pull].head.repo.full_name = "someone/paramorph-studio"'
+    assert_not_merged "a pull request from a fork that is gone" '.[$pull].head.repo = null'
+    assert_not_merged "another target branch" '.[$pull].base.ref = "feature/other"'
+    assert_not_merged "a repo that does not exist" "." paramorph-unknown
+    assert_equals "a repo name with a path in it stops before the first call" "${EXIT_FAIL} 0" "$(merge_exit_code . "studio/../paramorph-core") $(gh_log_count 'CALL')"
+    for status in in_progress queued; do
+        assert_not_merged "a CI run that is ${status}" ".[\$runs].workflow_runs += [{ status: \"${status}\" }]"
+    done
+    assert_not_merged "an empty answer about CI runs" 'del(.[$runs])'
+    assert_not_merged "CI runs that cannot be read" '.[$runs] = "unreadable"'
 
-    assert_equals "auto-merge stops when the reviewer rule is missing" "${EXIT_FAIL}" "$(auto_merge_exit_code "$(auto_merge_responses open develop 123456 active false)")"
-    assert_equals "auto-merge leaves the pull request alone when the rule is missing" "0" "$(gh_log_count 'CALL pr merge')"
-    assert_equals "auto-merge stops when the reviewer ruleset is disabled" "${EXIT_FAIL}" "$(auto_merge_exit_code "$(auto_merge_responses open develop 123456 disabled true)")"
-    assert_equals "auto-merge stops when the rule is tied to another app" "${EXIT_FAIL}" "$(auto_merge_exit_code "$(auto_merge_responses open develop 999 active true)")"
-    assert_equals "auto-merge stops for another target branch" "${EXIT_FAIL}" "$(auto_merge_exit_code "$(auto_merge_responses open feature/other 123456 active true)")"
-    assert_equals "auto-merge stops for a closed pull request" "${EXIT_FAIL}" "$(auto_merge_exit_code "$(auto_merge_responses closed develop 123456 active true)")"
-    assert_equals "auto-merge stops without an App ID" "${EXIT_FAIL}" "$(auto_merge_exit_code "${ready}" "")"
-    assert_equals "auto-merge stops for a number that is not one" "${EXIT_FAIL}" "$(auto_merge_exit_code "${ready}" 123456 studio 12x)"
-    assert_equals "auto-merge never turned on in the failed runs" "0" "$(gh_log_count 'CALL pr merge')"
+    assert_not_merged "main itself into develop" '.[$release_commits].commits += [{ sha: $commit }]'
+    assert_not_merged "a work branch that brings main back" '.[$head_commits].commits += [{ sha: $release_commit }]'
+    assert_not_merged "a work branch with main's commit on a later page" '.[$more_head_commits] = { commits: [{ sha: $release_commit }] }'
+    assert_not_merged "commits of the branch that cannot be read" '.[$head_commits] = "unreadable"'
+    assert_not_merged "commits of main that cannot be read" '.[$release_commits] = "unreadable"'
+    broken_sort="$(printf '#!/usr/bin/env bash\nexit 1\n' | install_fake_command sort)"
+    PATH="${broken_sort}:${PATH}" assert_not_merged "commits that cannot be sorted"
+
+    assert_not_merged "no review" '.[$reviews] = []'
+    assert_not_merged "a review of an older commit" ".[\$reviews] = [$(review_of APPROVED "${OLD_COMMIT}")]"
+    assert_not_merged "a dismissed approval" ".[\$reviews] = [$(review_of DISMISSED)]"
+    assert_not_merged "a review that leaves it to the owner" ".[\$reviews] += [$(review_of COMMENTED)]"
+    assert_not_merged "a request for changes on a later page than the approval" ".[\$second_page] = [$(review_of CHANGES_REQUESTED)]"
+    assert_not_merged "a later page of reviews that cannot be read" '.[$second_page] = "unreadable"'
+    assert_not_merged "an approval by another account" ".[\$reviews] = [$(review_of APPROVED "" "someone" User)]"
+    assert_not_merged "an approval by another bot" ".[\$reviews] = [$(review_of APPROVED "" "other[bot]")]"
+    assert_not_merged "an approval by a person with the App's login" ".[\$reviews] = [$(review_of APPROVED "" "" User)]"
+}
+
+# The pull request is approved, so a script that ignored a third argument would merge it.
+test_merge_approved_arguments() {
+    local arguments
+    for arguments in "studio" "studio 12 --dry-run" "studio 12x"; do
+        # shellcheck disable=SC2086 # The words are separate arguments.
+        merge_output . ${arguments}
+        assert_equals "the arguments '${arguments}' stop the script with its usage, before the first call" \
+            "error: usage: merge-approved.sh <repo> <number> 0" "$(cat "${WORK_DIRECTORY}/merge-errors.log") $(gh_log_count 'CALL')"
+    done
+}
+
+test_merge_approved_refusal() {
+    local refusal='."pr merge" = "unreadable"'
+
+    assert_equals "the script fails when GitHub refuses the merge" "${EXIT_FAIL} 1" "$(merge_exit_code "${refusal}") $(gh_log_count 'CALL pr merge')"
+    assert_equals "it does not say that a refused pull request is merged" "" "$(merge_output "${refusal}" studio 12)"
+    assert_equals "it says how to find out whether the merge went through" "1" "$(grep -c 'run this again: "is not open"' "${WORK_DIRECTORY}/merge-errors.log" || true)"
+    assert_equals "it says that a merged pull request is merged" "Merged ${STUDIO_REPOSITORY}#12 into develop (squash)." "$(merge_output . studio 12)"
+}
+
+test_merge_approved_repository() {
+    local core_responses name
+    core_responses="$(merge_responses)"
+    core_responses="${core_responses//paramorph-studio/paramorph-core}"
+
+    for name in core paramorph-core; do
+        assert_equals "the name ${name} is known" "${EXIT_PASS}" "$(fake_gh_exit_code "${core_responses}" "${MERGE_APPROVED}" "${name}" 12)"
+        assert_equals "the name ${name} leads to paramorph-core" "1" "$(gh_log_count 'CALL pr merge 12 --repo YuvrajGupta1808/paramorph-core ')"
+    done
+}
+
+test_merge_approved_retries() {
+    local path
+    for path in head_commits pull release_commits reviews runs; do
+        assert_equals "a merge goes on when the read of ${path} fails once" "${EXIT_PASS} 1" \
+            "$(merge_exit_code ".[\$${path}] |= { first_answer: \"unreadable\", later_answer: . }") $(gh_log_count 'WAIT')"
+    done
+    assert_equals "a page that was read before a failure does not count twice" "${EXIT_PASS}" \
+        "$(merge_exit_code '.[$more_head_commits] = { first_answer: "unreadable", later_answer: { commits: [] } }')"
+    assert_equals "a read that always fails is tried three times, with a wait in between" "${EXIT_FAIL} 3 2" \
+        "$(merge_exit_code '.[$pull] = "unreadable"') $(gh_log_count 'CALL') $(gh_log_count 'WAIT')"
+}
+
+test_merge_approved_time_limit() {
+    local short_limit
+    # The script gives perl "-e", the program, the seconds and the command. This perl changes the seconds to 2.
+    short_limit="$(printf '#!/usr/bin/env bash\nexec /usr/bin/perl "$1" "$2" 2 "${@:4}"\n' | install_fake_command perl)"
+
+    assert_equals "a read that hangs is ended and tried again" "${EXIT_PASS} 1" \
+        "$(PATH="${short_limit}:${PATH}" merge_exit_code '.[$pull] |= { first_answer: "hanging", later_answer: . }') $(gh_log_count 'WAIT')"
+    assert_equals "a merge that hangs is ended and not tried again" "${EXIT_FAIL} 1" \
+        "$(PATH="${short_limit}:${PATH}" merge_exit_code '."pr merge" = "hanging"') $(gh_log_count 'CALL pr merge')"
+}
+
+test_merge_approved_method() {
+    local merge_call="CALL pr merge 12 --repo ${STUDIO_REPOSITORY}"
+
+    assert_equals "an approved pull request is merged" "${EXIT_PASS}" "$(merge_exit_code)"
+    assert_equals "it is squashed into develop, at the approved commit, with no other option" "1" "$(gh_log_count "${merge_call} --squash --match-head-commit ${HEAD_COMMIT}$")"
+
+    assert_equals "a later approval counts" "${EXIT_PASS}" \
+        "$(merge_exit_code ".[\$reviews] = [$(review_of CHANGES_REQUESTED)] | .[\$second_page] = [$(review_of APPROVED)]")"
+    assert_equals "a branch is merged when main holds nothing that develop lacks" "${EXIT_PASS}" "$(merge_exit_code '.[$release_commits].commits = []')"
+    assert_equals "a merge into main succeeds, also for a hotfix, whose branch holds commits of main" "${EXIT_PASS}" \
+        "$(merge_exit_code '.[$pull].base.ref = "main" | .[$head_commits].commits += [{ sha: $release_commit }]')"
+    assert_equals "it makes a merge commit into main" "1" "$(gh_log_count "${merge_call} --merge --match-head-commit ${HEAD_COMMIT}$")"
 }
 
 # Prints the App ID a ruleset accepts "ci / passed" from.
@@ -436,13 +554,6 @@ ci_check_app_id() {
 test_rulesets() {
     assert_equals "develop accepts ci / passed only from GitHub Actions" "${GITHUB_ACTIONS_APP_ID}" "$(ci_check_app_id "${RULESETS_DIRECTORY}/develop.json")"
     assert_equals "main accepts ci / passed only from GitHub Actions" "${GITHUB_ACTIONS_APP_ID}" "$(ci_check_app_id "${RULESETS_DIRECTORY}/main.json")"
-    assert_equals "the claude-reviewer ruleset covers develop and main" "refs/heads/develop refs/heads/main" \
-        "$(jq --raw-output '.conditions.ref_name.include | join(" ")' "${CLAUDE_REVIEWER_RULESET}")"
-    assert_equals "the claude-reviewer ruleset is active" "active" "$(jq --raw-output '.enforcement' "${CLAUDE_REVIEWER_RULESET}")"
-    assert_equals "nobody can bypass the claude-reviewer ruleset" "0" "$(jq '.bypass_actors | length' "${CLAUDE_REVIEWER_RULESET}")"
-    assert_equals "the claude-reviewer ruleset requires only the Claude reviewer check" "Claude reviewer" \
-        "$(jq --raw-output '[.rules[] | select(.type == "required_status_checks") | .parameters.required_status_checks[].context] | join(",")' "${CLAUDE_REVIEWER_RULESET}")"
-    assert_equals "the claude-reviewer ruleset is not in the default run's folder" "absent" "$(path_state "${RULESETS_DIRECTORY}/claude-reviewer.json")"
 }
 
 # --- workflow steps ----------------------------------------------------------
@@ -604,9 +715,15 @@ test_reviewer() {
 
 main() {
     test_attribution_policy
-    test_auto_merge
     test_clear_archived_plans
     test_configure_github
+    test_merge_approved
+    test_merge_approved_arguments
+    test_merge_approved_method
+    test_merge_approved_refusal
+    test_merge_approved_repository
+    test_merge_approved_retries
+    test_merge_approved_time_limit
     test_next_version
     test_policy
     test_policy_step
