@@ -18,11 +18,11 @@ export function isAppId(appId: unknown): appId is string {
 
 function readSettings(value: unknown): Result<ReviewerSettings> {
     const settings = value as Partial<ReviewerSettings> | null;
-    if (settings === null || !isAppId(settings.appId)) {
+    if (settings === null) {
         return fail("not-found", "the reviewer is not set up yet. Run setup.");
     }
     const hasPaths = PATH_KEYS.every((key) => typeof settings[key] === "string" && isAbsolute(settings[key]));
-    return hasPaths ? succeed(settings as ReviewerSettings) : fail("invalid-input", "the reviewer's settings file is damaged. Run setup again.");
+    return isAppId(settings.appId) && hasPaths ? succeed(settings as ReviewerSettings) : fail("invalid-input", "the reviewer's settings file is damaged. Run setup again.");
 }
 
 /**

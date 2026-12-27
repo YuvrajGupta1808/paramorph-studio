@@ -27,7 +27,9 @@ for (const command of [
     "/Users/ada/Library/Application\\ Support/claude-reviewer/bin/claude-reviewer accept studio 12",
     'bash -c "\\"$HOME/Library/Application Support/claude-reviewer/bin/claude-reviewer\\" accept studio 12"',
     "claude-reviewer  accept studio 12",
+    `python3 -c 'import pty; pty.spawn(["claude-reviewer", "accept", "studio", "12"])'`,
     "node main.ts accept studio 12",
+    `python3 -c 'import pty; pty.spawn(["node", "main.ts", "accept", "studio", "12"])'`,
     'node "/Users/ada/Library/Application Support/claude-reviewer/app/main.ts" accept studio 12',
     "node '/Users/ada/Library/Application Support/claude-reviewer/app/main.ts' accept studio 12",
 ]) {
@@ -36,7 +38,7 @@ for (const command of [
     });
 }
 
-for (const command of ["claude-reviewer status", 'git commit -m "fix: read main.ts again" -m "It accepted too much."']) {
+for (const command of ["claude-reviewer status", "node main.ts status"]) {
     test(`the deny rules leave this alone: ${command}`, () => {
         assert.equal(isDenied(command), false);
     });
