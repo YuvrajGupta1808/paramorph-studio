@@ -4,6 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
 import type { StateStore } from "../../../../services/state/stateStore.ts";
+import type { Result } from "../../../../utils/result.ts";
 import { aStateStore, fixedClock, takeFileLock } from "../../../fakes/fakeServices.ts";
 
 async function withStore(body: (store: StateStore, stateFile: string, lockFile: string) => Promise<void>): Promise<void> {
@@ -25,16 +26,35 @@ test("a missing state file reads as not paused, with no attempts", async () => {
     });
 });
 
-test("attempts are counted, kept between runs and cleared", async () => {
+test("failures of one review are counted", async () => {
+    await withStore(async (store) => {
+        await store.recordFailure("core#12");
+
+        const count = await store.recordFailure("core#12");
+
+        assert.equal(count.isOk && count.value, 2);
+    });
+});
+
+test("counted failures are kept between runs", async () => {
     await withStore(async (store, stateFile, lockFile) => {
         await store.recordFailure("core#12");
-        const count = await store.recordFailure("core#12");
-        const reopened = aStateStore(stateFile, lockFile);
-        await reopened.clearFailures("core#12");
 
-        const state = await reopened.load();
-        assert.equal(count.isOk && count.value, 2);
-        assert.deepEqual(state.isOk && state.value.attempts, {});
+        const state = await aStateStore(stateFile, lockFile).load();
+
+        assert.deepEqual(state.isOk && state.value.attempts, { "core#12": 1 });
+    });
+});
+
+test("counted failures are cleared for one review only", async () => {
+    await withStore(async (store) => {
+        await store.recordFailure("core#12");
+        await store.recordFailure("core#13");
+
+        await store.clearFailures("core#12");
+
+        const state = await store.load();
+        assert.deepEqual(state.isOk && state.value.attempts, { "core#13": 1 });
     });
 });
 
@@ -189,15 +209,25 @@ test("a state file that cannot be read is a failure", async () => {
     });
 });
 
-test("a state file that cannot be written is a failure and keeps the old state", async () => {
+/** Counts a failure, then another one while the state file cannot be written, and hands over the second result. */
+async function withUnwritableState(body: (store: StateStore, count: Result<number>) => Promise<void>): Promise<void> {
     await withStore(async (store, stateFile) => {
         await store.recordFailure("core#12");
         await mkdir(`${stateFile}.${process.pid}.partial`);
+        await body(store, await store.recordFailure("core#12"));
+    });
+}
 
-        const count = await store.recordFailure("core#12");
-
-        const state = await store.load();
+test("a state file that cannot be written is a failure", async () => {
+    await withUnwritableState(async (_store, count) => {
         assert.deepEqual(count, DISK_FAILURE);
+    });
+});
+
+test("a state file that cannot be written keeps the old state", async () => {
+    await withUnwritableState(async (store) => {
+        const state = await store.load();
+
         assert.deepEqual(state.isOk && state.value.attempts, { "core#12": 1 });
     });
 });

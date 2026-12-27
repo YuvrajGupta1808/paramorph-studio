@@ -289,17 +289,27 @@ test("a target branch that moves before posting starts the review again", async 
     assert.match(world.gateway.latestCheckOn(HEAD_COMMIT)?.externalId ?? "", new RegExp(NEW_BASE_COMMIT));
 });
 
+/** @returns The fakes after a review that has to wait for Claude, while the state cannot be changed. */
+async function reviewWithoutSavedWait(category: "overloaded" | "plan-limit"): Promise<FakeReviewWorld> {
+    const world = worldWith();
+    world.claude.answer = fail(category, "no answer");
+    world.ledger.backOffUntil = failForLockedState;
+    await review(world);
+    return world;
+}
+
 for (const [category, cause] of [["overloaded", "overload"], ["plan-limit", "plan limit"]] as const) {
-    test(`a wait for Claude's ${cause} that cannot be recorded is logged and leaves the check waiting`, async () => {
-        const world = worldWith();
-        world.claude.answer = fail(category, "no answer");
-        world.ledger.backOffUntil = failForLockedState;
+    test(`a wait for Claude's ${cause} that cannot be recorded leaves the check waiting`, async () => {
+        const { gateway } = await reviewWithoutSavedWait(category);
 
-        await review(world);
-
-        const check = world.gateway.latestCheckOn(HEAD_COMMIT);
+        const check = gateway.latestCheckOn(HEAD_COMMIT);
         assert.deepEqual([check?.status, check?.output.title], ["in_progress", "Waiting for Claude"]);
-        assert.ok(world.logger.lines.includes(`error paramorph-core#12: could not record the wait for Claude's ${cause}: the state is locked`));
+    });
+
+    test(`a wait for Claude's ${cause} that cannot be recorded is logged`, async () => {
+        const { logger } = await reviewWithoutSavedWait(category);
+
+        assert.ok(logger.lines.includes(`error paramorph-core#12: could not record the wait for Claude's ${cause}: the state is locked`));
     });
 }
 
@@ -315,51 +325,76 @@ for (const [category, action] of [["plan-limit", "mark the check as waiting for 
     });
 }
 
-test("a posted review stands when its failed attempts cannot be cleared", async () => {
+/** @returns The outcome and the fakes of a review that is posted while the state cannot be changed. */
+async function reviewWithoutClearedFailures() {
     const world = worldWith();
     world.ledger.clearFailures = failForLockedState;
-
     const outcome = await review(world);
+    return { ...world, outcome };
+}
+
+test("a posted review is decided when its failures cannot be cleared", async () => {
+    const { outcome } = await reviewWithoutClearedFailures();
 
     assert.equal(outcome.kind, "decided");
-    assert.equal(world.gateway.latestCheckOn(HEAD_COMMIT)?.conclusion, "success");
-    assert.ok(world.logger.lines.includes("error paramorph-core#12: could not clear the failed attempts: the state is locked"));
 });
 
-test("a failed attempt that cannot be recorded fails the check, so the review does not repeat for ever", async () => {
-    const world = worldWith();
-    world.claude.answer = fail("timeout", "Claude Code took too long");
-    world.ledger.recordFailure = failForLockedState;
+test("a posted review passes the check when its failures cannot be cleared", async () => {
+    const { gateway } = await reviewWithoutClearedFailures();
 
+    assert.equal(gateway.latestCheckOn(HEAD_COMMIT)?.conclusion, "success");
+});
+
+for (const failures of ["failed attempts", "overloads"]) {
+    test(`a posted review whose ${failures} cannot be cleared says so in the log`, async () => {
+        const { logger } = await reviewWithoutClearedFailures();
+
+        assert.ok(logger.lines.includes(`error paramorph-core#12: could not clear the ${failures}: the state is locked`));
+    });
+}
+
+/** @returns The outcome and the fakes of a review that fails while the state cannot be changed. */
+async function reviewWithoutCount(category: "overloaded" | "timeout") {
+    const world = worldWith();
+    world.claude.answer = fail(category, "no answer");
+    world.ledger.recordFailure = failForLockedState;
     const outcome = await review(world);
+    return { ...world, outcome };
+}
 
-    const check = world.gateway.latestCheckOn(HEAD_COMMIT);
-    assert.ok(outcome.kind === "failed" && outcome.hasGivenUp);
-    assert.deepEqual([check?.conclusion, check?.output.title], ["failure", "The reviewer could not finish"]);
-    assert.match(check?.output.summary ?? "", /^The review failed and its attempts cannot be counted \(timeout: Claude Code took too long\)/);
-    assert.equal(world.gateway.postedReviews.length, 0);
-    assert.ok(world.logger.lines.includes("error paramorph-core#12: could not record the failed attempt: the state is locked"));
-});
+for (const [category, failure, action] of [["overloaded", "an overload", "count the overload"], ["timeout", "a failed attempt", "record the failed attempt"]] as const) {
+    test(`${failure} that cannot be counted ends the review, so it does not repeat for ever`, async () => {
+        const { outcome } = await reviewWithoutCount(category);
 
-test("an overload that cannot be counted is logged and fails the check", async () => {
-    const world = worldWith();
-    world.claude.answer = OVERLOAD;
-    world.ledger.recordFailure = failForLockedState;
+        assert.ok(outcome.kind === "failed" && outcome.hasGivenUp);
+    });
 
-    await review(world);
+    test(`${failure} that cannot be counted fails the check`, async () => {
+        const { gateway } = await reviewWithoutCount(category);
 
-    assert.equal(world.gateway.latestCheckOn(HEAD_COMMIT)?.conclusion, "failure");
-    assert.ok(world.logger.lines.includes("error paramorph-core#12: could not count the overload: the state is locked"));
-});
+        const check = gateway.latestCheckOn(HEAD_COMMIT);
+        assert.deepEqual([check?.conclusion, check?.output.title], ["failure", "The reviewer could not finish"]);
+    });
 
-test("a posted review whose overloads cannot be cleared says so in the log", async () => {
-    const world = worldWith();
-    world.ledger.clearFailures = failForLockedState;
+    test(`the check says that ${failure} could not be counted`, async () => {
+        const { gateway } = await reviewWithoutCount(category);
 
-    await review(world);
+        const summary = `The review failed and its attempts cannot be counted (${category}: no answer). Run \`review\` on this pull request to try again.`;
+        assert.equal(gateway.latestCheckOn(HEAD_COMMIT)?.output.summary, summary);
+    });
 
-    assert.ok(world.logger.lines.includes("error paramorph-core#12: could not clear the overloads: the state is locked"));
-});
+    test(`${failure} that cannot be counted posts no review`, async () => {
+        const { gateway } = await reviewWithoutCount(category);
+
+        assert.equal(gateway.postedReviews.length, 0);
+    });
+
+    test(`${failure} that cannot be counted is logged`, async () => {
+        const { logger } = await reviewWithoutCount(category);
+
+        assert.ok(logger.lines.includes(`error paramorph-core#12: could not ${action}: the state is locked`));
+    });
+}
 
 test("a state file that the disk refuses fails the check of a failed review", async (t) => {
     const stateDirectory = await mkdtemp(join(tmpdir(), "reviewer-state-test-"));
@@ -584,29 +619,34 @@ async function reviewUnderOverload(reviewCount: number): Promise<FakeReviewWorld
     return world;
 }
 
-test("the eleventh overload keeps the check in progress and says how many there were", async () => {
+test("the eleventh overload keeps the check waiting", async () => {
     const { gateway } = await reviewUnderOverload(11);
 
     const check = gateway.latestCheckOn(HEAD_COMMIT);
+    assert.deepEqual([check?.status, check?.output.title], ["in_progress", "Waiting for Claude"]);
+});
+
+test("the check of a review under overload says how many overloads there were", async () => {
+    const { gateway } = await reviewUnderOverload(11);
+
     const summary = "Claude is overloaded or limits requests for a moment (11 of 12 times). The review resumes later.";
-    assert.deepEqual([check?.status, check?.output], ["in_progress", { summary, title: "Waiting for Claude" }]);
+    assert.equal(gateway.latestCheckOn(HEAD_COMMIT)?.output.summary, summary);
 });
 
-test("the twelfth overload fails the check the way a third failed attempt does", async () => {
-    const { gateway } = await reviewUnderOverload(12);
+for (const overloadCount of [12, 13]) {
+    test(`overload number ${overloadCount} fails the check the way a third failed attempt does`, async () => {
+        const { gateway } = await reviewUnderOverload(overloadCount);
 
-    const check = gateway.latestCheckOn(HEAD_COMMIT);
-    assert.deepEqual([check?.conclusion, check?.output.title], ["failure", "The reviewer could not finish"]);
-    assert.match(check?.output.summary ?? "", /^The review failed 12 times \(overloaded: /);
-});
+        const check = gateway.latestCheckOn(HEAD_COMMIT);
+        assert.deepEqual([check?.conclusion, check?.output.title], ["failure", "The reviewer could not finish"]);
+    });
 
-test("the thirteenth overload, met by a review by hand, fails the check too", async () => {
-    const { gateway } = await reviewUnderOverload(13);
+    test(`a check that overload number ${overloadCount} failed says how many there were`, async () => {
+        const { gateway } = await reviewUnderOverload(overloadCount);
 
-    const check = gateway.latestCheckOn(HEAD_COMMIT);
-    assert.equal(check?.conclusion, "failure");
-    assert.match(check?.output.summary ?? "", /^The review failed 13 times /);
-});
+        assert.match(gateway.latestCheckOn(HEAD_COMMIT)?.output.summary ?? "", new RegExp(`^The review failed ${overloadCount} times \\(overloaded: `));
+    });
+}
 
 test("overloads count for the head commit, also when the target branch moves", async () => {
     const world = await reviewUnderOverload(11);
