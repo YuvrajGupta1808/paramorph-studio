@@ -1,4 +1,5 @@
 import { fail, type Result, succeed } from "../../utils/result.ts";
+import { readAllPages } from "./readAllPages.ts";
 
 /** One call to the GitHub REST API. */
 export interface ApiRequest {
@@ -38,8 +39,6 @@ const HTTP_TOO_MANY_REQUESTS = 429;
 const HTTP_UNPROCESSABLE = 422;
 const JSON_CONTENT_TYPE_PATTERN = /^application\/json\b/i;
 const NEXT_LINK_PATTERN = /<([^>]+)>;\s*rel="next"/;
-// GitHub lists at most 3,000 files for a pull request, 100 a page.
-const PAGE_LIMIT = 30;
 const RATE_LIMIT_STATUSES: readonly number[] = [403, HTTP_TOO_MANY_REQUESTS];
 const USER_AGENT = "paramorph-claude-reviewer";
 
@@ -111,26 +110,21 @@ export class GitHubApiClient {
     /**
      * Reads every page of a list endpoint, up to a fixed page limit.
      * @param request A GET request for the first page.
-     * @returns Every element of every page, or a failure: the first one, or pages left past the limit.
+     * @returns Every element of every page, or a failure: the first one, a next page on another host, or pages left past the limit.
      */
-    async requestAllPages(request: ApiRequest): Promise<Result<unknown[]>> {
-        const elements: unknown[] = [];
-        let path: string | null = request.path;
-        for (let page = 0; path !== null && page < PAGE_LIMIT; page += 1) {
-            const response = await this.request({ ...request, path });
+    requestAllPages(request: ApiRequest): Promise<Result<unknown[]>> {
+        return readAllPages(async (nextPath) => {
+            const response = await this.request({ ...request, path: nextPath ?? request.path });
             if (!response.isOk) {
                 return response;
             }
-            if (!Array.isArray(response.value.body)) {
+            const { body, linkHeader } = response.value;
+            if (!Array.isArray(body)) {
                 return fail("invalid-output", `${describe(request)} did not return a list`);
             }
-            elements.push(...response.value.body);
-            path = this.#nextPath(response.value.linkHeader);
-        }
-        if (path !== null) {
-            return fail("invalid-output", `${describe(request)} has more than ${PAGE_LIMIT} pages`);
-        }
-        return succeed(elements);
+            const nextPage = this.#nextPath(request, linkHeader);
+            return nextPage.isOk ? succeed({ elements: body, nextPage: nextPage.value }) : nextPage;
+        }, describe(request));
     }
 
     /**
@@ -141,12 +135,15 @@ export class GitHubApiClient {
         return this.#options.sleep(this.#options.retryDelayMilliseconds * 2 ** (attempt - 1));
     }
 
-    #nextPath(linkHeader: string | null): string | null {
+    // Null only when there is no next page. The token goes with every request, so it never follows a link to another host.
+    #nextPath(request: ApiRequest, linkHeader: string | null): Result<string | null> {
         const next = linkHeader?.match(NEXT_LINK_PATTERN)?.[1];
-        if (next === undefined || !next.startsWith(this.#options.baseUrl)) {
-            return null;
+        if (next === undefined) {
+            return succeed(null);
         }
-        return next.slice(this.#options.baseUrl.length);
+        const { baseUrl } = this.#options;
+        // With the slash, because a longer host name can start with the same letters.
+        return next.startsWith(`${baseUrl}/`) ? succeed(next.slice(baseUrl.length)) : fail("invalid-output", `${describe(request)} gave a link to a next page on another host`);
     }
 
     async #attempt(request: ApiRequest): Promise<AttemptOutcome> {

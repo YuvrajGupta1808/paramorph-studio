@@ -144,6 +144,52 @@ test("the newest review is found on a later page", async () => {
     assert.deepEqual(latestReview, succeed({ body: "text", id: 1, state: "CHANGES_REQUESTED" }));
 });
 
+test("every page of the comments on a pull request is read, so comment 101 is there", async () => {
+    const path = "GET /repos/example/paramorph-core/issues/12/comments";
+    const aComment = (id: number) => ({ body: `comment ${id}`, user: { login: "ada" } });
+    const { gateway } = gatewayWith({ [path]: Array.from({ length: 100 }, (_, index) => aComment(index + 1)), [`${path}?page=2`]: [aComment(101)] });
+
+    const comments = await gateway.listComments(12);
+
+    assert.deepEqual(comments.isOk && [comments.value.length, comments.value[100]?.body], [101, "comment 101"]);
+});
+
+const LIST_READERS: Record<string, (gateway: GitHubReviewGateway) => Promise<Result<unknown>>> = {
+    "issues/12/comments": (gateway) => gateway.listComments(12),
+    "pulls": (gateway) => gateway.listOpenPullRequests(),
+    "pulls/12/commits": (gateway) => gateway.listCommitIds(12),
+    "pulls/12/files": (gateway) => gateway.listChangedFiles(12),
+    "pulls/12/reviews": (gateway) => gateway.readLatestReview(12, HEAD_COMMIT),
+};
+for (const [path, readList] of Object.entries(LIST_READERS)) {
+    test(`an answer for ${path} that is no list is a failure, not an empty list`, async () => {
+        const request = `GET /repos/example/paramorph-core/${path}`;
+        const { gateway } = gatewayWith({ [request]: {} });
+
+        const list = await readList(gateway);
+
+        assert.deepEqual(list, fail("invalid-output", `${request} did not return a list`));
+    });
+}
+
+test("the review threads are asked for with the repo and the number, and a comment past the first page with its thread", async () => {
+    const firstComments = { nodes: [{ author: { login: "ada" }, body: "one" }], pageInfo: { endCursor: "comment-1", hasNextPage: true } };
+    const lastPageInfo = { endCursor: null, hasNextPage: false };
+    const answers = [
+        { data: { repository: { pullRequest: { reviewThreads: { nodes: [{ comments: firstComments, id: "thread-1", isResolved: false }], pageInfo: lastPageInfo } } } } },
+        { data: { node: { comments: { nodes: [{ author: { login: "ada" }, body: "two" }], pageInfo: lastPageInfo } } } },
+    ];
+    const { gateway, sent } = gatewayWith({ "POST /graphql": () => answers.shift() });
+
+    const threads = await gateway.listReviewThreads(12);
+
+    assert.deepEqual(threads, { isOk: true, value: [{ comments: [{ author: "ada", body: "one" }, { author: "ada", body: "two" }], isResolved: false }] });
+    const requests = sentTo(sent, "POST", "/graphql").map((request) => request.body);
+    assert.match(String(requests[0]?.query), /reviewThreads\(first: 100, after: \$cursor\)[^]*comments\(first: 100\)[^]*isResolved/);
+    assert.match(String(requests[1]?.query), /node\(id: \$threadId\)[^]*comments\(first: 100, after: \$cursor\)/);
+    assert.deepEqual(requests.map((request) => request?.variables), [{ cursor: null, name: "paramorph-core", number: 12, owner: "example" }, { cursor: "comment-1", threadId: "thread-1" }]);
+});
+
 test("the App's login is read once for all reviews", async () => {
     const { gateway, sent } = gatewayWith({ [`GET ${REVIEWS_PATH}`]: [aReview("APPROVED")] });
     await gateway.readLatestReview(7, SOURCE_HEAD);

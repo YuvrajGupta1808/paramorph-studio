@@ -4,13 +4,17 @@ import {
     listDraftReviewIds,
     mergedHeadCommits,
     parseLatestReview,
-    parseOpenThreadCount,
     parsePullRequest,
     parsePullRequestFile,
+    parseThreadCommentPage,
+    parseThreadPage,
     pipelineStateOf,
 } from "../../../../services/github/githubParsers.ts";
 import { HEAD_COMMIT } from "../../../fakes/builders.ts";
 
+const LAST_PAGE = { nodes: [], pageInfo: { endCursor: null, hasNextPage: false } };
+
+const threadAnswer = (reviewThreads: unknown) => ({ data: { repository: { pullRequest: { reviewThreads } } } });
 const check = (isCompleted: boolean, conclusion: string | null) => ({ conclusion, id: 1, isCompleted });
 
 test("ci / passed is green only when it finished with success", () => {
@@ -120,16 +124,42 @@ for (const [author, user] of [["a person with the App's login", { login: APP_LOG
     });
 }
 
-test("only unresolved review threads count as open", () => {
-    const body = { data: { repository: { pullRequest: { reviewThreads: { nodes: [{ isResolved: false }, { isResolved: true }, { isResolved: false }] } } } } };
+test("a page of review threads gives each thread with its first comments and the way to the next page", () => {
+    const comments = { nodes: [{ author: { login: "ada" }, body: "Fixed" }, { author: null, body: "From an account that is gone" }], pageInfo: { endCursor: "comment-2", hasNextPage: true } };
+    const body = threadAnswer({ nodes: [{ comments, id: "thread-1", isResolved: true }], pageInfo: { endCursor: "thread-1-cursor", hasNextPage: true } });
 
-    const count = parseOpenThreadCount(body);
+    const page = parseThreadPage(body);
 
-    assert.equal(count.isOk && count.value, 2);
+    const firstComments = { elements: [{ author: "ada", body: "Fixed" }, { author: "", body: "From an account that is gone" }], nextPage: "comment-2" };
+    assert.deepEqual(page, { isOk: true, value: { elements: [{ firstComments, id: "thread-1", isResolved: true }], nextPage: "thread-1-cursor" } });
 });
 
-test("a GraphQL error is a failure, not zero open threads", () => {
-    assert.equal(parseOpenThreadCount({ data: null, errors: [{ message: "Resource not accessible" }] }).isOk, false);
-    assert.equal(parseOpenThreadCount({ data: {} }).isOk, false);
+test("a thread without a state counts as open, because an open one holds the merge", () => {
+    const page = parseThreadPage(threadAnswer({ nodes: [{ comments: LAST_PAGE, id: "thread-1" }], pageInfo: LAST_PAGE.pageInfo }));
+
+    assert.deepEqual(page.isOk && page.value.elements.map((thread) => thread.isResolved), [false]);
 });
+
+test("a GraphQL error is a failure, not a pull request without threads", () => {
+    const refused = { data: null, errors: [{ message: "Resource not accessible" }] };
+
+    assert.deepEqual([parseThreadPage(refused), parseThreadCommentPage(refused)].map((page) => page.isOk ? null : page.error.category), ["rejected", "rejected"]);
+});
+
+const BROKEN_PAGES: Record<string, unknown> = {
+    "no list": { pageInfo: LAST_PAGE.pageInfo },
+    "no page information": { nodes: [] },
+    "more pages but no cursor": { nodes: [], pageInfo: { endCursor: null, hasNextPage: true } },
+};
+for (const [name, brokenPage] of Object.entries(BROKEN_PAGES)) {
+    test(`an answer with ${name} is a failure, never the end of the threads or comments`, () => {
+        const pages = [
+            parseThreadPage(threadAnswer(brokenPage)),
+            parseThreadPage(threadAnswer({ nodes: [{ comments: brokenPage, id: "thread-1", isResolved: false }], pageInfo: LAST_PAGE.pageInfo })),
+            parseThreadCommentPage({ data: { node: { comments: brokenPage } } }),
+        ];
+
+        assert.deepEqual(pages.map((page) => page.isOk ? null : page.error.category), ["invalid-output", "invalid-output", "invalid-output"]);
+    });
+}
 

@@ -154,13 +154,23 @@ for (const [status, category] of [[401, "rejected"], [422, "unprocessable"]] as 
 test("every page of a list is read by following the next link on the same host", async () => {
     const { client } = clientWith([
         json([1, 2], 200, { link: '<https://api.github.invalid/repos/a/b/pulls?page=2>; rel="next"' }),
-        json([3], 200, { link: '<https://elsewhere.invalid/steal>; rel="next"' }),
+        json([3], 200, { link: '<https://api.github.invalid/repos/a/b/pulls?page=1>; rel="prev"' }),
     ]);
 
     const elements = await client.requestAllPages({ authorization: "Bearer x", method: "GET", path: "/repos/a/b/pulls" });
 
     assert.deepEqual(elements.isOk && elements.value, [1, 2, 3]);
 });
+
+for (const host of ["elsewhere.invalid", "api.github.invalid.elsewhere.invalid"]) {
+    test(`a next page on ${host} is a failure and is not asked for, never the end of the list`, async () => {
+        const { calls, client } = clientWith([json([1], 200, { link: `<https://${host}/steal>; rel="next"` }), json([2])]);
+
+        const elements = await client.requestAllPages({ authorization: "Bearer x", method: "GET", path: "/repos/a/b/pulls" });
+
+        assert.deepEqual([elements, calls.length], [fail("invalid-output", "GET /repos/a/b/pulls gave a link to a next page on another host"), 1]);
+    });
+}
 
 test("a raw file comes back as its text, even though GitHub's raw media type names json", async () => {
     const markdown = "# Paramorph Dev Bible\n\n- Rule one.\n";
