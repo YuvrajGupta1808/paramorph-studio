@@ -734,6 +734,12 @@ for (const method of ["postReview", "readLatestReview"]) {
         assert.deepEqual(gateway.postedReviews, []);
     });
 
+    test(`the log says when ${method} fails after the third failed attempt`, async () => {
+        const { logger } = await reviewWithoutPost();
+
+        assert.equal(logger.lines.at(-1), "error paramorph-core#12: could not end the unfinished review: GitHub is down");
+    });
+
     test(`a review by hand that fails too says that it could not finish, once ${method} works again`, async () => {
         const world = await reviewWithoutPost();
         world.gateway.failures.delete(method);
