@@ -235,3 +235,47 @@ test("an overload in the answer wins over a plan limit on standard error", async
 
     assert.equal(error.category, "overloaded");
 });
+
+/** @returns How a run is classed that failed with these errors in its answer. */
+async function classifyErrors(errors: unknown, standardError = "", subtype = "error_during_execution") {
+    const standardOutput = JSON.stringify({ errors, is_error: true, subtype, type: "result" });
+    const review = await reviewRun({ exitCode: 1, standardError, standardOutput });
+    return review.isOk ? "ok" : review.error.category;
+}
+
+for (const [name, text, category] of [
+    ["a plan limit", "You've hit your session limit · resets 3pm (America/New_York)", "plan-limit"],
+    ["an overload", CAPACITY_WORDING, "overloaded"],
+] as const) {
+    test(`${name} in the answer's list of errors is classed as ${category}`, async () => {
+        const errorCategory = await classifyErrors(["The run was interrupted", text]);
+
+        assert.equal(errorCategory, category);
+    });
+}
+
+test("a plan limit in the answer's list of errors wins over a short limit on standard error", async () => {
+    const errorCategory = await classifyErrors(["You've hit your weekly limit"], SHORT_LIMIT);
+
+    assert.equal(errorCategory, "plan-limit");
+});
+
+test("a short limit on standard error counts when the answer's list of errors is empty", async () => {
+    const errorCategory = await classifyErrors([], SHORT_LIMIT);
+
+    assert.equal(errorCategory, "overloaded");
+});
+
+test("a run that ended with error_max_turns is no overload, whatever its list of errors says", async () => {
+    const errorCategory = await classifyErrors([CAPACITY_WORDING], "", "error_max_turns");
+
+    assert.equal(errorCategory, "unavailable");
+});
+
+for (const [name, errors] of [["a list of errors that holds no text", [null, 529]], ["errors that are no list", { message: CAPACITY_WORDING }]] as const) {
+    test(`${name} is classed as unavailable`, async () => {
+        const errorCategory = await classifyErrors(errors);
+
+        assert.equal(errorCategory, "unavailable");
+    });
+}

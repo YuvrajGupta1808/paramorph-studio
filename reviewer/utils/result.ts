@@ -1,8 +1,8 @@
 /**
  * Why an expected failure happened. The category decides how a caller reacts:
  * a plan limit and an overload keep polls from starting reviews for a while, a held lock is left
- * to its run (waitForFileLock tries again first), a timeout and an unavailable service retry, the
- * rest stop.
+ * to its run (waitForFileLock tries again first), and every other failure of a review counts as a
+ * failed attempt, and polls try again until the third one.
  */
 export type ErrorCategory =
     | "held"

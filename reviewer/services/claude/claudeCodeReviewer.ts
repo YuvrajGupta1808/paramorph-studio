@@ -32,6 +32,9 @@ export interface ClaudeCodeOptions {
  */
 export const CLAUDE_TIMEOUT_MILLISECONDS = 25 * 60 * 1000;
 const EFFORT = "max";
+// An ending whose list of errors can name an overload or a plan limit.
+// Source: https://code.claude.com/docs/en/agent-sdk/typescript#sdkresultmessage
+const EXECUTION_ERROR_SUBTYPE = "error_during_execution";
 const MODEL = "claude-opus-5-6";
 const OUTPUT_LIMIT_BYTES = 16 * 1024 * 1024;
 // Claude Code's messages when Claude is at capacity or limits requests for a moment.
@@ -51,9 +54,9 @@ const REQUEST_LIMIT_STATUS = 429;
 // A review reads the diff, then opens files to check context. 60 turns covers a large change
 // and still stops a run that loops.
 const TURN_LIMIT = 60;
-// The endings that do not say why a run failed: a failed API request ends as "success" too. Every other one names a cause,
+// The endings that do not say by themselves why a run failed: a failed API request ends as "success" too. Every other one names a cause,
 // such as error_max_turns. Source: https://code.claude.com/docs/en/agent-sdk/agent-loop#handle-the-result
-const UNEXPLAINED_SUBTYPES: readonly unknown[] = ["error_during_execution", "success", undefined];
+const UNEXPLAINED_SUBTYPES: readonly unknown[] = [EXECUTION_ERROR_SUBTYPE, "success", undefined];
 
 /**
  * The arguments Claude Code runs with: read-only tools, no settings, MCP servers, hooks or
@@ -142,11 +145,20 @@ function namesCause({ api_error_status: apiStatus, subtype }: Record<string, unk
     return category !== "unavailable" || isStatusClear || !UNEXPLAINED_SUBTYPES.includes(subtype);
 }
 
+// Only the ending "success" carries a text in "result". The others carry a list "errors", which is read only for
+// an ending that does not name its cause by itself.
+function readFailureText({ errors, result, subtype }: Record<string, unknown>): string {
+    if (subtype === EXECUTION_ERROR_SUBTYPE && Array.isArray(errors)) {
+        return errors.filter((text) => typeof text === "string").join("\n");
+    }
+    return typeof result === "string" ? result : "";
+}
+
 function parseFailedRun(result: Record<string, unknown>): ParsedOutput {
     // api_error_status is the HTTP status of the API error that ended the run, and missing or null without one.
     // Source: https://code.claude.com/docs/en/agent-sdk/typescript#sdkresultmessage
     const { api_error_status: apiStatus, subtype } = result;
-    const category = categoryOf(typeof result.result === "string" ? result.result : "", apiStatus);
+    const category = categoryOf(readFailureText(result), apiStatus);
     // An API error can carry the subtype "success", so its status says more.
     const ending = typeof apiStatus === "number" ? `API status ${apiStatus}` : String(subtype);
     return { isCauseNamed: namesCause(result, category), review: fail(category, `Claude Code ended with ${ending}`) };
