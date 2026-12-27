@@ -2,15 +2,9 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { EXIT_CODES } from "../../../routes/commandContext.ts";
 import { runCommand } from "../../../routes/commandTable.ts";
-import { setupCommand } from "../../../routes/setupCommand.ts";
 import { aCommandWorld } from "../../fakes/fakeCommandContext.ts";
 
-// setup never runs here: if the refusal were lost, it would change the Mac that runs the tests.
-test("the usage of setup names no argument, which makes runCommand refuse one", () => {
-    assert.equal(setupCommand.usage, "setup");
-});
-
-for (const name of ["pause", "poll", "resume", "status", "waiting"]) {
+for (const name of ["pause", "poll", "resume", "setup", "status", "waiting"]) {
     test(`${name} refuses an argument, because it knows none`, async (t) => {
         const { context, remove, terminal } = await aCommandWorld();
         t.after(remove);
@@ -38,7 +32,7 @@ test("pause with an unknown argument pauses nothing", async (t) => {
     await runCommand(["pause", "--help"], context);
 
     const state = await context.stateStore.load();
-    assert.equal(state.isOk && state.value.paused, false);
+    assert.deepEqual(state.isOk && [state.value.paused], [false]);
 });
 
 test("a command that takes arguments still gets them", async (t) => {
