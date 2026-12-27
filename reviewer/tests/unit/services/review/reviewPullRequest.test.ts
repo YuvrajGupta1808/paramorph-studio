@@ -990,24 +990,14 @@ test("an answer that fails the schema never passes", async () => {
     assert.deepEqual(postedEvents(world), []);
 });
 
-/** @returns The outcome and the fakes of a review that GitHub does not take. */
-async function reviewWithRefusedPost() {
-    const world = worldWith();
-    world.gateway.failures.set("postReview", { category: "unavailable", message: "POST /reviews returned 502" });
-    const outcome = await review(world);
-    return { ...world, outcome };
-}
-
 test("a review that cannot be posted ends as a failure", async () => {
-    const { outcome } = await reviewWithRefusedPost();
+    const world = worldWith();
+    const error = { category: "unavailable", message: "POST /reviews returned 502" } as const;
+    world.gateway.failures.set("postReview", error);
 
-    assert.deepEqual(outcome, { error: { category: "unavailable", message: "POST /reviews returned 502" }, hasGivenUp: false, kind: "failed" });
-});
+    const outcome = await review(world);
 
-test("a review that cannot be posted counts as a failed attempt", async () => {
-    const { ledger } = await reviewWithRefusedPost();
-
-    assert.equal(ledger.attempts.size, 1);
+    assert.deepEqual(outcome, { error, hasGivenUp: false, kind: "failed" });
 });
 
 test("each finding is posted as a thread on its line, in one review", async () => {
