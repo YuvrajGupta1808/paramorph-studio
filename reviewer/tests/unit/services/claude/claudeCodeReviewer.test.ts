@@ -26,12 +26,27 @@ function reviewRun(outcome: Partial<ProcessOutcome>) {
     return reviewer.review("", "/", CHANGED, "max");
 }
 
-test("Claude Code runs restricted, in safe mode, read-only, with no MCP servers and no saved session", () => {
-    const commandArguments = claudeArguments("max");
+test("Claude Code gets these flags and no other, so none can load a skill, hook, plugin or setting of the repo", () => {
+    const flags = claudeArguments("max").filter((argument) => argument.startsWith("-"));
 
-    for (const flag of ["-p", "--restricted", "--safe-mode", "--strict-mcp-config", "--no-session-persistence"]) {
-        assert.ok(commandArguments.includes(flag), flag);
-    }
+    assert.deepEqual(flags.toSorted(), [
+        "--effort",
+        "--json-schema",
+        "--max-turns",
+        "--model",
+        "--no-session-persistence",
+        "--output-format",
+        "--permission-mode",
+        "--restricted",
+        "--safe-mode",
+        "--strict-mcp-config",
+        "--tools",
+        "-p",
+    ]);
+});
+
+test("Claude Code runs read-only, with the limits of a review", () => {
+    const commandArguments = claudeArguments("max");
     const valueOf = (flag: string) => commandArguments[commandArguments.indexOf(flag) + 1];
     assert.deepEqual(
         ["--tools", "--permission-mode", "--output-format", "--model", "--effort", "--max-turns"].map(valueOf),
