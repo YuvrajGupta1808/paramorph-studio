@@ -91,7 +91,7 @@ test("a name with backticks, even 80 in a row, or a line break cannot hide the n
 
 test("finding names, texts and reasons cannot open HTML in the report", () => {
     const findings = {
-        findings: [aFinding({ file: "src/a<details>.ts", issue: "<!-- the rest is hidden", title: "<details><summary>x</summary>" }), findingAt("src/later.ts", "later issue")],
+        findings: [aFinding({ file: "src/a<details>.ts", fix: "<img src=x>", issue: "<!-- the rest is hidden", rule: "<details>", title: "<details><summary>x</summary>" }), findingAt("src/later.ts", "later issue")],
         notJudged: [{ file: "docs/b`c.md", reason: "<img src=x>" }],
     };
 
@@ -107,6 +107,12 @@ test("a link from brackets and emphasis in a reason come out as plain text", () 
     const report = reportFor([], { findings: [], notJudged: [{ file: "docs/logo.png", reason: "[x](y) *z*" }] });
 
     assert.ok(report.body.includes(`- ${toInlineCode("docs/logo.png")}: \\[x\\](y) \\*z\\*`));
+});
+
+test("each entry that was not judged stands on a line of its own", () => {
+    const report = reportFor([], { findings: [], notJudged: [{ file: null, reason: "first" }, { file: null, reason: "second" }] });
+
+    assert.ok(report.body.includes("### Not judged\n\n- The change: first\n- The change: second\n\n"));
 });
 
 test("a reason without a file stands behind fixed words, so it cannot open a heading", () => {

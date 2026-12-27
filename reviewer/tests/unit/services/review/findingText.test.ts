@@ -54,6 +54,12 @@ test("a line break in any field starts no heading, list, table or block quote", 
     assert.ok(texts.every((text) => text.split("\n").every((line) => line === "" || /^(?:🟡|Issue: |Rule: |Fix: )/u.test(line))));
 });
 
+test("the marks in the title, the issue, the rule or the fix come out as plain text", () => {
+    const texts = writeWithEachField("<b> *a* `c`");
+
+    assert.ok(texts.every((text) => text.includes("&lt;b&gt; \\*a\\* 'c'")));
+});
+
 test("HTML, links from brackets, images, emphasis and tables come out as plain text", () => {
     assert.equal(
         quoteProse("<b>x</b> & [a](b) ![i](u) *s* _e_ ~~d~~ a|b \\"),
