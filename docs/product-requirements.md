@@ -61,6 +61,7 @@ The core is stage 1, BASE-2 from stage 2, AI-7, and the CHG rows of stage 3 that
 - **Partly** means the code that came with the fork does part of it.
 - **Built** means Paramorph’s own code for it is on the `develop` branch of its repo. The row’s test still has to pass on the version that is put online.
 - **Planned** means none of it exists yet.
+- **Withdrawn** means the requirement no longer applies, and its row says why. The row stays, because IDs stay fixed.
 
 ## Login and accounts
 
@@ -77,7 +78,7 @@ These belong to the first public version. Login, including Google sign-in, was a
 | ACC-7 | Keep work that was started before signing in | Draw first, then sign in: the part is still there and can be saved | Should | Planned |
 | ACC-8 | Let people download their projects and delete their account | A downloaded project opens with the same volume, and the steps of a drawn part are still there and can still be edited. After deleting, no profile, project or file of theirs is left | Must | Planned |
 | ACC-9 | Say what is stored, on a privacy page linked from the home page | The page names everything the database and file storage hold | Must | Planned |
-| ACC-10 | Keep plugins away from accounts | A test plugin can’t read the session or anyone’s projects | Must | Planned |
+| ACC-10 | Keep plugins away from accounts. Not needed once FORK-16 removes plugins | None | None | Withdrawn |
 
 ## What Chili3D gives Paramorph
 
@@ -97,11 +98,11 @@ The `app` repo is a fork of Chili3D 0.8.0. This list comes from its menus and co
 | FORK-10 | Colors and materials | Paint a part or single faces, and edit materials | Use as is |
 | FORK-11 | Files | Opens STEP, IGES, BREP and STL. Saves those four, plus PLY and OBJ | Use as is |
 | FORK-12 | Documents | Several files open at once, a project tree, folders, groups, undo and redo. Saving needs the fixes in BASE-3 to BASE-5 | Use and fix |
-| FORK-13 | View and setup | Light and dark themes, mouse styles from SOLIDWORKS, Creo, Revit and Blender, and four languages | Use as is |
+| FORK-13 | View and setup | Light and dark themes, and mouse styles from SOLIDWORKS, Creo, Revit and Blender. Comes in English, Chinese, Russian and Portuguese | Use, in English only |
 | FORK-14 | AI assistant | See the AI features below | Use and fix |
 | FORK-15 | Installing as an app | Keeps its files on the computer, and offers updates | Use as is |
-| FORK-16 | Plugins | Loads plugins from a link or a file. Comes with a macro editor and a visual programming editor | Switch off at first |
-| FORK-17 | Chili3D’s own extras | Microsoft Clarity tracking (already removed), the WeChat group button, the performance test and links to Chili3D’s pages | Remove |
+| FORK-16 | Plugins | Loads plugins from a link or a file. Comes with a macro editor and a visual programming editor | Remove |
+| FORK-17 | Chili3D’s own extras | Microsoft Clarity tracking (already removed), the WeChat group button, the performance test, the videos on the home page and links to Chili3D’s pages | Remove |
 
 **Not in the fork:** joints between parts, drawing sheets, inches, 3MF, a cut-open view, a thread tool, and automatic saving. Dragging faces inside a double-clicked part belongs to Chili3D’s paid Pro edition.
 
