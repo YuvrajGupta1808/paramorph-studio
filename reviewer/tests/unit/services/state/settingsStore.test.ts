@@ -2,10 +2,28 @@ import assert from "node:assert/strict";
 import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { test } from "node:test";
+import { type TestContext, test } from "node:test";
 import { loadSettings } from "../../../../services/state/settingsStore.ts";
+import { succeed } from "../../../../utils/result.ts";
 
 const SAVED_SETTINGS = { appId: "424242", claudePath: "/claude", gitPath: "/git", nodePath: "/node" };
+
+/** @returns A settings file with this text, in a new temporary folder. */
+async function aSettingsFile(t: TestContext, text: string): Promise<string> {
+    const directory = await mkdtemp(join(tmpdir(), "reviewer-settings-test-"));
+    t.after(() => rm(directory, { force: true, recursive: true }));
+    const settingsFile = join(directory, "settings.json");
+    await writeFile(settingsFile, text);
+    return settingsFile;
+}
+
+test("a valid settings file gives its settings", async (t) => {
+    const settingsFile = await aSettingsFile(t, JSON.stringify(SAVED_SETTINGS));
+
+    const settings = await loadSettings(settingsFile);
+
+    assert.deepEqual(settings, succeed(SAVED_SETTINGS));
+});
 
 test("a settings file that cannot be read is a failed result without its path", async (t) => {
     // A folder in the file's place: the disk refuses to read it as a file.
@@ -23,10 +41,7 @@ for (const [situation, changes] of [
     ["a path that is not absolute", { gitPath: "git" }],
 ] as const) {
     test(`a settings file with ${situation} is damaged, and not missing`, async (t) => {
-        const directory = await mkdtemp(join(tmpdir(), "reviewer-settings-test-"));
-        t.after(() => rm(directory, { force: true, recursive: true }));
-        const settingsFile = join(directory, "settings.json");
-        await writeFile(settingsFile, JSON.stringify({ ...SAVED_SETTINGS, ...changes }));
+        const settingsFile = await aSettingsFile(t, JSON.stringify({ ...SAVED_SETTINGS, ...changes }));
 
         const settings = await loadSettings(settingsFile);
 
@@ -35,10 +50,7 @@ for (const [situation, changes] of [
 }
 
 test("a settings file that is not JSON says to run setup again", async (t) => {
-    const directory = await mkdtemp(join(tmpdir(), "reviewer-settings-test-"));
-    t.after(() => rm(directory, { force: true, recursive: true }));
-    const settingsFile = join(directory, "settings.json");
-    await writeFile(settingsFile, "{");
+    const settingsFile = await aSettingsFile(t, "{");
 
     const settings = await loadSettings(settingsFile);
 

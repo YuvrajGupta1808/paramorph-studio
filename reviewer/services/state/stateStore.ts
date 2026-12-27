@@ -11,6 +11,8 @@ import { readJsonFile, writeJsonFile } from "./jsonFile.ts";
 // A dropped count only starts again at zero.
 const ATTEMPT_ENTRY_LIMIT = 500;
 
+const DAMAGED_MESSAGE = "the reviewer's state file is damaged; delete it to start fresh";
+
 const INITIAL_STATE: ReviewerState = {
     attempts: {},
     lastPollFinishedAt: null,
@@ -19,7 +21,6 @@ const INITIAL_STATE: ReviewerState = {
     paused: false,
 };
 
-const DAMAGED_MESSAGE = "the reviewer's state file is damaged; delete it to start fresh";
 const STATE_FILE_SUBJECT = "the state file";
 
 function isNullableString(value: unknown): boolean {

@@ -139,7 +139,7 @@ Run every step from the repo's `reviewer/` folder with Node 24. Setup is the onl
 
 1. Run `pause`. Running reviews finish, and no new one starts.
 2. Run `status` until `Last poll` shows a time (in UTC) after your `pause` and ends with "reviews running: 0". This can take as long as the longest running review. A `review` that you started by hand is not counted there, nor in the limit of 12.
-3. Run step 3 above from an up-to-date `develop`. Answer yes to the question about deny rules, because a new version can bring new ones. Setup adds only those that are missing.
+3. Run step 3 above from an up-to-date `develop`. Answer yes to the question about deny rules, because a new version can bring new ones. Setup adds only those that are missing. The rules hold in every project on this Mac, and they also stop a harmless command that names `claude-reviewer` or `main.ts` and has `accept` later on.
 4. Run `resume`.
 
 ## Commands

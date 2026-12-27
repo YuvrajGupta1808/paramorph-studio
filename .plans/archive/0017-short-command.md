@@ -6,13 +6,14 @@
 
 ## Goal
 
-The owner types `claude-reviewer accept studio 12` in any folder. Nothing that the reviewer prints or posts shows a folder of the owner's Mac or the owner's user name.
+The owner types `claude-reviewer accept studio 12` in any folder. Nothing that the reviewer posts, and none of its messages, shows a folder of the owner's Mac or the owner's user name.
 
 ## Out of scope
 
 - A new name for the command, the folder or the LaunchAgent.
 - The table "Files on the Mac" in the README. Whoever removes a stuck lock or reads the log needs those places. They start with `~`, so they name nobody.
 - `poll.log`, which stays on the Mac.
+- The stack trace of an unexpected error. It names the program's files with their whole path, and without them nobody could find the bug.
 
 ## Approach
 

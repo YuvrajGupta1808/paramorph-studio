@@ -24,7 +24,7 @@ export async function readJsonFile(path: string): Promise<Result<unknown>> {
     try {
         return succeed(JSON.parse(text));
     } catch {
-        // The whole path would show the owner's home folder. One folder tells the settings files apart.
+        // The whole path would show the owner's home folder. One folder says which settings are meant.
         return fail("invalid-input", `${join(basename(dirname(path)), basename(path))} is not valid JSON`);
     }
 }

@@ -8,7 +8,6 @@ const LAUNCH_AGENT_LABEL = "com.paramorph.claude-reviewer";
 
 /** Where the reviewer keeps its files on this Mac. None of them is inside a repo. */
 export interface ReviewerPaths {
-    applicationDirectory: string;
     /** The short command, a link to the launcher. */
     commandFile: string;
     installDirectory: string;
@@ -35,7 +34,6 @@ export function reviewerPathsFor(homeDirectory: string): ReviewerPaths {
     const library = join(homeDirectory, "Library");
     const applicationDirectory = join(library, "Application Support", APPLICATION_FOLDER);
     return {
-        applicationDirectory,
         commandFile: join(homeDirectory, ".local", "bin", COMMAND_NAME),
         installDirectory: join(applicationDirectory, "app"),
         launchAgentFile: join(library, "LaunchAgents", `${LAUNCH_AGENT_LABEL}.plist`),

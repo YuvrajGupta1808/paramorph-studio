@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { mkdir, mkdtemp, readlink, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, readlink, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { type TestContext, test } from "node:test";
@@ -56,6 +56,7 @@ interface SetupSituation {
 
 /** What one run of setup left. */
 interface SetupRun {
+    claudeSettingsFile: string;
     outcome: Result<void>;
     paths: ReviewerPaths;
     printed: string;
@@ -67,7 +68,7 @@ async function runSetup(t: TestContext, situation: SetupSituation = {}): Promise
     const { context, remove, terminal, world } = await aCommandWorld();
     t.after(remove);
     const { paths } = context;
-    const claudeSettingsFile = join(paths.applicationDirectory, "claude-settings.json");
+    const claudeSettingsFile = join(dirname(paths.settingsFile), "claude-settings.json");
     await prepare(paths, claudeSettingsFile);
     terminal.answers = [denyRulesAnswer];
     const outcome = await setupReviewer({
@@ -84,7 +85,7 @@ async function runSetup(t: TestContext, situation: SetupSituation = {}): Promise
         sourceDirectory: await aSourceDirectory(t),
         terminal,
     });
-    return { outcome, paths, printed: terminal.printed.join("\n") };
+    return { claudeSettingsFile, outcome, paths, printed: terminal.printed.join("\n") };
 }
 
 /** Puts a folder where a file belongs, so that the file cannot be read. */
@@ -135,7 +136,19 @@ test("setup finishes and says what to do when another program has the command's 
     assert.match(printed, /^The command claude-reviewer could not be put in ~\/\.local\/bin: another program already has that name there\. Fix that and run setup again\.$/m);
 });
 
-test("setup adds the deny rules when the owner answers yes", async (t) => {
+test("setup writes the deny rules when the owner answers yes", async (t) => {
+    const { claudeSettingsFile } = await runSetup(t, { denyRulesAnswer: "y" });
+
+    assert.deepEqual(JSON.parse(await readFile(claudeSettingsFile, "utf8")), { permissions: { deny: REVIEWER_DENY_RULES } });
+});
+
+test("setup leaves the Claude Code settings alone without a yes", async (t) => {
+    const { claudeSettingsFile } = await runSetup(t);
+
+    await assert.rejects(readFile(claudeSettingsFile), { code: "ENOENT" });
+});
+
+test("setup says how many deny rules it added", async (t) => {
     const { printed } = await runSetup(t, { denyRulesAnswer: "y" });
 
     assert.match(printed, new RegExp(`^Added ${REVIEWER_DENY_RULES.length} deny rule\\(s\\)\\.$`, "m"));
