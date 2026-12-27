@@ -3,7 +3,7 @@ import type { ChangedFile, ChangeSet } from "../../models/changeSet.ts";
 import type { ClaudeUsage } from "../../models/claudeUsage.ts";
 import type { Finding } from "../../models/finding.ts";
 import { STANDARDS_REPOSITORY } from "../../models/paramorphRepositories.ts";
-import type { PullRequest } from "../../models/pullRequest.ts";
+import type { PullRequest, PullRequestFile } from "../../models/pullRequest.ts";
 import { fullNameOf, type RepositoryIdentity } from "../../models/repositoryIdentity.ts";
 import type { ReviewerState } from "../../models/reviewerSettings.ts";
 import type { ProcessOutcome } from "../../utils/runProcess.ts";
@@ -60,6 +60,11 @@ export function aStudioPullRequest(overrides: Partial<PullRequest> = {}): PullRe
 /** @returns One changed source file. */
 export function aChangedFile(overrides: Partial<ChangedFile> = {}): ChangedFile {
     return { additions: 10, deletions: 2, isBinary: false, isSubmodule: false, path: "src/volume.ts", status: "M", ...overrides };
+}
+
+/** @returns One changed file as GitHub lists it, with the lines 3 to 5 in its patch. */
+export function aPullRequestFile(overrides: Partial<PullRequestFile> = {}): PullRequestFile {
+    return { additions: 1, deletions: 0, patch: "@@ -3,2 +3,3 @@\n a\n+b\n c", path: "src/volume.ts", status: "modified", ...overrides };
 }
 
 /** @returns A small change with a Dev Bible on the target branch. */

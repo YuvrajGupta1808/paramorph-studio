@@ -7,12 +7,13 @@ import type { PipelineState } from "../../../../models/reviewDecision.ts";
 import { CLOSED_TITLE } from "../../../../services/review/needsReview.ts";
 import { type CommitLocker, reviewPullRequest } from "../../../../services/review/reviewPullRequest.ts";
 import { toInlineCode } from "../../../../utils/markdownText.ts";
-import { fail } from "../../../../utils/result.ts";
+import { fail, succeed } from "../../../../utils/result.ts";
 import {
     aChangedFile,
     aChangeSet,
     aFinding,
     aPullRequest,
+    aPullRequestFile,
     BASE_COMMIT,
     HEAD_COMMIT,
     MERGE_BASE_COMMIT,
@@ -155,6 +156,15 @@ test("anything Claude could not judge waits for the owner", async () => {
     await review(world);
 
     assert.equal(world.gateway.latestCheckOn(HEAD_COMMIT)?.conclusion, "action_required");
+});
+
+test("a review names what Claude could not judge", async () => {
+    const world = worldWith();
+    useClaude(world, new FakeClaude({ findings: [], notJudged: [{ file: "src/volume.ts", reason: "Needs running to judge." }] }));
+
+    await review(world);
+
+    assert.match(world.gateway.postedReviews[0]?.review.body ?? "", /Needs running to judge\./);
 });
 
 test("a binary file waits for the owner even when Claude says nothing about it", async () => {
@@ -574,6 +584,63 @@ test("findings go in the review body and never in inline comments", async () => 
     const posted = world.gateway.postedReviews[0]?.review;
     assert.ok((posted?.body ?? "").includes(toInlineCode("src/volume.ts:3")));
     assert.equal(posted?.comments, undefined);
+});
+
+test("a finding on a line of the diff is told apart from one GitHub would refuse there", async () => {
+    const world = worldWith();
+    world.gateway.changedFiles.set(PULL_REQUEST_NUMBER, [aPullRequestFile()]);
+    useClaude(world, new FakeClaude({ findings: [aFinding({ line: 90, title: "Far away" }), aFinding({ title: "On its line" })], notJudged: [] }));
+
+    await review(world);
+
+    assert.match(world.gateway.postedReviews[0]?.review.body ?? "", /On its line[\s\S]*Findings without a line in the diff:[\s\S]*Far away/);
+});
+
+/** @returns The fakes after a review with one finding, for which GitHub's file list could not be read. */
+async function reviewWithoutFileList() {
+    const world = worldWith();
+    world.gateway.failures.set("listChangedFiles", { category: "unavailable", message: "GitHub is down" });
+    useClaude(world, new FakeClaude({ findings: [aFinding()], notJudged: [] }));
+    await review(world);
+    return world;
+}
+
+test("a review still posts its findings when GitHub's file list cannot be read", async () => {
+    const world = await reviewWithoutFileList();
+
+    assert.match(world.gateway.postedReviews[0]?.review.body ?? "", /Findings without a line in the diff:[\s\S]*The new volume has no test/);
+});
+
+test("a file list that cannot be read is logged", async () => {
+    const world = await reviewWithoutFileList();
+
+    assert.ok(world.logger.lines.includes("error paramorph-core#12: could not read the lines of the diff: GitHub is down"));
+});
+
+test("a head that moves while the file list is read gets the only review", async () => {
+    const world = worldWith();
+    useClaude(world, new FakeClaude({ findings: [aFinding()], notJudged: [] }));
+    world.gateway.listChangedFiles = async () => {
+        world.gateway.pullRequests.set(PULL_REQUEST_NUMBER, aPullRequest({ headCommitId: NEW_HEAD_COMMIT }));
+        return succeed([aPullRequestFile()]);
+    };
+
+    await review(world);
+
+    assert.deepEqual(world.gateway.postedReviews.map((posted) => posted.review.commitId), [NEW_HEAD_COMMIT]);
+});
+
+test("a review without findings does not ask for the file list", async () => {
+    const world = worldWith();
+    let isListRead = false;
+    world.gateway.listChangedFiles = async () => {
+        isListRead = true;
+        return succeed([]);
+    };
+
+    await review(world);
+
+    assert.equal(isListRead, false);
 });
 
 test("a secret quoted in a finding is masked before posting", async () => {
