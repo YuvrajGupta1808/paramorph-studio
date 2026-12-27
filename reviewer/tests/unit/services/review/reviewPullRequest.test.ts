@@ -310,13 +310,13 @@ test("a head that moves before posting starts the review again on the new head",
     assert.deepEqual(world.gateway.postedReviews.map((posted) => [posted.review.commitId, posted.review.event]), [[NEW_HEAD_COMMIT, "APPROVE"]]);
 });
 
-test("a review that starts again says so in the log, with the repo and the number", async () => {
+test("a change during the review is logged, with the repo and the number", async () => {
     const world = worldWith();
     changeDuringReview(world, { headCommitId: NEW_HEAD_COMMIT });
 
     await review(world);
 
-    assert.ok(world.logger.lines.includes("info paramorph-core#12: changed during the review; starting again"));
+    assert.ok(world.logger.lines.includes("info paramorph-core#12: changed during the review"));
 });
 
 test("a target branch that moves during the review does not start it again", async () => {
@@ -580,7 +580,7 @@ test("every log line about a review names its pull request", async () => {
     assert.deepEqual(world.logger.lines, [
         "info paramorph-core#12: review started",
         "info paramorph-core#12: looked at head aaaaaaa, target develop at bbbbbbb: Claude took 90 s, 8 turns, 40000 input and 3000 output tokens",
-        "info paramorph-core#12: changed during the review; starting again",
+        "info paramorph-core#12: changed during the review",
         "info paramorph-core#12: review started",
         "info paramorph-core#12: looked at head ddddddd, target develop at bbbbbbb: Claude took 90 s, 8 turns, 40000 input and 3000 output tokens",
         "error paramorph-core#12: review failed: unavailable: GitHub is down",
@@ -917,6 +917,15 @@ for (const category of ["overloaded", "plan-limit", "timeout"] as const) {
         await review(world, true);
 
         assert.equal(world.ledger.limitedUntil, null);
+    });
+
+    test(`a dry run that ends as ${category} logs its error`, async () => {
+        const world = worldWith();
+        world.claude.answer = fail(category, "no answer");
+
+        await review(world, true);
+
+        assert.equal(world.logger.lines.at(-1), `error paramorph-core#12: review failed: ${category}: no answer`);
     });
 
     test(`a dry run that ends as ${category} counts nothing`, async () => {

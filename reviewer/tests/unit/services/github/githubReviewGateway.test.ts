@@ -339,6 +339,24 @@ for (const [situation, postFates, sentForms] of [
     });
 }
 
+test("a review that GitHub leaves as a draft at every send is posted once without its threads", async () => {
+    const { posted, reviews, sentForms } = await postThreads(["drafted", "drafted", "drafted"]);
+
+    assert.deepEqual([posted.isOk, reviews.length, sentForms], [true, 1, [WITH_THREADS, WITH_THREADS, WITH_THREADS, WITHOUT_THREADS]]);
+});
+
+for (const [situation, postFates] of [
+    ["that never arrives and leaves no draft", ["dropped", "dropped", "dropped"]],
+    ["whose last send is refused beside a draft", ["dropped", "dropped", "refused-beside-draft"]],
+    ["whose last send leaves no draft, after two that did,", ["drafted", "drafted", "dropped"]],
+] as const) {
+    test(`a review ${situation} is unavailable and keeps its threads`, async () => {
+        const { posted, sentForms } = await postThreads([...postFates]);
+
+        assert.deepEqual([posted.isOk || posted.error.category, sentForms], ["unavailable", [WITH_THREADS, WITH_THREADS, WITH_THREADS]]);
+    });
+}
+
 test("a refused review is not sent without its threads when it cannot be told whether an earlier try arrived", async () => {
     let readCount = 0;
     let postCount = 0;

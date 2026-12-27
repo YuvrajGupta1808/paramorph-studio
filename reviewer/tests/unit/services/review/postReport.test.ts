@@ -32,17 +32,19 @@ test("the verdict and the threads go in one request", async () => {
     assert.deepEqual(posts, [WITH_THREADS]);
 });
 
-test("a review whose threads GitHub refuses is posted once more with every finding in the main comment", async () => {
-    const { posts } = await postTo([refusal("unprocessable")]);
+for (const category of ["unprocessable", "unsubmitted"] as const) {
+    test(`a review with threads that fails as "${category}" is posted once more with every finding in the main comment`, async () => {
+        const { posts } = await postTo([refusal(category)]);
 
-    assert.deepEqual(posts, [WITH_THREADS, { body: "Every finding", commitId: HEAD_COMMIT, event: "REQUEST_CHANGES" }]);
-});
+        assert.deepEqual(posts, [WITH_THREADS, { body: "Every finding", commitId: HEAD_COMMIT, event: "REQUEST_CHANGES" }]);
+    });
 
-test("a refusal of the threads is logged", async () => {
-    const { logger } = await postTo([refusal("unprocessable")]);
+    test(`a review with threads that fails as "${category}" is logged`, async () => {
+        const { logger } = await postTo([refusal(category)]);
 
-    assert.deepEqual(logger.lines, ["error GitHub refused the threads, so the findings go in the main comment: POST /reviews failed"]);
-});
+        assert.deepEqual(logger.lines, ["error GitHub did not take the threads, so the findings go in the main comment: POST /reviews failed"]);
+    });
+}
 
 test("a review that GitHub refuses without its threads too is not posted", async () => {
     const { result } = await postTo([refusal("unprocessable"), refusal("unprocessable")]);

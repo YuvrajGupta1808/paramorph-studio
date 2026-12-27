@@ -172,9 +172,13 @@ export class GitHubReviewGateway implements ReviewGateway {
             if (!deleted.isOk) {
                 return deleted;
             }
-            // Beside a draft GitHub refuses every review, so that refusal says nothing about this one.
-            if (isRefused && after.value.draftIds.length === 0) {
+            const hasDraft = after.value.draftIds.length > 0;
+            if (isRefused && !hasDraft) {
                 return posted;
+            }
+            if (hasDraft) {
+                // Beside a draft GitHub refuses every review, so that refusal says nothing about this one.
+                posted = fail(isRefused ? "unavailable" : "unsubmitted", posted.error.message);
             }
         }
         return posted;

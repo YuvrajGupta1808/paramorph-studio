@@ -49,7 +49,8 @@ export interface ReviewGateway {
     /**
      * Posts one review. When GitHub's answer is lost, it waits, reads the reviews and posts again only when the first is not
      * there. A first one that arrives still later leaves two. It deletes the App's own drafts on the pull request before each
-     * try, because GitHub refuses a review beside one, and fails when it cannot.
+     * try, because GitHub refuses a review beside one, and fails when it cannot. The category "unsubmitted" says that the
+     * last try left only a draft, which is deleted, so nothing was posted.
      */
     postReview(pullRequestNumber: number, review: ReviewToPost): Promise<Result<void>>;
     readBranchHead(branch: string): Promise<Result<string>>;

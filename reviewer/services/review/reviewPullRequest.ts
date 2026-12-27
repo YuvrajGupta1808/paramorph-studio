@@ -111,7 +111,7 @@ async function publish(services: ReviewServices, pullRequest: PullRequest, revie
     }
     // A pull request that was closed meanwhile ends at the next start.
     if (!isSameChange(pullRequest, current.value)) {
-        logger.info("changed during the review; starting again");
+        logger.info("changed during the review");
         return { kind: "restart", pullRequest: current.value };
     }
     const posted = await postReport({ commitId, event: review.decision.reviewEvent, pullRequestNumber, report: review.report }, services);

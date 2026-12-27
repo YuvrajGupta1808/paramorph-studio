@@ -3,7 +3,7 @@
 - Issue: #17 (the reviewer's issue, still open; this work has none of its own)
 - Status: Active
 - Started: 2026-12-25
-- Before this: plan 1, [a reviewer, not a CI check](archive/0017-review-without-check.md)
+- Before this: plan 1, a reviewer, not a CI check. It is done, and [the README](../reviewer/README.md) describes the result
 
 ## Goal
 
@@ -100,7 +100,7 @@ The first row that fits decides:
 | Everything else: no file, a file without a patch, a file outside the change | The first line of the change that can carry a comment. The thread starts with the file and line, or with "About the whole change." |
 | The change has no line that can carry a comment, such as one that only renames files | Main comment |
 
-There is no limit on the number of threads.
+Claude may report up to 200 findings, and there is no lower limit on the number of threads.
 
 From step 11 on, a finding that names a resolved thread starts with a link to that thread, wherever it goes. Two findings on one line are two threads: on pull request 24, six reviews named the same README line, each with a different finding.
 
@@ -130,10 +130,10 @@ Severity and category come from fixed lists, never from Claude's text. The `path
 GitHub answers a comment on a line outside its diff with a 422 ([example](https://github.com/The-PR-Agent/pr-agent/issues/592)). Its docs do not say whether one such comment refuses the whole review. A test on 2026-12-27 showed that it does, and that nothing is stored.
 
 1. The reviewer posts the review with all inline comments in one request.
-2. If GitHub refuses it with a 422, the reviewer posts the review once more with every finding in the main comment and none inline.
+2. If GitHub refuses it with a 422, or the last send leaves only a draft, the reviewer posts the review once more with every finding in the main comment and none inline.
 3. If that also fails, the existing failure path runs: nothing is approved and the next poll tries again.
 
-A lost answer is not a refusal. "Posting once, and giving up" in [plan 1](archive/0017-review-without-check.md) covers it: the same review goes out again, with its threads, only when the first one did not arrive. When a 422 follows a lost answer, the reviews are read again before the form without threads is posted.
+A lost answer is not a refusal. [Failures](../reviewer/README.md#failures) in the README covers it: the same review goes out again, with its threads, only when the first one did not arrive. When a 422 follows a lost answer, the reviews are read again before the form without threads is posted. A review with 60 comments got a 504 on 2026-12-27 although GitHub had stored it. GitHub may also cut a slow review off before it submits it, and only a draft is left. A review with many threads would then never arrive, so the draft is deleted and the form without threads goes out.
 
 ### Threads and what holds a merge
 
@@ -220,7 +220,13 @@ Dry runs use the owner's Claude login and take minutes a case (`reviewer/README.
 
 ### Rollout
 
-After step 5, after steps 8 and 15 together with plan 1's steps 3 and 4, and after steps 7, 10, 11 and 12, in that order and while no review is running, install the new version as [Update the installed copy](../reviewer/README.md#update-the-installed-copy) in the README describes. Plan 1's rollout says what happens to old checks. No GitHub setting changes.
+After step 5, after steps 8 and 15 together with plan 1's steps 3 and 4, and after steps 7, 10, 11 and 12, in that order and while no review is running, install the new version as [Update the installed copy](../reviewer/README.md#update-the-installed-copy) in the README describes. No GitHub setting changes.
+
+GitHub cannot delete a check, and the version without the check cannot finish an old one, because it may only read checks. So, for the install after steps 8 and 15:
+
+- Install when no open pull request has an unfinished check of the reviewer. Such a check would look as if a review still ran.
+- A finished check stays on its commit, and leaves the pull request with the next push.
+- The version from before also requested changes when `ci / passed` failed. If CI then turns green on the same commit, that review still counts as its review. Run `review` by hand there.
 
 Between steps 8 and 10 the reviewer posts threads but cannot read the replies in them. Until step 10 is installed, two rules hold. Step 8 writes them into the README, and step 10 takes them out. The summary does not repeat them, because the owner wants it small. The cost: an agent in another repo that knows only the Dev Bible answers in the thread alone, so until step 10 a finding it rejected can come back in the next review.
 

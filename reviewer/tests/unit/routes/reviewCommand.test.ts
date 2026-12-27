@@ -72,6 +72,26 @@ test("review says that it does not review a pull request into another branch", a
     assert.deepEqual(terminal.printed, ["The pull request goes into feature/other, and the reviewer reviews only what goes into develop or main. No review was posted."]);
 });
 
+test("review says that the pull request kept changing", async (t) => {
+    const { gateway, review, terminal } = await aWorldToReview(t);
+    gateway.branchHeads.set("main", BASE_COMMIT);
+    gateway.onReadPullRequest = (readCount) => void gateway.pullRequests.set(12, aPullRequest({ baseBranch: readCount % 2 === 0 ? "main" : "develop" }));
+
+    await review();
+
+    assert.deepEqual(terminal.printed, ["The pull request kept changing during the review. No review was posted."]);
+});
+
+test("review prints a finding that got a thread", async (t) => {
+    const { gateway, review, terminal, world } = await aWorldToReview(t);
+    gateway.changedFiles.set(12, [aPullRequestFile()]);
+    world.services.claude = new FakeClaude({ findings: [aFinding({ title: "The volume is wrong" })], notJudged: [] });
+
+    await review();
+
+    assert.match(terminal.printed[0] ?? "", /The volume is wrong/);
+});
+
 for (const [attempt, printedIndex, message] of [["second", 1, "The review failed (timeout): no answer."], ["third", 2, "The review failed (timeout): no answer. The pull request says so."]] as const) {
     test(`review says after the ${attempt} failed attempt whether the pull request shows it`, async (t) => {
         const { review, terminal, world } = await aWorldToReview(t);
@@ -110,9 +130,8 @@ test("a dry run prints the whole review", async (t) => {
     assert.match(terminal.printed[0] ?? "", /\n\n## Paramorph Code Reviewer: approved\n[\s\S]*\nReviewed locally by Claude\.$/);
 });
 
-test("a dry run prints a finding that would get a thread", async (t) => {
-    const { gateway, review, terminal, world } = await aWorldToReview(t);
-    gateway.changedFiles.set(12, [aPullRequestFile()]);
+test("a dry run prints a finding", async (t) => {
+    const { review, terminal, world } = await aWorldToReview(t);
     world.services.claude = new FakeClaude({ findings: [aFinding({ title: "The volume is wrong" })], notJudged: [] });
 
     await review("--dry-run");
