@@ -10,7 +10,7 @@
 
 | Hook | Does |
 | --- | --- |
-| `pre-commit` | Runs the script on what this commit holds. Leaves out a merge, a cherry-pick and a revert, whose lines are other people's |
+| `pre-commit` | Runs the script on what this commit holds. Leaves out a merge, a cherry-pick and a revert, whose lines are other people's. The skill's [last step](skills.md#the-skill-before-each-push) checks the lines that a merge wrote itself, before the push |
 | `pre-push` | Lets a push through when every commit that no remote has yet is marked as checked or lies below a marked one. So a new commit needs a new check, and so does a merge of a local branch with unchecked commits. A merge that only brings in commits that a remote has, such as one of `develop`, needs none, unless it holds lines of its own, as after a conflict: `git show --remerge-diff` shows them. The message says to run the skill `pre-commit` |
 
 Git runs a copy of them outside the work tree, so a branch cannot change what runs. In the work tree, a branch from a fork could bring its own `pre-commit` or add a `post-checkout`, and git would run it on the computer that checks the branch out.

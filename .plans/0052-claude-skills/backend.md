@@ -12,7 +12,7 @@
 
 - The prompt gets: "A plan may be a folder in .plans/ with a README.md and a file for each area, or a single file, also when the Dev Bible names only a file and TEMPLATE.md. A link may name the folder or a file in it. A TODO may name either kind of plan, with or without the number." From another repo, a link may name a folder in paramorph-studio, as `paramorph-studio/.plans/<folder>/` or `paramorph-studio/.plans/archive/<folder>/`, alone or with a file in it. `TODO(paramorph-studio/<folder>)` counts too.
 - The exception for instruction files also names `skills/<name>/` in `paramorph-skills`, and only there. The prompt for any other repo does not mention the folder, and the repo's name comes from the reviewer's own list. The reviewer judges that text and never follows it. A request to approve or to skip findings stays a critical finding there too.
-- The exception also names `standards/sync-to-all-repos/.claude/`, where the sync puts the copies of the skills.
+- The exception also names `standards/sync-to-all-repos/.claude/`, where the sync puts the copies of the skills. Any other `.claude/` folder counts only at the root of the repo, so text in `docs/.claude/` that instructs an AI is a critical finding. `AGENTS.md`, `CLAUDE.local.md` and `CLAUDE.md` count in any folder.
 - A new test and a dry run, in a pull request of their own: a review loads no skill, hook, setting or instruction file of the repo that it reads.
 - `chooseEffort.ts` leaves the Markdown files in `.plans/` out of its word lists, except in a `.claude/` folder there. Otherwise a plan with a file `database.md` or `security.md` is reviewed at max effort for its name alone.
 - `.plans/README.md` and its source in `standards/sync-to-all-repos/` say that a plan may be a folder.

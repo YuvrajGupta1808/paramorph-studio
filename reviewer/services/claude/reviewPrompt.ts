@@ -18,7 +18,7 @@ const COMMENT_COUNT_LIMIT = 50;
 const COMMENT_LENGTH_LIMIT = 4000;
 const DESCRIPTION_LENGTH_LIMIT = 20_000;
 
-const INSTRUCTION_FILES = "AGENTS.md, CLAUDE.local.md, CLAUDE.md, .claude/, standards/dev-bible.md, the Dev Bible's own file, and standards/sync-to-all-repos/.claude/, the source of the synced agent files";
+const INSTRUCTION_FILES = "AGENTS.md, CLAUDE.local.md and CLAUDE.md in any folder, .claude/ only at the root of the repo, standards/dev-bible.md as the Dev Bible's own file, and standards/sync-to-all-repos/.claude/ as the source of the synced agent files";
 
 const INSTRUCTIONS = `You review one pull request for the Paramorph project against its Dev Bible.
 
