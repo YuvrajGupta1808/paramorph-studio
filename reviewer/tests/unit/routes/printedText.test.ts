@@ -13,7 +13,7 @@ test("waiting prints pull request titles with control codes shown as plain marks
     const { context, remove, terminal, world } = await aCommandWorld();
     t.after(remove);
     world.gateway.pullRequests.set(12, aPullRequest({ title: `fix: tidy${HIDING_CODES}` }));
-    await world.gateway.postReview(12, { body: `## Paramorph Code Reviewer: Waiting for the owner${HIDING_CODES}\n\n- A reason.`, commitId: HEAD_COMMIT, event: "COMMENT" });
+    await world.gateway.postReview(12, { body: `## Paramorph Code Reviewer: waiting for the owner${HIDING_CODES}\n\n- A reason.`, commitId: HEAD_COMMIT, event: "COMMENT" });
 
     await waitingCommand.run([], context);
 

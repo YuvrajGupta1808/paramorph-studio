@@ -1,9 +1,8 @@
 /**
  * Why an expected failure happened. The category decides how a caller reacts. A held lock is left to
- * its run (waitForFileLock tries again first). Once a review opened its check and read the result
- * of ci / passed, a plan limit and an overload keep polls from starting reviews for a while, and every
- * other failure counts as a failed attempt, which polls repeat until the third one. A failure before
- * that, or in a dry run, is not counted.
+ * its run (waitForFileLock tries again first). Once a review started, a plan limit and an overload
+ * keep polls from starting reviews for a while, and every other failure counts as a failed attempt,
+ * which polls repeat until the third one. A failure before that, or in a dry run, is not counted.
  */
 export type ErrorCategory =
     | "held"

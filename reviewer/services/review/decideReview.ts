@@ -1,4 +1,4 @@
-import type { Finding, FindingSeverity, UnjudgedArea } from "../../models/finding.ts";
+import type { Finding, UnjudgedArea } from "../../models/finding.ts";
 import type { ReviewDecision } from "../../models/reviewDecision.ts";
 import { toInlineCode } from "../../utils/markdownText.ts";
 import { maskSecretsInName } from "../../utils/maskSecrets.ts";
@@ -23,23 +23,6 @@ const EXEMPTION_REASONS: Readonly<Record<ReviewExemption, string>> = {
     "release-of-passed-work": "Every commit came from a pull request that the reviewer approved.",
     "standards-copy": "Every changed file is an exact copy of the standards on paramorph-studio's main.",
 };
-
-function countOf(findings: Finding[], severity: FindingSeverity): number {
-    return findings.filter((finding) => finding.severity === severity).length;
-}
-
-function describeCounts(findings: Finding[]): string {
-    const criticalCount = countOf(findings, "critical");
-    const warningCount = countOf(findings, "warning");
-    const counts: string[] = [];
-    if (criticalCount > 0) {
-        counts.push(`${criticalCount} critical`);
-    }
-    if (warningCount > 0) {
-        counts.push(`${warningCount} ${warningCount === 1 ? "warning" : "warnings"}`);
-    }
-    return counts.join(", ");
-}
 
 function waitingReasons(input: DecisionInput): string[] {
     const reasons: string[] = [];
@@ -67,14 +50,14 @@ function waitingReasons(input: DecisionInput): string[] {
  */
 export function decideReview(input: DecisionInput): ReviewDecision {
     if (input.findings.some((finding) => finding.severity !== "suggestion")) {
-        return { headline: `Changes requested: ${describeCounts(input.findings)}`, reasons: ["Critical findings and warnings request changes."], reviewEvent: "REQUEST_CHANGES" };
+        return { reasons: [], reviewEvent: "REQUEST_CHANGES" };
     }
     if (input.exemption !== null) {
-        return { headline: "Approved", reasons: [EXEMPTION_REASONS[input.exemption]], reviewEvent: "APPROVE" };
+        return { reasons: [EXEMPTION_REASONS[input.exemption]], reviewEvent: "APPROVE" };
     }
     const reasons = waitingReasons(input);
     if (reasons.length > 0) {
-        return { headline: "Waiting for the owner", reasons, reviewEvent: "COMMENT" };
+        return { reasons, reviewEvent: "COMMENT" };
     }
-    return { headline: "Approved", reasons: ["No critical findings and no warnings, and nothing needs the owner."], reviewEvent: "APPROVE" };
+    return { reasons: [], reviewEvent: "APPROVE" };
 }

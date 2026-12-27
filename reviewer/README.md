@@ -40,7 +40,7 @@ The App's own reviews are the record of what is done. GitHub keeps the author, t
 
 ### Failures
 
-- After an error or a timeout nothing is posted, and the next poll tries again. After the third failed attempt at the same head commit, the reviewer posts a review that comments, "The review could not finish". So does the first one when `state.json` cannot be changed, because it cannot be counted. If that review cannot be posted, the next poll tries again without starting Claude, but when the failure could not be counted either, it starts Claude again. Once that review stands, no poll starts Claude for this commit again. A new commit or `review` by hand does. A `review` by hand that fails on a commit that already has a review is not tried again by a poll. Run it again by hand.
+- After an error or a timeout nothing is posted, and the next poll tries again. After the third failed attempt at the same head commit, the reviewer posts a review that comments, "the review could not finish". So does the first one when `state.json` cannot be changed, because it cannot be counted. If that review cannot be posted, the next poll tries again without starting Claude, but when the failure could not be counted either, it starts Claude again. Once that review stands, no poll starts Claude for this commit again. A new commit or `review` by hand does. A `review` by hand that fails on a commit that already has a review is not tried again by a poll. Run it again by hand.
 - An attempt counts only once `ci / passed` was green. A result of CI, a review list or a pull request that cannot be read before that is logged, and every poll tries again.
 - A review is sent to GitHub once. When the answer is lost, the reviewer reads the reviews of that commit and sends it again only when it did not arrive, at most 3 times in all. When those reviews cannot be read, the attempt has failed. The next poll then finds the review if it arrived, and reviews the commit again if it did not.
 - A review that ends in an exception does not stop the others. The poll leaves that pull request out until it gets a new head commit, and `status` names it. At its end the poll exits with a failure, and the next one takes the pull request again. An exception counts as a failed attempt too, so after the third one polls no longer start Claude for that head commit.
@@ -56,6 +56,17 @@ The App's own reviews are the record of what is done. GitHub keeps the author, t
 - Claude's answer is rejected when it does not fit the schema, holds a verdict, names a file that is not in the change, or gives a finding a line without a file.
 
 ### What gets posted
+
+A review has these parts, in this order. A part with nothing to say is left out:
+
+1. The heading: approved, changes requested or waiting for the owner.
+2. The number of critical findings, warnings and suggestions.
+3. "No findings." for an approval without any, or the reasons why the change waits for the owner.
+4. The findings, the worst first.
+5. "Could not be checked:" with a line for each part that was not judged.
+6. "Reviewed locally by Claude."
+
+When an exemption applies, Claude reads nothing, and only the heading and the reason stand there. A review that could not finish has only the heading, that nothing was decided, and how to try again. The commits, the time and the tokens are not in the review: a poll writes them to `poll.log`, and a `review` by hand to the terminal.
 
 Each finding names its severity and category, the problem, the Dev Bible rule when one is broken, and the smallest fix. `services/review/findingText.ts` writes that text. Under each severity, findings on a line that GitHub's diff shows come first. The others follow under "Findings without a line in the diff", and so does every finding when GitHub's file list cannot be read.
 
@@ -116,7 +127,7 @@ Setup writes a launcher to `~/Library/Application Support/claude-reviewer/bin/cl
 | `status` | Shows the App ID, whether the key is in the Keychain (never the key), the LaunchAgent, the installed copy, the log, whether polls are paused, the last round of the poll with how many reviews run and which pull requests it left out after an exception, any wait for Claude, how many reviews have failed attempts and how many head commits have counted overloads. |
 | `waiting` | Lists the open pull requests whose newest commit waits for the owner, and the approved ones that an open comment thread keeps from merging. |
 | `review <repo> <number> [--dry-run]` | Reviews one pull request now, a fork's or a draft included. With `--dry-run` it prints the result and posts nothing. It still counts as a run on that pull request: until it ends, `accept` refuses it and polls leave it out. |
-| `accept <repo> <number>` | In an interactive terminal only: shows the change, asks for the pull request's number, then posts an approving review, "Accepted by the owner", for its head commit. |
+| `accept <repo> <number>` | In an interactive terminal only: shows the change, asks for the pull request's number, then posts an approving review, "accepted by the owner", for its head commit. |
 | `pause`, `resume` | Stops polls from starting reviews, and lets them start again. Running reviews finish. `review` and `accept` still work while paused. |
 | `poll` | Reviews what waits in every repo, until no review runs. The LaunchAgent starts it. |
 
@@ -133,7 +144,7 @@ Setup writes a launcher to `~/Library/Application Support/claude-reviewer/bin/cl
 | `~/Library/Application Support/claude-reviewer/state.json` | Paused or not, the last round of the poll, failed attempts and overloads, any wait for Claude |
 | `~/Library/Application Support/claude-reviewer/state.lock` | The lock of `state.json` |
 | `~/Library/LaunchAgents/com.paramorph.claude-reviewer.plist` | The LaunchAgent |
-| `~/Library/Logs/claude-reviewer/poll.log` | One line per event, with IDs only. A line about an exception also has the message and the place in the code. A line about a review starts with its pull request, for example `paramorph-core#12`. A lock that the disk does not release is logged under the name of its file, for example `state.lock`, and a job folder that stays under its own name |
+| `~/Library/Logs/claude-reviewer/poll.log` | One line per event, with IDs only. A line about an exception also has the message and the place in the code. A line about a review starts with its pull request, for example `paramorph-core#12`. After each reading, one names both commits, the time, the turns and the tokens. A lock that the disk does not release is logged under the name of its file, for example `state.lock`, and a job folder that stays under its own name |
 | Keychain item `claude-reviewer` | The App key |
 
 ### When a lock stays

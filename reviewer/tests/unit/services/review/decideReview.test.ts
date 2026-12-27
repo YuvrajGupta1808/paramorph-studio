@@ -27,25 +27,17 @@ test("a protected file, a large change and an unjudged part each wait for the ow
     assert.deepEqual(events, ["COMMENT", "COMMENT", "COMMENT"]);
 });
 
-test("critical findings and warnings request changes, alone or together, and the title counts them", () => {
-    const [critical, suggestion, warning] = [aFinding({ severity: "critical" }), aFinding({ severity: "suggestion" }), aFinding({ severity: "warning" })];
-    const reviews = [[critical, warning, warning, warning, suggestion], [critical, critical], [warning], [warning, warning]];
+const [critical, suggestion, warning] = [aFinding({ severity: "critical" }), aFinding({ severity: "suggestion" }), aFinding({ severity: "warning" })];
 
-    const decisions = reviews.map((findings) => decideReview(inputWith({ findings })));
+for (const [description, findings, expected] of [
+    ["critical findings and warnings together request changes", [critical, warning, suggestion], { reasons: [], reviewEvent: "REQUEST_CHANGES" }],
+    ["a critical finding alone requests changes", [critical], { reasons: [], reviewEvent: "REQUEST_CHANGES" }],
+    ["a warning alone requests changes", [warning], { reasons: [], reviewEvent: "REQUEST_CHANGES" }],
+    ["a change with only suggestions is approved", [suggestion, suggestion], { reasons: [], reviewEvent: "APPROVE" }],
+] as const) {
+    test(`${description}, and the findings alone explain it`, () => {
+        const decision = decideReview(inputWith({ findings: [...findings] }));
 
-    assert.deepEqual(decisions.map((decision) => decision.headline), [
-        "Changes requested: 1 critical, 3 warnings",
-        "Changes requested: 2 critical",
-        "Changes requested: 1 warning",
-        "Changes requested: 2 warnings",
-    ]);
-    assert.ok(decisions.every((decision) => decision.reviewEvent === "REQUEST_CHANGES"));
-    assert.deepEqual(decisions[0]?.reasons, ["Critical findings and warnings request changes."]);
-});
-
-test("a change with only suggestions is approved", () => {
-    const decision = decideReview(inputWith({ findings: [aFinding({ severity: "suggestion" }), aFinding({ severity: "suggestion" })] }));
-
-    assert.equal(decision.reviewEvent, "APPROVE");
-    assert.deepEqual(decision.reasons, ["No critical findings and no warnings, and nothing needs the owner."]);
-});
+        assert.deepEqual(decision, expected);
+    });
+}

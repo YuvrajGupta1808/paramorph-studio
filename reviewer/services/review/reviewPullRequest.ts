@@ -11,6 +11,7 @@ import { type AssessmentServices, assessChange } from "./assessChange.ts";
 import { clearFailureCounts, endWhenOutOfAttempts, type FailedReview, handleFailure, reportFailure } from "./failedReview.ts";
 import { isSameChange } from "./isSameChange.ts";
 import { type PlacedFindings, placeFindings } from "./placeFindings.ts";
+import { summarizeReading } from "./readingSummary.ts";
 import { isReviewedBranch } from "./reviewedBranches.ts";
 import type { ReviewLedger } from "./reviewLedger.ts";
 import { buildReviewReport, type ReviewReport } from "./reviewReport.ts";
@@ -127,26 +128,20 @@ async function endFailedReview({ isDryRun }: ReviewRequest, services: ReviewServ
 }
 
 async function assessAndPublish(request: ReviewRequest, services: ReviewServices, pullRequest: PullRequest): Promise<AttemptOutcome> {
-    const { baseBranch, headCommitId, number } = pullRequest;
-    const baseCommitId = await services.gateway.readBranchHead(baseBranch);
+    const baseCommitId = await services.gateway.readBranchHead(pullRequest.baseBranch);
     if (!baseCommitId.isOk) {
         return reportFailure(services.logger, baseCommitId.error);
     }
     services.logger.info("review started");
-    const assessment = await assessChange({ baseCommitId: baseCommitId.value, pullRequest }, services);
+    const snapshot = { baseCommitId: baseCommitId.value, pullRequest };
+    const assessment = await assessChange(snapshot, services);
     if (!assessment.isOk) {
         return endFailedReview(request, services, pullRequest, assessment.error);
     }
     const { decision, findings, usage } = assessment.value;
-    const report = buildReviewReport({
-        baseBranch,
-        baseCommitId: baseCommitId.value,
-        decision,
-        headCommitId,
-        notJudged: findings?.notJudged ?? [],
-        placedFindings: await placeOnDiff(services, number, findings?.findings ?? []),
-        usage,
-    });
+    services.logger.info(summarizeReading(snapshot, usage));
+    const placedFindings = await placeOnDiff(services, pullRequest.number, findings?.findings ?? []);
+    const report = buildReviewReport({ decision, findings: findings === null ? null : { ...placedFindings, notJudged: findings.notJudged } });
     const review: DecidedReview = { decision, kind: "decided", report, usage };
     return request.isDryRun ? review : publish(services, pullRequest, review);
 }

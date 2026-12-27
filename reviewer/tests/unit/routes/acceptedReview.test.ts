@@ -72,7 +72,7 @@ for (const [runner, run] of [["a poll", runPoll], ["a review by hand", runReview
 
         await runPoll(world.context);
 
-        assert.equal(await headlineOn(world.gateway, HEAD_COMMIT), "Accepted by the owner");
+        assert.equal(await headlineOn(world.gateway, HEAD_COMMIT), "accepted by the owner");
     });
 
     test(`an accept stands at the next poll after a failed attempt of ${runner}`, async (t) => {
@@ -83,7 +83,7 @@ for (const [runner, run] of [["a poll", runPoll], ["a review by hand", runReview
 
         await runPoll(world.context);
 
-        assert.equal(await headlineOn(world.gateway, HEAD_COMMIT), "Accepted by the owner");
+        assert.equal(await headlineOn(world.gateway, HEAD_COMMIT), "accepted by the owner");
     });
 }
 

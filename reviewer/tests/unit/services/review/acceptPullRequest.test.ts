@@ -77,7 +77,7 @@ test("the review that accept posts says who accepted the commit", async () => {
 
     await accept();
 
-    assert.match(gateway.postedReviews[0]?.review.body ?? "", /^## Paramorph Code Reviewer: Accepted by the owner\n\nThe owner accepted head a{7} by hand/);
+    assert.match(gateway.postedReviews[0]?.review.body ?? "", /^## Paramorph Code Reviewer: accepted by the owner\n\nThe owner accepted head a{7} by hand/);
 });
 
 test("accept fails when its review cannot be posted", async () => {
@@ -91,7 +91,7 @@ test("accept fails when its review cannot be posted", async () => {
 
 for (const [situation, reviews, shown] of [
     ["no review of the commit exists", [], "no review of this commit yet"],
-    ["the newest review waits for the owner", ["Approved", "Waiting for the owner"], "Waiting for the owner"],
+    ["the newest review waits for the owner", ["approved", "waiting for the owner"], "waiting for the owner"],
 ] as const) {
     test(`accept shows what the reviewer says when ${situation}`, async () => {
         const { accept, gateway, terminal } = anAccept();

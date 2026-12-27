@@ -214,12 +214,16 @@ test("a pull request that needs no review leaves no line in the log", async () =
     assert.deepEqual(world.logger.lines, []);
 });
 
-test("the log says when a review started and how it ended", async () => {
+test("the log says when a review started, what it cost and how it ended", async () => {
     const world = worldWith([aPullRequest()]);
 
     await poll(world);
 
-    assert.deepEqual(world.logger.lines, ["info paramorph-core#12: review started", "info paramorph-core#12: decided"]);
+    assert.deepEqual(world.logger.lines, [
+        "info paramorph-core#12: review started",
+        "info paramorph-core#12: looked at head aaaaaaa, target develop at bbbbbbb: Claude took 90 s, 8 turns, 40000 input and 3000 output tokens",
+        "info paramorph-core#12: decided",
+    ]);
 });
 
 for (const pipelineState of ["failed", "pending"] as const) {

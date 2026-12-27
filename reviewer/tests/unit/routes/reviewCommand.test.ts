@@ -101,6 +101,14 @@ test("a dry run posts nothing", async (t) => {
     assert.deepEqual(gateway.postedReviews, []);
 });
 
+test("a dry run prints the whole review", async (t) => {
+    const { review, terminal } = await aWorldToReview(t);
+
+    await review("--dry-run");
+
+    assert.match(terminal.printed[0] ?? "", /\n\n## Paramorph Code Reviewer: approved\n[\s\S]*\nReviewed locally by Claude\.$/);
+});
+
 test("a dry run says that nothing was posted", async (t) => {
     const { review, terminal } = await aWorldToReview(t);
 

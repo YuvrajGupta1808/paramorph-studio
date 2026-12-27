@@ -1,6 +1,5 @@
 import { type ReviewOutcome, reviewPullRequest } from "../services/review/reviewPullRequest.ts";
 import { toPrintableText } from "../utils/printableText.ts";
-import { MILLISECONDS_PER_SECOND } from "../utils/timeUnits.ts";
 import { type Command, EXIT_CODES } from "./commandContext.ts";
 import { parsePullRequestTarget } from "./parsePullRequestTarget.ts";
 import { pullRequestLockerFor } from "./pullRequestLocker.ts";
@@ -13,12 +12,8 @@ function describeOutcome(outcome: ReviewOutcome): string {
             return `ci / passed ${outcome.pipelineState === "failed" ? "failed" : "is not green yet"} on the newest commit. No review was posted.`;
         case "closed":
             return "The pull request is closed or merged. No review was posted.";
-        case "decided": {
-            const usage = outcome.usage === null
-                ? "Claude was not needed."
-                : `Claude took ${Math.round(outcome.usage.durationMilliseconds / MILLISECONDS_PER_SECOND)} s, ${outcome.usage.turnCount} turns, ${outcome.usage.inputTokens} input and ${outcome.usage.outputTokens} output tokens.`;
-            return `${outcome.decision.reviewEvent}\n${usage}\n\n${outcome.report.body}`;
-        }
+        case "decided":
+            return `${outcome.decision.reviewEvent}\n\n${outcome.report.body}`;
         case "failed":
             return `The review failed (${outcome.error.category}): ${outcome.error.message}${outcome.hasGivenUp ? ". The pull request says so." : ". Nothing was posted."}`;
         case "kept-changing":

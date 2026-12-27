@@ -23,7 +23,7 @@ import {
 } from "../../../fakes/builders.ts";
 import { aRecordingLock, aReviewWorld, aStateStore, createLocks, FakeClaude, type FakeReviewWorld, takeAnyLock } from "../../../fakes/fakeServices.ts";
 
-const COULD_NOT_FINISH = /^## Paramorph Code Reviewer: The review could not finish\n\nNothing was decided/;
+const COULD_NOT_FINISH = /^## Paramorph Code Reviewer: the review could not finish\n\nNothing was decided/;
 const OVERLOAD = fail("overloaded", "Claude Code ended with API status 529");
 const PULL_REQUEST_NUMBER = 12;
 
@@ -313,7 +313,7 @@ test("a review that starts again says so in the log, with the repo and the numbe
 
     await review(world);
 
-    assert.equal(world.logger.lines[1], "info paramorph-core#12: changed during the review; starting again");
+    assert.ok(world.logger.lines.includes("info paramorph-core#12: changed during the review; starting again"));
 });
 
 test("a target branch that moves during the review does not start it again", async () => {
@@ -576,8 +576,10 @@ test("every log line about a review names its pull request", async () => {
 
     assert.deepEqual(world.logger.lines, [
         "info paramorph-core#12: review started",
+        "info paramorph-core#12: looked at head aaaaaaa, target develop at bbbbbbb: Claude took 90 s, 8 turns, 40000 input and 3000 output tokens",
         "info paramorph-core#12: changed during the review; starting again",
         "info paramorph-core#12: review started",
+        "info paramorph-core#12: looked at head ddddddd, target develop at bbbbbbb: Claude took 90 s, 8 turns, 40000 input and 3000 output tokens",
         "error paramorph-core#12: review failed: unavailable: GitHub is down",
         "info paramorph-core#12: failed attempts at this commit: 1, limit 3",
     ]);
@@ -646,10 +648,13 @@ test("the third failed attempt posts a review that only comments on the head com
     assert.deepEqual(gateway.postedReviews.map((posted) => [posted.review.commitId, posted.review.event]), [[HEAD_COMMIT, "COMMENT"]]);
 });
 
-test("the review after the third failed attempt says that nothing was decided", async () => {
+test("the review after the third failed attempt says that nothing was decided, without counts and without a last line", async () => {
     const { gateway } = await reviewWithTimeouts(3);
 
-    assert.match(gateway.postedReviews[0]?.review.body ?? "", COULD_NOT_FINISH);
+    assert.equal(
+        gateway.postedReviews[0]?.review.body,
+        "## Paramorph Code Reviewer: the review could not finish\n\nNothing was decided about this commit. The reviewer's log has the error. Run `review` on this pull request to try again, or push a new commit.",
+    );
 });
 
 test("the review that could not finish names no error, because the page is public", async () => {

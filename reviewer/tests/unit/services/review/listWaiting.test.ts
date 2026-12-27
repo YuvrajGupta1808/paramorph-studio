@@ -15,9 +15,9 @@ async function gatewayWithReviews(): Promise<FakeGateway> {
     for (const [index, title] of ["fix: approved", "chore: waiting", "fix: not reviewed", "fix: refused"].entries()) {
         gateway.pullRequests.set(index + 1, aPullRequest({ headCommitId: headOf(index + 1), number: index + 1, title }));
     }
-    await gateway.postReview(1, { body: "## Paramorph Code Reviewer: Approved", commitId: headOf(1), event: "APPROVE" });
-    await gateway.postReview(2, { body: "## Paramorph Code Reviewer: Waiting for the owner\n\n- A reason.", commitId: headOf(2), event: "COMMENT" });
-    await gateway.postReview(4, { body: "## Paramorph Code Reviewer: Changes requested", commitId: headOf(4), event: "REQUEST_CHANGES" });
+    await gateway.postReview(1, { body: "## Paramorph Code Reviewer: approved", commitId: headOf(1), event: "APPROVE" });
+    await gateway.postReview(2, { body: "## Paramorph Code Reviewer: waiting for the owner\n\n- A reason.", commitId: headOf(2), event: "COMMENT" });
+    await gateway.postReview(4, { body: "## Paramorph Code Reviewer: changes requested", commitId: headOf(4), event: "REQUEST_CHANGES" });
     return gateway;
 }
 
@@ -27,7 +27,7 @@ test("waiting lists the pull requests that wait for the owner, with the headline
     const list = await listWaiting([gateway.repository], () => gateway);
 
     assert.equal(list.waiting.length, 1);
-    assert.match(list.waiting[0] ?? "", /#2 chore: waiting\n {2}Waiting for the owner: /);
+    assert.match(list.waiting[0] ?? "", /#2 chore: waiting\n {2}waiting for the owner: /);
 });
 
 test("waiting lists an approved pull request that an open comment thread holds", async () => {

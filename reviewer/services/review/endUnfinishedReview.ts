@@ -5,7 +5,8 @@ import { formatReviewHeading, readReviewHeadline } from "./reviewHeading.ts";
 
 // The error stays in the log, because it can name things that do not belong on a public page.
 const EXPLANATION = "Nothing was decided about this commit. The reviewer's log has the error. Run `review` on this pull request to try again, or push a new commit.";
-const HEADLINE = "The review could not finish";
+// Written the way readReviewHeadline returns it, or every poll would post this review again.
+const HEADLINE = "the review could not finish";
 
 /**
  * Says on the pull request that the review of its head commit could not finish. A commit whose

@@ -385,7 +385,7 @@ gh_log_count() {
 test_configure_github() {
     assert_equals "the settings are applied" "${EXIT_PASS}" "$(fake_gh_exit_code "{}" "${CONFIGURE_GITHUB}" .)"
     assert_equals "the settings leave auto-merge alone" "0" "$(gh_log_count 'allow_auto_merge')"
-    assert_equals "the settings script stops for a repo that is not linked" "${EXIT_FAIL}" "$(fake_gh_exit_code "{}" "${CONFIGURE_GITHUB}" --claude-reviewer)"
+    assert_equals "the settings script stops for a repo that is not linked" "${EXIT_FAIL}" "$(fake_gh_exit_code "{}" "${CONFIGURE_GITHUB}" unlinked-repo)"
 }
 
 readonly HEAD_COMMIT="aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
