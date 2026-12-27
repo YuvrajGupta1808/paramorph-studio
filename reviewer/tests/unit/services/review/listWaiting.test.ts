@@ -88,7 +88,7 @@ test("an approval of an older commit does not count for the newest one", async (
 
     const list = await listWaiting([gateway.repository], () => gateway);
 
-    assert.deepEqual(list.heldByThreads, []);
+    assert.deepEqual([list.errors, list.heldByThreads], [[], []]);
 });
 
 test("an approved pull request with every thread resolved is not listed", async () => {
@@ -97,7 +97,7 @@ test("an approved pull request with every thread resolved is not listed", async 
 
     const list = await listWaiting([gateway.repository], () => gateway);
 
-    assert.deepEqual(list.heldByThreads, []);
+    assert.deepEqual([list.errors, list.heldByThreads], [[], []]);
 });
 
 test("threads GitHub cannot give are reported for each pull request, not hidden", async () => {

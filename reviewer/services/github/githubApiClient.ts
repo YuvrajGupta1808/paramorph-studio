@@ -122,7 +122,7 @@ export class GitHubApiClient {
             if (!Array.isArray(body)) {
                 return fail("invalid-output", `${describe(request)} did not return a list`);
             }
-            const nextPage = this.#nextPath(linkHeader);
+            const nextPage = this.#nextPath(request, linkHeader);
             return nextPage.isOk ? succeed({ elements: body, nextPage: nextPage.value }) : nextPage;
         }, describe(request));
     }
@@ -136,14 +136,14 @@ export class GitHubApiClient {
     }
 
     // Null only when there is no next page. The token goes with every request, so it never follows a link to another host.
-    #nextPath(linkHeader: string | null): Result<string | null> {
+    #nextPath(request: ApiRequest, linkHeader: string | null): Result<string | null> {
         const next = linkHeader?.match(NEXT_LINK_PATTERN)?.[1];
         if (next === undefined) {
             return succeed(null);
         }
         const { baseUrl } = this.#options;
         // With the slash, because a longer host name can start with the same letters.
-        return next.startsWith(`${baseUrl}/`) ? succeed(next.slice(baseUrl.length)) : fail("invalid-output", "GitHub's link to the next page points to another host");
+        return next.startsWith(`${baseUrl}/`) ? succeed(next.slice(baseUrl.length)) : fail("invalid-output", `${describe(request)} gave a link to a next page on another host`);
     }
 
     async #attempt(request: ApiRequest): Promise<AttemptOutcome> {

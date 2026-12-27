@@ -32,7 +32,7 @@ function readComments(sendQuery: QuerySender, { firstComments, id }: ListedThrea
         }
         const answer = await sendQuery(MORE_COMMENTS_QUERY, { cursor, threadId: id });
         return answer.isOk ? parseThreadCommentPage(answer.value) : answer;
-    }, "a review thread");
+    }, "the list of comments in a review thread");
 }
 
 /**

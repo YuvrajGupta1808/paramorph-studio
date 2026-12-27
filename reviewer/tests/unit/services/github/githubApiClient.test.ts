@@ -108,7 +108,7 @@ for (const host of ["elsewhere.invalid", "api.github.invalid.elsewhere.invalid"]
 
         const elements = await client.requestAllPages({ authorization: "Bearer x", method: "GET", path: "/repos/a/b/pulls" });
 
-        assert.deepEqual([elements, calls.length], [fail("invalid-output", "GitHub's link to the next page points to another host"), 1]);
+        assert.deepEqual([elements, calls.length], [fail("invalid-output", "GET /repos/a/b/pulls gave a link to a next page on another host"), 1]);
     });
 }
 

@@ -57,11 +57,22 @@ test("comment 101 of a thread is read, and lands in its own thread", async () =>
     assert.deepEqual(threads.isOk && threads.value.map(({ comments }) => [comments.length, comments.at(-1)?.body]), [[1, "comment 1"], [101, "comment 101"], [100, "comment 100"]]);
 });
 
-const FAILURES: Record<string, Result<unknown>> = {
-    "a lost answer": fail("unavailable", "GitHub is down"),
-    "a GraphQL error": succeed({ data: null, errors: [{ message: "Resource not accessible" }] }),
-};
-for (const [name, answer] of Object.entries(FAILURES)) {
+for (const [listName, threads] of [
+    ["the list of comments in a review thread", [{ commentCount: 3001, isResolved: false }]],
+    ["the list of review threads", resolvedThreads(3001)],
+] as const) {
+    test(`${listName} with element 3001 is a failure that names it, not a shorter list`, async () => {
+        const read = await readReviewThreads(gitHubWith([...threads]), aRepository(), 12);
+
+        assert.deepEqual(read, fail("invalid-output", `${listName} has more than 30 pages`));
+    });
+}
+
+const FAILURES = [
+    { answer: fail("unavailable", "GitHub is down"), category: "unavailable", name: "a lost answer" },
+    { answer: succeed({ data: null, errors: [{ message: "Resource not accessible" }] }), category: "rejected", name: "a GraphQL error" },
+] as const;
+for (const { answer, category, name } of FAILURES) {
     // 101 threads, the first with 101 comments: request 1 and 2 read the threads, request 3 the comments.
     for (const [page, requestNumber] of [["first page of threads", 1], ["second page of threads", 2], ["second page of comments", 3]] as const) {
         test(`${name} for the ${page} is a failure, not a shorter list`, async () => {
@@ -69,7 +80,7 @@ for (const [name, answer] of Object.entries(FAILURES)) {
 
             const threads = await readReviewThreads(sendQuery, aRepository(), 12);
 
-            assert.equal(threads.isOk, false);
+            assert.equal(threads.isOk ? null : threads.error.category, category);
         });
     }
 }
