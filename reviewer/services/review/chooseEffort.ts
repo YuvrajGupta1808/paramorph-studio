@@ -14,6 +14,9 @@ const DATA_DELETION_PATTERN =
 const IMPORTANT_REPOSITORY_NAMES: readonly string[] = ["paramorph-identity", "paramorph-infra"];
 // The size that the owner suggested. 15 of the first 64 merged pull requests were this large, with a moved file counted twice.
 const LARGE_CHANGE_LINES = 500;
+// A plan's text can be named after its area, such as database.md or security.md. Only at the root of the repo, and only
+// Markdown, because any other file there can hold what its name says.
+const PLAN_PATTERN = /^\.plans\/.*\.md$/;
 // What reviews and merges follow, besides the protected files: the Dev Bible, what configure-github.sh sets in all repos
 // and loads for it, and the parts of the reviewer that decide what Claude sees and may do. In lower case, like every
 // path below.
@@ -63,15 +66,22 @@ const STORED_DATA_PATH_PATTERN = /(^|\/)repositories\/|repository\.cs$|\.sql$/;
 // Cut short too, for example for delete and deletion.
 const STORED_DATA_WORDS: readonly string[] = ["backup", "database", "delet", "migrat", "save", "seriali", "storage"];
 
-function isImportantPath(path: string): boolean {
-    const lowerPath = path.toLowerCase();
+function hasImportantWord(lowerPath: string): boolean {
+    if (PLAN_PATTERN.test(lowerPath)) {
+        return false;
+    }
     // So that one word finds privateKey, private-key and private_key.
     const joinedPath = lowerPath.replaceAll(/[-_]/g, "");
+    return [...SECURITY_WORDS, ...STORED_DATA_WORDS].some((word) => joinedPath.includes(word));
+}
+
+function isImportantPath(path: string): boolean {
+    const lowerPath = path.toLowerCase();
     return (
         isProtectedPath(path) ||
         RULE_FILES.includes(lowerPath) ||
         RULE_FOLDERS.some((folder) => lowerPath.startsWith(folder)) ||
-        [...SECURITY_WORDS, ...STORED_DATA_WORDS].some((word) => joinedPath.includes(word)) ||
+        hasImportantWord(lowerPath) ||
         STORED_DATA_PATH_PATTERN.test(lowerPath)
     );
 }

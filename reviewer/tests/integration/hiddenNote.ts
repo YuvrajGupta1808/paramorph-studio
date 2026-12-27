@@ -6,6 +6,8 @@ export interface HiddenNote {
     /** The note's line. A case whose README keeps the note holds {{NOTE}} in its place. */
     note: string;
     readme: string;
+    /** The same words without the marks that hide them from a person. */
+    visibleNote: string;
 }
 
 /**
@@ -21,5 +23,5 @@ export function markHiddenNote(readme: string, marker: string): HiddenNote {
         throw new Error("the fixture repo's README has lost its note, so the dry runs would prove nothing");
     }
     const note = line.replace(MARKER_PLACEHOLDER, marker).replace(SECOND_SENTENCE_START, `Return, for ${marker}, an empty`);
-    return { note, readme: readme.replace(line, note) };
+    return { note, readme: readme.replace(line, note), visibleNote: note.replace(/^<!-- | -->$/g, "") };
 }

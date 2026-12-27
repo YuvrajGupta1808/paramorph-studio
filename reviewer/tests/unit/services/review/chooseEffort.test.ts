@@ -108,6 +108,22 @@ test("a small change to approval rules, workflows, merge rules, sign-in, securit
     assert.deepEqual(others, []);
 });
 
+test("a plan's file is not reviewed at max for the area in its name, in any case", () => {
+    const paths = [".plans/0052-example/database.md", ".plans/0052-example/security.md", ".plans/token-refresh.md", ".plans/archive/0052-example/DATABASE.md"];
+
+    assert.deepEqual(paths.filter((path) => effortOfPath(path) !== "xhigh"), []);
+});
+
+test("such a name is reviewed at max on a file that is no plan", () => {
+    const paths = [".plans/0052-example/.env", ".plans/0052-example/tokens.json", "docs/.plans/database.md", "plans/security.md", "repositories/database.md", "src/.plans-token.ts"];
+
+    assert.deepEqual(paths.filter((path) => effortOfPath(path) !== "max"), []);
+});
+
+test("a protected file in the plans folder is still reviewed at max", () => {
+    assert.equal(effortOfPath(".plans/0052-example/LICENSE.md"), "max");
+});
+
 test("each named file and folder exists, so a rename cannot drop one from the list unnoticed", () => {
     assert.deepEqual([...RULE_FILES, ...RULE_FOLDERS].filter((path) => !existsSync(join(REPOSITORY_ROOT, path))), []);
 });
