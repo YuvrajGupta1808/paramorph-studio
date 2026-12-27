@@ -11,6 +11,8 @@ import { readJsonFile, writeJsonFile } from "./jsonFile.ts";
 // A dropped count only starts again at zero.
 const ATTEMPT_ENTRY_LIMIT = 500;
 
+const DAMAGED_MESSAGE = "the reviewer's state file is damaged; delete it to start fresh";
+
 const INITIAL_STATE: ReviewerState = {
     attempts: {},
     lastPollFinishedAt: null,
@@ -38,7 +40,7 @@ function readState(value: unknown): Result<ReviewerState> {
         isNullableString(state.lastPollFinishedAt) &&
         isNullableString(state.lastPollSummary) &&
         isNullableString(state.limitedUntil);
-    return isValid ? succeed(state as ReviewerState) : fail("invalid-input", "the reviewer's state file is damaged; delete it to start fresh");
+    return isValid ? succeed(state as ReviewerState) : fail("invalid-input", DAMAGED_MESSAGE);
 }
 
 function trimAttempts(attempts: Record<string, number>): Record<string, number> {
@@ -67,7 +69,7 @@ export class StateStore implements ReviewLedger {
     load(): Promise<Result<ReviewerState>> {
         return failOnDiskError(async () => {
             const value = await readJsonFile(this.#stateFile);
-            return value.isOk ? readState(value.value) : value;
+            return value.isOk ? readState(value.value) : fail("invalid-input", DAMAGED_MESSAGE);
         }, STATE_FILE_SUBJECT);
     }
 

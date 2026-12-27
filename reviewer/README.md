@@ -128,7 +128,7 @@ Run every step from the repo's `reviewer/` folder with Node 24. Setup is the onl
    ```
 
 2. Create the App, generate a private key on its page, and install it on the repos that step 1 printed. Keep the name Paramorph Code Reviewer: `merge-approved.sh` counts only reviews by the login that GitHub derives from it. An App with another name needs a change to `REVIEWER_LOGIN` in that script.
-3. Run setup with the App's ID. It asks for the `.pem` file, stores the key in the Keychain, lists which repos the App can reach, copies the program to Application Support, loads the LaunchAgent, and offers Claude Code deny rules for `reviewer accept` and for reading the key.
+3. Run setup with the App's ID. It asks for the `.pem` file, stores the key in the Keychain, lists which repos the App can reach, copies the program out of the repo, loads the LaunchAgent, installs the command `claude-reviewer`, and offers Claude Code deny rules for `claude-reviewer accept` and for reading the key. The rules hold in every project on this Mac, and they also stop a harmless command that names `claude-reviewer` or `main.ts` and has `accept` later on.
 
    ```bash
    PARAMORPH_REVIEWER_APP_ID=<App ID> /opt/homebrew/opt/node@24/bin/node main.ts setup
@@ -142,17 +142,17 @@ Run every step from the repo's `reviewer/` folder with Node 24. Setup is the onl
 
 1. Run `pause`. Running reviews finish, and no new one starts.
 2. Run `status` until `Last poll` shows a time (in UTC) after your `pause` and ends with "reviews running: 0". This can take as long as the longest running review. A `review` that you started by hand is not counted there, nor in the limit of 12.
-3. Run step 3 above from an up-to-date `develop`.
+3. Run step 3 above from an up-to-date `develop`. Answer yes to the question about deny rules, because a new version can bring new ones. Setup adds only those that are missing.
 4. Run `resume`.
 
 ## Commands
 
-Setup writes a launcher to `~/Library/Application Support/claude-reviewer/bin/claude-reviewer`, which runs the installed copy.
+Setup installs the command `claude-reviewer`, which runs the installed copy from any folder, for example `claude-reviewer status`. When the terminal cannot find it, setup says what to change.
 
 | Command | What it does |
 | --- | --- |
-| `setup` | Creates or updates the settings, key, installed copy and LaunchAgent. Run it from the repo. |
-| `status` | Shows the App ID, whether the key is in the Keychain, or why that is unknown (never the key), the LaunchAgent, the installed copy, the log, whether polls are paused, the last round of the poll with how many reviews run and which pull requests it left out after an exception, any wait for Claude, how many reviews have failed attempts and how many head commits have counted overloads. |
+| `setup` | Creates or updates the settings, key, installed copy, LaunchAgent and the command `claude-reviewer`. Run it from the repo. |
+| `status` | Shows the App ID, whether the key is in the Keychain, or why that is unknown (never the key), whether the LaunchAgent is loaded, whether polls are paused, the last round of the poll with how many reviews run and which pull requests it left out after an exception, any wait for Claude, how many reviews have failed attempts and how many head commits have counted overloads. |
 | `waiting` | Lists the open pull requests whose newest commit waits for the owner, with the number of open comment threads if there are any, and the approved ones that such a thread keeps from merging. |
 | `review <repo> <number> [--dry-run]` | Reviews one pull request now, a fork's or a draft included. With `--dry-run` it prints the result and posts nothing. It still counts as a run on that pull request: until it ends, `accept` refuses it and polls leave it out. |
 | `accept <repo> <number>` | In an interactive terminal only: shows the change, asks for the pull request's number, then posts an approving review, "accepted by the owner", for its head commit. |
@@ -167,6 +167,8 @@ A command refuses an argument that it does not know, such as a mistyped `--dry-r
 
 | Path | Holds |
 | --- | --- |
+| `~/.local/bin/claude-reviewer` | The command, a link to the launcher in the next row |
+| `~/Library/Application Support/claude-reviewer/bin/claude-reviewer` | The launcher, which starts the installed copy |
 | `~/Library/Application Support/claude-reviewer/app/` | The installed copy the LaunchAgent runs |
 | `~/Library/Application Support/claude-reviewer/locks/` | One lock for each pull request at work, and those that stopped runs left behind |
 | `~/Library/Application Support/claude-reviewer/run.lock` | The lock of the poll |

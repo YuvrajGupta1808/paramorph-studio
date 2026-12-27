@@ -5,6 +5,10 @@ import { aRepository } from "../../fakes/builders.ts";
 
 const APPLICATION_DIRECTORY = "/home/ada/Library/Application Support/claude-reviewer";
 
+test("the short command lives outside the reviewer's own folder", () => {
+    assert.equal(reviewerPathsFor("/home/ada").commandFile, "/home/ada/.local/bin/claude-reviewer");
+});
+
 test("every lock lives where the README tells the owner to look", () => {
     const paths = reviewerPathsFor("/home/ada");
 

@@ -9,7 +9,7 @@ const OWNER_ONLY_MODE = 0o600;
 /**
  * Reads a JSON file.
  * @param path The file.
- * @returns The parsed value, null when the file does not exist, or a failure when it is not JSON.
+ * @returns The parsed value, null when the file does not exist, or a failure when it is not JSON. The failure does not name the file, because its path would show the owner's home folder: the caller names it.
  */
 export async function readJsonFile(path: string): Promise<Result<unknown>> {
     let text: string;
@@ -24,7 +24,7 @@ export async function readJsonFile(path: string): Promise<Result<unknown>> {
     try {
         return succeed(JSON.parse(text));
     } catch {
-        return fail("invalid-input", `${path} is not valid JSON`);
+        return fail("invalid-input", "the file is not valid JSON");
     }
 }
 

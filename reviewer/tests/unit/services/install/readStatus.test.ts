@@ -36,6 +36,12 @@ test("status counts reviews with failed attempts apart from head commits with ov
     assert.deepEqual(lines.slice(-2), ["Reviews with failed attempts: 1", "Head commits with overloads: 2"]);
 });
 
+test("status shows no folder of the owner", async () => {
+    const lines = await readStatusLines({});
+
+    assert.doesNotMatch(lines.join("\n"), /ada|Library/);
+});
+
 for (const [situation, processOutcome, shown] of [
     ["is there", {}, "yes"],
     ["is not there", MISSING_ITEM, "no"],
