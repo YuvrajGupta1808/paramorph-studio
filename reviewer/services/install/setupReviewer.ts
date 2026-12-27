@@ -3,7 +3,7 @@ import { dirname, join } from "node:path";
 import type { RepositoryIdentity } from "../../models/repositoryIdentity.ts";
 import type { ReviewerSettings } from "../../models/reviewerSettings.ts";
 import type { ReviewGateway } from "../../models/reviewGateway.ts";
-import { fail, type Result, succeed } from "../../utils/result.ts";
+import { type ErrorCategory, fail, type Result, succeed } from "../../utils/result.ts";
 import type { ReviewerPaths } from "../../utils/reviewerPaths.ts";
 import type { Terminal } from "../../utils/terminal.ts";
 import { readJsonFile, writeJsonFile } from "../state/jsonFile.ts";
@@ -32,6 +32,8 @@ export interface SetupServices {
 }
 
 const MINIMUM_NODE_MAJOR = 24;
+// What readKey reports for a key that is not there and for an entry that is not a private key.
+const REPLACED_KEY_CATEGORIES: readonly ErrorCategory[] = ["invalid-input", "not-found"];
 const SYSTEM_PATH = "/usr/bin:/bin:/usr/sbin:/sbin";
 const YES_PATTERN = /^y(es)?$/i;
 
@@ -63,11 +65,7 @@ async function resolveAppId(services: SetupServices): Promise<Result<string>> {
     return fail("not-found", "no App ID yet");
 }
 
-async function storeKeyIfMissing(services: SetupServices): Promise<Result<void>> {
-    if (await services.keyStore.hasKey()) {
-        services.terminal.print("The App key is already in the Keychain.");
-        return succeed(undefined);
-    }
+async function askForKey(services: SetupServices): Promise<Result<string>> {
     const keyFile = await services.terminal.ask("Path of the App's private key (.pem) file: ");
     let privateKey: string;
     try {
@@ -75,10 +73,24 @@ async function storeKeyIfMissing(services: SetupServices): Promise<Result<void>>
     } catch {
         return fail("invalid-input", "that file could not be read");
     }
-    if (!isPrivateKey(privateKey)) {
-        return fail("invalid-input", "that file is not a private key");
+    return isPrivateKey(privateKey) ? succeed(privateKey) : fail("invalid-input", "that file is not a private key");
+}
+
+async function storeKeyUnlessUsable(services: SetupServices): Promise<Result<void>> {
+    const storedKey = await services.keyStore.readKey();
+    if (storedKey.isOk) {
+        services.terminal.print("The App key is already in the Keychain.");
+        return succeed(undefined);
     }
-    const stored = await services.keyStore.storeKey(privateKey);
+    // Any other failure says nothing about the key, which may be there and be good.
+    if (!REPLACED_KEY_CATEGORIES.includes(storedKey.error.category)) {
+        return storedKey;
+    }
+    const newKey = await askForKey(services);
+    if (!newKey.isOk) {
+        return newKey;
+    }
+    const stored = await services.keyStore.storeKey(newKey.value);
     if (stored.isOk) {
         services.terminal.print("The key is in the Keychain. Delete the .pem file now: the reviewer never reads it again.");
     }
@@ -150,7 +162,7 @@ export async function setupReviewer(services: SetupServices): Promise<Result<voi
     if (!appId.isOk) {
         return appId;
     }
-    const key = await storeKeyIfMissing(services);
+    const key = await storeKeyUnlessUsable(services);
     const settings = key.isOk ? await findTools(services, appId.value) : key;
     if (!settings.isOk) {
         return settings;

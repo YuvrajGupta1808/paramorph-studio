@@ -45,6 +45,7 @@ export interface CommandContext {
 /** One command: it reads its arguments, calls one service and prints the result. */
 export interface Command {
     run: (commandArguments: readonly string[], context: CommandContext) => Promise<number>;
+    /** How the command is typed. Only its name means that it takes no arguments, and then every argument is refused. */
     usage: string;
 }
 
