@@ -25,14 +25,14 @@ test("a severity without findings gets no heading", () => {
     assert.deepEqual(report.body.match(/^### .*$/gm), ["### Warnings"]);
 });
 
-test("a finding stands under its file and line, or under its file alone, or with no place", () => {
+test("a finding stands under its file and line, under its file alone, or under words for the whole change", () => {
     const findings = [aFinding({ title: "First" }), aFinding({ line: null, title: "Second" }), aFinding({ file: null, line: null, title: "Third" })];
 
     const report = reportFor([], { findings, notJudged: [] });
 
     const warnings = report.body.slice(report.body.indexOf("### Warnings"), report.body.indexOf("<sub>")).trim();
     const texts = findings.map(writeFinding);
-    assert.equal(warnings, `### Warnings\n\n${toInlineCode("src/volume.ts:3")}\n\n${texts[0]}\n\n${toInlineCode("src/volume.ts")}\n\n${texts[1]}\n\n${texts[2]}`);
+    assert.equal(warnings, `### Warnings\n\n${toInlineCode("src/volume.ts:3")}\n\n${texts[0]}\n\n${toInlineCode("src/volume.ts")}\n\n${texts[1]}\n\nThe change\n\n${texts[2]}`);
 });
 
 test("the report masks a private key quoted in an issue", () => {
@@ -103,7 +103,7 @@ test("finding names, texts and reasons cannot open HTML in the report", () => {
     assert.ok(report.body.includes(toInlineCode("docs/b`c.md")));
 });
 
-test("a reason in the report draws no Markdown", () => {
+test("a link from brackets and emphasis in a reason come out as plain text", () => {
     const report = reportFor([], { findings: [], notJudged: [{ file: "docs/logo.png", reason: "[x](y) *z*" }] });
 
     assert.ok(report.body.includes(`- ${toInlineCode("docs/logo.png")}: \\[x\\](y) \\*z\\*`));

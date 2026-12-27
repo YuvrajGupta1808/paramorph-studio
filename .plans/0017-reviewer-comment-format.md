@@ -122,7 +122,7 @@ One function, `services/review/findingText.ts`, writes a finding for both places
 1. `maskSecrets` on the title, issue, rule and fix; `maskSecretsInName` on file names. Masking runs first, before any escape can split a secret in two.
 2. Line breaks and spaces become one space, and control characters become "?". A value can therefore start no heading, list, block quote or code block.
 3. Backticks become single quotes, as today. This also stops a `suggestion` block, which GitHub offers as a one-click commit.
-4. `&`, `<` and `>` become entities. The Markdown characters `\ [ ] ! * _ ~ |` get a backslash, so no link or image is drawn.
+4. `&`, `<` and `>` become entities. The Markdown characters `\ [ ] ! * _ ~ |` get a backslash, so no link from brackets and no image is drawn.
 5. A zero-width space makes the rest inert. It goes after `@` before a letter or digit, after `#` before a digit, after the colon of `://`, after `www`, after `GH-`, before each `$`, and before `issues/`, `pull/` and `discussions/` when a digit follows. The plan check rendered each of these through GitHub's Markdown API: without it, they become a mention, a link or a formula.
 6. Each entry under "Could not be checked" starts with fixed words, the file name or "The change:", so its text cannot start a heading, a list or a ticked box.
 

@@ -16,7 +16,7 @@ test("a line break in a name is shown as a plain mark", () => {
     assert.equal(toInlineCode("a\n<!--"), "<code>a\\?&lt;\\!\\-\\-</code>");
 });
 
-test("prose keeps its plain punctuation and loses its HTML and Markdown marks", () => {
+test("prose keeps its plain punctuation and has its HTML and inline Markdown marks escaped", () => {
     assert.equal(escapeMarkdown("Is a_b (1.5 - 2) < c? *Yes*, it's: [x]!"), "Is a\\_b (1.5 - 2) &lt; c? \\*Yes\\*, it's: \\[x\\]\\!");
 });
 
