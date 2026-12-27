@@ -174,8 +174,8 @@ async function attemptReview(request: ReviewRequest, services: ReviewServices, p
 }
 
 // The lock stays held between two starts, so no other run can review or accept in between.
-async function reviewLocked(request: ReviewRequest, services: ReviewServices, pullRequestAtStart: PullRequest): Promise<ReviewOutcome> {
-    let pullRequest = pullRequestAtStart;
+async function reviewLocked(request: ReviewRequest, services: ReviewServices, listed: PullRequest): Promise<ReviewOutcome> {
+    let pullRequest = listed;
     for (let attempt = 0; attempt < RESTART_LIMIT; attempt += 1) {
         const outcome = await attemptReview(request, services, pullRequest);
         if (outcome.kind !== "restart") {
