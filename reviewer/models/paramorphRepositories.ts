@@ -26,6 +26,7 @@ export const PARAMORPH_REPOSITORIES: readonly RepositoryIdentity[] = [
     { isFork: false, isParent: false, name: "paramorph-identity", owner: OWNER },
     { isFork: false, isParent: false, name: "paramorph-infra", owner: OWNER },
     { isFork: false, isParent: false, name: "paramorph-server", owner: OWNER },
+    { isFork: false, isParent: false, name: "paramorph-skills", owner: OWNER },
     STANDARDS_REPOSITORY,
 ];
 
