@@ -5,6 +5,7 @@ import { fail, type Result, succeed } from "../../utils/result.ts";
 import { readJsonFile, writeJsonFile } from "./jsonFile.ts";
 
 const APP_ID_PATTERN = /^[0-9]{1,12}$/;
+const DAMAGED_MESSAGE = "the reviewer's settings file is damaged. Run setup again.";
 const PATH_KEYS = ["claudePath", "gitPath", "nodePath"] as const;
 
 /**
@@ -22,7 +23,7 @@ function readSettings(value: unknown): Result<ReviewerSettings> {
         return fail("not-found", "the reviewer is not set up yet. Run setup.");
     }
     const hasPaths = PATH_KEYS.every((key) => typeof settings[key] === "string" && isAbsolute(settings[key]));
-    return isAppId(settings.appId) && hasPaths ? succeed(settings as ReviewerSettings) : fail("invalid-input", "the reviewer's settings file is damaged. Run setup again.");
+    return isAppId(settings.appId) && hasPaths ? succeed(settings as ReviewerSettings) : fail("invalid-input", DAMAGED_MESSAGE);
 }
 
 /**
@@ -33,7 +34,7 @@ function readSettings(value: unknown): Result<ReviewerSettings> {
 export function loadSettings(settingsFile: string): Promise<Result<ReviewerSettings>> {
     return failOnDiskError(async () => {
         const value = await readJsonFile(settingsFile);
-        return value.isOk ? readSettings(value.value) : value;
+        return value.isOk ? readSettings(value.value) : fail("invalid-input", DAMAGED_MESSAGE);
     }, "the reviewer's settings file");
 }
 

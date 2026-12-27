@@ -34,6 +34,17 @@ for (const [situation, changes] of [
     });
 }
 
+test("a settings file that is not JSON says to run setup again", async (t) => {
+    const directory = await mkdtemp(join(tmpdir(), "reviewer-settings-test-"));
+    t.after(() => rm(directory, { force: true, recursive: true }));
+    const settingsFile = join(directory, "settings.json");
+    await writeFile(settingsFile, "{");
+
+    const settings = await loadSettings(settingsFile);
+
+    assert.equal(!settings.isOk && settings.error.message, "the reviewer's settings file is damaged. Run setup again.");
+});
+
 test("a missing settings file says to run setup", async () => {
     const settings = await loadSettings("/nonexistent/settings.json");
 

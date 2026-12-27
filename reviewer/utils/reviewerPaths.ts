@@ -2,7 +2,7 @@ import { join } from "node:path";
 import type { RepositoryIdentity } from "../models/repositoryIdentity.ts";
 
 const APPLICATION_FOLDER = "claude-reviewer";
-/** What the owner types to run the reviewer. The Claude Code deny rules in claudeDenyRules.ts name it too. */
+/** What the owner types to run the reviewer. The Claude Code deny rules are built from it. */
 export const COMMAND_NAME = "claude-reviewer";
 const LAUNCH_AGENT_LABEL = "com.paramorph.claude-reviewer";
 

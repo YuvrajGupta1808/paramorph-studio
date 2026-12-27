@@ -88,6 +88,16 @@ test("a damaged state file is reported and never overwritten", async () => {
     });
 });
 
+test("a state file that is not JSON says what to do", async () => {
+    await withStore(async (store, stateFile) => {
+        await writeFile(stateFile, "{");
+
+        const state = await store.load();
+
+        assert.equal(!state.isOk && state.error.message, "the reviewer's state file is damaged; delete it to start fresh");
+    });
+});
+
 test("twenty changes at once, from two runs, are all kept", async () => {
     await withStore(async (store, stateFile, lockFile) => {
         const otherRun = aStateStore(stateFile, lockFile);
