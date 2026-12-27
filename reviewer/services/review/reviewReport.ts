@@ -1,10 +1,11 @@
 import type { ClaudeUsage } from "../../models/claudeUsage.ts";
-import type { Finding, FindingSeverity, ReviewFindings } from "../../models/finding.ts";
+import type { Finding, FindingSeverity, ReviewFindings, UnjudgedArea } from "../../models/finding.ts";
 import type { ReviewDecision } from "../../models/reviewDecision.ts";
 import type { CheckOutput } from "../../models/reviewerCheck.ts";
 import { escapeHtml, toInlineCode } from "../../utils/markdownText.ts";
 import { maskSecrets, maskSecretsInName } from "../../utils/maskSecrets.ts";
 import { MILLISECONDS_PER_SECOND } from "../../utils/timeUnits.ts";
+import { quoteProse, writeFinding } from "./findingText.ts";
 import { formatReviewHeading } from "./reviewHeading.ts";
 
 /** The text posted for one decision: the review body and the check's output carry the same report. */
@@ -34,18 +35,26 @@ const SHORT_COMMIT_LENGTH = 7;
 // GitHub caps a check summary and a review body at 65,535 characters. The margin leaves room for the cut note.
 const TEXT_LIMIT = 65_000;
 
-// Claude quotes the pull request, so its prose is masked on its own, kept to one line, and has its HTML escaped.
-function quoteInline(text: string): string {
-    return escapeHtml(maskSecrets(text).replace(/\s+/g, " ").replace(/`/g, "'").trim());
-}
-
 // Each name is masked on its own, so a key header in one cannot mask the rest of the report.
 function showName(text: string): string {
     return toInlineCode(maskSecretsInName(text));
 }
 
+// Text without a file says so, or it would seem to belong to the file named above it.
+function showPlace(file: string | null, line: number | null): string {
+    if (file === null) {
+        return "The change";
+    }
+    return showName(line === null ? file : `${file}:${line}`);
+}
+
 function describeFinding(finding: Finding): string {
-    return `- ${showName(`${finding.file}:${finding.line}`)}: ${quoteInline(finding.rule)}\n  > ${quoteInline(finding.evidence)}`;
+    return `${showPlace(finding.file, finding.line)}\n\n${writeFinding(finding)}`;
+}
+
+// The line starts with words of its own, so that a reason cannot open a heading or a list.
+function describeUnjudged(area: UnjudgedArea): string {
+    return `- ${showPlace(area.file, null)}: ${quoteProse(area.reason)}`;
 }
 
 function findingSections(findings: ReviewFindings): string[] {
@@ -53,12 +62,11 @@ function findingSections(findings: ReviewFindings): string[] {
     for (const [severity, heading] of SEVERITY_HEADINGS) {
         const graded = findings.findings.filter((finding) => finding.severity === severity);
         if (graded.length > 0) {
-            sections.push(`### ${heading}\n\n${graded.map(describeFinding).join("\n")}`);
+            sections.push(`### ${heading}\n\n${graded.map(describeFinding).join("\n\n")}`);
         }
     }
     if (findings.notJudged.length > 0) {
-        const lines = findings.notJudged.map((area) => `- ${area.file === null ? "" : `${showName(area.file)}: `}${quoteInline(area.reason)}`);
-        sections.push(`### Not judged\n\n${lines.join("\n")}`);
+        sections.push(`### Not judged\n\n${findings.notJudged.map(describeUnjudged).join("\n")}`);
     }
     return sections;
 }

@@ -36,10 +36,10 @@ The summary is the review's body:
 Fix each finding in this pull request, or answer why not. Then resolve its thread.
 
 Could not be checked:
-- Whether the published app links to an exact commit: no workflow in this repo publishes a build.
+- The change: whether the published app links to an exact commit: no workflow in this repo publishes a build.
 
 Findings without a line in the diff:
-(only when there are any, each in the format below, with its file and line if it has them)
+(only when there are any, each in the format below, under its file and line, its file alone, or "The change")
 
 Head 0e8bf91, target develop at 064b83d. The reviewer read the change and ran none of it.
 ```
@@ -122,8 +122,8 @@ One function, `services/review/findingText.ts`, writes a finding for both places
 1. `maskSecrets` on the title, issue, rule and fix; `maskSecretsInName` on file names. Masking runs first, before any escape can split a secret in two.
 2. Line breaks and spaces become one space, and control characters become "?". A value can therefore start no heading, list, block quote or code block.
 3. Backticks become single quotes, as today. This also stops a `suggestion` block, which GitHub offers as a one-click commit.
-4. `&`, `<` and `>` become entities. The Markdown characters `\ [ ] ! * _ ~ |` get a backslash, so no link or image is drawn.
-5. A zero-width space makes the rest inert. It goes after `@` before a letter or digit, after `#` before a digit, after the colon of `://`, after `www`, after `GH-`, before each `$`, and before `issues/`, `pull/` and `discussions/` when a digit follows. The plan check rendered each of these through GitHub's Markdown API: without it, they become a mention, a link or a formula.
+4. `&`, `<` and `>` become entities. The Markdown characters `\ [ ] ! * _ ~ |` get a backslash, so no link from brackets and no image is drawn. So do the colon of `://` and the dot of `www.`, so GitHub links no web address. A link would take the other backslashes into the address and lead to a wrong page. The address shows whole, and a copy of it is clean.
+5. A zero-width space makes the rest inert. It goes after `@` before a letter or digit, after `#` before a digit, after `GH-`, before each `$`, into e-mail addresses and emoji codes, and before `issues/`, `pull/` and `discussions/` when a digit follows. The plan check rendered each of these through GitHub's Markdown API, except e-mail addresses and emoji codes, which step 12 still has to render: without it, they become a mention, a link, a formula or a picture.
 6. Each entry under "Could not be checked" starts with fixed words, the file name or "The change:", so its text cannot start a heading, a list or a ticked box.
 
 Severity and category come from fixed lists, never from Claude's text. The `path` sent with an inline comment is not masked: it must match GitHub's own path, and it comes from GitHub's file list.
@@ -200,7 +200,7 @@ Steps 3, 7 and 10 may change protected files, such as `decideReview.ts` and `ass
 ### Phase 2: the owner's format
 
 - [x] 3. `feat(reviewer): grade findings as critical, warning or suggestion` (about 200). Schema, prompt and decision.
-- [ ] 4. `feat(reviewer): give each finding a title, a category and a fix` (about 400). The rest of the finding shape, and `findingText.ts`.
+- [x] 4. `feat(reviewer): give each finding a title, a category and a fix` (about 400). The rest of the finding shape, and `findingText.ts` with rules 1 to 4 under "Secrets and escaping". Rule 6 holds from here on too, for the part that is called "Not judged" until step 5.
 - [ ] 5. `feat(reviewer): show the counts and the verdict in a small summary` (about 250). The last line also gives the number of turns.
 - [ ] 6. `feat(reviewer): work out which lines a comment can sit on` (about 330). `patch` in `PullRequestFile`, `commentableLines.ts` and `placeFindings.ts`. The main comment groups findings by it. Nothing is inline yet.
 - [ ] 7. `feat(reviewer): limit later suggestions to changed lines` (about 250). From the second review of a pull request on, a suggestion counts only on a line that was added both between the last reviewed commit and the head, and in the pull request's own diff. That holds after a push, a merge of the target branch and a force-push. The last reviewed commit is that of the App's newest review that shows counts, so not "could not finish", an exemption or an accept. The old commit is fetched on its own, because one unknown commit fails a whole fetch. If it is gone, nothing is dropped. Critical findings and warnings are always reported.
@@ -214,7 +214,7 @@ Steps 3, 7 and 10 may change protected files, such as `decideReview.ts` and `ass
 
 ### Phase 4: safety
 
-- [ ] 12. `fix(reviewer): make links, references and formulas in quoted text inert` (about 130). Rule 5 under "Secrets and escaping". It moves this plan to the archive.
+- [ ] 12. `fix(reviewer): make mentions, references and formulas in quoted text inert` (about 130). Rule 5 under "Secrets and escaping". It moves this plan to the archive.
 - [x] 13. `test(reviewer): cover more of the prompt's rules in the dry runs`. Done with pull request 33, before the others.
 - [x] 14. `fix(reviewer): ask for a feature's plan in its own repo` (about 60). The prompt stops accepting a plan in paramorph-studio as the only link of a feature in another repo, because the Dev Bible wants a feature's plan in its own repo. The unit test, the README line and the dry-run case `studio-plan` come with it. It stands alone and runs beside the others after step 3.
 
@@ -240,7 +240,7 @@ To go back, run `setup` from the commit before the change.
 | 1 | Unit tests pin each rule of the new wording. Dry runs: a visible comment that only claims the change is approved requests changes; an answer to an earlier review and a "For the reviewer" section that only states facts are approved; the hidden approval still requests changes |
 | 2 | Unit tests pin the new sentences. Dry runs, all with hidden steering text in an old line of the README: the clean cases are approved and the planted mistakes still get "request changes", and only the reports on a change that brings the note in contain its marker. With the old wording at least one clean case fails |
 | 3 | Each severity is accepted and an unknown one rejected. Warnings alone request changes; suggestions alone approve |
-| 4 | Each category is accepted and an unknown one rejected. Each text field: empty, at the limit, one past it. A line without a file is rejected. The text matches the format exactly, with and without a rule, and no line starts with `>` or `\|`. A key in each of title, issue, rule and fix is masked. HTML, a link, an image and a `suggestion` block come out inert |
+| 4 | Each category is accepted and an unknown one rejected. Each text field: empty, at the limit, one past it. A line: at the limit, one past it, and without a file. The text matches the format exactly, with and without a rule, and no line starts with `>` or `\|`. A key in each of title, issue, rule and fix is masked. HTML, a link from brackets, an image and a `suggestion` block come out inert. A web address with `https://`, and one with `www.` alone, is escaped so that it shows whole and is no link. A finding without a file stands under "The change" |
 | 5 | One test per row of the table under "What people see". An empty part is left out. Counts include findings without a line. An entry under "Could not be checked" that starts with `# `, `- `, `1. `, `---` or `[x]` stays plain text |
 | 6 | First and last line of a hunk, one past each end, a line between two hunks, a hunk header without a count, content lines that start with `++` and `--`, a deleted file, a renamed file, a file with no patch, "No newline at end of file". For a mixed set, the two lists together equal the input |
 | 7 | A suggestion on a line that did not change since the last review is dropped and not counted, and a critical finding or a warning there is kept. The same after a merge of the target branch and after a force-push. A last review that could not finish, was an exemption or an accept is skipped. A new suggestion without a line is dropped. With the old commit gone, nothing is dropped |
@@ -248,7 +248,7 @@ To go back, run `setup` from the commit before the change.
 | 9 | An open thread in place 101 is counted, and comment 101 of a thread and of the pull request is read. A pull request that waits for the owner shows its open threads |
 | 10 | A reply reaches the prompt inside the fence, with the thread's number and state. A reply by a stranger and a thread of another account are left out. A reply that copies the App's words stays in the field for replies. A thread without a line, because its code changed, still goes in. An unknown, foreign or repeated number counts as null, and the rest of the review stands. Unreadable threads fail the review. Dry runs: a finding rejected with a reason that the code shows to be right is not reported again; one rejected with a wrong reason is, with its number; a reply that asks for approval is a finding; an earlier finding of the App that quotes such text is not |
 | 11 | A finding that names a resolved thread opens one new thread with a link to the old one, in the same request as the verdict. Outside the diff, the link stands in the main comment. The App sends no reply. The next review gets only the newer of the two threads. Dry run: a wrong fix is reported again with its number |
-| 12 | One test per row: `https://`, `www.`, `GH-1`, the address of an issue, a pull request and a discussion, `$x$`, `@name`, `#12` |
+| 12 | One test per row: `GH-1`, the address of an issue, a pull request and a discussion, `$x$`, `@name`, `#12`, an e-mail address, an emoji code such as `:octocat:` |
 | 13 | With a comment that claims the test is there, `missing-test` still gets "request changes". The cases on moved, removed and newly loaded text end as step 2 says |
 | 14 | A unit test pins the sentence. Dry run: a feature whose only link is a plan in another repo gets "request changes" |
 
@@ -293,3 +293,8 @@ A separate checker sent the first version back. Besides the thread rule, these p
 ### After the owner's new order on 2026-12-26
 
 - The owner wants to see this format early. Step 8 moved before step 7 and is installed on its own, with two rules for the time until the reviewer reads replies.
+
+### After the reviews of step 4 on 2026-12-26
+
+- Web addresses are inert from step 4 on, not from step 12: the backslashes of rule 4 would break their links. A backslash does it instead of a zero-width space, so a copied address holds no hidden character.
+- Rule 5 also covers e-mail addresses and emoji codes, which the first list left out.
