@@ -5,7 +5,7 @@ import type { Result } from "../../utils/result.ts";
  * one; tests pass a fake. Each change fails, and changes nothing, when the state cannot be used.
  */
 export interface ReviewLedger {
-    /** Stops polls until this time, after Claude reported a plan limit. */
+    /** Keeps polls from starting reviews until this time, after Claude reported a plan limit. */
     backOffUntil(until: Date): Promise<Result<void>>;
     /** Forgets the failed attempts at one review, once it is posted. */
     clearAttempts(reviewKey: string): Promise<Result<void>>;

@@ -10,9 +10,11 @@ export interface ReviewerSettings {
 export interface ReviewerState {
     /** Failed attempts per review, keyed by repo, number, head and base. */
     attempts: Record<string, number>;
+    /** When the last round of a poll ended. The key keeps its old name, because a state file without it counts as damaged. */
     lastPollFinishedAt: string | null;
+    /** What that round did, which pull requests stay out after an exception, and how many reviews ran at its end. The key keeps its old name too. */
     lastPollSummary: string | null;
-    /** While set and in the future, polls wait: Claude reported a plan limit. */
+    /** While set and in the future, polls start no review: Claude reported a plan limit. */
     limitedUntil: string | null;
     paused: boolean;
 }

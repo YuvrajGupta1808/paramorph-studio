@@ -53,7 +53,7 @@ export class StateStore implements ReviewLedger {
 
     /**
      * @param stateFile Where the state lives.
-     * @param clock Tells the time for the last poll.
+     * @param clock Tells when a round of a poll ended.
      * @param lockState Takes the lock that keeps two runs from changing the state at once, and waits for it.
      */
     constructor(stateFile: string, clock: Clock, lockState: () => Promise<Result<ReleaseLock>>) {
@@ -112,11 +112,11 @@ export class StateStore implements ReviewLedger {
     }
 
     /**
-     * Records that a poll finished.
-     * @param summary One line on what the poll did.
+     * Records one round of a poll.
+     * @param summary One line on what the round did, what it left out and how many reviews run.
      * @returns Success, or update's failure.
      */
-    recordPoll(summary: string): Promise<Result<void>> {
+    recordRound(summary: string): Promise<Result<void>> {
         return this.#save((state) => ({ ...state, lastPollFinishedAt: this.#clock.now().toISOString(), lastPollSummary: summary }));
     }
 
