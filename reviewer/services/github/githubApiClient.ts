@@ -6,7 +6,7 @@ export interface ApiRequest {
     body?: unknown;
     /** True for a call that must not arrive twice. A failure can then mean that only the answer was lost. */
     isSentOnce?: boolean;
-    method: "GET" | "PATCH" | "POST" | "PUT";
+    method: "DELETE" | "GET" | "POST";
     path: string;
     /** "Bearer <token>". Never logged. */
     authorization: string;

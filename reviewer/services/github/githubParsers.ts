@@ -16,6 +16,7 @@ export interface CheckRun {
 
 const BOT_TYPE = "Bot";
 const COMPLETED_STATUS = "completed";
+const DRAFT_REVIEW_STATE = "PENDING";
 // A cancelled or stale "ci / passed" is waiting for a newer run, not a failed one.
 const PIPELINE_WAITING_CONCLUSIONS: readonly string[] = ["cancelled", "stale"];
 const POSTED_REVIEW_STATES: readonly PostedReviewState[] = ["APPROVED", "CHANGES_REQUESTED", "COMMENTED"];
@@ -99,17 +100,36 @@ export function pipelineStateOf(check: CheckRun | null): PipelineState {
     return PIPELINE_WAITING_CONCLUSIONS.includes(check.conclusion ?? "") ? "pending" : "failed";
 }
 
+// A person's account never counts, whatever its login.
+function listAppReviews(reviews: readonly unknown[], appLogin: string): JsonRecord[] {
+    return reviews.map(asRecord).filter((review) => {
+        const user = asRecord(review.user);
+        return user.type === BOT_TYPE && user.login === appLogin;
+    });
+}
+
+/**
+ * Lists the reviews that the App has written but not submitted. Only the App itself sees them.
+ * @param reviews Every element of GET /pulls/{number}/reviews.
+ * @param appLogin The App's login.
+ * @returns The ID of each draft, whatever its commit.
+ */
+export function listDraftReviewIds(reviews: readonly unknown[], appLogin: string): number[] {
+    return listAppReviews(reviews, appLogin)
+        .filter((review) => review.state === DRAFT_REVIEW_STATE)
+        .map((review) => asNumber(review.id));
+}
+
 /**
  * Picks the App's newest review of one commit. It alone decides: when it was dismissed, an older
- * one does not count either.
+ * one does not count either. A draft is no review yet, so it hides none.
  * @param reviews Every element of GET /pulls/{number}/reviews. GitHub lists them oldest first.
  * @param commitId The commit the review has to be about.
- * @param appLogin The App's login. A person's account never counts, whatever its login.
+ * @param appLogin The App's login.
  * @returns The review, or null when there is none or the newest was dismissed.
  */
 export function parseLatestReview(reviews: readonly unknown[], commitId: string, appLogin: string): PostedReview | null {
-    const isFromApp = (user: JsonRecord) => user.type === BOT_TYPE && user.login === appLogin;
-    const latest = reviews.map(asRecord).findLast((review) => isFromApp(asRecord(review.user)) && review.commit_id === commitId);
+    const latest = listAppReviews(reviews, appLogin).findLast((review) => review.commit_id === commitId && review.state !== DRAFT_REVIEW_STATE);
     const state = POSTED_REVIEW_STATES.find((known) => known === latest?.state);
     return state === undefined ? null : { body: asString(latest?.body), id: asNumber(latest?.id), state };
 }

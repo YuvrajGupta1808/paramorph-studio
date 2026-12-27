@@ -163,24 +163,34 @@ test("no review counts while GitHub does not name the App", async () => {
 });
 
 /**
- * What happens to a post that does not simply succeed. The answer to a "dropped" and to a "stored" one is lost, and only
- * the stored one arrived. A "refused" one gets a 422, and "refused-late" is one before which an earlier try arrived after all.
+ * What happens to a post that does not simply succeed. The answer to a "drafted", a "dropped" and a "stored" one is lost:
+ * the first left a draft and only the stored one arrived. A "refused" one gets a 422. Before a "refused-late" one, an
+ * earlier try arrived after all, and before a "refused-beside-draft" one, an earlier try left a draft.
  */
-type PostFate = "dropped" | "refused" | "refused-late" | "stored";
+type PostFate = "drafted" | "dropped" | "refused" | "refused-beside-draft" | "refused-late" | "stored";
 
-/** A GitHub that holds these reviews, and that treats the first posts as listed. */
-function gatewayWithPostFates(postFates: PostFate[], reviews: ReturnType<typeof aReview>[] = []) {
+const DRAFT_ID = 90;
+const DRAFT_PATH = `${REVIEWS_PATH}/${DRAFT_ID}`;
+const LOST_FATES: readonly (PostFate | undefined)[] = ["drafted", "dropped", "stored"];
+const STATES_BY_FATE: Partial<Record<PostFate, string>> = { drafted: "PENDING", "refused-beside-draft": "PENDING", "refused-late": "APPROVED", stored: "APPROVED" };
+
+const aDraft = () => aReview("PENDING", "", DRAFT_ID);
+
+/** A GitHub that holds these reviews, and that treats the first posts as listed. The draft can be deleted, unless another answer to that is given. */
+function gatewayWithPostFates(postFates: PostFate[], reviews: ReturnType<typeof aReview>[] = [], answers: Record<string, unknown> = {}) {
     const answerPost = () => {
         const fate = postFates.shift();
-        if (fate !== "dropped" && fate !== "refused") {
-            reviews.push(aReview("APPROVED", "", reviews.length + 1));
+        const state = fate === undefined ? "APPROVED" : STATES_BY_FATE[fate];
+        if (state !== undefined) {
+            reviews.push(state === "PENDING" ? aDraft() : aReview(state, "", reviews.length + 1));
         }
-        if (fate === "dropped" || fate === "stored") {
+        if (LOST_FATES.includes(fate)) {
             throw new TypeError("fetch failed");
         }
         return fate === undefined ? {} : new Response("{}", { status: 422 });
     };
-    return { ...gatewayWith({ [`GET ${REVIEWS_PATH}`]: () => reviews, [`POST ${REVIEWS_PATH}`]: answerPost }), reviews };
+    const deleteDraft = () => reviews.splice(reviews.findIndex(({ id }) => id === DRAFT_ID), 1);
+    return { ...gatewayWith({ [`DELETE ${DRAFT_PATH}`]: deleteDraft, [`GET ${REVIEWS_PATH}`]: () => reviews, [`POST ${REVIEWS_PATH}`]: answerPost, ...answers }), reviews };
 }
 
 const REVIEW_TO_POST = { body: "text", commitId: SOURCE_HEAD, event: "APPROVE" } as const;
@@ -237,6 +247,67 @@ test("a review that GitHub lists only after the wait is not sent again", async (
     assert.equal(sentTo(sent, "POST", REVIEWS_PATH).length, 1);
 });
 
+/** @returns The calls that change a review, in order. */
+const listWrites = (sent: SentRequest[]) => sent.filter(({ method, path }) => method !== "GET" && path.startsWith(REVIEWS_PATH)).map(({ method, path }) => `${method} ${path}`);
+
+for (const [situation, postFates, reviewsBefore, writes] of [
+    ["a draft that was there before is deleted before the first send", [], [aDraft()], [`DELETE ${DRAFT_PATH}`, `POST ${REVIEWS_PATH}`]],
+    ["a draft of another commit is deleted too", [], [{ ...aDraft(), commit_id: HEAD_COMMIT }], [`DELETE ${DRAFT_PATH}`, `POST ${REVIEWS_PATH}`]],
+    ["a draft that a lost answer left is deleted before the next send", ["drafted"], [], [`POST ${REVIEWS_PATH}`, `DELETE ${DRAFT_PATH}`, `POST ${REVIEWS_PATH}`]],
+    [
+        "a refusal beside a draft is no answer to the review, which is sent again",
+        ["dropped", "refused-beside-draft"],
+        [],
+        [`POST ${REVIEWS_PATH}`, `POST ${REVIEWS_PATH}`, `DELETE ${DRAFT_PATH}`, `POST ${REVIEWS_PATH}`],
+    ],
+    ["a draft by somebody else is left alone", [], [{ ...aDraft(), user: { login: "ada", type: "User" } }], [`POST ${REVIEWS_PATH}`]],
+] as const) {
+    test(situation, async () => {
+        const { gateway, sent } = gatewayWithPostFates([...postFates], [...reviewsBefore]);
+
+        await gateway.postReview(7, REVIEW_TO_POST);
+
+        assert.deepEqual(listWrites(sent), writes);
+    });
+}
+
+for (const [situation, postFates, reviewsBefore, sentCount] of [["before the first send", [], [aDraft()], 0], ["after a lost answer", ["drafted"], [], 1]] as const) {
+    for (const status of [403, 422, 502]) {
+        test(`a draft ${situation} that GitHub does not delete (${status}) ends the post as unavailable`, async () => {
+            const refuseDelete = () => new Response("{}", { status });
+            const { gateway, sent } = gatewayWithPostFates([...postFates], [...reviewsBefore], { [`DELETE ${DRAFT_PATH}`]: refuseDelete });
+
+            const posted = await gateway.postReview(7, REVIEW_TO_POST);
+
+            assert.deepEqual([posted, sentTo(sent, "POST", REVIEWS_PATH).length], [fail("unavailable", `DELETE ${DRAFT_PATH} returned ${status}`), sentCount]);
+        });
+    }
+}
+
+test("a draft that GitHub no longer finds does not stop the post", async () => {
+    const { gateway, sent } = gatewayWithPostFates([], [aDraft()], { [`DELETE ${DRAFT_PATH}`]: () => new Response("{}", { status: 404 }) });
+
+    await gateway.postReview(7, REVIEW_TO_POST);
+
+    assert.equal(sentTo(sent, "POST", REVIEWS_PATH).length, 1);
+});
+
+test("a review that arrived counts as posted, also beside a draft that cannot be deleted", async () => {
+    const reviews: ReturnType<typeof aReview>[] = [];
+    const { gateway } = gatewayWith({
+        [`DELETE ${DRAFT_PATH}`]: () => new Response("{}", { status: 422 }),
+        [`GET ${REVIEWS_PATH}`]: () => reviews,
+        [`POST ${REVIEWS_PATH}`]: () => {
+            reviews.push(aReview("APPROVED"), aDraft());
+            return new Response("{}", { status: 502 });
+        },
+    });
+
+    const posted = await gateway.postReview(7, REVIEW_TO_POST);
+
+    assert.equal(posted.isOk, true);
+});
+
 const THREADS = [{ body: "A finding", line: 3, path: "src/volume.ts", side: "RIGHT" }] as const;
 const WITH_THREADS = { body: "The summary", comments: THREADS };
 const WITHOUT_THREADS = { body: "Every finding", comments: [] };
@@ -257,6 +328,7 @@ for (const [situation, postFates, sentForms] of [
     ["whose threads are refused is sent once more without them", ["refused"], [WITH_THREADS, WITHOUT_THREADS]],
     ["that is refused after it did not arrive is sent once more without its threads", ["dropped", "refused"], [WITH_THREADS, WITH_THREADS, WITHOUT_THREADS]],
     ["that is refused because an earlier try arrived late is not sent without its threads", ["dropped", "refused-late"], [WITH_THREADS, WITH_THREADS]],
+    ["that is refused beside a draft is sent again with its threads", ["refused-beside-draft"], [WITH_THREADS, WITH_THREADS]],
     ["without its refused threads whose answer is lost arrived, so nothing more is sent", ["refused", "stored"], [WITH_THREADS, WITHOUT_THREADS]],
     ["without its refused threads that did not arrive is sent again in the same form", ["refused", "dropped"], [WITH_THREADS, WITHOUT_THREADS, WITHOUT_THREADS]],
 ] as const) {

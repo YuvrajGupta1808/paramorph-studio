@@ -8,6 +8,7 @@ import { isCommitId } from "../../utils/commitId.ts";
 import { type ErrorCategory, fail, type Result, succeed } from "../../utils/result.ts";
 import type { ApiRequest, GitHubApiClient } from "./githubApiClient.ts";
 import {
+    listDraftReviewIds,
     mergedHeadCommits,
     parseBranchHead,
     parseComment,
@@ -20,6 +21,13 @@ import {
     pipelineStateOf,
 } from "./githubParsers.ts";
 import type { InstallationTokens, TokenPermissions } from "./installationTokens.ts";
+
+/** What the App has on a pull request. */
+interface AppReviews {
+    draftIds: number[];
+    /** Its newest review of one commit. */
+    latest: PostedReview | null;
+}
 
 /** What the gateway is built from. */
 export interface GatewayOptions {
@@ -134,9 +142,13 @@ export class GitHubReviewGateway implements ReviewGateway {
     }
 
     async postReview(pullRequestNumber: number, review: ReviewToPost): Promise<Result<void>> {
-        const before = await this.readLatestReview(pullRequestNumber, review.commitId);
+        const before = await this.#readAppReviews(pullRequestNumber, review.commitId);
         if (!before.isOk) {
             return before;
+        }
+        const cleared = await this.#deleteDrafts(pullRequestNumber, before.value.draftIds);
+        if (!cleared.isOk) {
+            return cleared;
         }
         let posted: Result<void> = fail("unavailable", "no review sent");
         for (let attempt = 1; attempt <= REVIEW_POST_LIMIT; attempt += 1) {
@@ -148,15 +160,20 @@ export class GitHubReviewGateway implements ReviewGateway {
             // GitHub can still be storing a review whose answer was lost.
             await this.#options.api.waitBeforeRetry(attempt);
             // Also after a refusal: an earlier try whose answer was lost can have arrived late.
-            const after = await this.readLatestReview(pullRequestNumber, review.commitId);
+            const after = await this.#readAppReviews(pullRequestNumber, review.commitId);
             if (!after.isOk) {
                 // Not the refusal, because the caller could then post the findings in another form beside a review that arrived.
                 return isRefused ? after : posted;
             }
-            if (after.value !== null && after.value.id > (before.value?.id ?? 0)) {
+            if (after.value.latest !== null && after.value.latest.id > (before.value.latest?.id ?? 0)) {
                 return succeed(undefined);
             }
-            if (isRefused) {
+            const deleted = await this.#deleteDrafts(pullRequestNumber, after.value.draftIds);
+            if (!deleted.isOk) {
+                return deleted;
+            }
+            // Beside a draft GitHub refuses every review, so that refusal says nothing about this one.
+            if (isRefused && after.value.draftIds.length === 0) {
                 return posted;
             }
         }
@@ -181,12 +198,8 @@ export class GitHubReviewGateway implements ReviewGateway {
     }
 
     async readLatestReview(pullRequestNumber: number, commitId: string): Promise<Result<PostedReview | null>> {
-        const appLogin = await this.#options.tokens.readAppLogin(this.repository);
-        if (!appLogin.isOk) {
-            return appLogin;
-        }
-        const reviews = await this.#sendAllPages(`${this.#prefix}/pulls/${pullRequestNumber}/reviews?per_page=${PAGE_SIZE}`);
-        return reviews.isOk ? succeed(parseLatestReview(reviews.value, commitId, appLogin.value)) : reviews;
+        const reviews = await this.#readAppReviews(pullRequestNumber, commitId);
+        return reviews.isOk ? succeed(reviews.value.latest) : reviews;
     }
 
     async readMergeBase(baseCommitId: string, headCommitId: string): Promise<Result<string>> {
@@ -225,6 +238,32 @@ export class GitHubReviewGateway implements ReviewGateway {
     async #authorization(): Promise<Result<string>> {
         const token = await this.#options.tokens.tokenFor(this.repository, REVIEW_PERMISSIONS);
         return token.isOk ? succeed(`Bearer ${token.value}`) : token;
+    }
+
+    // GitHub allows one draft for each author on a pull request and refuses their next review beside it.
+    // It may leave one behind when it cuts off a slow request.
+    async #deleteDrafts(pullRequestNumber: number, draftIds: readonly number[]): Promise<Result<void>> {
+        for (const draftId of draftIds) {
+            const deleted = await this.#send({ method: "DELETE", path: `${this.#prefix}/pulls/${pullRequestNumber}/reviews/${draftId}` });
+            // A draft that is not found is gone, for example after a delete whose answer was lost.
+            if (!deleted.isOk && deleted.error.category !== "not-found") {
+                // Not GitHub's own category: "unprocessable" would tell the caller that the threads were refused.
+                return fail("unavailable", deleted.error.message);
+            }
+        }
+        return succeed(undefined);
+    }
+
+    async #readAppReviews(pullRequestNumber: number, commitId: string): Promise<Result<AppReviews>> {
+        const appLogin = await this.#options.tokens.readAppLogin(this.repository);
+        if (!appLogin.isOk) {
+            return appLogin;
+        }
+        const reviews = await this.#sendAllPages(`${this.#prefix}/pulls/${pullRequestNumber}/reviews?per_page=${PAGE_SIZE}`);
+        if (!reviews.isOk) {
+            return reviews;
+        }
+        return succeed({ draftIds: listDraftReviewIds(reviews.value, appLogin.value), latest: parseLatestReview(reviews.value, commitId, appLogin.value) });
     }
 
     async #send(request: Omit<ApiRequest, "authorization">): Promise<Result<unknown>> {

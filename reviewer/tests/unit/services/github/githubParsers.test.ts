@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import {
+    listDraftReviewIds,
     mergedHeadCommits,
     parseLatestReview,
     parseOpenThreadCount,
@@ -100,6 +101,24 @@ test("a dismissed newest review does not bring an older approval back", () => {
 
     assert.equal(parseLatestReview(reviews, HEAD_COMMIT, APP_LOGIN), null);
 });
+
+test("a draft does not hide an older review", () => {
+    const reviews = [aReview(), aReview({ state: "PENDING" })];
+
+    assert.equal(parseLatestReview(reviews, HEAD_COMMIT, APP_LOGIN)?.state, "APPROVED");
+});
+
+test("the App's drafts are listed, on whatever commit", () => {
+    const reviews = [aReview(), aReview({ id: 32, state: "PENDING" }), aReview({ commit_id: "b".repeat(40), id: 33, state: "PENDING" })];
+
+    assert.deepEqual(listDraftReviewIds(reviews, APP_LOGIN), [32, 33]);
+});
+
+for (const [author, user] of [["a person with the App's login", { login: APP_LOGIN, type: "User" }], ["another bot", { login: "other[bot]", type: "Bot" }]] as const) {
+    test(`a draft by ${author} is not listed`, () => {
+        assert.deepEqual(listDraftReviewIds([aReview({ state: "PENDING", user })], APP_LOGIN), []);
+    });
+}
 
 test("only unresolved review threads count as open", () => {
     const body = { data: { repository: { pullRequest: { reviewThreads: { nodes: [{ isResolved: false }, { isResolved: true }, { isResolved: false }] } } } } };

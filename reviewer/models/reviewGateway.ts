@@ -48,7 +48,8 @@ export interface ReviewGateway {
     listOpenPullRequests(): Promise<Result<PullRequest[]>>;
     /**
      * Posts one review. When GitHub's answer is lost, it waits, reads the reviews and posts again only when the first is not
-     * there. A first one that arrives still later leaves two.
+     * there. A first one that arrives still later leaves two. It deletes the App's own drafts on the pull request before each
+     * try, because GitHub refuses a review beside one, and fails when it cannot.
      */
     postReview(pullRequestNumber: number, review: ReviewToPost): Promise<Result<void>>;
     readBranchHead(branch: string): Promise<Result<string>>;

@@ -1125,8 +1125,8 @@ async function reviewWithoutFileList(isDryRun = false) {
     const world = worldWith();
     world.gateway.failures.set("listChangedFiles", { category: "unavailable", message: "GitHub is down" });
     useClaude(world, new FakeClaude({ findings: [aFinding()], notJudged: [] }));
-    await review(world, isDryRun);
-    return world;
+    const outcome = await review(world, isDryRun);
+    return { ...world, outcome };
 }
 
 test("nothing is posted when GitHub's file list cannot be read", async () => {
@@ -1141,10 +1141,10 @@ test("a review whose file list cannot be read counts as a failed attempt at its 
     assert.deepEqual([...world.ledger.attempts], [[attemptKeyOf(world.gateway.repository, aPullRequest()), 1]]);
 });
 
-test("a dry run whose file list cannot be read counts no attempt", async () => {
-    const { ledger } = await reviewWithoutFileList(true);
+test("a dry run gives its finding when GitHub's file list cannot be read", async () => {
+    const { outcome } = await reviewWithoutFileList(true);
 
-    assert.equal(ledger.attempts.size, 0);
+    assert.ok(outcome.kind === "decided" && outcome.report.fullText.includes(writeFinding(aFinding())));
 });
 
 test("a head that moves while the file list is read gets the only review", async () => {
