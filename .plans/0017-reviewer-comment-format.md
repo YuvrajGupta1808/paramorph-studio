@@ -133,7 +133,7 @@ GitHub answers a comment on a line outside its diff with a 422 ([example](https:
 2. If GitHub refuses it with a 422, the reviewer posts the review once more with every finding in the main comment and none inline.
 3. If that also fails, the existing failure path runs: nothing is approved and the next poll tries again.
 
-A lost answer is not a refusal. From step 3 of [plan 1](0017-review-without-check.md) on, "Posting once, and giving up" covers it. Until then the client sends the request again after a timeout or a server error, as it does today. If GitHub had stored the first one, the review and its threads appear twice. That needs a lost answer at the moment of posting, so the owner does not have to wait for step 3 to see the threads.
+A lost answer is not a refusal. "Posting once, and giving up" in [plan 1](0017-review-without-check.md) covers it: the same review goes out again, with its threads, only when the first one did not arrive. When a 422 follows a lost answer, the reviews are read again before the form without threads is posted.
 
 ### Threads and what holds a merge
 
@@ -180,7 +180,7 @@ Everything the author writes stays fenced and labelled as data.
 Each step is one pull request into `develop`. Sizes are estimates of changed lines, tests included. Each step updates `reviewer/README.md`. After every step the reviewer still works if `setup` installs `develop` at that moment. The numbers are names, not the order. The order, after the owner asked on 2026-12-26 to see reviews in this format first:
 
 1. Steps 3, 4 and 6 run beside plan 1, one after another. They are merged before plan 1's step 4, because all of them change `decideReview.ts`, `reviewReport.ts` or `reviewPullRequest.ts` too.
-2. Step 5 comes next, because the owner asked on 2026-12-27 to see the name and the short last line first. Then come plan 1's steps 3 and 4, because the owner asked later that day that the reviewer no longer stands among the checks. Step 8 follows, and after it the owner sees the whole format. Step 15 runs beside step 8.
+2. Step 5 comes next, because the owner asked on 2026-12-27 to see the name and the short last line first. Then comes step 8 in one pull request with plan 1's step 3, and plan 1's step 4 after it, because the owner asked later that day to get the threads and the end of the check at the same time. After step 8 the owner sees the whole format. Step 15 runs beside it.
 3. Then steps 7, 9, 10, 11 and 12, one after another.
 
 Steps 3, 7 and 10 may change protected files, such as `decideReview.ts` and `assessChange.ts`, and then wait for the owner.
@@ -201,7 +201,7 @@ Steps 3, 7 and 10 may change protected files, such as `decideReview.ts` and `ass
 - [x] 5. `feat(reviewer): show the counts and the verdict in a small summary` (about 400). The name "Paramorph Code Reviewer" wherever people read it, except in protected files and in the names of the folder, command, launchd job and Keychain item on the Mac. The last line is "Reviewed locally by Claude.", and commits, time and tokens go to the log only. Until step 8 the findings still stand under the counts.
 - [x] 6. `feat(reviewer): work out which lines a comment can sit on` (about 330). `patch` in `PullRequestFile`, `commentableLines.ts` and `placeFindings.ts`. The main comment groups findings by it. Nothing is inline yet.
 - [ ] 7. `feat(reviewer): limit later suggestions to changed lines` (about 250). From the second review of a pull request on, a suggestion counts only on a line that was added both between the last reviewed commit and the head, and in the pull request's own diff. That holds after a push, a merge of the target branch and a force-push. The last reviewed commit is that of the App's newest review that shows counts, so not "could not finish", an exemption or an accept. The old commit is fetched on its own, because one unknown commit fails a whole fetch. If it is gone, nothing is dropped. Critical findings and warnings are always reported.
-- [x] 8. `feat(reviewer): post each finding on its line` (about 350). Every finding as a thread, and the fallback.
+- [x] 8. `feat(reviewer): post each finding on its line` (about 350). Every finding as a thread, and the fallback. It is one pull request with plan 1's step 3.
 - [ ] 15. `fix(reviewer): review each commit once` (about 200). A finished review stands when only the tip of the target branch moved, so a merge into `develop` does not open the threads of the other pull requests a second time. It is taken out of plan 1's step 4.
 
 ### Phase 3: answers in the threads
