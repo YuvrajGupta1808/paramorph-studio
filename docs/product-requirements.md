@@ -81,7 +81,7 @@ These belong to the first public version. Login, including Google sign-in, was a
 
 ## What Chili3D gives Paramorph
 
-The `app` repo is a fork of Chili3D 0.8.0. This list comes from its menus and code. On Dec 25, 2026, its 9,979 tests passed, and the app opened and drew a box. The other features haven’t been tried by hand. The Plan column is a proposal. These rows have no test or priority of their own.
+The `app` repo is a fork of Chili3D 0.8.0. This list comes from its menus and code. On Dec 25, 2026, its 9,979 tests passed, and the app opened and drew a box. The other features haven’t been tried by hand. The Plan column is a proposal, except in the rows marked **Decided**. These rows have no test or priority of their own.
 
 | ID | Feature | What it includes | Plan |
 | --- | --- | --- | --- |
@@ -97,11 +97,11 @@ The `app` repo is a fork of Chili3D 0.8.0. This list comes from its menus and co
 | FORK-10 | Colors and materials | Paint a part or single faces, and edit materials | Use as is |
 | FORK-11 | Files | Opens STEP, IGES, BREP and STL. Saves those four, plus PLY and OBJ | Use as is |
 | FORK-12 | Documents | Several files open at once, a project tree, folders, groups, undo and redo. Saving needs the fixes in BASE-3 to BASE-5 | Use and fix |
-| FORK-13 | View and setup | Light and dark themes, mouse styles from SOLIDWORKS, Creo, Revit and Blender, and four languages | Use as is |
+| FORK-13 | View and setup | Light and dark themes, and mouse styles from SOLIDWORKS, Creo, Revit and Blender. Comes in English, Chinese, Russian and Portuguese | **Decided.** Use, in English only |
 | FORK-14 | AI assistant | See the AI features below | Use and fix |
 | FORK-15 | Installing as an app | Keeps its files on the computer, and offers updates | Use as is |
 | FORK-16 | Plugins | Loads plugins from a link or a file. Comes with a macro editor and a visual programming editor | Switch off at first |
-| FORK-17 | Chili3D’s own extras | Microsoft Clarity tracking (already removed), the WeChat group button, the performance test and links to Chili3D’s pages | Remove |
+| FORK-17 | Chili3D’s own extras | Microsoft Clarity tracking (already removed), the WeChat group button, the videos on the home page, the performance test and links to Chili3D’s pages | **Decided.** Remove, except the performance test, which stays for now, and one credit line that links to Chili3D |
 
 **Not in the fork:** joints between parts, drawing sheets, inches, 3MF, a cut-open view, a thread tool, and automatic saving. Dragging faces inside a double-clicked part belongs to Chili3D’s paid Pro edition.
 
@@ -159,7 +159,7 @@ These are the parts Paramorph adds or finishes itself, grouped by the five stage
 | BASE-6 | Work in inches as well as millimeters | Type 1 inch, and the part measures 25.4 mm | Should | Planned |
 | BASE-7 | Export 3MF for 3D printing | The file opens in a slicer at the right size | Should | Planned |
 | BASE-8 | Cut the view open to see inside | A hidden cavity becomes visible, and the part itself doesn’t change | Should | Planned |
-| BASE-9 | Carry Paramorph’s own name and icon | The app shows Paramorph’s name and icon, and Chili3D’s name appears only in the credits, notices and licenses | Must | Planned |
+| BASE-9 | Carry Paramorph’s own name and icon | The app shows Paramorph’s name and icon, and Chili3D’s name appears only in the credits, notices and licenses | Must | Built |
 | BASE-10 | Have help in English | Every everyday job in stages 2 and 3 has an English page | Should | Planned |
 | BASE-11 | Make real screw threads | An M6 thread prints and takes an M6 bolt | Could | Planned |
 
