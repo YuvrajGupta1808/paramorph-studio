@@ -16,7 +16,8 @@ export interface PromptInput {
 
 const COMMENT_COUNT_LIMIT = 50;
 const COMMENT_LENGTH_LIMIT = 4000;
-const DESCRIPTION_LENGTH_LIMIT = 20_000;
+// The longest description that GitHub accepts, so a cut is only a safety net.
+const DESCRIPTION_LENGTH_LIMIT = 65_536;
 
 const INSTRUCTION_FILES = "AGENTS.md, CLAUDE.local.md and CLAUDE.md in any folder, .claude/ only at the root of the repo, standards/dev-bible.md as the Dev Bible's own file, and standards/sync-to-all-repos/.claude/ as the source of the synced agent files";
 
@@ -82,7 +83,7 @@ function describeComments(comments: PullRequestComment[]): string {
 
 // Rules above depend on these facts, so they stand outside the fence. The repo's name and the size do not come
 // from the author, and the target branch can only be one of the two that the reviewer reviews.
-function describeSource({ changeSet, fence, pullRequest, repositoryName }: PromptInput): string {
+function describePullRequest({ changeSet, fence, pullRequest, repositoryName }: PromptInput): string {
     const facts = [`Repository: ${repositoryName}`, `Target branch: ${pullRequest.baseBranch}`, `Changed lines: ${changeSet.changedLineCount}`].join("\n");
     const source = [`Branch: ${pullRequest.headBranch}`, `Author: @${pullRequest.author}`].join("\n");
     return `## Pull request\n\n${facts}\n\n${fenced(fence, "SOURCE", source)}`;
@@ -128,7 +129,7 @@ export function buildReviewPrompt(input: PromptInput): string {
     return [
         instructionsFor(input),
         describeRules(input.changeSet),
-        describeSource(input),
+        describePullRequest(input),
         `## Title\n\n${fenced(input.fence, "TITLE", pullRequest.title)}`,
         describeDescription(input.fence, pullRequest.body),
         `## Comments\n\n${fenced(input.fence, "COMMENTS", describeComments(input.comments))}`,

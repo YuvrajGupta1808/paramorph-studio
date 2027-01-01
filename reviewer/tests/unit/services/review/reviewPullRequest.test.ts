@@ -260,7 +260,7 @@ test("a diff cut at the size limit waits for the owner", async () => {
 
 test("a description cut at the size limit waits for the owner, also when Claude does not name it", async () => {
     const world = worldWith();
-    world.gateway.pullRequests.set(PULL_REQUEST_NUMBER, aPullRequest({ body: "a".repeat(20_001) }));
+    world.gateway.pullRequests.set(PULL_REQUEST_NUMBER, aPullRequest({ body: "a".repeat(65_537) }));
 
     await review(world);
 

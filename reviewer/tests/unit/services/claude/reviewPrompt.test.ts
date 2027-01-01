@@ -58,16 +58,16 @@ test("the branch name and the author sit inside a fence, and the facts that the 
 });
 
 test("a description at the size limit is whole and gets no note", () => {
-    const prompt = promptWith("a".repeat(20_000));
+    const prompt = promptWith("a".repeat(65_536));
 
-    assert.ok(prompt.includes(`## Description\n\n${FENCE} BEGIN DESCRIPTION\n${"a".repeat(20_000)}\n${FENCE}`));
+    assert.ok(prompt.includes(`## Description\n\n${FENCE} BEGIN DESCRIPTION\n${"a".repeat(65_536)}\n${FENCE}`));
 });
 
 test("a description past the size limit is cut, and a note outside the fence says so", () => {
-    const prompt = promptWith(`${"a".repeat(20_000)}b`);
+    const prompt = promptWith(`${"a".repeat(65_536)}b`);
 
     const note = "The description was cut at the size limit. The missing part is already listed as not judged: leave it out of notJudged, and do not report a link or a reason as missing that may stand there.";
-    assert.ok(prompt.includes(`## Description\n${note}\n\n${FENCE} BEGIN DESCRIPTION\n${"a".repeat(20_000)}\n${FENCE} END DESCRIPTION`));
+    assert.ok(prompt.includes(`## Description\n${note}\n\n${FENCE} BEGIN DESCRIPTION\n${"a".repeat(65_536)}\n${FENCE} END DESCRIPTION`));
 });
 
 test("the reviewer's own comments are left out of the prompt", () => {
