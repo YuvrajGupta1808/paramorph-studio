@@ -64,8 +64,9 @@ export class GitHubReviewGateway implements ReviewGateway {
     readonly repository: RepositoryIdentity;
     #options: GatewayOptions;
     #prefix: string;
-    // A poll builds a new gateway for each round, so the list is never older than one round and its reviews.
-    #standardsPaths: ReadonlySet<string> | null = null;
+    // Undefined until the list is read, and null when GitHub cut it short. A poll builds a new gateway for each round, so
+    // the list is never older than one round and its reviews.
+    #standardsPaths: ReadonlySet<string> | null | undefined;
 
     /** @param options The API client, App ID, repo and token source. */
     constructor(options: GatewayOptions) {
@@ -264,7 +265,7 @@ export class GitHubReviewGateway implements ReviewGateway {
 
     // Most changed files have no standard of their name. One list answers that for all of them, in place of a request for each.
     async #listStandardsPaths(authorization: string): Promise<Result<ReadonlySet<string> | null>> {
-        if (this.#standardsPaths !== null) {
+        if (this.#standardsPaths !== undefined) {
             return succeed(this.#standardsPaths);
         }
         const tree = await this.#options.api.request({ authorization, method: "GET", path: `${STANDARDS_PREFIX}/git/trees/${RELEASE_BRANCH}?recursive=1` });

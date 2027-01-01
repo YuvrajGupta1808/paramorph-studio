@@ -37,7 +37,8 @@ export interface FetchSource {
  * Everything the reviewer asks of GitHub for one repo. The real one signs in as the App
  * with a token limited to that repo; tests pass a fake. Each method fails when GitHub cannot
  * be reached or refuses the request. An answer that cannot be read is a failure too, except in
- * isCommitFromPassedPullRequest (false), readPipelineState (pending) and readStandardsFile (null).
+ * isCommitFromPassedPullRequest (false), readPipelineState (pending) and readStandardsFile (null). Of the
+ * last, only the file may be unreadable: a list of the standards' files that cannot be read is a failure.
  * A list with more than 3,000 entries is a failure. In a shorter one, a changed file or a comment,
  * in the conversation or in a thread, that cannot be read is given with empty fields, and such a
  * review is skipped.
@@ -75,7 +76,10 @@ export interface ReviewGateway {
     readPipelineState(commitId: string): Promise<Result<PipelineState>>;
     /** A pull request as it is now, open or not. */
     readPullRequest(pullRequestNumber: number): Promise<Result<PullRequest>>;
-    /** A file from paramorph-studio's main branch, or null when it is not there. */
+    /**
+     * A file from paramorph-studio's main branch, or null when it is not there. The list of its files is read
+     * once for each gateway, so a file that is added to main later counts as not there.
+     */
     readStandardsFile(path: string): Promise<Result<string | null>>;
     readonly repository: RepositoryIdentity;
 }

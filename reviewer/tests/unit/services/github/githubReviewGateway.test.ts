@@ -522,11 +522,12 @@ test("files that the standards do not have cost one request in all", async () =>
 });
 
 test("each file is asked for when GitHub cuts the list of files short", async () => {
-    const { gateway } = gatewayWithStandards({ ...LISTED_TREE, tree: [], truncated: true });
+    const { gateway, sent } = gatewayWithStandards({ ...LISTED_TREE, tree: [], truncated: true });
 
     const texts = [await gateway.readStandardsFile("standards/dev-bible.md"), await gateway.readStandardsFile("standards/unknown.md")];
 
     assert.deepEqual(texts, [succeed("# Bible\n"), succeed(null)]);
+    assert.equal(sentTo(sent, "GET", `${STANDARDS_PREFIX}/git/trees/main`).length, 1);
 });
 
 test("a list of files that cannot be read is a failure, and is asked for again the next time", async () => {
