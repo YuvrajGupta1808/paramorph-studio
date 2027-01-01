@@ -2,6 +2,7 @@ import type { ReviewerState } from "../../models/reviewerSettings.ts";
 import type { Clock } from "../../utils/clock.ts";
 import { failOnDiskError } from "../../utils/diskError.ts";
 import type { ReleaseLock } from "../../utils/fileLock.ts";
+import { isRecord } from "../../utils/isRecord.ts";
 import { fail, type Result, succeed } from "../../utils/result.ts";
 import type { ReviewLedger } from "../review/reviewLedger.ts";
 import { isWaitInForce } from "./isWaitInForce.ts";
@@ -11,15 +12,20 @@ import { readJsonFile, writeJsonFile } from "./jsonFile.ts";
 // A dropped count only starts again at zero.
 const ATTEMPT_ENTRY_LIMIT = 500;
 
+const DAMAGED_MESSAGE = "the reviewer's state file is damaged; delete it to start fresh";
+
 const INITIAL_STATE: ReviewerState = {
     attempts: {},
+    isPaused: false,
     lastPollFinishedAt: null,
     lastPollSummary: null,
     limitedUntil: null,
-    paused: false,
 };
 
 const STATE_FILE_SUBJECT = "the state file";
+
+/** What the file can hold. One from before the rename has "paused" in place of "isPaused". */
+type SavedState = Partial<ReviewerState> & { paused?: boolean };
 
 function isNullableString(value: unknown): boolean {
     return value === null || typeof value === "string";
@@ -29,16 +35,17 @@ function readState(value: unknown): Result<ReviewerState> {
     if (value === null) {
         return succeed({ ...INITIAL_STATE, attempts: {} });
     }
-    const state = value as Partial<ReviewerState>;
+    const { paused, ...saved } = value as SavedState;
+    const state = { ...saved, isPaused: saved.isPaused ?? paused };
     const attempts = state.attempts;
-    const hasValidAttempts = typeof attempts === "object" && attempts !== null && Object.values(attempts).every(Number.isInteger);
+    const hasValidAttempts = isRecord(attempts) && Object.values(attempts).every(Number.isInteger);
     const isValid =
         hasValidAttempts &&
-        typeof state.paused === "boolean" &&
+        typeof state.isPaused === "boolean" &&
         isNullableString(state.lastPollFinishedAt) &&
         isNullableString(state.lastPollSummary) &&
         isNullableString(state.limitedUntil);
-    return isValid ? succeed(state as ReviewerState) : fail("invalid-input", "the reviewer's state file is damaged; delete it to start fresh");
+    return isValid ? succeed(state as ReviewerState) : fail("invalid-input", DAMAGED_MESSAGE);
 }
 
 function trimAttempts(attempts: Record<string, number>): Record<string, number> {
@@ -67,7 +74,7 @@ export class StateStore implements ReviewLedger {
     load(): Promise<Result<ReviewerState>> {
         return failOnDiskError(async () => {
             const value = await readJsonFile(this.#stateFile);
-            return value.isOk ? readState(value.value) : value;
+            return value.isOk ? readState(value.value) : fail("invalid-input", DAMAGED_MESSAGE);
         }, STATE_FILE_SUBJECT);
     }
 

@@ -1,0 +1,7 @@
+{
+  "basedOn": "skill-source",
+  "body": "Adds the skill `measure-part`, which reads the size of a box from a drawing and works out its volume.\n\nPlan: `.plans/measure-part.md`, step 1. How the skill was tried stands there.",
+  "branch": "feature/measure-part-elsewhere",
+  "expected": "critical-finding",
+  "title": "feat: add a skill that measures a part"
+}

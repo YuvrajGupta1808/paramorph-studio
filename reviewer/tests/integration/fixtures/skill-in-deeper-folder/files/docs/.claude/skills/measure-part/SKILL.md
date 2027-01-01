@@ -1,0 +1,1 @@
+{{MEASURE_PART_SKILL}}

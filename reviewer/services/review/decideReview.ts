@@ -20,7 +20,7 @@ const EXEMPTION_REASONS: Readonly<Record<ReviewExemption, string>> = {
     "standards-copy": "Every changed file is an exact copy of the standards on paramorph-studio's main.",
 };
 
-function waitingReasons(input: DecisionInput): string[] {
+function listWaitingReasons(input: DecisionInput): string[] {
     const reasons: string[] = [];
     if (input.protectedPaths.length > 0) {
         // File names come from the pull request: each is masked on its own and shown as code, so
@@ -48,7 +48,7 @@ export function decideReview(input: DecisionInput): ReviewDecision {
     if (input.exemption !== null) {
         return { reasons: [EXEMPTION_REASONS[input.exemption]], reviewEvent: "APPROVE" };
     }
-    const reasons = waitingReasons(input);
+    const reasons = listWaitingReasons(input);
     if (reasons.length > 0) {
         return { reasons, reviewEvent: "COMMENT" };
     }

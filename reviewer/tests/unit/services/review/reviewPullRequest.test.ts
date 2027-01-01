@@ -4,7 +4,9 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
 import type { Finding } from "../../../../models/finding.ts";
+import { SKILLS_REPOSITORY } from "../../../../models/paramorphRepositories.ts";
 import type { PullRequest } from "../../../../models/pullRequest.ts";
+import { fullNameOf } from "../../../../models/repositoryIdentity.ts";
 import type { PipelineState } from "../../../../models/reviewDecision.ts";
 import { attemptKeyOf, isOverloadKey } from "../../../../services/review/failureKeys.ts";
 import { writeFinding } from "../../../../services/review/findingText.ts";
@@ -82,6 +84,18 @@ for (const [description, repositoryName, path, expected] of [
         assert.deepEqual(world.claude.efforts, [expected]);
     });
 }
+
+test("the prompt gets the repo's name from the reviewer's own list, never from the pull request", async () => {
+    const skillsRepository = fullNameOf(SKILLS_REPOSITORY);
+    const world = worldWith();
+    world.gateway.pullRequests.set(PULL_REQUEST_NUMBER, aPullRequest({ baseRepository: skillsRepository, headRepository: skillsRepository }));
+
+    await review(world);
+
+    const prompt = world.claude.prompts.join("\n");
+    assert.match(prompt, /^Repository: example\/paramorph-core$/m);
+    assert.doesNotMatch(prompt, /skills\//);
+});
 
 for (const [description, change, isDryRun, expectedOutcome] of [
     ["a pull request whose ci / passed failed", { pipelineState: "failed" }, false, { kind: "ci-not-passed", pipelineState: "failed" }],
@@ -242,6 +256,16 @@ test("a diff cut at the size limit waits for the owner", async () => {
     await review(world);
 
     assert.deepEqual(postedEvents(world), ["COMMENT"]);
+});
+
+test("a description cut at the size limit waits for the owner, also when Claude does not name it", async () => {
+    const world = worldWith();
+    world.gateway.pullRequests.set(PULL_REQUEST_NUMBER, aPullRequest({ body: "a".repeat(65_537) }));
+
+    await review(world);
+
+    assert.deepEqual(postedEvents(world), ["COMMENT"]);
+    assert.match(world.gateway.postedReviews[0]?.review.body ?? "", /The description was longer than the prompt holds, so its end was cut\./);
 });
 
 test("an exact copy of the synced standards passes without Claude", async () => {
@@ -1184,6 +1208,16 @@ test("a head that moves while the file list is read gets the only review", async
     await review(world);
 
     assert.deepEqual(world.gateway.postedReviews.map((posted) => posted.review.commitId), [NEW_HEAD_COMMIT]);
+});
+
+test("nothing is posted when the comments cannot be read", async () => {
+    const world = worldWith();
+    const error = { category: "unavailable", message: "GitHub is down" } as const;
+    world.gateway.failures.set("listComments", error);
+
+    const outcome = await review(world);
+
+    assert.deepEqual([outcome, world.gateway.postedReviews], [{ error, hasGivenUp: false, kind: "failed" }, []]);
 });
 
 test("a review without findings does not ask for the file list", async () => {

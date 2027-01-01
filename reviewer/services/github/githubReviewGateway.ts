@@ -1,26 +1,29 @@
-import type { PullRequest, PullRequestComment, PullRequestFile } from "../../models/pullRequest.ts";
 import { STANDARDS_REPOSITORY } from "../../models/paramorphRepositories.ts";
 import type { PostedReview } from "../../models/postedReview.ts";
+import type { PullRequest, PullRequestComment, PullRequestFile } from "../../models/pullRequest.ts";
 import type { RepositoryIdentity } from "../../models/repositoryIdentity.ts";
 import type { PipelineState } from "../../models/reviewDecision.ts";
 import type { FetchSource, ReviewGateway, ReviewToPost } from "../../models/reviewGateway.ts";
+import type { ReviewThread } from "../../models/reviewThread.ts";
 import { isCommitId } from "../../utils/commitId.ts";
 import { type ErrorCategory, fail, type Result, succeed } from "../../utils/result.ts";
+import { INTEGRATION_BRANCH, RELEASE_BRANCH } from "../review/releaseException.ts";
 import type { ApiRequest, GitHubApiClient } from "./githubApiClient.ts";
 import {
     listDraftReviewIds,
-    mergedHeadCommits,
+    listMergedHeadCommits,
     parseBranchHead,
     parseComment,
     parseLatestCheckRun,
     parseLatestReview,
     parseMergeBase,
-    parseOpenThreadCount,
     parsePullRequest,
     parsePullRequestFile,
     pipelineStateOf,
 } from "./githubParsers.ts";
 import type { InstallationTokens, TokenPermissions } from "./installationTokens.ts";
+import { PAGE_SIZE } from "./readAllPages.ts";
+import { readReviewThreads } from "./readReviewThreads.ts";
 
 /** What the App has on a pull request. */
 interface AppReviews {
@@ -37,23 +40,17 @@ export interface GatewayOptions {
     tokens: InstallationTokens;
 }
 
-// The GitHub Actions App's ID is the same on every repo of github.com.
-const GITHUB_ACTIONS_APP_ID = 15368;
 // GitHub lists at most 250 commits for a pull request, so a longer list cannot be checked whole.
 const COMMIT_LIST_LIMIT = 250;
+// The GitHub Actions App's ID is the same on every repo of github.com.
+const GITHUB_ACTIONS_APP_ID = 15368;
 const GRAPHQL_PATH = "/graphql";
-// The first 100 threads are counted; a pull request with more open threads than that is held either way.
-const OPEN_THREADS_QUERY =
-    "query($owner: String!, $name: String!, $number: Int!) { repository(owner: $owner, name: $name) { pullRequest(number: $number) { reviewThreads(first: 100) { nodes { isResolved } } } } }";
-const INTEGRATION_BRANCH = "develop";
-const PAGE_SIZE = 100;
 const PIPELINE_CHECK_NAME = "ci / passed";
 const RAW_MEDIA_TYPE = "application/vnd.github.raw+json";
 // With these the answer itself says that nothing was posted. Any other failure can hide a review that arrived.
 const REFUSED_CATEGORIES: readonly ErrorCategory[] = ["not-found", "rejected", "unprocessable"];
 const REVIEW_PERMISSIONS: TokenPermissions = { checks: "read", contents: "read", pull_requests: "write" };
 const REVIEW_POST_LIMIT = 3;
-const STANDARDS_BRANCH = "main";
 const STANDARDS_PERMISSIONS: TokenPermissions = { contents: "read" };
 
 function encodePath(path: string): string {
@@ -73,18 +70,12 @@ export class GitHubReviewGateway implements ReviewGateway {
         this.#prefix = `/repos/${options.repository.owner}/${options.repository.name}`;
     }
 
-    async countOpenThreads(pullRequestNumber: number): Promise<Result<number>> {
-        const variables = { name: this.repository.name, number: pullRequestNumber, owner: this.repository.owner };
-        const response = await this.#send({ body: { query: OPEN_THREADS_QUERY, variables }, method: "POST", path: GRAPHQL_PATH });
-        return response.isOk ? parseOpenThreadCount(response.value) : response;
-    }
-
     async isCommitFromPassedPullRequest(commitId: string): Promise<Result<boolean>> {
         const pulls = await this.#send({ method: "GET", path: `${this.#prefix}/commits/${commitId}/pulls` });
         if (!pulls.isOk) {
             return pulls;
         }
-        for (const { commitId: headCommitId, pullRequestNumber } of mergedHeadCommits(pulls.value, INTEGRATION_BRANCH)) {
+        for (const { commitId: headCommitId, pullRequestNumber } of listMergedHeadCommits(pulls.value, INTEGRATION_BRANCH)) {
             const review = await this.readLatestReview(pullRequestNumber, headCommitId);
             if (!review.isOk) {
                 return review;
@@ -102,12 +93,8 @@ export class GitHubReviewGateway implements ReviewGateway {
     }
 
     async listComments(pullRequestNumber: number): Promise<Result<PullRequestComment[]>> {
-        const comments = await this.#send({ method: "GET", path: `${this.#prefix}/issues/${pullRequestNumber}/comments?per_page=${PAGE_SIZE}` });
-        if (!comments.isOk) {
-            return comments;
-        }
-        const list = Array.isArray(comments.value) ? comments.value : [];
-        return succeed(list.map((comment) => parseComment(comment, this.#options.appId)));
+        const comments = await this.#sendAllPages(`${this.#prefix}/issues/${pullRequestNumber}/comments?per_page=${PAGE_SIZE}`);
+        return comments.isOk ? succeed(comments.value.map((comment) => parseComment(comment, this.#options.appId))) : comments;
     }
 
     async listCommitIds(pullRequestNumber: number): Promise<Result<string[] | null>> {
@@ -139,6 +126,11 @@ export class GitHubReviewGateway implements ReviewGateway {
             parsed.push(pullRequest.value);
         }
         return succeed(parsed);
+    }
+
+    listReviewThreads(pullRequestNumber: number): Promise<Result<ReviewThread[]>> {
+        const sendQuery = (query: string, variables: Record<string, unknown>) => this.#send({ body: { query, variables }, method: "POST", path: GRAPHQL_PATH });
+        return readReviewThreads(sendQuery, this.repository, pullRequestNumber);
     }
 
     async postReview(pullRequestNumber: number, review: ReviewToPost): Promise<Result<void>> {
@@ -231,7 +223,7 @@ export class GitHubReviewGateway implements ReviewGateway {
             accept: RAW_MEDIA_TYPE,
             authorization: `Bearer ${token.value}`,
             method: "GET",
-            path: `/repos/${STANDARDS_REPOSITORY.owner}/${STANDARDS_REPOSITORY.name}/contents/${encodePath(path)}?ref=${STANDARDS_BRANCH}`,
+            path: `/repos/${STANDARDS_REPOSITORY.owner}/${STANDARDS_REPOSITORY.name}/contents/${encodePath(path)}?ref=${RELEASE_BRANCH}`,
         });
         if (!response.isOk) {
             return response.error.category === "not-found" ? succeed(null) : response;

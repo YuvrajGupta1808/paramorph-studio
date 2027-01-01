@@ -62,7 +62,7 @@ for (const [kind, overrides] of Object.entries({ draft: { isDraft: true }, fork:
 test("a paused reviewer polls nothing", async () => {
     const world = worldWith([aPullRequest()]);
 
-    await poll(world, { ...IDLE_STATE, paused: true });
+    await poll(world, { ...IDLE_STATE, isPaused: true });
 
     assert.equal(world.gateway.postedReviews.length, 0);
 });

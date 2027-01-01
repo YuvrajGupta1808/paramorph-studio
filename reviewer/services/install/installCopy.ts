@@ -9,9 +9,9 @@ export interface InstallRequest {
     sourceDirectory: string;
 }
 
-// Only what the program needs to run is copied: no tests, fixtures or editor files.
-const INSTALLED_ENTRIES: readonly string[] = ["main.ts", "models", "package.json", "routes", "services", "utils"];
 const ENTRY_FILE = "main.ts";
+// Only what the program needs to run is copied: no tests, fixtures or editor files.
+const INSTALLED_ENTRIES: readonly string[] = [ENTRY_FILE, "models", "package.json", "routes", "services", "utils"];
 const LAUNCHER_MODE = 0o755;
 
 function quoteForShell(text: string): string {

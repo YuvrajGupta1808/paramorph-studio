@@ -6,6 +6,7 @@ import { STANDARDS_REPOSITORY } from "../../models/paramorphRepositories.ts";
 import type { PullRequest, PullRequestFile } from "../../models/pullRequest.ts";
 import { fullNameOf, type RepositoryIdentity } from "../../models/repositoryIdentity.ts";
 import type { ReviewerState } from "../../models/reviewerSettings.ts";
+import type { ReviewThread } from "../../models/reviewThread.ts";
 import type { ProcessOutcome } from "../../utils/runProcess.ts";
 
 /** Fixed commit IDs, one letter repeated, so a failing test shows which commit it means. */
@@ -16,7 +17,7 @@ export const NEW_BASE_COMMIT = "c".repeat(40);
 export const NEW_HEAD_COMMIT = "d".repeat(40);
 
 /** A state in which nothing holds a poll back. */
-export const IDLE_STATE: ReviewerState = { attempts: {}, lastPollFinishedAt: null, lastPollSummary: null, limitedUntil: null, paused: false };
+export const IDLE_STATE: ReviewerState = { attempts: {}, isPaused: false, lastPollFinishedAt: null, lastPollSummary: null, limitedUntil: null };
 
 /** A private key made fresh for each test run, so no key is ever committed. */
 export const TEST_PRIVATE_KEY_PEM = generateKeyPairSync("rsa", { modulusLength: 2048 }).privateKey.export({ format: "pem", type: "pkcs8" }).toString();
@@ -98,6 +99,11 @@ export function aFinding(overrides: Partial<Finding> = {}): Finding {
         title: "The new volume has no test",
         ...overrides,
     };
+}
+
+/** @returns An open thread with one comment. */
+export function aReviewThread(overrides: Partial<ReviewThread> = {}): ReviewThread {
+    return { comments: [{ author: "ada", body: "Why a new function?" }], isResolved: false, ...overrides };
 }
 
 /** @returns What one Claude review cost. */

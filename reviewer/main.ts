@@ -20,8 +20,8 @@ import { createWorkspaceOpener } from "./services/workspace/jobWorkspace.ts";
 import { systemClock } from "./utils/clock.ts";
 import { acquireFileLock, calculateLastStartMilliseconds, type FileLocker, waitForFileLock } from "./utils/fileLock.ts";
 import { createStandardErrorLogger } from "./utils/logger.ts";
-import { reviewerPathsFor } from "./utils/reviewerPaths.ts";
 import { type Result, succeed } from "./utils/result.ts";
+import { reviewerPathsFor } from "./utils/reviewerPaths.ts";
 import { killRunningProcessesOnExit, runProcess } from "./utils/runProcess.ts";
 import { processTerminal } from "./utils/terminal.ts";
 
@@ -55,12 +55,12 @@ const api = new GitHubApiClient({
     timeoutMilliseconds: API_TIMEOUT_MILLISECONDS,
 });
 
-function gatewayFactory(settings: ReviewerSettings): (repository: RepositoryIdentity) => ReviewGateway {
+function createGatewayFactory(settings: ReviewerSettings): (repository: RepositoryIdentity) => ReviewGateway {
     const tokens = new InstallationTokens({ api, appId: settings.appId, clock: systemClock, readPrivateKey: () => keyStore.readKey() });
     return (repository) => new GitHubReviewGateway({ api, appId: settings.appId, repository, tokens });
 }
 
-function reviewServicesFactory(settings: ReviewerSettings): (gateway: ReviewGateway) => ReviewServices {
+function createReviewServicesFactory(settings: ReviewerSettings): (gateway: ReviewGateway) => ReviewServices {
     const claude = new ClaudeCodeReviewer({ claudePath: settings.claudePath, parentEnvironment: process.env, runProcess, timeoutMilliseconds: CLAUDE_TIMEOUT_MILLISECONDS });
     const openWorkspace = createWorkspaceOpener({ allowedProtocol: "https", gitPath: settings.gitPath, logger, rootDirectory: tmpdir(), runProcess, timeoutMilliseconds: GIT_TIMEOUT_MILLISECONDS });
     return (gateway) => ({
@@ -79,16 +79,16 @@ async function connect(): Promise<Result<ConnectedServices>> {
     if (!settings.isOk) {
         return settings;
     }
-    return succeed({ gatewayFor: gatewayFactory(settings.value), reviewServicesFor: reviewServicesFactory(settings.value), settings: settings.value });
+    return succeed({ gatewayFor: createGatewayFactory(settings.value), reviewServicesFor: createReviewServicesFactory(settings.value), settings: settings.value });
 }
 
 const context: CommandContext = {
     clock: systemClock,
     connect,
     environment: process.env,
-    gatewayForSettings: (settings, repository) => gatewayFactory(settings)(repository),
+    gatewayForSettings: (settings, repository) => createGatewayFactory(settings)(repository),
     keyStore,
-    launchAgent: new LaunchAgentControl(runProcess, userId),
+    launchAgent: new LaunchAgentControl(runProcess, userId, sleep),
     logger,
     paths,
     runProcess,

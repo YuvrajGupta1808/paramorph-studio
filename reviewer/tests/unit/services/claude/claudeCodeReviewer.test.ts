@@ -1,17 +1,18 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { ClaudeCodeReviewer, claudeArguments, claudeEnvironment } from "../../../../services/claude/claudeCodeReviewer.ts";
+import { buildClaudeArguments, ClaudeCodeReviewer, pickClaudeEnvironment } from "../../../../services/claude/claudeCodeReviewer.ts";
 import type { ProcessOutcome, ProcessRequest } from "../../../../utils/runProcess.ts";
 import { aFinding, aProcessOutcome } from "../../../fakes/builders.ts";
 
 const CAPACITY_WORDING = "API Error: Repeated 529 Overloaded errors. The API is at capacity — this is usually temporary.";
 const CHANGED = new Set(["src/volume.ts"]);
+const MODEL_USAGE = { "claude-opus-5-6": { cacheCreationInputTokens: 10, cacheReadInputTokens: 20, inputTokens: 5, outputTokens: 7 } };
 
-function successOutput(structuredOutput: unknown): string {
+function successOutput(structuredOutput: unknown, modelUsage: unknown = MODEL_USAGE): string {
     return JSON.stringify({
         duration_ms: 1500,
         is_error: false,
-        modelUsage: { "claude-opus-5-6": { cacheCreationInputTokens: 10, cacheReadInputTokens: 20, inputTokens: 5, outputTokens: 7 } },
+        modelUsage,
         num_turns: 3,
         structured_output: structuredOutput,
         subtype: "success",
@@ -27,7 +28,7 @@ function reviewRun(outcome: Partial<ProcessOutcome>) {
 }
 
 test("Claude Code gets these flags and no other, so none can load a skill, hook, plugin or setting of the repo", () => {
-    const flags = claudeArguments("max").filter((argument) => argument.startsWith("-"));
+    const flags = buildClaudeArguments("max").filter((argument) => argument.startsWith("-"));
 
     assert.deepEqual(flags.toSorted(), [
         "--effort",
@@ -46,7 +47,7 @@ test("Claude Code gets these flags and no other, so none can load a skill, hook,
 });
 
 test("Claude Code runs read-only, with the limits of a review", () => {
-    const commandArguments = claudeArguments("max");
+    const commandArguments = buildClaudeArguments("max");
     const valueOf = (flag: string) => commandArguments[commandArguments.indexOf(flag) + 1];
     assert.deepEqual(
         ["--tools", "--permission-mode", "--output-format", "--model", "--effort", "--max-turns"].map(valueOf),
@@ -79,7 +80,7 @@ test("the message of a timeout names the effort", async () => {
 });
 
 test("no GitHub token or API key reaches Claude Code", () => {
-    const environment = claudeEnvironment({ ANTHROPIC_API_KEY: "test-key-not-real", GH_TOKEN: "test-token-not-real", GITHUB_TOKEN: "x", HOME: "/Users/ada", PATH: "/usr/bin" });
+    const environment = pickClaudeEnvironment({ ANTHROPIC_API_KEY: "test-key-not-real", GH_TOKEN: "test-token-not-real", GITHUB_TOKEN: "x", HOME: "/Users/ada", PATH: "/usr/bin" });
 
     assert.deepEqual(environment, { HOME: "/Users/ada", PATH: "/usr/bin" });
 });
@@ -108,6 +109,12 @@ test("usage adds up every model's tokens", async () => {
     const review = await reviewRun({ standardOutput: successOutput({ findings: [], notJudged: [] }) });
 
     assert.deepEqual(review.isOk && review.value.usage, { costUsd: 0.25, durationMilliseconds: 1500, effort: "max", inputTokens: 35, outputTokens: 7, turnCount: 3 });
+});
+
+test("a list of token counts in place of an object counts no tokens", async () => {
+    const review = await reviewRun({ standardOutput: successOutput({ findings: [], notJudged: [] }, Object.values(MODEL_USAGE)) });
+
+    assert.deepEqual(review.isOk && [review.value.usage.inputTokens, review.value.usage.outputTokens], [0, 0]);
 });
 
 test("a timeout, a plan limit and a failed run are failures, never findings", async () => {

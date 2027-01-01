@@ -1,5 +1,5 @@
-import type { ProcessOutcome, ProcessRunner } from "../../utils/runProcess.ts";
 import { fail, type Result, succeed } from "../../utils/result.ts";
+import type { ProcessOutcome, ProcessRunner } from "../../utils/runProcess.ts";
 
 /** How git is run for one job. */
 export interface IsolatedGitOptions {
@@ -14,10 +14,6 @@ export interface IsolatedGitOptions {
     timeoutMilliseconds: number;
 }
 
-// git's output for one diff can be large; past this the job stops reading it.
-const OUTPUT_LIMIT_BYTES = 64 * 1024 * 1024;
-const SAFE_PATH = "/usr/bin:/bin";
-
 // Every setting that could run code from the fetched repo is turned off here, so
 // nothing in the change (hooks, filters, diff drivers, submodules, links) ever runs.
 const LOCKED_SETTINGS: readonly string[] = [
@@ -29,6 +25,11 @@ const LOCKED_SETTINGS: readonly string[] = [
     "submodule.recurse=false",
     "transfer.fsckObjects=true",
 ];
+// An argument that starts with it is an option, such as --work-tree=<folder>, and not the name of a git command.
+const OPTION_PREFIX = "-";
+// git's output for one diff can be large; past this the job stops reading it.
+const OUTPUT_LIMIT_BYTES = 64 * 1024 * 1024;
+const SAFE_PATH = "/usr/bin:/bin";
 
 function environmentFor(options: IsolatedGitOptions): Record<string, string> {
     const environment: Record<string, string> = {
@@ -49,7 +50,7 @@ function environmentFor(options: IsolatedGitOptions): Record<string, string> {
     return environment;
 }
 
-function settingArguments(options: IsolatedGitOptions): string[] {
+function buildSettingArguments(options: IsolatedGitOptions): string[] {
     const settings = [...LOCKED_SETTINGS, `protocol.${options.allowedProtocol}.allow=always`];
     return settings.flatMap((setting) => ["-c", setting]);
 }
@@ -65,20 +66,20 @@ export class IsolatedGit {
 
     /**
      * Runs one git command.
-     * @param commandArguments The git subcommand and its arguments.
+     * @param commandArguments The git subcommand and its arguments. Before it, only options of the form --name=value may stand.
      * @param workingDirectory Where git runs. Only checkout needs the job folder.
      * @returns The output, or a failure that names the subcommand but never the credentials.
      */
     async run(commandArguments: readonly string[], workingDirectory: string): Promise<Result<ProcessOutcome>> {
         const outcome = await this.#options.runProcess({
-            arguments: [...settingArguments(this.#options), ...commandArguments],
+            arguments: [...buildSettingArguments(this.#options), ...commandArguments],
             command: this.#options.gitPath,
             environment: environmentFor(this.#options),
             outputLimitBytes: OUTPUT_LIMIT_BYTES,
             timeoutMilliseconds: this.#options.timeoutMilliseconds,
             workingDirectory,
         });
-        const subcommand = commandArguments[0] ?? "";
+        const subcommand = commandArguments.find((argument) => !argument.startsWith(OPTION_PREFIX)) ?? "";
         if (outcome.isTimedOut) {
             return fail("timeout", `git ${subcommand} timed out`);
         }

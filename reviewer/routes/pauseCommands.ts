@@ -1,12 +1,12 @@
 import { type Command, type CommandContext, EXIT_CODES } from "./commandContext.ts";
 
-async function setPaused(context: CommandContext, paused: boolean): Promise<number> {
-    const state = await context.stateStore.update((current) => ({ ...current, paused }));
+async function setPaused(context: CommandContext, isPaused: boolean): Promise<number> {
+    const state = await context.stateStore.update((current) => ({ ...current, isPaused }));
     if (!state.isOk) {
         context.terminal.print(state.error.message);
         return EXIT_CODES.failure;
     }
-    context.terminal.print(paused ? "Paused: no new review starts until resume, and running reviews finish. review and accept still work." : "Resumed: the next poll reviews as usual.");
+    context.terminal.print(isPaused ? "Paused: no new review starts until resume, and running reviews finish. review and accept still work." : "Resumed: the next poll reviews as usual.");
     return EXIT_CODES.success;
 }
 

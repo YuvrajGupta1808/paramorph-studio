@@ -1,8 +1,18 @@
 import type { RepositoryIdentity } from "./repositoryIdentity.ts";
 
+const NAME_PREFIX = "paramorph-";
 // Repeats GITHUB_OWNER and FORKED_TARGETS from standards/config.sh and the repos from .gitmodules.
 // The installed copy runs outside the repos, so it cannot read them at run time.
 const OWNER = "YuvrajGupta1808";
+const PARENT_ALIASES: readonly string[] = [".", "studio"];
+
+/** The repo that holds the source of the skills that every repo loads. */
+export const SKILLS_REPOSITORY: RepositoryIdentity = {
+    isFork: false,
+    isParent: false,
+    name: "paramorph-skills",
+    owner: OWNER,
+};
 
 /** The repo whose main branch holds the synced standards. */
 export const STANDARDS_REPOSITORY: RepositoryIdentity = {
@@ -26,12 +36,9 @@ export const PARAMORPH_REPOSITORIES: readonly RepositoryIdentity[] = [
     { isFork: false, isParent: false, name: "paramorph-identity", owner: OWNER },
     { isFork: false, isParent: false, name: "paramorph-infra", owner: OWNER },
     { isFork: false, isParent: false, name: "paramorph-server", owner: OWNER },
-    { isFork: false, isParent: false, name: "paramorph-skills", owner: OWNER },
+    SKILLS_REPOSITORY,
     STANDARDS_REPOSITORY,
 ];
-
-const NAME_PREFIX = "paramorph-";
-const PARENT_ALIASES: readonly string[] = [".", "studio"];
 
 /**
  * Finds a repo by its GitHub name or its folder in paramorph-studio.

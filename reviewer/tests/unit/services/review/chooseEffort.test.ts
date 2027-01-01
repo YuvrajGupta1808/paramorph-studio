@@ -10,6 +10,7 @@ import { aChangedFile, aChangeSet, aRepository } from "../../../fakes/builders.t
 const REPOSITORY_ROOT = join(import.meta.dirname, "..", "..", "..", "..", "..");
 const RULE_FILES = [
     "CLAUDE.md",
+    "reviewer/models/paramorphRepositories.ts",
     "reviewer/services/install/claudeDenyRules.ts",
     "reviewer/services/review/chooseEffort.ts",
     "standards/config.sh",
@@ -106,6 +107,22 @@ test("a small change to approval rules, workflows, merge rules, sign-in, securit
     const others = [...paths, ...paths.map((path) => path.toLowerCase()), ...paths.map((path) => path.toUpperCase())].filter((path) => effortOfPath(path) !== "max");
 
     assert.deepEqual(others, []);
+});
+
+test("a plan's file is not reviewed at max for the area in its name, in any case", () => {
+    const paths = [".plans/0052-example/database.md", ".plans/0052-example/security.md", ".plans/archive/0052-example/DATABASE.md", ".plans/token-refresh.md"];
+
+    assert.deepEqual(paths.filter((path) => effortOfPath(path) !== "xhigh"), []);
+});
+
+test("such a name is reviewed at max on a file that is no plan", () => {
+    const paths = [".plans/.claude/skills/example/SKILL.md", ".plans/0052-example/.claude/agents/example.md", ".plans/0052-example/.env", ".plans/0052-example/tokens.json", "docs/.plans/database.md", "plans/security.md", "repositories/database.md", "src/.plans-token.ts"];
+
+    assert.deepEqual(paths.filter((path) => effortOfPath(path) !== "max"), []);
+});
+
+test("a protected file in the plans folder is still reviewed at max", () => {
+    assert.equal(effortOfPath(".plans/0052-example/LICENSE.md"), "max");
 });
 
 test("each named file and folder exists, so a rename cannot drop one from the list unnoticed", () => {

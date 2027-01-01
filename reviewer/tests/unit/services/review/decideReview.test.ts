@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { type DecisionInput, decideReview } from "../../../../services/review/decideReview.ts";
+import { decideReview, type DecisionInput } from "../../../../services/review/decideReview.ts";
 import { aFinding } from "../../../fakes/builders.ts";
 
 function inputWith(overrides: Partial<DecisionInput> = {}): DecisionInput {

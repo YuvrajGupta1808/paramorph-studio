@@ -1,8 +1,11 @@
 import type { PostedReview, PostedReviewState } from "../../models/postedReview.ts";
 import type { PullRequest, PullRequestComment, PullRequestFile } from "../../models/pullRequest.ts";
 import type { PipelineState } from "../../models/reviewDecision.ts";
+import type { ThreadComment } from "../../models/reviewThread.ts";
 import { isCommitId } from "../../utils/commitId.ts";
+import { isRecord } from "../../utils/isRecord.ts";
 import { fail, type Result, succeed } from "../../utils/result.ts";
+import type { Page } from "./readAllPages.ts";
 
 // GitHub's JSON is untrusted input: every field is read through these guards.
 type JsonRecord = Record<string, unknown>;
@@ -23,7 +26,7 @@ const POSTED_REVIEW_STATES: readonly PostedReviewState[] = ["APPROVED", "CHANGES
 const SUCCESS_CONCLUSION = "success";
 
 function asRecord(value: unknown): JsonRecord {
-    return typeof value === "object" && value !== null ? (value as JsonRecord) : {};
+    return isRecord(value) ? value : {};
 }
 
 function asString(value: unknown): string {
@@ -177,7 +180,7 @@ export interface MergedHeadCommit {
  * @param baseBranch The branch the pull requests must have merged into.
  * @returns The head commit and the number of each.
  */
-export function mergedHeadCommits(body: unknown, baseBranch: string): MergedHeadCommit[] {
+export function listMergedHeadCommits(body: unknown, baseBranch: string): MergedHeadCommit[] {
     if (!Array.isArray(body)) {
         return [];
     }
@@ -188,21 +191,74 @@ export function mergedHeadCommits(body: unknown, baseBranch: string): MergedHead
         .filter(({ commitId, pullRequestNumber }) => isCommitId(commitId) && pullRequestNumber > 0);
 }
 
-/**
- * Counts the open (unresolved) review threads from a GraphQL answer.
- * @param body The body of the reviewThreads query.
- * @returns The count, or a failure when GraphQL reported an error or the answer has no threads.
- */
-export function parseOpenThreadCount(body: unknown): Result<number> {
-    const json = asRecord(body);
-    if (Array.isArray(json.errors) && json.errors.length > 0) {
+/** A review thread as a page of threads lists it, with the first page of its comments. */
+export interface ListedThread {
+    firstComments: Page<ThreadComment>;
+    id: string;
+    isResolved: boolean;
+}
+
+function readGraphqlData(body: unknown): Result<JsonRecord> {
+    const { data, errors } = asRecord(body);
+    if (Array.isArray(errors) && errors.length > 0) {
         return fail("rejected", "GitHub's GraphQL API refused the review-thread query");
     }
-    const threads = asRecord(asRecord(asRecord(asRecord(json.data).repository).pullRequest).reviewThreads).nodes;
-    if (!Array.isArray(threads)) {
-        return fail("invalid-output", "the review-thread answer had no threads");
+    return succeed(asRecord(data));
+}
+
+// A page that names no way to the next one is a failure, never the end of the list.
+function parseGraphqlPage(value: unknown, listName: string): Result<Page<JsonRecord>> {
+    const { nodes, pageInfo } = asRecord(value);
+    const { endCursor, hasNextPage } = asRecord(pageInfo);
+    const cursor = asString(endCursor);
+    if (!Array.isArray(nodes) || typeof hasNextPage !== "boolean" || (hasNextPage && cursor === "")) {
+        return fail("invalid-output", `the review-thread answer had no full page of ${listName}`);
     }
-    return succeed(threads.filter((thread) => asRecord(thread).isResolved === false).length);
+    return succeed({ elements: nodes.map(asRecord), nextPage: hasNextPage ? cursor : null });
+}
+
+function parseCommentsOf(thread: JsonRecord): Result<Page<ThreadComment>> {
+    const page = parseGraphqlPage(thread.comments, "comments");
+    if (!page.isOk) {
+        return page;
+    }
+    const { elements, nextPage } = page.value;
+    return succeed({ elements: elements.map(({ author, body }) => ({ author: asString(asRecord(author).login), body: asString(body) })), nextPage });
+}
+
+/**
+ * Reads one page of a pull request's review threads from a GraphQL answer.
+ * @param body The body of the answer. Each thread holds its first page of comments.
+ * @returns The page, or a failure when GraphQL reported an error or a list in the answer is not whole.
+ */
+export function parseThreadPage(body: unknown): Result<Page<ListedThread>> {
+    const data = readGraphqlData(body);
+    if (!data.isOk) {
+        return data;
+    }
+    const page = parseGraphqlPage(asRecord(asRecord(data.value.repository).pullRequest).reviewThreads, "threads");
+    if (!page.isOk) {
+        return page;
+    }
+    const threads: ListedThread[] = [];
+    for (const thread of page.value.elements) {
+        const firstComments = parseCommentsOf(thread);
+        if (!firstComments.isOk) {
+            return firstComments;
+        }
+        threads.push({ firstComments: firstComments.value, id: asString(thread.id), isResolved: thread.isResolved === true });
+    }
+    return succeed({ elements: threads, nextPage: page.value.nextPage });
+}
+
+/**
+ * Reads a later page of one review thread's comments from a GraphQL answer.
+ * @param body The body of the answer. Its node is the thread.
+ * @returns The page, or a failure when GraphQL reported an error or the answer holds no full page.
+ */
+export function parseThreadCommentPage(body: unknown): Result<Page<ThreadComment>> {
+    const data = readGraphqlData(body);
+    return data.isOk ? parseCommentsOf(asRecord(data.value.node)) : data;
 }
 
 /**

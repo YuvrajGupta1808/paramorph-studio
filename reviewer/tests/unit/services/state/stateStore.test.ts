@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
@@ -7,6 +7,9 @@ import type { StateStore } from "../../../../services/state/stateStore.ts";
 import { type Result, succeed } from "../../../../utils/result.ts";
 import { IDLE_STATE } from "../../../fakes/builders.ts";
 import { aStateStore, fixedClock, letOthersRun, takeFileLock } from "../../../fakes/fakeServices.ts";
+
+// A file as the reviewer wrote it before "paused" became "isPaused". It does not follow later changes of the state.
+const OLD_PAUSED_STATE = { attempts: {}, lastPollFinishedAt: null, lastPollSummary: null, limitedUntil: null, paused: true };
 
 async function withStore(body: (store: StateStore, stateFile: string, lockFile: string) => Promise<void>): Promise<void> {
     const root = await mkdtemp(join(tmpdir(), "reviewer-state-test-"));
@@ -23,7 +26,27 @@ test("a missing state file reads as not paused, with no attempts", async () => {
     await withStore(async (store) => {
         const state = await store.load();
 
-        assert.deepEqual(state.isOk && [state.value.paused, state.value.attempts], [false, {}]);
+        assert.deepEqual(state.isOk && [state.value.isPaused, state.value.attempts], [false, {}]);
+    });
+});
+
+test("a state file from before the rename of paused keeps its pause", async () => {
+    await withStore(async (store, stateFile) => {
+        await writeFile(stateFile, JSON.stringify(OLD_PAUSED_STATE));
+
+        const state = await store.load();
+
+        assert.deepEqual(state, succeed({ ...IDLE_STATE, isPaused: true }));
+    });
+});
+
+test("the next change writes a state file from before the rename in the new form", async () => {
+    await withStore(async (store, stateFile) => {
+        await writeFile(stateFile, JSON.stringify(OLD_PAUSED_STATE));
+
+        await store.update((state) => ({ ...state, isPaused: false }));
+
+        assert.deepEqual(JSON.parse(await readFile(stateFile, "utf8")), IDLE_STATE);
     });
 });
 
@@ -71,20 +94,41 @@ test("the failed attempts of one review are read without counting one", async ()
 
 test("pause is saved", async () => {
     await withStore(async (store) => {
-        await store.update((state) => ({ ...state, paused: true }));
+        await store.update((state) => ({ ...state, isPaused: true }));
 
         const state = await store.load();
-        assert.equal(state.isOk && state.value.paused, true);
+        assert.equal(state.isOk && state.value.isPaused, true);
     });
 });
 
 test("a damaged state file is reported and never overwritten", async () => {
     await withStore(async (store, stateFile) => {
-        await writeFile(stateFile, '{"paused":"maybe"}');
+        const damagedText = JSON.stringify({ ...IDLE_STATE, isPaused: "maybe" });
+        await writeFile(stateFile, damagedText);
 
-        const updated = await store.update((state) => ({ ...state, paused: false }));
+        const updated = await store.update((state) => ({ ...state, isPaused: false }));
 
-        assert.equal(updated.isOk, false);
+        assert.deepEqual([updated.isOk, await readFile(stateFile, "utf8")], [false, damagedText]);
+    });
+});
+
+test("a state file with a list of attempts counts as damaged", async () => {
+    await withStore(async (store, stateFile) => {
+        await writeFile(stateFile, JSON.stringify({ ...IDLE_STATE, attempts: [] }));
+
+        const state = await store.load();
+
+        assert.equal(!state.isOk && state.error.category, "invalid-input");
+    });
+});
+
+test("a state file that is not JSON says what to do", async () => {
+    await withStore(async (store, stateFile) => {
+        await writeFile(stateFile, "{");
+
+        const state = await store.load();
+
+        assert.equal(!state.isOk && state.error.message, "the reviewer's state file is damaged; delete it to start fresh");
     });
 });
 
@@ -105,9 +149,9 @@ test("a change waits until another run releases the state", async () => {
         assert.ok(held.isOk);
         const waitingStore = aStateStore(stateFile, lockFile, held.value);
 
-        const updated = await waitingStore.update((state) => ({ ...state, paused: true }));
+        const updated = await waitingStore.update((state) => ({ ...state, isPaused: true }));
 
-        assert.equal(updated.isOk && updated.value.paused, true);
+        assert.equal(updated.isOk && updated.value.isPaused, true);
     });
 });
 
@@ -119,10 +163,10 @@ test("a change fails after ten seconds when another run keeps the state, and cha
             waitedMilliseconds += milliseconds;
         });
 
-        const updated = await waitingStore.update((state) => ({ ...state, paused: true }));
+        const updated = await waitingStore.update((state) => ({ ...state, isPaused: true }));
 
         const state = await store.load();
-        assert.deepEqual([updated.isOk, waitedMilliseconds, state.isOk && state.value.paused], [false, 10_000, false]);
+        assert.deepEqual([updated.isOk, waitedMilliseconds, state.isOk && state.value.isPaused], [false, 10_000, false]);
     });
 });
 
@@ -151,7 +195,7 @@ test("a change that ends in an exception throws it and gives the lock back", asy
 
 test("a change that finds a damaged file fails and gives the lock back", async () => {
     await withStore(async (store, stateFile, lockFile) => {
-        await writeFile(stateFile, '{"paused":"maybe"}');
+        await writeFile(stateFile, JSON.stringify({ ...IDLE_STATE, isPaused: "maybe" }));
 
         const updated = await store.update((state) => state);
 
@@ -194,12 +238,12 @@ test("a wait for Claude is read back", async () => {
 
 test("a wait for Claude does not end a pause", async () => {
     await withStore(async (store) => {
-        await store.update((state) => ({ ...state, paused: true }));
+        await store.update((state) => ({ ...state, isPaused: true }));
 
         await store.backOffUntil(new Date("2026-12-25T12:30:00Z"));
 
         const state = await store.load();
-        assert.equal(state.isOk && state.value.paused, true);
+        assert.equal(state.isOk && state.value.isPaused, true);
     });
 });
 

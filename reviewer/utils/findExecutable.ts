@@ -1,11 +1,14 @@
-import { access, constants } from "node:fs/promises";
+import { access, constants, stat } from "node:fs/promises";
 import { delimiter, isAbsolute, join } from "node:path";
 
-function isExecutable(path: string): Promise<boolean> {
-    return access(path, constants.X_OK).then(
-        () => true,
-        () => false,
-    );
+// The right to run a folder is the right to open it, so a folder with the program's name passes the first check.
+async function isExecutable(path: string): Promise<boolean> {
+    try {
+        await access(path, constants.X_OK);
+        return (await stat(path)).isFile();
+    } catch {
+        return false;
+    }
 }
 
 /**
