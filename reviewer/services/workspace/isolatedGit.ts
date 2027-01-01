@@ -14,6 +14,8 @@ export interface IsolatedGitOptions {
     timeoutMilliseconds: number;
 }
 
+// An argument that starts with it is an option, such as --work-tree=<folder>, and not the name of a git command.
+const OPTION_PREFIX = "-";
 // git's output for one diff can be large; past this the job stops reading it.
 const OUTPUT_LIMIT_BYTES = 64 * 1024 * 1024;
 const SAFE_PATH = "/usr/bin:/bin";
@@ -78,7 +80,7 @@ export class IsolatedGit {
             timeoutMilliseconds: this.#options.timeoutMilliseconds,
             workingDirectory,
         });
-        const subcommand = commandArguments.find((argument) => !argument.startsWith("-")) ?? "";
+        const subcommand = commandArguments.find((argument) => !argument.startsWith(OPTION_PREFIX)) ?? "";
         if (outcome.isTimedOut) {
             return fail("timeout", `git ${subcommand} timed out`);
         }
