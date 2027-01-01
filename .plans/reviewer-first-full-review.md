@@ -39,3 +39,4 @@ Fixes to behaviour come first, one pull request for each part of the reviewer. N
 
 - 2026-12-27: the tests for code that no fix changes have their own pull request, as the review of #63 asked, because one pull request does one thing.
 - 2026-12-27: a plan and not an issue, because the steps are several pull requests with an order.
+- 2027-01-01: the prompt step (#70) and the refactor are reviewed at the same time, so neither can be sure to be the last. The pull request that clears the archive before the weekly release finishes this plan and removes it.

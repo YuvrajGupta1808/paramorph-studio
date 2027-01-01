@@ -2,7 +2,8 @@ const COMMIT_ID_PATTERN = /^[0-9a-f]{40}$/;
 const SHORT_LENGTH = 7;
 
 /**
- * Says whether a value has the form of a git commit ID, before it goes into a URL or a git command.
+ * Says whether a value has the form of a git commit ID, before it goes into a URL or a git
+ * command, or stays unmasked in a posted review.
  * @param value The value to check.
  * @returns True for exactly 40 lower-case hex characters.
  */

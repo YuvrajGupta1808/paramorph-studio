@@ -36,7 +36,8 @@ export interface FetchSource {
 /**
  * Everything the reviewer asks of GitHub for one repo. The real one signs in as the App
  * with a token limited to that repo; tests pass a fake. Each method fails when GitHub cannot
- * be reached, refuses the request or gives an answer that cannot be read.
+ * be reached or refuses the request. An answer that cannot be read is a failure too, except in
+ * isCommitFromPassedPullRequest (false), readPipelineState (pending) and readStandardsFile (null).
  */
 export interface ReviewGateway {
     /** True when a merged pull request into the integration branch brought this commit, and the reviewer approved its last head commit. */
