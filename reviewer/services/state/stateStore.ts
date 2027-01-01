@@ -2,6 +2,7 @@ import type { ReviewerState } from "../../models/reviewerSettings.ts";
 import type { Clock } from "../../utils/clock.ts";
 import { failOnDiskError } from "../../utils/diskError.ts";
 import type { ReleaseLock } from "../../utils/fileLock.ts";
+import { isRecord } from "../../utils/isRecord.ts";
 import { fail, type Result, succeed } from "../../utils/result.ts";
 import type { ReviewLedger } from "../review/reviewLedger.ts";
 import { isWaitInForce } from "./isWaitInForce.ts";
@@ -37,7 +38,7 @@ function readState(value: unknown): Result<ReviewerState> {
     const { paused, ...saved } = value as SavedState;
     const state = { ...saved, isPaused: saved.isPaused ?? paused };
     const attempts = state.attempts;
-    const hasValidAttempts = typeof attempts === "object" && attempts !== null && Object.values(attempts).every(Number.isInteger);
+    const hasValidAttempts = isRecord(attempts) && Object.values(attempts).every(Number.isInteger);
     const isValid =
         hasValidAttempts &&
         typeof state.isPaused === "boolean" &&

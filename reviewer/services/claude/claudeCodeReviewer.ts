@@ -1,6 +1,7 @@
 import type { ClaudeUsage } from "../../models/claudeUsage.ts";
 import type { ReviewFindings } from "../../models/finding.ts";
 import type { ReviewEffort } from "../../models/reviewEffort.ts";
+import { isRecord } from "../../utils/isRecord.ts";
 import { type ErrorCategory, fail, type Result, succeed } from "../../utils/result.ts";
 import type { ProcessOutcome, ProcessRunner } from "../../utils/runProcess.ts";
 import { FINDINGS_JSON_SCHEMA, validateFindings } from "./findingsSchema.ts";
@@ -109,7 +110,7 @@ export function pickClaudeEnvironment(parentEnvironment: Readonly<Record<string,
 
 function sumModelUsage(modelUsage: unknown): { inputTokens: number; outputTokens: number } {
     const totals = { inputTokens: 0, outputTokens: 0 };
-    if (typeof modelUsage !== "object" || modelUsage === null) {
+    if (!isRecord(modelUsage)) {
         return totals;
     }
     for (const usage of Object.values(modelUsage as Record<string, Record<string, unknown>>)) {

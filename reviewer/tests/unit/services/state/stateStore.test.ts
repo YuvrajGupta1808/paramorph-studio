@@ -8,6 +8,9 @@ import { type Result, succeed } from "../../../../utils/result.ts";
 import { IDLE_STATE } from "../../../fakes/builders.ts";
 import { aStateStore, fixedClock, letOthersRun, takeFileLock } from "../../../fakes/fakeServices.ts";
 
+// A file as the reviewer wrote it before "paused" became "isPaused". It does not follow later changes of the state.
+const OLD_PAUSED_STATE = { attempts: {}, lastPollFinishedAt: null, lastPollSummary: null, limitedUntil: null, paused: true };
+
 async function withStore(body: (store: StateStore, stateFile: string, lockFile: string) => Promise<void>): Promise<void> {
     const root = await mkdtemp(join(tmpdir(), "reviewer-state-test-"));
     try {
@@ -29,8 +32,7 @@ test("a missing state file reads as not paused, with no attempts", async () => {
 
 test("a state file from before the rename of paused keeps its pause", async () => {
     await withStore(async (store, stateFile) => {
-        const { isPaused: _renamed, ...rest } = IDLE_STATE;
-        await writeFile(stateFile, JSON.stringify({ ...rest, paused: true }));
+        await writeFile(stateFile, JSON.stringify(OLD_PAUSED_STATE));
 
         const state = await store.load();
 
@@ -40,8 +42,7 @@ test("a state file from before the rename of paused keeps its pause", async () =
 
 test("the next change writes a state file from before the rename in the new form", async () => {
     await withStore(async (store, stateFile) => {
-        const { isPaused: _renamed, ...rest } = IDLE_STATE;
-        await writeFile(stateFile, JSON.stringify({ ...rest, paused: true }));
+        await writeFile(stateFile, JSON.stringify(OLD_PAUSED_STATE));
 
         await store.update((state) => ({ ...state, isPaused: false }));
 

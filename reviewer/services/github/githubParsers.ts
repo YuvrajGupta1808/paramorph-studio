@@ -3,6 +3,7 @@ import type { PullRequest, PullRequestComment, PullRequestFile } from "../../mod
 import type { PipelineState } from "../../models/reviewDecision.ts";
 import type { ThreadComment } from "../../models/reviewThread.ts";
 import { isCommitId } from "../../utils/commitId.ts";
+import { isRecord } from "../../utils/isRecord.ts";
 import { fail, type Result, succeed } from "../../utils/result.ts";
 import type { Page } from "./readAllPages.ts";
 
@@ -25,7 +26,7 @@ const POSTED_REVIEW_STATES: readonly PostedReviewState[] = ["APPROVED", "CHANGES
 const SUCCESS_CONCLUSION = "success";
 
 function asRecord(value: unknown): JsonRecord {
-    return typeof value === "object" && value !== null ? (value as JsonRecord) : {};
+    return isRecord(value) ? value : {};
 }
 
 function asString(value: unknown): string {
