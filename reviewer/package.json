@@ -7,6 +7,7 @@
   "name": "claude-reviewer",
   "private": true,
   "scripts": {
+    "break-in": "node tests/integration/breakIn/breakIn.ts",
     "dry-runs": "node tests/integration/dryRuns.ts",
     "test": "node --import ./tests/fileTimeLimit.ts --test --test-timeout=30000 \"tests/unit/**/*.test.ts\""
   },

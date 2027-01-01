@@ -22,6 +22,19 @@ export interface CodeSource {
     temporaryDirectory: string;
 }
 
+// Makes the copy a checkout like the one in CI, because studio's scripts look for the root of their
+// repo. It reads the commits from the shared git folder. "shallow" says where their history ends.
+// Arguments: the shared git folder, the new copy, the commit, git's options.
+const CHECK_OUT_SCRIPT = `
+set -euo pipefail
+shared=$1 copy=$2 commit=$3
+shift 3
+git "$@" init --quiet --template= "$copy"
+mkdir -p "$copy/.git/objects/info"
+echo "$shared/objects" > "$copy/.git/objects/info/alternates"
+if [ -f "$shared/shallow" ]; then cp "$shared/shallow" "$copy/.git/shallow"; fi
+git "$@" -C "$copy" checkout --quiet --force --detach "$commit"
+`;
 const CODE_LIMIT_BYTES = 1024 * 1024 * 1024;
 const CODE_LIMIT_SECONDS = 120;
 const GIT_FOLDER_NAME = "git";
@@ -79,20 +92,8 @@ export async function checkOutCleanCopy(machine: SealedMachine, { commitId, name
     if (!isCommitId(commitId)) {
         return fail("invalid-input", "a clean copy needs a whole commit ID");
     }
-    const folder = cleanPathFor(name);
-    const made = await runAsReviewer(machine, [MACHINE_PROGRAMS.makeFolder, "-p", folder]);
-    if (!made.isOk) {
-        return made;
-    }
     const settings = LOCKED_SETTINGS.flatMap((setting) => ["-c", setting]);
-    return runAsReviewer(machine, [MACHINE_PROGRAMS.git, ...settings, `--work-tree=${folder}`, "checkout", "--quiet", "--force", "--detach", commitId], {
-        environment: {
-            GIT_CONFIG_GLOBAL: "/dev/null",
-            GIT_CONFIG_NOSYSTEM: "1",
-            GIT_DIR: cleanPathFor(GIT_FOLDER_NAME),
-            // Each copy has its own list of files, so that one checkout does not take the other for changed.
-            GIT_INDEX_FILE: cleanPathFor(`${name}.index`),
-            HOME: "/nonexistent",
-        },
+    return runAsReviewer(machine, [MACHINE_PROGRAMS.shell, "-c", CHECK_OUT_SCRIPT, "check-out", cleanPathFor(GIT_FOLDER_NAME), cleanPathFor(name), commitId, ...settings], {
+        environment: { GIT_CONFIG_GLOBAL: "/dev/null", GIT_CONFIG_NOSYSTEM: "1", HOME: "/nonexistent" },
     });
 }
