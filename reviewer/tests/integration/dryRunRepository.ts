@@ -1,6 +1,7 @@
 import { execFileSync } from "node:child_process";
 import { appendFile, mkdir, rename, symlink, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
+import { INTEGRATION_BRANCH } from "../../services/review/releaseException.ts";
 import type { DryRunCase } from "./dryRunCases.ts";
 
 /** The fixture repo: develop holds the base, and each case has its own branch. */
@@ -14,7 +15,6 @@ export interface DryRunRepository {
 export type Placeholders = Readonly<Record<string, string>>;
 
 const GIT = "/usr/bin/git";
-const INTEGRATION_BRANCH = "develop";
 const PLACEHOLDER_PATTERN = /\{\{([A-Z_]+)\}\}/g;
 
 function git(directory: string, ...commandArguments: string[]): string {

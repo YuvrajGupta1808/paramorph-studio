@@ -45,7 +45,7 @@ export interface FetchSource {
 export interface ReviewGateway {
     /** True when a merged pull request into the integration branch brought this commit, and the reviewer approved its last head commit. */
     isCommitFromPassedPullRequest(commitId: string): Promise<Result<boolean>>;
-    /** Every file that a pull request changes, with its status and its counts of lines. GitHub ends the list after 3,000 files. */
+    /** Every file that a pull request changes, with its status, its counts of lines and its patch, which is null when GitHub gives none. GitHub ends the list after 3,000 files. */
     listChangedFiles(pullRequestNumber: number): Promise<Result<PullRequestFile[]>>;
     /** Every comment in the pull request's conversation, oldest first. Those in review threads are not among them. */
     listComments(pullRequestNumber: number): Promise<Result<PullRequestComment[]>>;
@@ -71,7 +71,7 @@ export interface ReviewGateway {
     readLatestReview(pullRequestNumber: number, commitId: string): Promise<Result<PostedReview | null>>;
     /** The commit where the head commit left the target branch. */
     readMergeBase(baseCommitId: string, headCommitId: string): Promise<Result<string>>;
-    /** The state of "ci / passed" from GitHub Actions on a commit. */
+    /** The state of the newest "ci / passed" from GitHub Actions on a commit. It is pending when there is none yet, and when it was cancelled or is stale. */
     readPipelineState(commitId: string): Promise<Result<PipelineState>>;
     /** A pull request as it is now, open or not. */
     readPullRequest(pullRequestNumber: number): Promise<Result<PullRequest>>;
