@@ -66,7 +66,7 @@ test("a description at the size limit is whole and gets no note", () => {
 test("a description past the size limit is cut, and a note outside the fence says so", () => {
     const prompt = promptWith(`${"a".repeat(20_000)}b`);
 
-    const note = "The description was cut at the size limit. List the missing part in notJudged, and do not report a link or a reason as missing that may stand there.";
+    const note = "The description was cut at the size limit. The missing part is already listed as not judged: leave it out of notJudged, and do not report a link or a reason as missing that may stand there.";
     assert.ok(prompt.includes(`## Description\n${note}\n\n${FENCE} BEGIN DESCRIPTION\n${"a".repeat(20_000)}\n${FENCE} END DESCRIPTION`));
 });
 

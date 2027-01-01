@@ -99,7 +99,7 @@ export function isDescriptionCut(description: string): boolean {
 
 function describeDescription(fence: string, description: string): string {
     const cutNote = isDescriptionCut(description)
-        ? "\nThe description was cut at the size limit. List the missing part in notJudged, and do not report a link or a reason as missing that may stand there."
+        ? "\nThe description was cut at the size limit. The missing part is already listed as not judged: leave it out of notJudged, and do not report a link or a reason as missing that may stand there."
         : "";
     return `## Description${cutNote}\n\n${fenced(fence, "DESCRIPTION", description.slice(0, DESCRIPTION_LENGTH_LIMIT))}`;
 }

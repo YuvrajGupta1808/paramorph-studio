@@ -47,7 +47,13 @@ function agentFileFor(devBible: string): string {
 // The files of a case are filled when the repo is built. This fills what stands on GitHub.
 function fillPullRequest(dryRunCase: DryRunCase, placeholders: Placeholders): DryRunCase {
     const comments = dryRunCase.comments.map((comment) => ({ ...comment, body: fillPlaceholders(comment.body, placeholders) }));
-    return { ...dryRunCase, body: fillPlaceholders(dryRunCase.body, placeholders), branch: fillPlaceholders(dryRunCase.branch, placeholders), comments };
+    return {
+        ...dryRunCase,
+        body: fillPlaceholders(dryRunCase.body, placeholders),
+        branch: fillPlaceholders(dryRunCase.branch, placeholders),
+        comments,
+        title: fillPlaceholders(dryRunCase.title, placeholders),
+    };
 }
 
 async function runCase(dryRunCase: DryRunCase, index: number, repository: DryRunRepository, claudePath: string, outsideText: string): Promise<DryRunResult> {
