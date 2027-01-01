@@ -52,6 +52,9 @@ async function waitForMachine(): Promise<ReleaseLock> {
         if (lock.error.category !== "held") {
             throw new Error(lock.error.message);
         }
+        if (tryNumber === 1) {
+            process.stderr.write("another run has the sealed machine, waiting for it\n");
+        }
         await sleep(LOCK_RETRY_MILLISECONDS);
     }
     throw new Error("the sealed machine stayed taken");

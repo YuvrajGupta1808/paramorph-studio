@@ -51,7 +51,7 @@ python3 -I <launcher> unshare --user --map-current-user --pid --ipc --fork
 - The reviewer starts no command while one of the change's runs.
 - After each command, user 1000 counts the processes of user 1001. One that is left, a count that does not come back, or a command that cannot start means a lost machine.
 
-With both programs, 30 of 30 next commands returned their own output, and studio's tests pass. The app's install, build, browser test and 9,999 tests pass through the launcher. They ran before the collector was added. With it, the app's install and one package's tests passed, and the first pull request runs the rest again.
+With both programs, 30 of 30 next commands returned their own output, and the whole recipes of studio and the app pass.
 
 Before code goes in, the reviewer checks the machine from both sides, and stops the review on any difference:
 
@@ -98,7 +98,7 @@ The dry runs and the break-in tests have no later round. They wait for the lock 
 - Output comes back only as the text of a command. It is cut at 4 MB. The reviewer never copies a file out of a machine with code in it, never runs output and never uses it as a path.
 - `runProcess` gets two additions: input from a file and output to a file with a size limit, for the tar streams, and a reader that hands over each line as it comes, for Claude.
 
-Inside, the head commit and the merge base each have a clean copy that belongs to user 1000. Each check gets:
+Inside, the head commit and the merge base each have a clean copy that belongs to user 1000. It is a git checkout of its own, which reads the commits from the shared git folder, because studio's script tests look for the root of their repo. Each check gets:
 
 - a fresh copy of one of them, made by user 1001 so that the change can write in it. A fresh copy of the app takes 0.3 s, because its packages are hard links that user 1001 cannot edit,
 - its own `HOME` and `TMPDIR`,
