@@ -37,7 +37,7 @@ function escapeXml(text: string): string {
     return text.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
 }
 
-function plistString(text: string): string {
+function renderPlistString(text: string): string {
     return `<string>${escapeXml(text)}</string>`;
 }
 
@@ -54,28 +54,28 @@ export function renderLaunchAgent(definition: LaunchAgentDefinition): string {
     <key>EnvironmentVariables</key>
     <dict>
         <key>PATH</key>
-        ${plistString(definition.path)}
+        ${renderPlistString(definition.path)}
     </dict>
     <key>Label</key>
-    ${plistString(definition.label)}
+    ${renderPlistString(definition.label)}
     <key>ProcessType</key>
     <string>Background</string>
     <key>ProgramArguments</key>
     <array>
-        ${plistString(definition.nodePath)}
-        ${plistString(definition.entryFile)}
+        ${renderPlistString(definition.nodePath)}
+        ${renderPlistString(definition.entryFile)}
         <string>poll</string>
     </array>
     <key>RunAtLoad</key>
     <true/>
     <key>StandardErrorPath</key>
-    ${plistString(definition.logFile)}
+    ${renderPlistString(definition.logFile)}
     <key>StandardOutPath</key>
-    ${plistString(definition.logFile)}
+    ${renderPlistString(definition.logFile)}
     <key>StartInterval</key>
     <integer>${POLL_INTERVAL_SECONDS}</integer>
     <key>WorkingDirectory</key>
-    ${plistString(definition.workingDirectory)}
+    ${renderPlistString(definition.workingDirectory)}
 </dict>
 </plist>
 `;

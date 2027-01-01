@@ -19,7 +19,7 @@ const COMMANDS: Readonly<Record<string, Command>> = {
     waiting: waitingCommand,
 };
 
-function usageText(): string {
+function buildUsageText(): string {
     const lines = Object.values(COMMANDS).map((command) => `  ${command.usage}`);
     return `Usage: ${COMMAND_NAME} <command>\n${lines.join("\n")}`;
 }
@@ -34,7 +34,7 @@ export async function runCommand(commandLine: readonly string[], context: Comman
     const [name = "", ...commandArguments] = commandLine;
     const command = Object.hasOwn(COMMANDS, name) ? COMMANDS[name] : undefined;
     if (command === undefined) {
-        context.terminal.print(usageText());
+        context.terminal.print(buildUsageText());
         return EXIT_CODES.usage;
     }
     // A usage that is only the name says that the command takes no arguments. The others check their own.

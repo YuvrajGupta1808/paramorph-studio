@@ -1,6 +1,7 @@
 import type { ClaudeUsage } from "../../models/claudeUsage.ts";
 import type { ReviewFindings } from "../../models/finding.ts";
 import type { ReviewEffort } from "../../models/reviewEffort.ts";
+import { isRecord } from "../../utils/isRecord.ts";
 import { type ErrorCategory, fail, type Result, succeed } from "../../utils/result.ts";
 import type { ProcessOutcome, ProcessRunner } from "../../utils/runProcess.ts";
 import { FINDINGS_JSON_SCHEMA, validateFindings } from "./findingsSchema.ts";
@@ -67,7 +68,7 @@ const UNEXPLAINED_SUBTYPES: readonly string[] = [EXECUTION_ERROR_SUBTYPE, "succe
  * @param effort How hard Claude thinks.
  * @returns The arguments, prompt excluded: the prompt goes on standard input.
  */
-export function claudeArguments(effort: ReviewEffort): string[] {
+export function buildClaudeArguments(effort: ReviewEffort): string[] {
     return [
         "-p",
         "--restricted",
@@ -96,7 +97,7 @@ export function claudeArguments(effort: ReviewEffort): string[] {
  * @param parentEnvironment The reviewer's own environment.
  * @returns Only the names Claude Code needs, so no token or key reaches it.
  */
-export function claudeEnvironment(parentEnvironment: Readonly<Record<string, string | undefined>>): Record<string, string> {
+export function pickClaudeEnvironment(parentEnvironment: Readonly<Record<string, string | undefined>>): Record<string, string> {
     const environment: Record<string, string> = {};
     for (const name of PASSED_ENVIRONMENT_NAMES) {
         const value = parentEnvironment[name];
@@ -109,7 +110,7 @@ export function claudeEnvironment(parentEnvironment: Readonly<Record<string, str
 
 function sumModelUsage(modelUsage: unknown): { inputTokens: number; outputTokens: number } {
     const totals = { inputTokens: 0, outputTokens: 0 };
-    if (typeof modelUsage !== "object" || modelUsage === null) {
+    if (!isRecord(modelUsage)) {
         return totals;
     }
     for (const usage of Object.values(modelUsage as Record<string, Record<string, unknown>>)) {
@@ -238,9 +239,9 @@ export class ClaudeCodeReviewer implements ClaudeReviewer {
      */
     async review(prompt: string, parentDirectory: string, changedPaths: ReadonlySet<string>, effort: ReviewEffort): Promise<Result<ClaudeReview>> {
         const outcome = await this.#options.runProcess({
-            arguments: claudeArguments(effort),
+            arguments: buildClaudeArguments(effort),
             command: this.#options.claudePath,
-            environment: claudeEnvironment(this.#options.parentEnvironment),
+            environment: pickClaudeEnvironment(this.#options.parentEnvironment),
             input: prompt,
             outputLimitBytes: OUTPUT_LIMIT_BYTES,
             timeoutMilliseconds: this.#options.timeoutMilliseconds,

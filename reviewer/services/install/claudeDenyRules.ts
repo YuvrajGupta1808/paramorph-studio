@@ -1,3 +1,4 @@
+import { isRecord } from "../../utils/isRecord.ts";
 import { fail, type Result, succeed } from "../../utils/result.ts";
 import { COMMAND_NAME } from "../../utils/reviewerPaths.ts";
 
@@ -21,10 +22,6 @@ export const REVIEWER_DENY_RULES: readonly string[] = [
 export interface MergedDenyRules {
     addedRules: string[];
     settings: Record<string, unknown>;
-}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-    return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
 /**

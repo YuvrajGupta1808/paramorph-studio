@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { mkdir, mkdtemp, readdir, readFile, readlink, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
-import { type TestContext, test } from "node:test";
+import { test, type TestContext } from "node:test";
 import { REVIEWER_DENY_RULES } from "../../../../services/install/claudeDenyRules.ts";
 import { AppKeyStore } from "../../../../services/install/keychain.ts";
 import { LaunchAgentControl } from "../../../../services/install/launchAgent.ts";

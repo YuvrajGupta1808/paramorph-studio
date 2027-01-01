@@ -1,7 +1,7 @@
 # Fixes from the first full review of the reviewer
 
 - Issue: none
-- Status: Active
+- Status: Done
 - Started: 2026-12-27
 
 ## Goal
@@ -27,7 +27,7 @@ Fixes to behaviour come first, one pull request for each part of the reviewer. N
 - [x] `fix/`: setup waits for the old background job, can replace the App key and names the real reason of a failure, with tests
 - [x] `fix/`: the prompt fences the pull request's metadata and says when a description was cut
 - [x] `fix/`: a failed checkout is reported under its own name
-- [ ] `refactor/`: names, order, doc comments and code that stands twice. This plan moves to the archive
+- [x] `refactor/`: names, order, doc comments and code that stands twice
 
 ## Done when
 

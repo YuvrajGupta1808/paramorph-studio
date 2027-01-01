@@ -9,7 +9,7 @@ import { COMMAND_FOLDER, COMMAND_NAME, type ReviewerPaths } from "../../utils/re
 import type { Terminal } from "../../utils/terminal.ts";
 import { readJsonFile, writeJsonFile } from "../state/jsonFile.ts";
 import { isAppId, loadSettings, saveSettings } from "../state/settingsStore.ts";
-import { appRegistrationLink } from "./appRegistrationLink.ts";
+import { buildAppRegistrationLink } from "./appRegistrationLink.ts";
 import { mergeDenyRules } from "./claudeDenyRules.ts";
 import { installCopy, isInsideInstall } from "./installCopy.ts";
 import { type AppKeyStore, isPrivateKey } from "./keychain.ts";
@@ -65,7 +65,7 @@ async function resolveAppId(services: SetupServices): Promise<Result<string>> {
         return fail("invalid-input", "the reviewer's settings file is damaged. Run setup again with PARAMORPH_REVIEWER_APP_ID=<the App ID>");
     }
     services.terminal.print("Create the private GitHub App first. This link opens GitHub's form already filled in:\n");
-    services.terminal.print(`  ${appRegistrationLink()}\n`);
+    services.terminal.print(`  ${buildAppRegistrationLink()}\n`);
     services.terminal.print("Then generate a private key on the App's page and install the App on these repos:");
     services.terminal.print(`  ${services.repositories.map((repository) => repository.name).join(", ")}\n`);
     services.terminal.print("Then run, in the same folder:");

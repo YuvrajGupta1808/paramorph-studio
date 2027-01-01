@@ -1,4 +1,6 @@
-const REVIEWED_BRANCHES: readonly string[] = ["develop", "main"];
+import { INTEGRATION_BRANCH, RELEASE_BRANCH } from "./releaseException.ts";
+
+const REVIEWED_BRANCHES: readonly string[] = [INTEGRATION_BRANCH, RELEASE_BRANCH];
 
 /**
  * Says whether the reviewer posts on pull requests into a branch. CI does not run for other

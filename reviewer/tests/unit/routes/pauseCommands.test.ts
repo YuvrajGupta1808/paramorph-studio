@@ -21,7 +21,7 @@ test("pause saves that no new review may start", async (t) => {
     await pauseCommand.run([], context);
 
     const state = await context.stateStore.load();
-    assert.equal(state.isOk && state.value.paused, true);
+    assert.equal(state.isOk && state.value.isPaused, true);
 });
 
 test("resume ends a pause and keeps the counted failures", async (t) => {
@@ -33,7 +33,7 @@ test("resume ends a pause and keeps the counted failures", async (t) => {
     await resumeCommand.run([], context);
 
     const state = await context.stateStore.load();
-    assert.deepEqual(state.isOk && [state.value.paused, state.value.attempts], [false, { "core#12": 1 }]);
+    assert.deepEqual(state.isOk && [state.value.isPaused, state.value.attempts], [false, { "core#12": 1 }]);
 });
 
 test("resume says that the next poll reviews", async (t) => {

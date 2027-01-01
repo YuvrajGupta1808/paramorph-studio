@@ -1,7 +1,7 @@
 import { homedir } from "node:os";
 import { join } from "node:path";
 import { PARAMORPH_REPOSITORIES } from "../models/paramorphRepositories.ts";
-import { type SetupServices, setupReviewer } from "../services/install/setupReviewer.ts";
+import { setupReviewer, type SetupServices } from "../services/install/setupReviewer.ts";
 import { failOnDiskError } from "../utils/diskError.ts";
 import { findExecutable } from "../utils/findExecutable.ts";
 import { type Command, EXIT_CODES } from "./commandContext.ts";

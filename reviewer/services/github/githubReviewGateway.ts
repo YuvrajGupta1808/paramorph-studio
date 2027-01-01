@@ -1,16 +1,17 @@
-import type { PullRequest, PullRequestComment, PullRequestFile } from "../../models/pullRequest.ts";
 import { STANDARDS_REPOSITORY } from "../../models/paramorphRepositories.ts";
 import type { PostedReview } from "../../models/postedReview.ts";
+import type { PullRequest, PullRequestComment, PullRequestFile } from "../../models/pullRequest.ts";
 import type { RepositoryIdentity } from "../../models/repositoryIdentity.ts";
 import type { PipelineState } from "../../models/reviewDecision.ts";
 import type { FetchSource, ReviewGateway, ReviewToPost } from "../../models/reviewGateway.ts";
 import type { ReviewThread } from "../../models/reviewThread.ts";
 import { isCommitId } from "../../utils/commitId.ts";
 import { type ErrorCategory, fail, type Result, succeed } from "../../utils/result.ts";
+import { INTEGRATION_BRANCH, RELEASE_BRANCH } from "../review/releaseException.ts";
 import type { ApiRequest, GitHubApiClient } from "./githubApiClient.ts";
 import {
     listDraftReviewIds,
-    mergedHeadCommits,
+    listMergedHeadCommits,
     parseBranchHead,
     parseComment,
     parseLatestCheckRun,
@@ -39,19 +40,17 @@ export interface GatewayOptions {
     tokens: InstallationTokens;
 }
 
-// The GitHub Actions App's ID is the same on every repo of github.com.
-const GITHUB_ACTIONS_APP_ID = 15368;
 // GitHub lists at most 250 commits for a pull request, so a longer list cannot be checked whole.
 const COMMIT_LIST_LIMIT = 250;
+// The GitHub Actions App's ID is the same on every repo of github.com.
+const GITHUB_ACTIONS_APP_ID = 15368;
 const GRAPHQL_PATH = "/graphql";
-const INTEGRATION_BRANCH = "develop";
 const PIPELINE_CHECK_NAME = "ci / passed";
 const RAW_MEDIA_TYPE = "application/vnd.github.raw+json";
 // With these the answer itself says that nothing was posted. Any other failure can hide a review that arrived.
 const REFUSED_CATEGORIES: readonly ErrorCategory[] = ["not-found", "rejected", "unprocessable"];
 const REVIEW_PERMISSIONS: TokenPermissions = { checks: "read", contents: "read", pull_requests: "write" };
 const REVIEW_POST_LIMIT = 3;
-const STANDARDS_BRANCH = "main";
 const STANDARDS_PERMISSIONS: TokenPermissions = { contents: "read" };
 
 function encodePath(path: string): string {
@@ -76,7 +75,7 @@ export class GitHubReviewGateway implements ReviewGateway {
         if (!pulls.isOk) {
             return pulls;
         }
-        for (const { commitId: headCommitId, pullRequestNumber } of mergedHeadCommits(pulls.value, INTEGRATION_BRANCH)) {
+        for (const { commitId: headCommitId, pullRequestNumber } of listMergedHeadCommits(pulls.value, INTEGRATION_BRANCH)) {
             const review = await this.readLatestReview(pullRequestNumber, headCommitId);
             if (!review.isOk) {
                 return review;
@@ -224,7 +223,7 @@ export class GitHubReviewGateway implements ReviewGateway {
             accept: RAW_MEDIA_TYPE,
             authorization: `Bearer ${token.value}`,
             method: "GET",
-            path: `/repos/${STANDARDS_REPOSITORY.owner}/${STANDARDS_REPOSITORY.name}/contents/${encodePath(path)}?ref=${STANDARDS_BRANCH}`,
+            path: `/repos/${STANDARDS_REPOSITORY.owner}/${STANDARDS_REPOSITORY.name}/contents/${encodePath(path)}?ref=${RELEASE_BRANCH}`,
         });
         if (!response.isOk) {
             return response.error.category === "not-found" ? succeed(null) : response;

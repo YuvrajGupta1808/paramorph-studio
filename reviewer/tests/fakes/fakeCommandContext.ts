@@ -5,10 +5,10 @@ import type { RepositoryIdentity } from "../../models/repositoryIdentity.ts";
 import type { CommandContext } from "../../routes/commandContext.ts";
 import { AppKeyStore } from "../../services/install/keychain.ts";
 import { LaunchAgentControl } from "../../services/install/launchAgent.ts";
-import { reviewerPathsFor } from "../../utils/reviewerPaths.ts";
 import { succeed } from "../../utils/result.ts";
+import { reviewerPathsFor } from "../../utils/reviewerPaths.ts";
 import { aProcessOutcome } from "./builders.ts";
-import { aReviewWorld, aStateStore, createFileLocker, fixedClock, type FakeReviewWorld, ScriptedTerminal, waitForever } from "./fakeServices.ts";
+import { aReviewWorld, aStateStore, createFileLocker, type FakeReviewWorld, fixedClock, ScriptedTerminal, waitForever } from "./fakeServices.ts";
 
 /** A command context over a fake world, with its files in a new temporary home. */
 export interface FakeCommandWorld {

@@ -2,8 +2,11 @@ import type { PullRequest } from "../../models/pullRequest.ts";
 import type { ReviewGateway } from "../../models/reviewGateway.ts";
 import { type Result, succeed } from "../../utils/result.ts";
 
-const INTEGRATION_BRANCH = "develop";
-const RELEASE_BRANCH = "main";
+// Both names stand in this file because it is protected, so a change to them waits for the owner.
+/** The branch that finished work is merged into. */
+export const INTEGRATION_BRANCH = "develop";
+/** The branch that holds released code. */
+export const RELEASE_BRANCH = "main";
 
 /**
  * Says whether a pull request is the weekly develop-to-main merge of work that already passed:

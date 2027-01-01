@@ -270,7 +270,7 @@ test("a poll does not stay for a pull request that waits for CI", async () => {
 async function startPausedPoll() {
     const world = await preparePoll([1, 2, 3], {
         pullRequestLockerFor: () => async (pullRequestNumber) => {
-            world.state.paused ||= pullRequestNumber === 2;
+            world.state.isPaused ||= pullRequestNumber === 2;
             return takeAnyLock();
         },
     });
@@ -486,7 +486,7 @@ test("a round names a pull request whose review ended in an exception after a pu
 
 test("a paused round names a pull request whose review ended in an exception after a push", async () => {
     const { claude, state } = await startPollWithPush();
-    state.paused = true;
+    state.isPaused = true;
 
     await claude.throwIn(1);
 

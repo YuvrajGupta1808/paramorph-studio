@@ -1,15 +1,17 @@
 import type { PullRequest, PullRequestFile } from "../../models/pullRequest.ts";
 import type { ReviewGateway } from "../../models/reviewGateway.ts";
+import { shortenCommitId } from "../../utils/commitId.ts";
 import { toPrintableLine } from "../../utils/printableText.ts";
-import type { Terminal } from "../../utils/terminal.ts";
 import { fail, type Result, succeed } from "../../utils/result.ts";
+import type { Terminal } from "../../utils/terminal.ts";
 import { isSameChange } from "./isSameChange.ts";
 import { isReviewedBranch } from "./reviewedBranches.ts";
 import { formatReviewHeading, readReviewHeadline } from "./reviewHeading.ts";
 import type { PullRequestLocker } from "./reviewPullRequest.ts";
 
 const ACCEPTED_TITLE = "Accepted by the owner";
-const SHORT_COMMIT_LENGTH = 7;
+// "unchanged", the longest status that GitHub gives a file, has 9 letters.
+const STATUS_COLUMN_WIDTH = 9;
 
 function describeChange(pullRequest: PullRequest, files: PullRequestFile[], headline: string): string {
     const lines = [
@@ -20,7 +22,7 @@ function describeChange(pullRequest: PullRequest, files: PullRequestFile[], head
         `Paramorph Code Reviewer now says: ${headline}`,
         "",
         `${files.length} changed file(s):`,
-        ...files.map((file) => `  ${file.status.padEnd(9)} +${file.additions} -${file.deletions}  ${file.path}`),
+        ...files.map((file) => `  ${file.status.padEnd(STATUS_COLUMN_WIDTH)} +${file.additions} -${file.deletions}  ${file.path}`),
     ];
     // Every line holds text from the pull request, so each is cleaned before it reaches the terminal.
     return lines.map(toPrintableLine).join("\n");
@@ -41,7 +43,7 @@ async function showChange(gateway: ReviewGateway, terminal: Terminal, pullReques
 }
 
 async function postApproval(gateway: ReviewGateway, { headCommitId, number }: PullRequest): Promise<Result<void>> {
-    const explanation = `The owner accepted head ${headCommitId.slice(0, SHORT_COMMIT_LENGTH)} by hand, in an interactive terminal. This approval counts for this commit only.`;
+    const explanation = `The owner accepted head ${shortenCommitId(headCommitId)} by hand, in an interactive terminal. This approval counts for this commit only.`;
     return gateway.postReview(number, { body: `${formatReviewHeading(ACCEPTED_TITLE)}\n\n${explanation}`, commitId: headCommitId, event: "APPROVE" });
 }
 

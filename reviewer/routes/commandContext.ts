@@ -9,8 +9,8 @@ import type { StateStore } from "../services/state/stateStore.ts";
 import type { Clock } from "../utils/clock.ts";
 import type { FileLocker } from "../utils/fileLock.ts";
 import type { Logger } from "../utils/logger.ts";
-import type { ReviewerPaths } from "../utils/reviewerPaths.ts";
 import type { Result } from "../utils/result.ts";
+import type { ReviewerPaths } from "../utils/reviewerPaths.ts";
 import type { ProcessRunner } from "../utils/runProcess.ts";
 import type { Terminal } from "../utils/terminal.ts";
 
