@@ -19,7 +19,7 @@ export interface PollServices {
     clock: Clock;
     /** Builds the access to one repo on GitHub. */
     createGateway: (repository: RepositoryIdentity) => ReviewGateway;
-    /** Builds the lock that keeps two reviews of one pull request apart, per repo. */
+    /** Builds what takes the lock of a pull request in one repo. Every run that may post on the pull request holds that lock. */
     createPullRequestLocker: (repository: RepositoryIdentity) => PullRequestLocker;
     /** Builds what one review needs, around the repo's gateway. */
     createReviewServices: (gateway: ReviewGateway) => ReviewServices;
