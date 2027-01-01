@@ -1,17 +1,17 @@
 import { createPrivateKey } from "node:crypto";
-import type { ProcessOutcome, ProcessRunner } from "../../utils/runProcess.ts";
 import { fail, type Result, succeed } from "../../utils/result.ts";
+import type { ProcessOutcome, ProcessRunner } from "../../utils/runProcess.ts";
 import { MILLISECONDS_PER_SECOND } from "../../utils/timeUnits.ts";
 
 const ACCOUNT = "github-app-private-key";
 // security ends with the lowest byte of the Keychain's error, here errSecItemNotFound (-25300).
 const MISSING_ITEM_EXIT_CODE = 44;
+const OUTPUT_LIMIT_BYTES = 64 * 1024;
 const SECURITY_PATH = "/usr/bin/security";
 const SERVICE = "claude-reviewer";
-const OUTPUT_LIMIT_BYTES = 64 * 1024;
-const TIMEOUT_MILLISECONDS = 30_000;
 // The Keychain stores one line, so the PEM file's lines are kept as base64.
 const STORED_ENCODING = "base64";
+const TIMEOUT_MILLISECONDS = 30_000;
 
 /** Reads and writes the App key in the login Keychain. The key never appears in an argument, a log or a file. */
 export class AppKeyStore {

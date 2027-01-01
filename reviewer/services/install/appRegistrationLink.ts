@@ -18,6 +18,6 @@ const NEW_APP_URL = "https://github.com/settings/apps/new";
  * write access to pull requests, read access to checks and contents.
  * @returns The link.
  */
-export function appRegistrationLink(): string {
+export function buildAppRegistrationLink(): string {
     return `${NEW_APP_URL}?${new URLSearchParams(APP_SETTINGS).toString()}`;
 }

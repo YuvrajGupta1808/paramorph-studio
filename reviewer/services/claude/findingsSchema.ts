@@ -1,4 +1,5 @@
 import { type Finding, FINDING_CATEGORIES, type FindingCategory, type FindingSeverity, type ReviewFindings, type UnjudgedArea } from "../../models/finding.ts";
+import { isRecord } from "../../utils/isRecord.ts";
 import { fail, type Result, succeed } from "../../utils/result.ts";
 
 const FINDING_COUNT_LIMIT = 200;
@@ -57,10 +58,6 @@ export const FINDINGS_JSON_SCHEMA = {
     required: TOP_LEVEL_KEYS,
     type: "object",
 } as const;
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-    return typeof value === "object" && value !== null && !Array.isArray(value);
-}
 
 function hasExactKeys(value: Record<string, unknown>, keys: readonly string[]): boolean {
     const actual = Object.keys(value).sort();

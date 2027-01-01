@@ -1,16 +1,17 @@
-import type { PullRequest, PullRequestComment, PullRequestFile } from "../../models/pullRequest.ts";
 import { STANDARDS_REPOSITORY } from "../../models/paramorphRepositories.ts";
 import type { PostedReview } from "../../models/postedReview.ts";
+import type { PullRequest, PullRequestComment, PullRequestFile } from "../../models/pullRequest.ts";
 import type { RepositoryIdentity } from "../../models/repositoryIdentity.ts";
 import type { PipelineState } from "../../models/reviewDecision.ts";
 import type { FetchSource, ReviewGateway, ReviewToPost } from "../../models/reviewGateway.ts";
 import type { ReviewThread } from "../../models/reviewThread.ts";
 import { isCommitId } from "../../utils/commitId.ts";
 import { type ErrorCategory, fail, type Result, succeed } from "../../utils/result.ts";
+import { INTEGRATION_BRANCH } from "../review/releaseException.ts";
 import type { ApiRequest, GitHubApiClient } from "./githubApiClient.ts";
 import {
     listDraftReviewIds,
-    mergedHeadCommits,
+    listMergedHeadCommits,
     parseBranchHead,
     parseComment,
     parseLatestCheckRun,
@@ -39,12 +40,11 @@ export interface GatewayOptions {
     tokens: InstallationTokens;
 }
 
-// The GitHub Actions App's ID is the same on every repo of github.com.
-const GITHUB_ACTIONS_APP_ID = 15368;
 // GitHub lists at most 250 commits for a pull request, so a longer list cannot be checked whole.
 const COMMIT_LIST_LIMIT = 250;
+// The GitHub Actions App's ID is the same on every repo of github.com.
+const GITHUB_ACTIONS_APP_ID = 15368;
 const GRAPHQL_PATH = "/graphql";
-const INTEGRATION_BRANCH = "develop";
 const PIPELINE_CHECK_NAME = "ci / passed";
 const RAW_MEDIA_TYPE = "application/vnd.github.raw+json";
 // With these the answer itself says that nothing was posted. Any other failure can hide a review that arrived.
@@ -76,7 +76,7 @@ export class GitHubReviewGateway implements ReviewGateway {
         if (!pulls.isOk) {
             return pulls;
         }
-        for (const { commitId: headCommitId, pullRequestNumber } of mergedHeadCommits(pulls.value, INTEGRATION_BRANCH)) {
+        for (const { commitId: headCommitId, pullRequestNumber } of listMergedHeadCommits(pulls.value, INTEGRATION_BRANCH)) {
             const review = await this.readLatestReview(pullRequestNumber, headCommitId);
             if (!review.isOk) {
                 return review;

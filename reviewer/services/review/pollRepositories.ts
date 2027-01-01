@@ -113,8 +113,8 @@ async function readStopReason(services: PollServices): Promise<Result<string | n
     if (!state.isOk) {
         return state;
     }
-    const { limitedUntil, paused } = state.value;
-    if (paused) {
+    const { isPaused, limitedUntil } = state.value;
+    if (isPaused) {
         return succeed("the reviewer is paused");
     }
     return succeed(isWaitInForce(limitedUntil, services.clock.now()) ? `waiting for Claude until ${limitedUntil}` : null);

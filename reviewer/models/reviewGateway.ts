@@ -35,16 +35,19 @@ export interface FetchSource {
 
 /**
  * Everything the reviewer asks of GitHub for one repo. The real one signs in as the App
- * with a token limited to that repo; tests pass a fake.
+ * with a token limited to that repo; tests pass a fake. Each method fails when GitHub cannot
+ * be reached, refuses the request or gives an answer that cannot be read.
  */
 export interface ReviewGateway {
     /** True when a merged pull request into the integration branch brought this commit, and the reviewer approved its last head commit. */
     isCommitFromPassedPullRequest(commitId: string): Promise<Result<boolean>>;
+    /** Every file that a pull request changes, with its status and its counts of lines. GitHub ends the list after 3,000 files. */
     listChangedFiles(pullRequestNumber: number): Promise<Result<PullRequestFile[]>>;
     /** Every comment in the pull request's conversation, oldest first. Those in review threads are not among them. */
     listComments(pullRequestNumber: number): Promise<Result<PullRequestComment[]>>;
     /** Every commit of a pull request, or null when GitHub cannot list them all. */
     listCommitIds(pullRequestNumber: number): Promise<Result<string[] | null>>;
+    /** Every open pull request of the repo, drafts and those from forks too. */
     listOpenPullRequests(): Promise<Result<PullRequest[]>>;
     /** Every review thread with every comment in it, resolved ones too. */
     listReviewThreads(pullRequestNumber: number): Promise<Result<ReviewThread[]>>;
@@ -56,13 +59,17 @@ export interface ReviewGateway {
      * Nothing was posted in either case.
      */
     postReview(pullRequestNumber: number, review: ReviewToPost): Promise<Result<void>>;
+    /** The commit at the tip of a branch. A missing branch is a failure. */
     readBranchHead(branch: string): Promise<Result<string>>;
+    /** Where git fetches this repo from, signed in with a token for this repo only. A failure when the App cannot reach the repo. */
     readFetchSource(): Promise<Result<FetchSource>>;
     /** The App's newest review of a commit, or null when there is none or it was dismissed. */
     readLatestReview(pullRequestNumber: number, commitId: string): Promise<Result<PostedReview | null>>;
+    /** The commit where the head commit left the target branch. */
     readMergeBase(baseCommitId: string, headCommitId: string): Promise<Result<string>>;
     /** The state of "ci / passed" from GitHub Actions on a commit. */
     readPipelineState(commitId: string): Promise<Result<PipelineState>>;
+    /** A pull request as it is now, open or not. */
     readPullRequest(pullRequestNumber: number): Promise<Result<PullRequest>>;
     /** A file from paramorph-studio's main branch, or null when it is not there. */
     readStandardsFile(path: string): Promise<Result<string | null>>;

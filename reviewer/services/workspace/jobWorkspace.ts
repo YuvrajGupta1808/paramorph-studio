@@ -4,8 +4,8 @@ import type { ChangedFile, ChangeSet, TargetBranchFile } from "../../models/chan
 import type { FetchSource } from "../../models/reviewGateway.ts";
 import { failOnDiskError } from "../../utils/diskError.ts";
 import { type Logger, logIfFailed, withName } from "../../utils/logger.ts";
-import type { ProcessRunner } from "../../utils/runProcess.ts";
 import { fail, type Result, succeed } from "../../utils/result.ts";
+import type { ProcessRunner } from "../../utils/runProcess.ts";
 import { IsolatedGit } from "./isolatedGit.ts";
 
 /** The three commits a review needs, and where to fetch them from. */

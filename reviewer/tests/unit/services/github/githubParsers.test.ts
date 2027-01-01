@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import {
     listDraftReviewIds,
-    mergedHeadCommits,
+    listMergedHeadCommits,
     parseLatestReview,
     parsePullRequest,
     parsePullRequestFile,
@@ -68,7 +68,7 @@ test("only merged pull requests into the named branch count as sources of a comm
         { base: { ref: "develop" }, head: { sha: "f".repeat(40) }, merged_at: "2026-12-20T00:00:00Z" },
     ];
 
-    assert.deepEqual(mergedHeadCommits(pulls, "develop"), [{ commitId: HEAD_COMMIT, pullRequestNumber: 7 }]);
+    assert.deepEqual(listMergedHeadCommits(pulls, "develop"), [{ commitId: HEAD_COMMIT, pullRequestNumber: 7 }]);
 });
 
 const APP_LOGIN = "test-reviewer[bot]";

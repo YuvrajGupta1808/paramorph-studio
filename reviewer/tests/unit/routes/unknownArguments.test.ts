@@ -32,7 +32,7 @@ test("pause with an unknown argument pauses nothing", async (t) => {
     await runCommand(["pause", "--help"], context);
 
     const state = await context.stateStore.load();
-    assert.deepEqual(state.isOk && [state.value.paused], [false]);
+    assert.deepEqual(state.isOk && [state.value.isPaused], [false]);
 });
 
 test("a command that takes arguments still gets them", async (t) => {

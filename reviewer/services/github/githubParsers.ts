@@ -179,7 +179,7 @@ export interface MergedHeadCommit {
  * @param baseBranch The branch the pull requests must have merged into.
  * @returns The head commit and the number of each.
  */
-export function mergedHeadCommits(body: unknown, baseBranch: string): MergedHeadCommit[] {
+export function listMergedHeadCommits(body: unknown, baseBranch: string): MergedHeadCommit[] {
     if (!Array.isArray(body)) {
         return [];
     }

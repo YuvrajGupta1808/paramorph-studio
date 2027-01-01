@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { ClaudeCodeReviewer, claudeArguments, claudeEnvironment } from "../../../../services/claude/claudeCodeReviewer.ts";
+import { ClaudeCodeReviewer, buildClaudeArguments, pickClaudeEnvironment } from "../../../../services/claude/claudeCodeReviewer.ts";
 import type { ProcessOutcome, ProcessRequest } from "../../../../utils/runProcess.ts";
 import { aFinding, aProcessOutcome } from "../../../fakes/builders.ts";
 
@@ -27,7 +27,7 @@ function reviewRun(outcome: Partial<ProcessOutcome>) {
 }
 
 test("Claude Code runs restricted, in safe mode, read-only, with no MCP servers and no saved session", () => {
-    const commandArguments = claudeArguments("max");
+    const commandArguments = buildClaudeArguments("max");
 
     for (const flag of ["-p", "--restricted", "--safe-mode", "--strict-mcp-config", "--no-session-persistence"]) {
         assert.ok(commandArguments.includes(flag), flag);
@@ -64,7 +64,7 @@ test("the message of a timeout names the effort", async () => {
 });
 
 test("no GitHub token or API key reaches Claude Code", () => {
-    const environment = claudeEnvironment({ ANTHROPIC_API_KEY: "test-key-not-real", GH_TOKEN: "test-token-not-real", GITHUB_TOKEN: "x", HOME: "/Users/ada", PATH: "/usr/bin" });
+    const environment = pickClaudeEnvironment({ ANTHROPIC_API_KEY: "test-key-not-real", GH_TOKEN: "test-token-not-real", GITHUB_TOKEN: "x", HOME: "/Users/ada", PATH: "/usr/bin" });
 
     assert.deepEqual(environment, { HOME: "/Users/ada", PATH: "/usr/bin" });
 });

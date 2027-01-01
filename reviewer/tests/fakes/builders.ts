@@ -17,7 +17,7 @@ export const NEW_BASE_COMMIT = "c".repeat(40);
 export const NEW_HEAD_COMMIT = "d".repeat(40);
 
 /** A state in which nothing holds a poll back. */
-export const IDLE_STATE: ReviewerState = { attempts: {}, lastPollFinishedAt: null, lastPollSummary: null, limitedUntil: null, paused: false };
+export const IDLE_STATE: ReviewerState = { attempts: {}, isPaused: false, lastPollFinishedAt: null, lastPollSummary: null, limitedUntil: null };
 
 /** A private key made fresh for each test run, so no key is ever committed. */
 export const TEST_PRIVATE_KEY_PEM = generateKeyPairSync("rsa", { modulusLength: 2048 }).privateKey.export({ format: "pem", type: "pkcs8" }).toString();

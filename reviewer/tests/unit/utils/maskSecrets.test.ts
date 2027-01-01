@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
-import { test } from "node:test";
 import { generateKeyPairSync } from "node:crypto";
+import { test } from "node:test";
 import { maskSecrets, maskSecretsInName } from "../../../utils/maskSecrets.ts";
 
 test("known token formats are masked", () => {

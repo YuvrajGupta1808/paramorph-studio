@@ -15,13 +15,16 @@ const DAMAGED_MESSAGE = "the reviewer's state file is damaged; delete it to star
 
 const INITIAL_STATE: ReviewerState = {
     attempts: {},
+    isPaused: false,
     lastPollFinishedAt: null,
     lastPollSummary: null,
     limitedUntil: null,
-    paused: false,
 };
 
 const STATE_FILE_SUBJECT = "the state file";
+
+/** What the file can hold. One from before the rename has "paused" in place of "isPaused". */
+type SavedState = Partial<ReviewerState> & { paused?: boolean };
 
 function isNullableString(value: unknown): boolean {
     return value === null || typeof value === "string";
@@ -31,12 +34,13 @@ function readState(value: unknown): Result<ReviewerState> {
     if (value === null) {
         return succeed({ ...INITIAL_STATE, attempts: {} });
     }
-    const state = value as Partial<ReviewerState>;
+    const { paused, ...saved } = value as SavedState;
+    const state = { ...saved, isPaused: saved.isPaused ?? paused };
     const attempts = state.attempts;
     const hasValidAttempts = typeof attempts === "object" && attempts !== null && Object.values(attempts).every(Number.isInteger);
     const isValid =
         hasValidAttempts &&
-        typeof state.paused === "boolean" &&
+        typeof state.isPaused === "boolean" &&
         isNullableString(state.lastPollFinishedAt) &&
         isNullableString(state.lastPollSummary) &&
         isNullableString(state.limitedUntil);

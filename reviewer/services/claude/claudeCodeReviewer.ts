@@ -67,7 +67,7 @@ const UNEXPLAINED_SUBTYPES: readonly string[] = [EXECUTION_ERROR_SUBTYPE, "succe
  * @param effort How hard Claude thinks.
  * @returns The arguments, prompt excluded: the prompt goes on standard input.
  */
-export function claudeArguments(effort: ReviewEffort): string[] {
+export function buildClaudeArguments(effort: ReviewEffort): string[] {
     return [
         "-p",
         "--restricted",
@@ -96,7 +96,7 @@ export function claudeArguments(effort: ReviewEffort): string[] {
  * @param parentEnvironment The reviewer's own environment.
  * @returns Only the names Claude Code needs, so no token or key reaches it.
  */
-export function claudeEnvironment(parentEnvironment: Readonly<Record<string, string | undefined>>): Record<string, string> {
+export function pickClaudeEnvironment(parentEnvironment: Readonly<Record<string, string | undefined>>): Record<string, string> {
     const environment: Record<string, string> = {};
     for (const name of PASSED_ENVIRONMENT_NAMES) {
         const value = parentEnvironment[name];
@@ -238,9 +238,9 @@ export class ClaudeCodeReviewer implements ClaudeReviewer {
      */
     async review(prompt: string, parentDirectory: string, changedPaths: ReadonlySet<string>, effort: ReviewEffort): Promise<Result<ClaudeReview>> {
         const outcome = await this.#options.runProcess({
-            arguments: claudeArguments(effort),
+            arguments: buildClaudeArguments(effort),
             command: this.#options.claudePath,
-            environment: claudeEnvironment(this.#options.parentEnvironment),
+            environment: pickClaudeEnvironment(this.#options.parentEnvironment),
             input: prompt,
             outputLimitBytes: OUTPUT_LIMIT_BYTES,
             timeoutMilliseconds: this.#options.timeoutMilliseconds,
