@@ -47,7 +47,7 @@ python3 -I <launcher> unshare --user --map-current-user --pid --ipc --fork
 - The launcher is a short program of the reviewer. It sets a system call filter that refuses vsock sockets and `io_uring`, which could open one past the filter. The command and its children cannot remove the filter. It comes first, so nothing of the change runs before it.
 - The launcher prints a random word of the reviewer before the command starts. Without that word the command did not start, because `container exec` ends with 1 then, like a failing test.
 - `unshare` gives the command a process space and shared memory of its own. When the command ends, everything that it started ends too.
-- The collector is the first process in that space. It waits for every dead process and passes on the command's exit code. Without it, dead processes stay listed, and four of studio's tests fail. Both programs give the command the usual signals back, which Python turns off.
+- The collector is the first process in that space. It waits for every dead process and passes on the command's exit code. Without it, dead processes stay listed, and four of studio's tests fail. It also gives the command back two signals that Python turns off.
 - The reviewer starts no command while one of the change's runs.
 - After each command, user 1000 counts the processes of user 1001. One that is left, a count that does not come back, or a command that cannot start means a lost machine.
 

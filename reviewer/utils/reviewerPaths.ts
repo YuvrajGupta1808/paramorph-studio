@@ -21,6 +21,10 @@ export interface ReviewerPaths {
     /** Holds the locks of pull requests. */
     locksDirectory: string;
     logFile: string;
+    /** Holds the Linux programs that a sealed machine gets. The Mac never runs them. */
+    machineProgramsDirectory: string;
+    /** Held while a sealed machine is open, because the Mac has room for one. */
+    sealedMachineLockFile: string;
     settingsFile: string;
     stateFile: string;
     /** Held for a moment by each change of the state. */
@@ -44,6 +48,8 @@ export function reviewerPathsFor(homeDirectory: string): ReviewerPaths {
         lockFile: join(applicationDirectory, "run.lock"),
         locksDirectory: join(applicationDirectory, "locks"),
         logFile: join(library, "Logs", APPLICATION_FOLDER, "poll.log"),
+        machineProgramsDirectory: join(applicationDirectory, "machine"),
+        sealedMachineLockFile: join(applicationDirectory, "locks", "sealed-machine.lock"),
         settingsFile: join(applicationDirectory, "settings.json"),
         stateFile: join(applicationDirectory, "state.json"),
         stateLockFile: join(applicationDirectory, "state.lock"),
