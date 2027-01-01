@@ -25,8 +25,12 @@ test("a process gets its input and only the environment given", async () => {
     }
 });
 
-test("a process past its time limit is killed and reported", async () => {
-    const outcome = await runProcess({ ...BASE, arguments: ["30"], command: "/bin/sleep", timeoutMilliseconds: 100 });
+test("a process past its time limit is killed and reported", async (t) => {
+    t.mock.timers.enable({ apis: ["setTimeout"] });
+
+    const running = runProcess({ ...BASE, arguments: ["30"], command: "/bin/sleep" });
+    t.mock.timers.tick(BASE.timeoutMilliseconds);
+    const outcome = await running;
 
     assert.equal(outcome.isTimedOut, true);
 });
@@ -49,8 +53,11 @@ test("a process that ends in the moment its time limit fires is reported, not th
     t.mock.method(process, "kill", () => {
         throw Object.assign(new Error("kill EPERM"), { code: "EPERM" });
     });
+    t.mock.timers.enable({ apis: ["setTimeout"] });
 
-    const outcome = await runProcess({ ...BASE, arguments: ["0.3"], command: "/bin/sleep", timeoutMilliseconds: 50 });
+    const running = runProcess({ ...BASE, arguments: ["-c", "exit 0"], command: "/bin/sh" });
+    t.mock.timers.tick(BASE.timeoutMilliseconds);
+    const outcome = await running;
 
     assert.equal(outcome.isTimedOut, true);
 });
@@ -86,6 +93,7 @@ for (const { exitCode, howItStops } of STOPS) {
             standInPoll.kill(howItStops);
         }
         const [reportedExitCode] = await once(standInPoll, "exit");
+        // Real time, because the system tells nobody when a process ends that this test did not start. It can only be asked.
         for (let check = 0; check < 100 && sessionIds.some(isRunning); check += 1) {
             await sleep(20);
         }
