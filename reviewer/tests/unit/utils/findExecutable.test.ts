@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { chmod, mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
+import { chmod, mkdir, mkdtemp, rm, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { delimiter, join, relative } from "node:path";
 import { type TestContext, test } from "node:test";
@@ -8,8 +8,11 @@ import { findExecutable } from "../../../utils/findExecutable.ts";
 const EXECUTABLE_MODE = 0o755;
 const PLAIN_MODE = 0o644;
 
-/** @returns Two new folders, each with a file "tool" in the given mode, or without one for null. */
-async function twoFolders(t: TestContext, modes: readonly [number | null, number | null]): Promise<string[]> {
+/**
+ * Creates one folder for each mode, and deletes them after the test.
+ * @returns The folders. Each has a file "tool" with its mode, or nothing for null.
+ */
+async function createToolFolders(t: TestContext, modes: readonly (number | null)[]): Promise<string[]> {
     const root = await mkdtemp(join(tmpdir(), "reviewer-find-test-"));
     t.after(() => rm(root, { force: true, recursive: true }));
     return Promise.all(
@@ -26,31 +29,62 @@ async function twoFolders(t: TestContext, modes: readonly [number | null, number
 }
 
 test("the first folder on the PATH that has the program wins", async (t) => {
-    const folders = await twoFolders(t, [EXECUTABLE_MODE, EXECUTABLE_MODE]);
+    const folders = await createToolFolders(t, [EXECUTABLE_MODE, EXECUTABLE_MODE]);
 
-    assert.equal(await findExecutable("tool", folders.join(delimiter)), join(folders[0] ?? "", "tool"));
+    const foundPath = await findExecutable("tool", folders.join(delimiter));
+
+    assert.equal(foundPath, join(folders[0] ?? "", "tool"));
 });
 
 test("a file that cannot be run is passed over", async (t) => {
-    const folders = await twoFolders(t, [PLAIN_MODE, EXECUTABLE_MODE]);
+    const folders = await createToolFolders(t, [PLAIN_MODE, EXECUTABLE_MODE]);
 
-    assert.equal(await findExecutable("tool", folders.join(delimiter)), join(folders[1] ?? "", "tool"));
+    const foundPath = await findExecutable("tool", folders.join(delimiter));
+
+    assert.equal(foundPath, join(folders[1] ?? "", "tool"));
+});
+
+test("a folder with the program's name is passed over", async (t) => {
+    const folders = await createToolFolders(t, [null, EXECUTABLE_MODE]);
+    await mkdir(join(folders[0] ?? "", "tool"));
+
+    const foundPath = await findExecutable("tool", folders.join(delimiter));
+
+    assert.equal(foundPath, join(folders[1] ?? "", "tool"));
+});
+
+test("a program behind a link is found under the link's path", async (t) => {
+    const folders = await createToolFolders(t, [null, EXECUTABLE_MODE]);
+    const link = join(folders[0] ?? "", "tool");
+    await symlink(join(folders[1] ?? "", "tool"), link);
+
+    const foundPath = await findExecutable("tool", folders.join(delimiter));
+
+    assert.equal(foundPath, link);
 });
 
 test("a program that no folder has is not found", async (t) => {
-    const folders = await twoFolders(t, [null, null]);
+    const folders = await createToolFolders(t, [null, null]);
 
-    assert.equal(await findExecutable("tool", folders.join(delimiter)), null);
+    const foundPath = await findExecutable("tool", folders.join(delimiter));
+
+    assert.equal(foundPath, null);
 });
 
 test("a relative folder on the PATH is never searched", async (t) => {
-    const folders = await twoFolders(t, [EXECUTABLE_MODE, EXECUTABLE_MODE]);
+    const [folder = ""] = await createToolFolders(t, [EXECUTABLE_MODE]);
+    const relativeFolder = relative(process.cwd(), folder);
 
-    assert.equal(await findExecutable("tool", folders.map((folder) => relative(process.cwd(), folder)).join(delimiter)), null);
+    const foundPath = await findExecutable("tool", relativeFolder);
+
+    assert.equal(foundPath, null);
 });
 
 test("an empty PATH does not search the current folder", async (t) => {
-    const [folder = ""] = await twoFolders(t, [EXECUTABLE_MODE, null]);
+    const [folder = ""] = await createToolFolders(t, [EXECUTABLE_MODE]);
+    const nameFromCurrentFolder = relative(process.cwd(), join(folder, "tool"));
 
-    assert.equal(await findExecutable(relative(process.cwd(), join(folder, "tool")), ""), null);
+    const foundPath = await findExecutable(nameFromCurrentFolder, "");
+
+    assert.equal(foundPath, null);
 });
