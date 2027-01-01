@@ -41,9 +41,9 @@ One command downloads this repo and every linked repo:
 git clone --recurse-submodules https://github.com/YuvrajGupta1808/paramorph-studio
 ```
 
-To run the app, open the `app` folder of that download and follow the [README of paramorph-app](https://github.com/YuvrajGupta1808/paramorph-app#readme) there. Skip its step that clones a repo, because the code is already in the folder.
+To run the app, follow the [README of paramorph-app](https://github.com/YuvrajGupta1808/paramorph-app#readme). The command above has already put its code in the `app` folder.
 
-This repo has no app of its own to start. Its tests cover the scripts and the code reviewer, and need Node 24 or later:
+This repo has no app of its own to start. Its tests cover the scripts and the code reviewer, and need `jq` and Node 24 or later:
 
 ```bash
 cd paramorph-studio
@@ -54,7 +54,7 @@ When `node` is an older version, set `PARAMORPH_NODE_PATH` to the path of a newe
 
 ## How it fits with the other repos
 
-Each folder below is a link to its own repo, and the README there says more. `paramorph-skills` is not linked yet, so the command above does not download it.
+Each folder below is a link to its own repo, and the README there says more. The command above does not download a repo marked "Not linked yet".
 
 ### Repositories
 
@@ -74,4 +74,4 @@ STEP is a file format that most CAD programs can read and write.
 
 ## License
 
-[MIT](LICENSE), for this repo and every other Paramorph repo except `app`. The app stays under AGPL-3.0, the license of Chili3D. The geometry engine in the app, [Open CASCADE](https://dev.opencascade.org/), is under LGPL-2.1.
+[MIT](LICENSE), for this repo and every other Paramorph repo except `app`. The app stays under AGPL-3.0, the license of Chili3D. The geometry engine in the app, [Open CASCADE](https://dev.opencascade.org/), is under LGPL-2.1. The part of the app that solves sketch constraints is not open source: its license [allows free use only inside Chili3D and apps based on it](docs/product-requirements.md#limits-to-work-within).
