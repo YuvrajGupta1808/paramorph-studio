@@ -102,7 +102,7 @@ export class LaunchAgentControl {
      * Writes the plist and loads it, replacing any older one. It waits up to 30 seconds for an old job that is still stopping.
      * @param plistFile Where the plist goes, in ~/Library/LaunchAgents.
      * @param definition What it runs.
-     * @returns Success, or a failure when launchctl refused or the old job did not stop in time.
+     * @returns Success, or a failure when launchctl refused, did not start, did not answer in time or was ended, or when the old job did not stop in time.
      */
     async install(plistFile: string, definition: LaunchAgentDefinition): Promise<Result<void>> {
         await mkdir(dirname(plistFile), { recursive: true });
