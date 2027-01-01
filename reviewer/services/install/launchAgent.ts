@@ -143,6 +143,7 @@ export class LaunchAgentControl {
 
     async #waitUntilStopped(label: string): Promise<Result<void>> {
         for (let check = 0; check < END_CHECK_LIMIT; check += 1) {
+            await this.#sleep(END_CHECK_DELAY_MILLISECONDS);
             const isLoaded = await this.isLoaded(label);
             if (!isLoaded.isOk) {
                 return isLoaded;
@@ -150,7 +151,6 @@ export class LaunchAgentControl {
             if (!isLoaded.value) {
                 return succeed(undefined);
             }
-            await this.#sleep(END_CHECK_DELAY_MILLISECONDS);
         }
         return fail("timeout", "the old LaunchAgent is still stopping. Run setup again in a minute");
     }

@@ -84,7 +84,7 @@ async function askForKey(services: SetupServices): Promise<Result<string>> {
     return isPrivateKey(privateKey) ? succeed(privateKey) : fail("invalid-input", "that file is not a private key");
 }
 
-async function isYes(terminal: Terminal, question: string): Promise<boolean> {
+async function askYesOrNo(terminal: Terminal, question: string): Promise<boolean> {
     return YES_PATTERN.test(await terminal.ask(`${question} [y/N] `));
 }
 
@@ -92,7 +92,7 @@ async function isYes(terminal: Terminal, question: string): Promise<boolean> {
 async function needsNewKey({ keyStore, terminal }: SetupServices): Promise<Result<boolean>> {
     const storedKey = await keyStore.readKey();
     if (storedKey.isOk) {
-        return succeed(await isYes(terminal, "The App key is already in the Keychain. Replace it with another one?"));
+        return succeed(await askYesOrNo(terminal, "The App key is already in the Keychain. Replace it with another one?"));
     }
     // Any other failure says nothing about the key, which may be there and be good.
     return REPLACED_KEY_CATEGORIES.includes(storedKey.error.category) ? succeed(true) : storedKey;
@@ -140,7 +140,7 @@ async function addDenyRules(services: SetupServices): Promise<Result<void>> {
 }
 
 async function offerDenyRules(services: SetupServices): Promise<Result<void>> {
-    if (!(await isYes(services.terminal, `Add Claude Code deny rules for "${COMMAND_NAME} accept" and for reading the App key to ~/.claude/settings.json?`))) {
+    if (!(await askYesOrNo(services.terminal, `Add Claude Code deny rules for "${COMMAND_NAME} accept" and for reading the App key to ~/.claude/settings.json?`))) {
         return succeed(undefined);
     }
     return failOnDiskError(() => addDenyRules(services), "~/.claude/settings.json");

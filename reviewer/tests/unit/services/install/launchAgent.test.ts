@@ -65,7 +65,7 @@ for (const exitCode of [0, 3, 5, 113]) {
 test("installing waits for an old job that is still stopping before it loads the new one", async (t) => {
     const { commands, outcome, waits } = await installWith(t, { bootout: [36], print: [0, 0, 113] });
 
-    assert.deepEqual({ commands, outcome, waits }, { commands: ["bootout", "print", "print", "print", "bootstrap"], outcome: succeed(undefined), waits: [500, 500] });
+    assert.deepEqual({ commands, outcome, waits }, { commands: ["bootout", "print", "print", "print", "bootstrap"], outcome: succeed(undefined), waits: [500, 500, 500] });
 });
 
 test("installing gives up after 30 seconds on an old job that does not stop, and loads nothing", async (t) => {
