@@ -22,7 +22,8 @@ flowchart LR
     ai["An AI service"]
     person <==> app
     app <-.-> server
-    identity <-.-> database
+    %% Written from the database, because Mermaid leaves the line out the other way round.
+    database <-.-> server
     core <-.-> ai
     app <==>|"with the person's own key"| ai
 ```
@@ -37,7 +38,11 @@ A request to Paramorph's own AI will go this way:
 
 Drawing needs none of this. It works in the browser alone, without an account.
 
-Paramorph's own AI waits until `core` is ready. It will build new parts from words first, and change STEP files later. How its answer becomes a new part is not designed yet. This was decided on January 1, 2027. The [product requirements](product-requirements.md) do not say it yet: they still start with changing STEP files, and name one fixed AI service.
+## The order of the AI work
+
+Paramorph's own AI waits until `core` is ready. It will build new parts from words first. Changing STEP files, a format that most CAD programs can read and write, comes later. How the AI's answer becomes a new part is not designed yet.
+
+This was decided on January 1, 2027, and it counts where the [product requirements](product-requirements.md) still say something else. They start with changing STEP files, list building parts from text as out of scope, name one fixed AI service and leave out the AI credits.
 
 The app also has an AI chat today, which came with Chili3D. It asks an AI service directly, with the person's own key, and costs no credits.
 
@@ -57,8 +62,6 @@ The app also has an AI chat today, which came with Chili3D. It asks an AI servic
 | [agent-create](https://github.com/YuvrajGupta1808/paramorph-agent-create) | Will turn a text into a new part. It is not designed yet, so it is also open which part of this work goes here and which into `core` | Later | None | `core` |
 | [agent-rebuild](https://github.com/YuvrajGupta1808/paramorph-agent-rebuild) | Will turn a STEP file into steps that can be edited | Later, out of scope for now | None | `core` |
 | [checker](https://github.com/YuvrajGupta1808/paramorph-checker) | Will compare a part before and after a change, and write a receipt | Later, but the first small version needs it | None | The formats in `core` |
-
-STEP is a file format that most CAD programs can read and write.
 
 Two repos help to build Paramorph and are not part of the program:
 
