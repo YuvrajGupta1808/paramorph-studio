@@ -7,14 +7,14 @@ What changes in [product-requirements.md](../../docs/product-requirements.md) af
 | ID | Change | New text or reason |
 | --- | --- | --- |
 | ACC-1 | None | Sign in with Google is already decided. GitHub gets a row of its own, because IDs stay fixed |
-| ACC-2 | New text, **Decided**, from Should to Must | "Sign up and sign in with an email address and a password, with a confirmed address and a way to set a new password." Test: "A new person signs up, confirms, signs out, signs in again and lands in the same account. An address that is not confirmed cannot sign in. After a new password the old one no longer works" |
+| ACC-2 | New text, **Decided**, from Should to Must | "Sign up and sign in with an email address and a password, with a confirmed address and a way to set a new password." Test: "A new person signs up, chooses a password through the link, signs out, signs in again and lands in the same account. An address that is not confirmed cannot sign in. After a new password the old one no longer works" |
 | ACC-3 | None | The plan covers both kinds of sign-out |
-| ACC-4 | Clearer test | "A session ends after 14 days, gets a new cookie at each sign-in, and can't be read by scripts on the page. The database holds no readable password. After 5 wrong passwords the next try is refused" |
+| ACC-4 | Clearer test | "A session ends after 14 days, gets a new cookie at each sign-in, and can't be read by scripts on the page. The database holds no readable password. Of 50 wrong passwords at once, no more than 10 are checked" |
 | ACC-5 | None | It is about projects. The plan applies the same rule to accounts and credits |
 | ACC-6 | None | Saving projects has its own plan |
 | ACC-7 | None | The plan keeps the drawing open during the sign-in. Saving it to the account comes with ACC-6 |
-| ACC-8 | None | It has to be there before the public can sign up. Deleting also removes the credits |
-| ACC-9 | Longer test | The page also names the ID from Google or GitHub, the credit count, and the email service that gets the address |
+| ACC-8 | None in the text | This plan builds deleting the account. Downloading and deleting projects come with the plan that saves them |
+| ACC-9 | Longer test, built by this plan | The page also names the ID from Google or GitHub, the credit count, Google's log, and the email service that gets the address |
 | ACC-10 | None from this plan | [Pull request 60](https://github.com/YuvrajGupta1808/paramorph-studio/pull/60) withdraws it, because the app loses its plugins. That has to be merged before sign-in goes online |
 
 ## New rows
@@ -24,8 +24,10 @@ All three are **Decided**, Must and Planned.
 | ID | What it must do | How to test it |
 | --- | --- | --- |
 | ACC-11 | Sign in with GitHub | The same test as ACC-1. Somebody whose address already has an account is asked to sign in the known way first, and can then connect GitHub |
-| ACC-12 | Give each account a fixed number of AI credits, counted by the server | Two requests at once for the last credit: one runs and one is refused. A changed number in the browser changes nothing |
-| ACC-13 | Stop only the AI when the credits are used up, and say how to contact the staff | At zero, an AI request is refused and the contact address shows. Drawing, opening and saving still work |
+| ACC-12 | Give each account a fixed number of credits for Paramorph's own AI, counted by the server | Two requests at once for the last credit: one is allowed and one is refused. A changed number in the browser changes nothing |
+| ACC-13 | Stop only Paramorph's own AI when the credits are used up, and say how to contact the staff | At zero, a request to the AI is refused and the contact address shows. Drawing, opening and saving still work |
+
+The first half of the test of ACC-13 can pass only once the AI plan is built.
 
 ## Other lines in the same file
 

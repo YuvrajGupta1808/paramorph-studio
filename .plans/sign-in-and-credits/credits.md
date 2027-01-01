@@ -1,13 +1,13 @@
 # Credits
 
-A placeholder until the AI exists: stored, counted and shown. No AI calls it yet, so the count stays at its start until the AI plan is built.
+A placeholder until Paramorph's own AI exists: stored, counted and shown. Nothing uses a credit yet, so the count stays at its start until the AI plan is built.
 
 ## Rules
 
 - An account gets its credits once, when it is created. The number is the setting `PARAMORPH_AI_CREDITS_PER_ACCOUNT`, proposed as 20. A new number counts for new accounts only.
-- One request that a person sends to the AI costs one credit.
+- One request that a person sends to Paramorph's AI costs one credit.
 - The server takes the credit before it asks the AI. The browser only shows the number that the server sends.
-- When the AI company fails before it gives any answer, the credit comes back, once. When the person cancels, it does not. Otherwise cancelling late would make the AI free.
+- The credit comes back only when the AI company refused the request or could not be reached. After our own time limit, or when the person cancels, it does not, because the company may have done the work.
 - When the count cannot be read, the AI does not run.
 
 ## The last credit
@@ -31,20 +31,32 @@ namespace Paramorph.Identity.Credits;
 /// <summary>Counts the AI credits of an account.</summary>
 public interface ICreditMeter
 {
-    /// <summary>Takes one credit before an AI request runs.</summary>
+    /// <summary>Takes one credit before an AI request runs. The same request never costs two.</summary>
     /// <param name="accountId">The signed-in account, read from the session.</param>
     /// <param name="requestId">A new ID that the server makes for each request of a person.</param>
-    /// <returns>Used, OutOfCredits, or Unavailable when the database does not answer.</returns>
+    /// <param name="cancellationToken">Ends the wait for the database.</param>
+    /// <returns>What happened, and the credits that are left.</returns>
+    /// <exception cref="InvalidOperationException">
+    /// The ID belongs to another account, or its credit was already given back.
+    /// </exception>
     Task<CreditUse> UseCreditAsync(Guid accountId, Guid requestId, CancellationToken cancellationToken);
 
-    /// <summary>Gives the credit of a request back after the AI company failed without an answer.</summary>
-    /// <returns>The same three results. Giving back twice changes nothing.</returns>
-    Task<CreditUse> ReturnCreditAsync(Guid accountId, Guid requestId, CancellationToken cancellationToken);
+    /// <summary>Gives the credit of a request back when the AI company did no work for it.</summary>
+    /// <param name="accountId">The account that used the credit.</param>
+    /// <param name="requestId">The ID that was passed to <see cref="UseCreditAsync"/>.</param>
+    /// <param name="cancellationToken">
+    /// Pass <see cref="CancellationToken.None"/>. The token of the request is cancelled when the person
+    /// closes the page, and the credit would be lost.
+    /// </param>
+    /// <returns>What happened, and the credits that are left.</returns>
+    Task<CreditReturn> ReturnCreditAsync(Guid accountId, Guid requestId, CancellationToken cancellationToken);
 }
 
-/// <param name="Status">What happened.</param>
-/// <param name="CreditsLeft">The credits after the call, or null when it is Unavailable.</param>
+/// <param name="CreditsLeft">Null when the status is Unavailable.</param>
 public sealed record CreditUse(CreditUseStatus Status, int? CreditsLeft);
+
+/// <param name="CreditsLeft">Null when the status is Unavailable.</param>
+public sealed record CreditReturn(CreditReturnStatus Status, int? CreditsLeft);
 
 public enum CreditUseStatus
 {
@@ -52,24 +64,31 @@ public enum CreditUseStatus
     Unavailable,
     Used,
 }
+
+public enum CreditReturnStatus
+{
+    NothingToReturn,
+    Returned,
+    Unavailable,
+}
 ```
 
-How an AI request uses it:
+How the AI plan uses it, in a route of its own in `server`:
 
-1. The server reads the account from the session. Nobody signed in: answer `401` with the code `sign-in-needed`.
-2. It makes a `requestId` and calls `UseCreditAsync`. `OutOfCredits`: answer `403` with the code `out-of-credits` and the contact address. `Unavailable`: answer `503`.
-3. It runs the AI. Every new try for the same request keeps the same `requestId` and costs nothing.
-4. The AI company failed without any answer: it calls `ReturnCreditAsync`.
-5. It sends `CreditsLeft` with the answer, and the app shows it.
+1. Read the account from the session. Nobody signed in: answer `401` with the code `sign-in-needed`.
+2. Make a `requestId` and call `UseCreditAsync`. `OutOfCredits`: answer `403` with the code `out-of-credits`. `Unavailable`: answer `503`.
+3. Run the AI. Every new try for the same request keeps the same `requestId` and costs nothing.
+4. Call `ReturnCreditAsync` when the AI company refused the request or could not be reached.
+5. Send `CreditsLeft` with the answer, and the app shows it.
 
-The `requestId` never comes from the browser. A browser that sent an old one again would get the AI for free. The same ID for another account, or after its credit was given back, is a bug and throws.
+The `requestId` never comes from the browser. A browser that sent an old one again would get the AI for free.
 
 ## Out of credits
 
-The AI route refuses, and the app shows [the message](screens.md#out-of-credits) with the address from `PARAMORPH_STAFF_CONTACT_EMAIL`. No other route looks at credits.
+`UseCreditAsync` answers `OutOfCredits`, and the app shows [the message](screens.md#out-of-credits) with the address from `PARAMORPH_STAFF_CONTACT_EMAIL`. No other part of the server looks at credits.
 
 ## What can go wrong
 
 - The server stops between taking the credit and the answer. The credit is gone. The table `credit_uses` shows the request, so the owner can correct it.
-- One person makes many accounts. Each needs its own confirmed address, and sign-ups are [limited](security.md#guessing-and-flooding), but it stays possible. The AI plan therefore needs a limit for all accounts together per day.
-- The count in an open second window is old. The server still decides, and the next answer corrects it.
+- One person makes many accounts, or deletes one and signs up again. The [limits](security.md#guessing-and-flooding) slow this down and do not stop it. The AI plan therefore needs a limit for all accounts together per day.
+- The count in an open second window is old. The server still decides, and the window reads the count again when it comes to the front.

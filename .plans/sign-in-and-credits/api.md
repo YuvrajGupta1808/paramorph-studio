@@ -5,30 +5,30 @@ All routes are in `paramorph-identity` and run inside `paramorph-server`. The ap
 ## Rules for every route
 
 - A route needs a signed-in person unless the table says "Everybody". A new route without a setting is closed.
-- The account always comes from the session. No route takes an account ID to say whose data it returns.
-- A request that changes something needs the CSRF token and has to come from the app's own address ([Security](security.md#requests-from-other-sites)).
+- The account always comes from the session. No route takes an account ID.
+- A request that changes something needs the CSRF token and has to come from the app's own address ([Security](security.md#requests-from-other-sites)). Otherwise it gets `403` `request-not-trusted`. The app then reads the state again and tries once more, because a sign-in in another tab makes the old token invalid.
 - Bodies are JSON of at most 16 KB, except the two that open the small window and send a form. Unknown fields, an address over 254 characters and a password over 128 characters are refused with `400`.
 - Errors use the standard form `application/problem+json` with a fixed `code`. They never hold an exception, a query or a path.
-- Too many requests: `429` with `Retry-After`.
+- Too many requests: `429` with `Retry-After`. The database is away: `503`.
 
 ## Routes
 
 | Method and path | Who | Does | Answers |
 | --- | --- | --- | --- |
-| `POST /api/accounts` | Everybody | Sign up with `email` and `password` | `202`, `400` for a password that is too short or too common |
-| `POST /api/email-confirmation-links` | Everybody | Sends the link again to `email` | `202` |
-| `POST /api/email-confirmations` | Everybody | Confirms with `accountId`, `token` and `password`, and signs in | `204` and the cookie, `400` `link-not-valid` |
-| `POST /api/external-logins` | Signed in | Form: connects `provider` in the small window | `302` to Google or GitHub |
-| `DELETE /api/external-logins/{provider}` | Signed in | Removes this way in | `204`, `409` `last-way-in` |
+| `POST /api/accounts` | Everybody | Sign up: sends a link to `email` | `202` |
+| `DELETE /api/accounts/current` | Signed in | Deletes the account | `204`, `403` `sign-in-again` |
+| `POST /api/external-logins` | Signed in | Form: connects `provider` in the small window | `302` to Google or GitHub, `403` `sign-in-again` |
+| `DELETE /api/external-logins/{provider}` | Signed in | Removes this way in | `204`, `403` `sign-in-again`, `409` `last-way-in` |
 | `POST /api/external-sign-ins` | Everybody | Form: signs in with `provider` in the small window | `302` to Google or GitHub |
 | `GET /api/external-sign-ins/result` | Everybody | The step after Google or GitHub | `302` to the app's closing page |
-| `POST /api/password-reset-links` | Everybody | Sends a link to `email` | `202` |
-| `POST /api/password-resets` | Everybody | Sets a new password with `accountId`, `token` and `password` | `204`, `400` `link-not-valid` |
+| `POST /api/password-reset-links` | Everybody | Forgotten password: sends a link to `email` | `202` |
+| `POST /api/password-resets` | Everybody | Sets the first or a new password with `email`, `token` and `password`, and signs in | `204` and the cookie, `400` `link-not-valid` or `password-not-allowed` |
 | `POST /api/sessions` | Everybody | Signs in with `email` and `password` | `204` and the cookie, `401` `sign-in-failed` |
 | `DELETE /api/sessions` | Signed in | Signs out everywhere | `204` |
-| `GET /api/sessions/current`, `DELETE /api/sessions/current` | Everybody | Reads the state, or signs out here | `200` as below, `204` |
+| `GET /api/sessions/current` | Everybody | Reads the state | `200` as below |
+| `DELETE /api/sessions/current` | Everybody | Signs out here | `204` |
 
-The three routes with `202` answer the same for every address. When the day's emails are used up, they answer `503` `email-paused` to everybody.
+The two routes with `202` answer the same for every address. That also holds when an account has had its emails for the hour. When the day's emails of this kind are used up, they answer `503` `email-paused` to everybody.
 
 Google and GitHub return to `/api/external-sign-ins/google/callback` and `/api/external-sign-ins/github/callback`. The framework answers these two. `/health` tells Google Cloud that the program runs, and says nothing else.
 
@@ -36,7 +36,7 @@ Google and GitHub return to `/api/external-sign-ins/google/callback` and `/api/e
 
 ## The state of the session
 
-The app asks for it at the start, and again after each sign-in and sign-out.
+The app asks for it at the start, after each sign-in and sign-out, and when its tab comes back to the front.
 
 ```json
 {
@@ -46,19 +46,29 @@ The app asks for it at the start, and again after each sign-in and sign-out.
         "email": "ada@example.invalid",
         "signInMethods": ["google", "password"]
     },
+    "creditsForNewAccount": 20,
     "csrfToken": "test-token-not-real",
     "staffContactEmail": "staff@example.invalid"
 }
 ```
 
-Without a sign-in, `account` and `staffContactEmail` are `null`. This is a `200` and not an error, because drawing without an account is normal.
+Without a sign-in, `account` is `null`. This is a `200` and not an error, because drawing without an account is normal.
 
 ## The closing page of the small window
 
-The server sends the window to `https://<app>/signed-in.html#result=<result>`. The result is one of `connected`, `failed`, `link-needed`, `no-verified-email` or `signed-in`. `link-needed` also names the ways in of that account, which is safe because the person has just proved that the address is theirs. The page passes the result to the open app through a `BroadcastChannel`, which reaches only pages of the same address.
+The server sends the window to `https://<domain>/signed-in.html#result=<result>`. The page passes the result to the open app through a `BroadcastChannel`, which reaches only pages of the same address.
 
-The address of the app comes from a setting and never from the request, so nobody can send a person elsewhere.
+| Result | Meaning |
+| --- | --- |
+| `already-used` | This Google or GitHub account opens another Paramorph account |
+| `connected` | The new way in is connected |
+| `failed` | Cancelled, or Google or GitHub did not answer |
+| `link-needed` | The address has an account. Its ways in are named, because Google or GitHub vouches for the address |
+| `no-verified-email` | No confirmed address came back |
+| `signed-in` | Done |
+
+Anybody can make a link to this page. So the app accepts only these results, only while it waits for one, and then asks the server for the state. The address of the app comes from a setting and never from the request.
 
 ## Links in emails
 
-They open the app, as `https://<app>/#confirm-email?...` and `https://<app>/#reset-password?...`. A browser does not send the part after `#` to any server, so the token is in no log.
+They open the app, as `https://<domain>/#choose-password?...` with the address and the token. A browser does not send the part after `#` to any server, and the app removes it from the address bar after reading it. The email service keeps the emails it sent for some time, and with them the links. They work once and for 3 hours, and its counting of clicks stays off.

@@ -2,7 +2,7 @@
 
 ASP.NET Core Identity stores the accounts, hashes the passwords, makes the links in emails and issues the cookie. `paramorph-identity` adds the routes and the rules below, and no password or session code of its own.
 
-Facts about .NET marked "tried" come from a small test program with the .NET 10 packages on 2027-01-01.
+Facts marked "tried" come from small test programs with the .NET 10 packages and PostgreSQL 14 on 2027-01-01.
 
 ## Today
 
@@ -17,74 +17,86 @@ Identity brings a set of routes, [`MapIdentityApi`](https://learn.microsoft.com/
 | Part | What it is |
 | --- | --- |
 | `AccountRoutes`, `ExternalSignInRoutes`, `SessionRoutes` | Read the request, call one service, shape the answer |
-| `EmailSignUpService` | Sign up and confirm the address |
+| `AccountDeletionService` | Deletes an account |
+| `CreditRepository`, `EmailSendRepository` | The only code of ours that talks to the database. Accounts go through Identity's own store |
 | `ExternalSignInService` | Decides what happens after Google or GitHub |
-| `PasswordResetService` | Forgotten password |
+| `PasswordLinkService` | Sign up and forgotten password: sends the link and sets the password |
 | `SignInService` | Email and password, sign out |
-| `IAccountEmailSender` | Sends the emails. In tests a fake, on one computer a writer to the log, online the email service |
+| `IAccountEmailSender` | Sends the emails: the email service online, the log on one computer, a fake in tests |
 
 ## Sign up with email
 
-1. The person types an address and a password of at least 15 characters.
-2. The server stores the account as not confirmed and sends a link that works for 3 hours.
-3. The link opens the app, which asks for the password once more.
-4. When link and password fit, the address counts as confirmed and the person is signed in.
+1. The person types an address. The server stores the account without a password and not confirmed.
+2. The server sends a link that works for 3 hours and once.
+3. The link opens the page "Choose a password", which names the address.
+4. Saving the password confirms the address and signs the person in.
 
-Step 3 stops an attack. Somebody could sign up with another person's address and wait until that person clicks the link. Without the password the link does nothing.
+It is Identity's link for a new password. Tried: it sets a first password too, works once, and a second request does not harm the first link.
 
-| The address already | What happens |
-| --- | --- |
-| has an account that is not confirmed | The new password replaces the old one, which makes older links useless. A new link is sent |
-| has a confirmed account | Nothing changes. The email says that the account exists, and how it signs in |
+The password comes last for a reason. If it came first, a stranger could sign up with somebody else's address and wait for that person to click the link. The stranger's password would then open the account.
 
-The page shows "Check your email" in every case, so it tells nobody which addresses have an account.
+The page shows "Check your email" in every case, so it tells nobody which addresses have an account. When the address already has one, the email says so and how it signs in.
+
+- An address counts only if .NET's `MailAddress` reads it and finds nothing but the address in it. Identity's own rule refuses real addresses such as `o'brien@example.com` (tried), so the internal user name is the account's ID.
+- Two sign-ups at the same moment make one account, and both get the same answer.
+- An account that is not confirmed is deleted after 7 days.
 
 ## Sign in with email
 
-The answer to every failed try is the same: wrong password, unknown address, address not confirmed, or paused. Tried: Identity answers `NotAllowed` for an address that is not confirmed before it looks at the password. Passing that on would reveal the account, so the service returns one result for all of them. It also runs the password check against a fixed value when Identity stops early, so that each case takes equally long.
+Every failed try gets the same answer: wrong password, unknown address, not confirmed, or paused. Tried: Identity answers `NotAllowed` for an address that is not confirmed before it looks at the password. Passing that on would reveal the account.
 
-After 5 wrong passwords the password sign-in pauses for 5 minutes. Both are the [defaults of Identity](https://learn.microsoft.com/en-us/aspnet/core/security/authentication/identity-configuration?view=aspnetcore-10.0).
+After 5 wrong passwords the password sign-in pauses for 5 minutes. Both are the [defaults of Identity](https://learn.microsoft.com/en-us/aspnet/core/security/authentication/identity-configuration?view=aspnetcore-10.0). Alone they do not hold against many tries at the same moment: with 50 at once, at least 136 passwords were checked before the pause (tried). So the service checks one password at a time for each address, with .NET's `PartitionedRateLimiter`. Tried: then exactly 5 are checked, and at most 10 with two copies of the server.
 
 ## Forgotten password
 
-The page always answers "If this address has an account, we send a link". The link works for 3 hours and once.
+The page always answers "If this address has an account, we send a link". The link opens the same page as at sign-up.
 
-- A new password signs the person out everywhere, confirms the address and ends a pause. Tried: Identity does the first by itself but leaves the pause, so the service ends it.
-- An account that only uses Google or GitHub gets an email that says so, and no link.
+- A new password confirms the address, ends a pause, signs the person out everywhere else and signs in here. So it also helps while somebody keeps the account paused.
+- An account that so far only used Google or GitHub gets a link too. Otherwise a lost Google account would lock the person out.
+- The page then lists the connected ways in, so a strange one is noticed.
 
 ## Google and GitHub
 
 Google comes from Microsoft's package `Microsoft.AspNetCore.Authentication.Google`. GitHub comes from `AspNet.Security.OAuth.GitHub`, which is from the community, in its version for .NET 10.
 
 - An account is tied to the fixed ID that [Google (`sub`)](https://developers.google.com/identity/openid-connect/openid-connect) or [GitHub (`id`)](https://docs.github.com/en/apps/oauth-apps/building-oauth-apps/best-practices-for-creating-an-oauth-app) gives the person, never to the address, which can change.
-- Only a confirmed address counts. The GitHub package takes the primary address [without looking at `verified`](https://github.com/aspnet-contrib/AspNet.Security.OAuth.Providers/blob/dev/src/AspNet.Security.OAuth.GitHub/GitHubAuthenticationHandler.cs), so the service reads GitHub's list of addresses itself. Google's `email_verified` is read as well. Without a confirmed address, the sign-in ends with a message.
+- Only a confirmed address counts. The GitHub package takes the primary address [without looking at `verified`](https://github.com/aspnet-contrib/AspNet.Security.OAuth.Providers/blob/dev/src/AspNet.Security.OAuth.GitHub/GitHubAuthenticationHandler.cs), so the service reads GitHub's list of addresses itself. Google's `email_verified` is read as well.
 - Google is asked for `openid` and `email` only, without the name and picture that its package also asks for (tried). GitHub is asked for `user:email` only. PKCE, a protection for the way back, is off in the GitHub package (tried) and is switched on.
-- The keys that Google and GitHub hand out for a person are used once and not stored.
+- The keys that Google and GitHub hand out for a person are used once and not stored. Each call to them has a time limit of 10 seconds.
 
-It opens in a small window. The drawing stays open behind it, because leaving the page would lose unsaved work (ACC-7). The small window ends on a page of the app that passes on one of four fixed results and closes.
+It opens in a small window. The drawing stays open behind it, because leaving the page would lose unsaved work (ACC-7). The window ends on a page of the app that passes on one of the [fixed results](api.md#the-closing-page-of-the-small-window) and closes.
 
 | Google or GitHub returns | What happens |
 | --- | --- |
 | an ID that is known | Signed in, also while the password is paused. Tried: Identity blocks this as well, so the service ends the pause first |
 | a new ID with a new address | A new account, confirmed at once |
-| a new ID with the address of an account that is not confirmed | That account is confirmed, its password is removed, and the person is signed in |
+| a new ID with the address of an account that is not confirmed | That account is confirmed, and the person is signed in. It has no password yet |
 | a new ID with the address of a confirmed account | Not signed in. The screen says how the account signs in, and that Google or GitHub can be connected after that |
+| no confirmed address | Not signed in, with a message |
 
-## Connecting a second way in
+## Connecting and removing a way in
 
-The app never connects accounts by itself because two addresses are equal. A person signs in first, then presses "Connect Google" or "Connect GitHub" under Account. This is the only way to connect, and Identity checks that the person who started it is the one who comes back. An email tells the owner of the account.
+The app never connects accounts by itself because two addresses are equal. A person signs in first, then presses "Connect Google" or "Connect GitHub" under Account. Identity checks that the person who started it is the one who comes back.
 
-A way in can be removed there too, except the last one.
+- A Google or GitHub account that already opens another Paramorph account is not connected, and a message says so.
+- A way in can be removed there too, except the last one. Identity then signs out every browser (tried), so the service signs this one in again with the same end date.
+- Connecting, removing and deleting the account need a sign-in of the last 10 minutes. Somebody at an unlocked computer cannot do it.
+- An email tells the person about each connected or removed way in.
 
 ## Signing out
 
-- "Sign out" removes the cookie from this browser.
+- "Sign out" removes the cookie from this browser. By default .NET sends the cookie again with each answer once the stamp is compared, and a slow answer then undoes the sign-out (tried). The service switches that off.
 - "Sign out everywhere" changes the account's security stamp. The server compares it on every request, so all other browsers are out with their next request. The default would be 30 minutes (tried).
-- A session ends 14 days after the sign-in, also when it is used daily.
+- A session ends 14 days after the sign-in, also when it is used daily. Safari may end it after 7 days, which is not tried.
+
+## Deleting the account
+
+Under Account, after a question whether the person is sure. It removes the account and everything in the [tables](database.md#tables) that belongs to it, and signs out everywhere. Projects are added to this by the plan that saves them.
 
 ## What can go wrong
 
 - The email service is down. The server tries twice, 5 seconds each, and writes the failure to the log with the account's ID. The page offers "Send it again". Google and GitHub still work.
 - Google or GitHub is down. The small window shows a message, and the other ways still work.
 - The browser blocks the small window. The app says so and asks to allow it.
-- Somebody loses access to the mailbox and the password. Only the staff can help, and without tools that means the owner.
+- Google refuses to sign people in inside the browser of another app, and LinkedIn may open links in one. The login page then says "Open this page in your own browser". This is checked by hand.
+- Somebody loses access to the mailbox and every way in. Only the staff can help, and without tools that means the owner. The staff's address is therefore on the login page too.
