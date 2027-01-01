@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { chmod, mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { delimiter, join } from "node:path";
+import { delimiter, join, relative } from "node:path";
 import { type TestContext, test } from "node:test";
 import { findExecutable } from "../../../utils/findExecutable.ts";
 
@@ -43,6 +43,14 @@ test("a program that no folder has is not found", async (t) => {
     assert.equal(await findExecutable("tool", folders.join(delimiter)), null);
 });
 
-test("a relative folder and an empty PATH are never searched", async () => {
-    assert.deepEqual(await Promise.all(["tests", ""].map((searchPath) => findExecutable("fileTimeLimit.ts", searchPath))), [null, null]);
+test("a relative folder on the PATH is never searched", async (t) => {
+    const folders = await twoFolders(t, [EXECUTABLE_MODE, EXECUTABLE_MODE]);
+
+    assert.equal(await findExecutable("tool", folders.map((folder) => relative(process.cwd(), folder)).join(delimiter)), null);
+});
+
+test("an empty PATH does not search the current folder", async (t) => {
+    const [folder = ""] = await twoFolders(t, [EXECUTABLE_MODE, null]);
+
+    assert.equal(await findExecutable(relative(process.cwd(), join(folder, "tool")), ""), null);
 });

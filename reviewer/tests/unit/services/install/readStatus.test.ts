@@ -54,6 +54,18 @@ for (const [situation, processOutcome, shown] of [
     });
 }
 
+for (const [situation, processOutcome, shown] of [
+    ["is loaded", {}, "loaded"],
+    ["is not loaded", { exitCode: 113 }, "not loaded"],
+    ["could not be looked for in time", { exitCode: null, isTimedOut: true }, "unknown, launchctl print did not answer within 30 seconds"],
+] as const) {
+    test(`status says "${shown}" for a LaunchAgent that ${situation}`, async () => {
+        const lines = await readStatusLines({}, processOutcome);
+
+        assert.ok(lines.includes(`LaunchAgent: ${shown}`));
+    });
+}
+
 for (const [situation, limitedUntil, shown] of [
     ["ends later", "2026-12-25T12:10:00.000Z", "2026-12-25T12:10:00.000Z"],
     ["ends now", "2026-12-25T12:00:00.000Z", "not waiting"],

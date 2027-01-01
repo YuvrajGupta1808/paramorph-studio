@@ -152,7 +152,7 @@ Setup installs the command `claude-reviewer`, which runs the installed copy from
 | Command | What it does |
 | --- | --- |
 | `setup` | Creates or updates the settings, key, installed copy, LaunchAgent and the command `claude-reviewer`. Run it from the repo. |
-| `status` | Shows the App ID, whether the key is in the Keychain, or why that is unknown (never the key), whether the LaunchAgent is loaded, whether polls are paused, the last round of the poll with how many reviews run and which pull requests it left out after an exception, any wait for Claude, how many reviews have failed attempts and how many head commits have counted overloads. |
+| `status` | Shows the App ID, whether the key is in the Keychain, or why that is unknown (never the key), whether the LaunchAgent is loaded, or why that is unknown, whether polls are paused, the last round of the poll with how many reviews run and which pull requests it left out after an exception, any wait for Claude, how many reviews have failed attempts and how many head commits have counted overloads. |
 | `waiting` | Lists the open pull requests whose newest commit waits for the owner, with the number of open comment threads if there are any, and the approved ones that such a thread keeps from merging. |
 | `review <repo> <number> [--dry-run]` | Reviews one pull request now, a fork's or a draft included. With `--dry-run` it prints the result and posts nothing. It still counts as a run on that pull request: until it ends, `accept` refuses it and polls leave it out. |
 | `accept <repo> <number>` | In an interactive terminal only: shows the change, asks for the pull request's number, then posts an approving review, "accepted by the owner", for its head commit. |

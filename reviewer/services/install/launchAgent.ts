@@ -3,6 +3,7 @@ import { dirname } from "node:path";
 import type { Sleep } from "../../utils/fileLock.ts";
 import { fail, type Result, succeed } from "../../utils/result.ts";
 import type { ProcessRunner } from "../../utils/runProcess.ts";
+import { MILLISECONDS_PER_SECOND } from "../../utils/timeUnits.ts";
 
 /** What the LaunchAgent runs. Every path is in the installed copy, never a repo. */
 export interface LaunchAgentDefinition {
@@ -15,6 +16,8 @@ export interface LaunchAgentDefinition {
 }
 
 // How long setup waits between two looks at an old job that is stopping, and how often it looks: 30 seconds in all.
+// launchd kills a job that has not ended by itself after 5 seconds ("exit timeout" in launchctl print), so this leaves
+// a slow Mac six times as long.
 const END_CHECK_DELAY_MILLISECONDS = 500;
 const END_CHECK_LIMIT = 60;
 const LAUNCHCTL_PATH = "/bin/launchctl";
@@ -110,39 +113,51 @@ export class LaunchAgentControl {
             return removed;
         }
         const loaded = await this.#launchctl(["bootstrap", `gui/${this.#userId}`, plistFile]);
-        return loaded.exitCode === 0 ? succeed(undefined) : fail("rejected", `launchctl bootstrap failed with exit code ${String(loaded.exitCode)}`);
+        if (!loaded.isOk) {
+            return loaded;
+        }
+        return loaded.value === 0 ? succeed(undefined) : fail("rejected", `launchctl bootstrap failed with exit code ${loaded.value}`);
     }
 
     /**
      * @param label The LaunchAgent's label.
-     * @returns True when launchd has the job loaded.
+     * @returns True when launchd has the job loaded. A failure when launchctl did not start, did not answer in time or was ended.
      */
-    async isLoaded(label: string): Promise<boolean> {
+    async isLoaded(label: string): Promise<Result<boolean>> {
         const outcome = await this.#launchctl(["print", `gui/${this.#userId}/${label}`]);
-        return outcome.exitCode === 0;
+        return outcome.isOk ? succeed(outcome.value === 0) : outcome;
     }
 
     async #remove(label: string): Promise<Result<void>> {
-        const { exitCode } = await this.#launchctl(["bootout", `gui/${this.#userId}/${label}`]);
+        const outcome = await this.#launchctl(["bootout", `gui/${this.#userId}/${label}`]);
+        if (!outcome.isOk) {
+            return outcome;
+        }
+        const exitCode = outcome.value;
         if (exitCode === STILL_STOPPING_EXIT_CODE) {
             return this.#waitUntilStopped(label);
         }
-        const isRemoved = exitCode === 0 || NOT_LOADED_EXIT_CODES.includes(exitCode ?? -1);
-        return isRemoved ? succeed(undefined) : fail("rejected", `launchctl bootout failed with exit code ${String(exitCode)}`);
+        const isRemoved = exitCode === 0 || NOT_LOADED_EXIT_CODES.includes(exitCode);
+        return isRemoved ? succeed(undefined) : fail("rejected", `launchctl bootout failed with exit code ${exitCode}`);
     }
 
     async #waitUntilStopped(label: string): Promise<Result<void>> {
         for (let check = 0; check < END_CHECK_LIMIT; check += 1) {
-            if (!(await this.isLoaded(label))) {
+            const isLoaded = await this.isLoaded(label);
+            if (!isLoaded.isOk) {
+                return isLoaded;
+            }
+            if (!isLoaded.value) {
                 return succeed(undefined);
             }
             await this.#sleep(END_CHECK_DELAY_MILLISECONDS);
         }
-        return fail("timeout", "the old LaunchAgent is still stopping. Run setup again in a minute.");
+        return fail("timeout", "the old LaunchAgent is still stopping. Run setup again in a minute");
     }
 
-    async #launchctl(commandArguments: string[]) {
-        return this.#runProcess({
+    // The exit code says what launchctl answered. Without one it gave no answer, which is never "not loaded".
+    async #launchctl(commandArguments: string[]): Promise<Result<number>> {
+        const outcome = await this.#runProcess({
             arguments: commandArguments,
             command: LAUNCHCTL_PATH,
             environment: {},
@@ -150,5 +165,13 @@ export class LaunchAgentControl {
             timeoutMilliseconds: TIMEOUT_MILLISECONDS,
             workingDirectory: "/",
         });
+        const name = `launchctl ${commandArguments[0] ?? ""}`;
+        if (outcome.isTimedOut) {
+            return fail("timeout", `${name} did not answer within ${TIMEOUT_MILLISECONDS / MILLISECONDS_PER_SECOND} seconds`);
+        }
+        if (outcome.spawnError !== null) {
+            return fail("unavailable", `${name} did not start: ${outcome.spawnError}`);
+        }
+        return outcome.exitCode === null ? fail("unavailable", `a signal ended ${name}`) : succeed(outcome.exitCode);
     }
 }
