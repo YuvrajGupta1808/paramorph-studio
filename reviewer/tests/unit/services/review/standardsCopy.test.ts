@@ -6,8 +6,8 @@ import { fail, succeed } from "../../../../utils/result.ts";
 import { aChangedFile, aRepository } from "../../../fakes/builders.ts";
 
 const DEV_BIBLE = "# Paramorph Dev Bible\n\n- Rule one.\n";
-const START = "<!-- paramorph-standards:start -->";
 const END = "<!-- paramorph-standards:end -->";
+const START = "<!-- paramorph-standards:start -->";
 
 function agentFile(notes: string, bible: string): string {
     return `${notes}\n${START}\n${bible}${END}\n`;
