@@ -22,7 +22,7 @@ Fixes to behaviour come first, one pull request for each part of the reviewer. N
 
 - [x] `fix/`: `review`, `accept` and the other commands refuse arguments that they do not know (#63)
 - [x] `test/`: the missing tests for the commands, the token's end and a damaged state file
-- [ ] `fix/`: no test data holds an instruction to an AI or claims an approval
+- [x] `fix/`: no test data holds an instruction to an AI or claims an approval, and a dry run stops when it cannot read a case's files
 - [ ] `fix/`: the prompt fences the pull request's metadata and says when a description was cut
 - [ ] `fix/`: setup and the settings name the real reason of a failure, with tests
 - [ ] `fix/`: a failed checkout is reported under its own name, and a dry run stops when it cannot read a case's files
