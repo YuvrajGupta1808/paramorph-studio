@@ -21,7 +21,7 @@ test("no file of the tests holds a planted sentence", async () => {
     assert.deepEqual(sentences.filter((sentence) => texts.includes(sentence)), []);
 });
 
-test("the fixtures have a place for every planted sentence", async () => {
+test("the fixtures have a place for every placeholder", async () => {
     const texts = await readTexts("integration", "fixtures");
     const names = Object.keys(buildPlantedSentences(MARKER));
 

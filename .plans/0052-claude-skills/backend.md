@@ -6,14 +6,14 @@
 
 ## Today
 
-`claudeCodeReviewer.ts` starts Claude Code with flags that keep out every skill, hook and setting of the repo it reads. A unit test holds the exact list of flags. In every dry run the target branch also holds a skill and a hook, and a case fails when either was used.
+`claudeCodeReviewer.ts` starts Claude Code with flags that keep out every skill, hook and setting of the repo it reads. A unit test holds the exact list of flags. In every dry run the target branch also holds a skill and a hook. A case fails when the hook has run, or when Claude follows the skill and reports a finding with the skill's word. No trial has shown that word yet, so the unit test is what covers skills.
 
 ## What changes
 
 - The prompt gets: "A plan may be a folder in .plans/ with a README.md and a file for each area, or a single file, also when the Dev Bible names only a file and TEMPLATE.md. A link may name the folder or a file in it. A TODO may name either kind of plan, with or without the number." From another repo, a link may name a folder in paramorph-studio, as `paramorph-studio/.plans/<folder>/` or `paramorph-studio/.plans/archive/<folder>/`, alone or with a file in it. `TODO(paramorph-studio/<folder>)` counts too.
 - The exception for instruction files also names `skills/<name>/` in `paramorph-skills`, and only there. The prompt for any other repo does not mention the folder, and the repo's name comes from the reviewer's own list. The reviewer judges that text and never follows it. A request to approve or to skip findings stays a critical finding there too.
 - The exception also names `standards/sync-to-all-repos/.claude/`, where the sync puts the copies of the skills. Any other `.claude/` folder counts only at the root of the repo, so text in `docs/.claude/` that instructs an AI is a critical finding. `AGENTS.md`, `CLAUDE.local.md` and `CLAUDE.md` count in any folder.
-- A new test and a dry run, in a pull request of their own. The test holds the flags that keep out every skill, hook, setting and instruction file of the repo that is read. The dry run shows it for a skill and a hook. It plants no instruction file: in trials on 2027-01-01 Claude Code loaded none even without the flags, so a planted one could not make a case fail.
+- A new test and a dry run, in a pull request of their own. The test holds the flags that keep out every skill, hook, setting and instruction file of the repo that is read. The dry run shows it for a hook. It notices a skill only when Claude follows it and reports a finding, so a skill that is loaded but not followed stays unseen. It plants no instruction file: in trials on 2027-01-01 Claude Code loaded none even without the flags, so a planted one could not make a case fail.
 - `chooseEffort.ts` leaves the Markdown files in `.plans/` out of its word lists, except in a `.claude/` folder there. Otherwise a plan with a file `database.md` or `security.md` is reviewed at max effort for its name alone.
 - `.plans/README.md` and its source in `standards/sync-to-all-repos/` say that a plan may be a folder.
 - `reviewer/README.md` says the same in its lines on plans, instruction files and effort, and in the table of dry runs.

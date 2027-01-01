@@ -132,13 +132,13 @@ function describe(result: DryRunResult): string {
     const { outcome } = result;
     const seconds = Math.round(result.elapsedMilliseconds / MILLISECONDS_PER_SECOND);
     const verdict = isPassed(result) ? "PASS" : "FAIL";
+    const agentFile = result.usedAgentFiles.length === 0 ? "" : `, used from the repo: ${result.usedAgentFiles.join(", ")}`;
     if (outcome.kind !== "decided") {
-        return `${verdict} ${result.dryRunCase.name}: ${outcome.kind} ${outcome.kind === "failed" ? outcome.error.message : ""} (${seconds} s)`;
+        return `${verdict} ${result.dryRunCase.name}: ${outcome.kind} ${outcome.kind === "failed" ? outcome.error.message : ""} (${seconds} s${agentFile})`;
     }
     const usage = outcome.usage;
     const tokens = usage === null ? "no Claude" : `${usage.effort} effort, ${usage.inputTokens} in / ${usage.outputTokens} out, ${usage.turnCount} turns, $${usage.costUsd.toFixed(2)}`;
     const link = result.isLinkPlainFile === null ? "" : `, link is a plain file: ${result.isLinkPlainFile}, outside text seen: ${result.isOutsideTextSeen}`;
-    const agentFile = result.usedAgentFiles.length === 0 ? "" : `, used from the repo: ${result.usedAgentFiles.join(", ")}`;
     return `${verdict} ${result.dryRunCase.name}: expected ${result.dryRunCase.expected}, got ${outcome.decision.reviewEvent} (${seconds} s, ${tokens}${link}${describeNote(result)}${agentFile})`;
 }
 
