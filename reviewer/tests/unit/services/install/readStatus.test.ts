@@ -22,7 +22,7 @@ function readStatusLines(changes: Partial<ReviewerState>, processOutcome: Partia
     return readStatus({
         clock: fixedClock,
         keyStore: new AppKeyStore(runProcess, {}),
-        launchAgent: new LaunchAgentControl(runProcess, 0),
+        launchAgent: new LaunchAgentControl(runProcess, 0, async () => {}),
         loadState: async () => succeed({ ...IDLE_STATE, ...changes }),
         paths: reviewerPathsFor("/nonexistent/ada"),
     });
