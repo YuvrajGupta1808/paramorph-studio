@@ -18,8 +18,8 @@ export interface ClaudeReviewer {
      * Runs one review.
      * @param prompt What Claude is asked, with the change in it.
      * @param parentDirectory The folder Claude runs in. It holds only the job folder.
-     * @param changedPaths The files the change touches. A finding outside them is not taken.
-     * @param effort How long Claude thinks.
+     * @param changedPaths The files the change touches. A finding about any other file fails the whole review.
+     * @param effort How hard Claude thinks.
      * @returns The findings and what the run used, or a failure when Claude did not finish or its answer is not valid.
      */
     review(prompt: string, parentDirectory: string, changedPaths: ReadonlySet<string>, effort: ReviewEffort): Promise<Result<ClaudeReview>>;

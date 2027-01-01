@@ -21,7 +21,7 @@ export interface SetupServices {
     /** PARAMORPH_REVIEWER_APP_ID. */
     appIdFromEnvironment: string | undefined;
     claudeSettingsFile: string;
-    /** Builds the access to one repo on GitHub with the settings that setup is about to save. */
+    /** Builds the access to one repo on GitHub with the settings that setup has just saved. */
     createGateway: (settings: ReviewerSettings, repository: RepositoryIdentity) => ReviewGateway;
     /** Finds a program by its name. Null when it is not on the PATH. */
     findCommand: (name: string) => Promise<string | null>;

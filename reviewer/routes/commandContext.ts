@@ -26,9 +26,9 @@ export interface ConnectedServices {
 /** Everything a command can use. main.ts builds it. */
 export interface CommandContext {
     clock: Clock;
-    /** Reads the saved settings and builds the parts that need them, or fails when setup has not run. */
+    /** Reads the saved settings and builds the parts that need them. Fails when setup has not run, or when the settings file is damaged or cannot be read. */
     connect: () => Promise<Result<ConnectedServices>>;
-    /** Builds a gateway from settings that are not saved yet, for setup's installation check. */
+    /** Builds a gateway from the settings passed in, for setup's installation check. */
     createGatewayFromSettings: (settings: ReviewerSettings, repository: RepositoryIdentity) => ReviewGateway;
     environment: Readonly<Record<string, string | undefined>>;
     keyStore: AppKeyStore;

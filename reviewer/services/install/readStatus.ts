@@ -13,7 +13,7 @@ export interface StatusSources {
     clock: Clock;
     keyStore: AppKeyStore;
     launchAgent: LaunchAgentControl;
-    /** Reads the saved state, or fails when the file cannot be read. */
+    /** Reads the saved state. Fails when the file is damaged or cannot be read. */
     loadState: () => Promise<Result<ReviewerState>>;
     paths: ReviewerPaths;
 }

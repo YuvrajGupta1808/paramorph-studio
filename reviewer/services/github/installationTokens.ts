@@ -12,7 +12,7 @@ export interface InstallationTokenOptions {
     api: GitHubApiClient;
     appId: string;
     clock: Clock;
-    /** Reads the App key in PEM form, or fails when it is missing. */
+    /** Reads the App key in PEM form. Fails when it is missing or not a private key, or when the Keychain does not answer or ends with an error. */
     readPrivateKey: () => Promise<Result<string>>;
 }
 

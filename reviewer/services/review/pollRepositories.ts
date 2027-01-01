@@ -23,10 +23,10 @@ export interface PollServices {
     createPullRequestLocker: (repository: RepositoryIdentity) => PullRequestLocker;
     /** Builds what one review needs, around the repo's gateway. */
     createReviewServices: (gateway: ReviewGateway) => ReviewServices;
-    /** Reads the saved state, or fails when the file cannot be read. */
+    /** Reads the saved state. Fails when the file is damaged or cannot be read. */
     loadState: () => Promise<Result<ReviewerState>>;
     logger: Logger;
-    /** Saves when a round ended and what it did, for the status command. */
+    /** Saves when a round ended and what it did, for the status command. Fails when the state file is locked, damaged or cannot be changed. */
     recordRound: (summary: string) => Promise<Result<void>>;
     repositories: readonly RepositoryIdentity[];
     /** How many reviews run at the same time. Without it, the pool's default. */

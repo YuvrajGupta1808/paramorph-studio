@@ -24,6 +24,7 @@ export interface ApiResponse {
 export interface ApiClientOptions {
     attemptLimit: number;
     baseUrl: string;
+    /** Sends one HTTP request. Tests pass a fake. */
     fetchFunction: typeof fetch;
     retryDelayMilliseconds: number;
     /** Waits for the given time, between two attempts. */
