@@ -97,7 +97,7 @@ How every Paramorph repo is built. It binds every person and every coding agent.
 
 ```typescript
 // Bad: the main path is buried two levels deep.
-function scoreOf(result: ProofResult | undefined): number {
+function readMatchScore(result: ProofResult | undefined): number {
     if (result) {
         if (result.checks.length > 0) {
             return result.matchScore;
@@ -107,7 +107,7 @@ function scoreOf(result: ProofResult | undefined): number {
 }
 
 // Good: the guard clause returns first.
-function scoreOf(result: ProofResult | undefined): number {
+function readMatchScore(result: ProofResult | undefined): number {
     if (!result || result.checks.length === 0) {
         return 0;
     }
