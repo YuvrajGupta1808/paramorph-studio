@@ -12,7 +12,7 @@ flowchart LR
     subgraph browser["In the browser"]
         app["<b>app</b><br/>draws, shows and saves the part"]
     end
-    subgraph google["Planned: at Google, set up by <b>infra</b>"]
+    subgraph google["Planned: Google Cloud Platform setup, in <b>infra</b>"]
         subgraph server["<b>server</b>"]
             identity["<b>identity</b><br/>Who is this?<br/>Any AI credits left?"]
             core["<b>core</b><br/>asks the AI and<br/>checks the answer"]
@@ -52,7 +52,7 @@ The app also has an AI chat today, which came with Chili3D. It asks an AI servic
 | [app](https://github.com/YuvrajGupta1808/paramorph-app) | The CAD app in the browser, a fork of Chili3D | Now | Yes, it runs | Nothing today. Later the formats in `core`, and `server` for sign-in and Paramorph's own AI |
 | [core](https://github.com/YuvrajGupta1808/paramorph-core) | Will hold what several repos share: the formats for a part and for the result of a check, and the code that asks the AI | Now | The formats are being written. The AI code is not started | Nothing |
 | [identity](https://github.com/YuvrajGupta1808/paramorph-identity) | Will know who a person is, and count their AI credits | Now | Sign-in with email is being written. Credits are not started | Nothing. It will be built into `server` and not run alone |
-| [infra](https://github.com/YuvrajGupta1808/paramorph-infra) | Will describe everything that Paramorph needs at Google, as files | Next | None | `app` and `server`, because it will put them online |
+| [infra](https://github.com/YuvrajGupta1808/paramorph-infra) | Will hold the Google Cloud Platform setup, written as files: where the app, the server and the database run | Next | None | `app` and `server`, because it will put them online |
 | [server](https://github.com/YuvrajGupta1808/paramorph-server) | The program that will run online: it answers the app, and keeps accounts and projects in the database | Next | None | `core` and `identity`, which will be built into it. Later `checker` |
 | [agent-create](https://github.com/YuvrajGupta1808/paramorph-agent-create) | Will turn a text into a new part. Not designed yet | Later | None | `core` |
 | [agent-rebuild](https://github.com/YuvrajGupta1808/paramorph-agent-rebuild) | Will turn a STEP file into steps that can be edited | Later, out of scope for now | None | `core` |
@@ -77,7 +77,7 @@ Two repos help to build Paramorph and are not part of the program:
 | Change the AI chat that is in the app today | `app`, in `packages/ai` |
 | Add a step to Paramorph's own AI, such as one more check of its answer | `core`. A step that changes the shape itself goes into `app`, where the geometry engine is |
 | Change a format that two repos read | `core` |
-| Change a setting at Google, such as the size of the database | `infra` |
+| Change the Google Cloud Platform setup, such as the size of the database | `infra` |
 | Connect two parts online, such as "only signed-in people may ask the AI" | `server` |
 | Save projects to an account | `server` |
 | Change a rule for all repos, such as how code is written | `studio`, in [`standards/`](../standards/README.md) |
