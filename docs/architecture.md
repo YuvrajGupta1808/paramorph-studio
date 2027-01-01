@@ -1,0 +1,85 @@
+# How the repos fit together
+
+People see one thing: the CAD app in their browser. Behind it there will be one program online, the server, and two other repos will be built into it. The remaining repos come later, or help to build Paramorph.
+
+## The picture
+
+Thick lines exist today. Dotted lines are planned.
+
+```mermaid
+flowchart LR
+    person(["A person"])
+    subgraph browser["In the browser"]
+        app["<b>app</b><br/>draws, shows and saves the part"]
+    end
+    subgraph google["Planned: at Google, set up by <b>infra</b>"]
+        subgraph server["<b>server</b>"]
+            identity["<b>identity</b><br/>Who is this?<br/>Any AI credits left?"]
+            core["<b>core</b><br/>asks the AI and<br/>checks the answer"]
+        end
+        database[("Database")]
+    end
+    ai["An AI service"]
+    person <==> app
+    app <-.-> server
+    identity <-.-> database
+    core <-.-> ai
+    app <==>|"with the person's own key"| ai
+```
+
+A request to Paramorph's own AI will go this way:
+
+1. A person types what they want in `app`.
+2. `app` sends the words to `server`.
+3. `identity` checks who it is and takes one AI credit.
+4. `core` asks the AI service and checks the answer. Any service that understands the OpenAI-compatible format will fit, and a setting will say which one.
+5. The answer goes back to `app`. The person sees the result and accepts or rejects it.
+
+Drawing needs none of this. It works in the browser alone, without an account.
+
+Paramorph's own AI waits until `core` is ready. It will build new parts from words first, and change STEP files later. How its answer becomes a new part is not designed yet. This was decided on January 1, 2027. The [product requirements](product-requirements.md) do not say it yet: they still start with changing STEP files, and name one fixed AI service.
+
+The app also has an AI chat today, which came with Chili3D. It asks an AI service directly, with the person's own key, and costs no credits.
+
+## What each repo is for
+
+- **Now:** people use it, or its code is being written.
+- **Next:** sign-in and credits need it to go online.
+- **Later:** nothing that is being built needs it.
+
+| Repo | What it does | When | Code today | Needs from the other repos |
+| --- | --- | --- | --- | --- |
+| [app](https://github.com/YuvrajGupta1808/paramorph-app) | The CAD app in the browser, a fork of Chili3D | Now | Yes, it runs | Nothing today. Later the formats in `core`, and `server` for sign-in and Paramorph's own AI |
+| [core](https://github.com/YuvrajGupta1808/paramorph-core) | Will hold what several repos share: the formats for a part and for the result of a check, and the code that asks the AI | Now | The formats are being written. The AI code is not started | Nothing |
+| [identity](https://github.com/YuvrajGupta1808/paramorph-identity) | Will know who a person is, and count their AI credits | Now | Sign-in with email is being written. Credits are not started | Nothing. It will be built into `server` and not run alone |
+| [infra](https://github.com/YuvrajGupta1808/paramorph-infra) | Will describe everything that Paramorph needs at Google, as files | Next | None | `app` and `server`, because it will put them online |
+| [server](https://github.com/YuvrajGupta1808/paramorph-server) | The program that will run online: it answers the app, and keeps accounts and projects in the database | Next | None | `core` and `identity`, which will be built into it. Later `checker` |
+| [agent-create](https://github.com/YuvrajGupta1808/paramorph-agent-create) | Will turn a text into a new part. Not designed yet | Later | None | `core` |
+| [agent-rebuild](https://github.com/YuvrajGupta1808/paramorph-agent-rebuild) | Will turn a STEP file into steps that can be edited | Later, out of scope for now | None | `core` |
+| [checker](https://github.com/YuvrajGupta1808/paramorph-checker) | Will compare a part before and after a change, and write a receipt | Later, but the first small version needs it | None | The formats in `core` |
+
+STEP is a file format that most CAD programs can read and write.
+
+Two repos help to build Paramorph and are not part of the program:
+
+| Repo | What it does | When | There today | Needs from the other repos |
+| --- | --- | --- | --- | --- |
+| [skills](https://github.com/YuvrajGupta1808/paramorph-skills) | Instructions for Claude Code, the AI tool that helps to write the code | Now | The first skill is being written. Not linked yet: paramorph-studio has no folder for it | Nothing |
+| [studio](https://github.com/YuvrajGupta1808/paramorph-studio) (this repo) | Holds the requirements, the shared rules and the code reviewer, and links the other repos as folders | Now | Yes | Nothing |
+
+## Where new work goes
+
+| You want to | Repo |
+| --- | --- |
+| Add a button, a panel or a drawing tool | `app`. Its [guide to the packages](https://github.com/YuvrajGupta1808/paramorph-app/blob/develop/packages/README.md) names the folder |
+| Change how sign-in works, such as how long a person stays signed in | `identity` |
+| Change how the sign-in screen looks | `app` |
+| Change the AI chat that is in the app today | `app`, in `packages/ai` |
+| Add a step to Paramorph's own AI, such as one more check of its answer | `core`. A step that changes the shape itself goes into `app`, where the geometry engine is |
+| Change a format that two repos read | `core` |
+| Change a setting at Google, such as the size of the database | `infra` |
+| Connect two parts online, such as "only signed-in people may ask the AI" | `server` |
+| Save projects to an account | `server` |
+| Change a rule for all repos, such as how code is written | `studio`, in [`standards/`](../standards/README.md) |
+
+One rule holds everywhere: code from `app` never moves to another repo. The app has [another license](product-requirements.md#limits-to-work-within) than the rest.

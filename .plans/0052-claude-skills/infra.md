@@ -34,7 +34,7 @@ Both read `refs/remotes/origin/develop` by its full name. A local branch named `
 | `.github/pull_request_template.md` and its source | One example of a folder |
 | `.gitmodules`, `skills` | The new repo as a submodule |
 | `.plans/README.md` and its source | The names of the two skills. That a plan may be a folder stands there since pull request 1 |
-| `README.md` | A row for the new repo |
+| `docs/architecture.md` | The row of the new repo no longer says "Not linked yet" |
 | `reviewer/tests/unit/models/paramorphRepositories.test.ts` | The new repo leaves `REPOSITORIES_NOT_LINKED_YET` |
 | `standards/README.md` | The new folder, and that the sync overwrites `.claude/settings.json` |
 | `standards/scripts/clear-archived-plans.sh` | Removes the folders of finished plans once they are empty |

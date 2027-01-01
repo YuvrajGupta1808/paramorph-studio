@@ -6,6 +6,8 @@ An open-source CAD app (a program for designing parts) for single 3D parts. The 
 
 This repo is the parent of all Paramorph repos. It holds the requirements, the shared rules and the code reviewer, and it links the other repos as folders. The app itself is in [paramorph-app](https://github.com/YuvrajGupta1808/paramorph-app).
 
+**New here?** [How the repos fit together](docs/architecture.md) shows in one picture what each repo is for, what is needed now and what comes later.
+
 ## Why it is a separate repo
 
 Some things belong to all repos and to none of them alone: what the app must do, how code is written, and how it is tested and reviewed. They are kept once here. The scripts copy the shared files to the other repos, so that they follow the same rules.
@@ -31,7 +33,7 @@ Paramorph's own features are not built yet. They are planned in five stages:
 
 The first small version takes stage 1 and the parts of stages 2 and 3 that are needed to change one part and see the proof. Sign-in and the app online belong to the first public version. The [product requirements](docs/product-requirements.md) say what each feature must do, how it is tested and what exists so far.
 
-The plan is to build the backend with .NET (ASP.NET Core) and PostgreSQL, and to use Gemini for the AI. The app keeps what Chili3D uses: TypeScript, Three.js and Open CASCADE compiled to WebAssembly.
+The plan is to build the backend with .NET (ASP.NET Core) and PostgreSQL. The app keeps what Chili3D uses: TypeScript, Three.js and Open CASCADE compiled to WebAssembly.
 
 ## Run and test
 
@@ -54,23 +56,9 @@ When `node` is an older version, set `PARAMORPH_NODE_PATH` to the path of a newe
 
 ## How it fits with the other repos
 
-Each folder below is a link to its own repo, and the README there says more. The command above does not download a repo marked "Not linked yet".
-
 ### Repositories
 
-| Folder | Repo | Role | Code today |
-| --- | --- | --- | --- |
-| `agent-create` | [paramorph-agent-create](https://github.com/YuvrajGupta1808/paramorph-agent-create) | AI agent that turns text into a part, not the main feature for now | None |
-| `agent-rebuild` | [paramorph-agent-rebuild](https://github.com/YuvrajGupta1808/paramorph-agent-rebuild) | AI agent that turns a STEP file into editable steps, out of scope for now | None |
-| `app` | [paramorph-app](https://github.com/YuvrajGupta1808/paramorph-app) | The CAD app people see and use, a fork of Chili3D | Yes |
-| `checker` | [paramorph-checker](https://github.com/YuvrajGupta1808/paramorph-checker) | The part checker: compares two STEP files and writes a receipt | None |
-| `core` | [paramorph-core](https://github.com/YuvrajGupta1808/paramorph-core) | Shared code: connection to the app, AI client, retry loop | None |
-| `identity` | [paramorph-identity](https://github.com/YuvrajGupta1808/paramorph-identity) | Sign-in and accounts | None |
-| `infra` | [paramorph-infra](https://github.com/YuvrajGupta1808/paramorph-infra) | The Google Cloud setup, written as code | None |
-| `server` | [paramorph-server](https://github.com/YuvrajGupta1808/paramorph-server) | The backend: API, job runs, database, file storage | None |
-| Not linked yet | [paramorph-skills](https://github.com/YuvrajGupta1808/paramorph-skills) | Claude Code skills for every Paramorph repo | None |
-
-STEP is a file format that most CAD programs can read and write.
+Each folder with the name of a repo, such as `app`, is a link to that repo. What each one does, whether it has code yet and what it needs from the others is in [How the repos fit together](docs/architecture.md#what-each-repo-is-for). The command above does not download a repo marked "Not linked yet" there.
 
 ## License
 
