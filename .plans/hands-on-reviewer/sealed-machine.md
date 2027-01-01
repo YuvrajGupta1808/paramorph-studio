@@ -8,58 +8,109 @@ Apple's `container` runs each container in a virtual machine of its own. A way o
 
 | Rule | How |
 | --- | --- |
-| Pinned image | `mcr.microsoft.com/playwright@sha256:eff16c30e6f3f4af0a03fa4b706120d5e9b0891c344a27d64559aff5900a4a27`, version 1.63.0. It has Node 24 like CI, git and Chromium |
-| Normal user | The change's code runs as user 1001. The reviewer's own copies belong to user 1000, so the change cannot edit them |
+| Pinned image | `mcr.microsoft.com/playwright@sha256:eff16c30e6f3f4af0a03fa4b706120d5e9b0891c344a27d64559aff5900a4a27`, version 1.63.0, for `--platform linux/arm64`. It has Node 24 like CI, git, Python and Chromium. `setup` pulls it, never a review |
+| Normal user | The change's code runs as user 1001. The reviewer's own copies, the launcher and the collector belong to user 1000, so the change cannot edit them |
 | No added rights | `--cap-drop ALL` |
 | No folder of the Mac | No `--mount`. The only volume is a new, empty disk image that the tool makes for this machine |
 | No SSH agent, no ports | Neither `--ssh` nor `--publish` nor `--publish-socket` |
 | No environment of the Mac | `container` itself starts with only `HOME` and `PATH`. Every `--env` has a value: a bare name would copy the Mac's |
 | Processors, memory | The recipe's: 4 and 3 GB for the app, 2 and 1.5 GB for studio |
-| Disk | `--read-only` for the image's own disk, which has no limit of its own, and 4 GB for the volume |
-| Processes | `--ulimit nproc=1024:1024` on every command. The app's browser test peaks at 111 threads |
-| Time | Each command has a limit, enforced inside by `timeout` and outside by the reviewer. The machine ends itself after 90 minutes |
+| Disk | `--read-only` for the image's own disk, which has no limit of its own, 4 GB for the volume at `/work`, 256 MB each for `--tmpfs /tmp` and `--shm-size` |
+| Processes | `--ulimit nproc=1024:1024`. The app's browser test peaks at 111 threads |
+| Time | The limits below. The machine ends itself after 130 minutes |
+| Dead processes | `--init` collects them |
 
-One command runs as root, without any rights and before anything from outside is in the machine: it opens the empty volume to the two users.
-
-### How it ends
-
-- At the end of a review, also after a failure, the reviewer deletes the container by force, then its volume.
-- When the reviewer is stopped by a signal, it does the same before it exits.
-- After a crash, the machine ends itself at its time limit and `--rm` removes it. Before each new machine, the reviewer also deletes every container and volume with its label whose reviewer process is gone.
-- After each command, every process of user 1001 is killed. A program that the change leaves running cannot touch the next command.
+Two commands run as root, without any rights and before anything from outside is in the machine. The first opens the empty volume so that user 1000 can make the folder for the checks, and the second closes it again. After that, user 1001 can write only in the folder of its own check, in `/tmp` and in `/dev/shm`.
 
 ### No network
 
-`--network none` gives the machine no network card. Before code goes in, the reviewer checks the machine from both sides, and stops the review on any difference:
+`--network none` gives the machine no network card. An internal network is not used: it still reaches the Mac.
 
-- `container inspect` shows no network, no port, no socket, no SSH, no rights, a read-only disk and only the expected volume.
-- Inside, `/sys/class/net` lists only `lo`.
+That alone is not enough. A virtual machine can also reach its host over vsock, the line on which `container` carries the output of each command. While a command starts, `container` listens on the Mac's side, and a program that the change left running can connect first. In a trial, 6 of the next 30 commands then returned that program's text instead of their own. It reached no file, key or network of the Mac, but it could fake a test result or stop a clean-up.
 
-An internal network is not used: it still reaches the Mac.
+So no code of the change can open a vsock socket. Every command of user 1001 starts like this:
 
-Besides a network card, a virtual machine can reach its host over vsock. A probe of 1,138 vsock ports on the Mac's side was refused on every one. The break-in tests try all of them.
+```text
+python3 -I <launcher> unshare --user --map-current-user --pid --fork --kill-child=KILL
+  python3 -I <collector> timeout -s KILL <seconds> <command>
+```
+
+- The launcher is a short program of the reviewer. It sets a system call filter that refuses vsock sockets and `io_uring`, which could open one past the filter. The command and its children cannot remove the filter. It comes first, so nothing of the change runs before it.
+- `unshare` gives the command a process space of its own. When the command ends, everything that it started ends too.
+- The collector is the first process in that space. It waits for every dead process and passes on the command's exit code. Without it, dead processes stay listed, and four of studio's tests fail.
+- The reviewer starts no command while one of the change's runs.
+- After each command, user 1000 counts the processes of user 1001. One that is left, a count that does not come back, or a command that cannot start means a lost machine.
+
+With both programs, 30 of 30 next commands returned their own output, and studio's tests pass. The app's install, build, browser test and 9,999 tests pass through the launcher. They ran before the collector was added, so the first pull request runs them again with it.
+
+Before code goes in, the reviewer checks the machine from both sides, and stops the review on any difference:
+
+- `container inspect` shows exactly the arguments above: no network, no port, no socket, no SSH, no rights, a read-only disk and only the expected volume.
+- Inside, `/sys/class/net` lists only `lo`, and through the launcher a vsock socket is refused.
+
+The seal rests on the launcher for vsock, because `container` 1.8.0 has no option that turns vsock off.
+
+### How it ends
+
+- At the end of a review, also after a failure, the reviewer deletes the container by force, then its volume. It reads both lists again and repeats the deletion, up to 3 times, until both are empty. The first deletion can fail after an attack on a command's start.
+- When a signal stops the reviewer, it kills Claude first and then deletes the machine, with one repeat. Both are synchronous, because `launchd` kills the reviewer after 5 seconds.
+- After a crash, the machine ends itself at its time limit and `--rm` removes it.
+- Before each new machine, and while it holds the machine's lock, the reviewer deletes every container and volume that carries its label, whoever made it. It opens a new one only when both lists are empty.
+
+### Time limits
+
+| What | Limit |
+| --- | --- |
+| Download of the packages | 5 minutes |
+| Install of the packages | 3 minutes |
+| Build | 5 minutes |
+| Full tests | 10 minutes |
+| Browser test, its build included | 5 minutes |
+| A command of Claude | 10 minutes |
+| Everything before Claude, together | 45 minutes |
+| Claude, together | 75 minutes, of which at most 45 for commands in the machine |
+
+The sum is 120 minutes, and the machine lives 130. `timeout` enforces each limit inside. The reviewer waits 30 seconds longer outside, because a command goes on inside after its client on the Mac is killed. When that outer limit is reached, the machine is lost.
+
+## One machine at a time
+
+A lock file in `locks/` holds the one place for a machine. Polls, `review` by hand, the dry runs and the break-in tests share it. When it is taken, a review ends at once as "waits for the machine": it counts no attempt, gives back its pull request's lock and its place among the 12, and the next round tries again.
 
 ## Code in, text out
 
-- The reviewer fetches the commits on the Mac as it does today, into a bare git folder where nothing is checked out. It sends that folder as a tar stream to `container exec --interactive`. git checks the files out inside the machine.
-- Commands are lists of arguments for `container exec <name> timeout ...`. No shell on the Mac sees them.
-- Output comes back only as the text of a command. It is cut at 4 MB, and what Claude or a review gets is shorter still. The reviewer never copies a file out of a machine with code in it, never runs output and never uses it as a path.
+- The reviewer fetches the commits on the Mac as it does today, into a bare git folder where nothing is checked out. It sends that folder as a tar stream to `container exec --interactive`, without the Mac's user name and extra attributes. git checks the files out inside the machine, by commit ID.
+- Commands are lists of arguments for `container exec <name> ...`. No shell on the Mac sees them.
+- Output comes back only as the text of a command. It is cut at 4 MB. The reviewer never copies a file out of a machine with code in it, never runs output and never uses it as a path.
+- `runProcess` gets two additions: input from a file and output to a file with a size limit, for the tar streams, and a reader that hands over each line as it comes, for Claude.
 
-Inside, the head commit and the target branch each have a clean copy that belongs to user 1000. Every check gets a fresh copy of one of them, so no check sees what another left behind. A fresh copy of the app takes 0.3 s, because its packages are hard links that user 1001 cannot edit.
+Inside, the head commit and the merge base each have a clean copy that belongs to user 1000. Each check gets:
+
+- a fresh copy of one of them. A fresh copy of the app takes 0.3 s, because its packages are hard links that user 1001 cannot edit,
+- its own `HOME` and `TMPDIR`,
+- an empty `/tmp` and `/dev/shm`: what user 1001 left there is deleted after each check.
+
+Every file operation and git command in a folder that the change can write to runs as user 1001 through the launcher. User 1000 could be led out of such a folder by a link.
 
 ## Packages
 
 The packages come before the code.
 
-1. The reviewer reads the lock file of the target branch, and that of the change when it differs, from git as text.
-2. It checks every entry: the address is `https://registry.npmjs.org/` and the hash is SHA-512. Links may only point to a folder of the repo. Only npm's lock file format 3 is read.
-3. A second machine downloads them. It has a network and holds only the `package.json` files and the lock file. It runs `npm ci --ignore-scripts` with the registry given on the command line. The repo's own `.npmrc` never goes in.
-4. Its npm cache comes back as one tar file, which the Mac keeps under `~/Library/Caches/claude-reviewer/packages/`, named after the hash of the lock file and the package files. The Mac never unpacks it. The newest 5 stay.
-5. The sealed machine gets that tar file and runs `npm ci --offline --ignore-scripts`. npm checks every hash against the lock file again there.
+1. The reviewer reads the lock file at the merge base, which is the target branch's, and that of the change when it differs, from git as text.
+2. It checks every entry with an address: it starts with `https://registry.npmjs.org/` and has a SHA-512 hash. Only the root, the repo's own workspaces and links to them may have no address, and their folders have to be in the repo. Only npm's lock file format 3 is read.
+3. A second machine downloads them and ends before the sealed one opens. It has every rule above except `--network none`, and holds only the `package.json` files and the lock file. It runs `npm ci --ignore-scripts` with the registry given on the command line. The repo's own `.npmrc` never goes in.
+4. Its npm cache comes back as one tar file in the review's own folder on the Mac, at most 1 GB, and is deleted with it. The Mac never unpacks it.
+5. The sealed machine gets that tar file and runs `npm ci --offline --ignore-scripts` in a folder that holds only the package files. npm checks every hash against the lock file again there. Then the code comes in.
 
-When an entry fails the check, no code of the change runs. The review only reads, and says that the code was not judged and why, so it waits for the owner.
+What happens when it does not work:
 
-`jq`, which the script tests need, is not in the image. The reviewer downloads version 1.8.2 for Linux from its GitHub release, checks it against a hash in the code, keeps it beside the packages and sends it in. The Mac never runs it.
+| Case | Result |
+| --- | --- |
+| The repo has no lock file, such as studio | No packages, and the review goes on |
+| The change's lock file has an entry that fails the check | No code runs. The review only reads, and the code is not judged, with the reason |
+| `npm ci` fails on the change's lock file and not on the target branch's | A failed build: changes are requested without starting Claude |
+| The download fails on both, or the registry does not answer after 3 tries | A problem outside the change: see "Failures" in [Review](review.md#failures) |
+
+`jq`, which the script tests need, is not in the image. `setup` downloads version 1.8.2 for Linux from its GitHub release, checks it against the SHA-256 hash in the code and keeps it. A review sends it in. The Mac never runs it.
 
 ## Recipes
 
@@ -67,16 +118,23 @@ A recipe says how to build, test and open one repo. It is part of the installed 
 
 | | Studio | App |
 | --- | --- | --- |
-| Covers | `reviewer/`, `standards/`, `.github/` | Everything but `cpp/`, `Dockerfile` and `compose.yml` |
-| Build | None | rspack, then the scripts for the plugins and the offline files, each only while it exists |
+| Build | None | rspack, then the scripts for the plugins and the offline files |
 | Tests | Node's test runner on `reviewer/tests/unit/`; `standards/scripts/tests/run.sh` | rstest |
-| Tests of one file first | The suite that covers its folder | The tests of its package, then all |
-| Opens | Nothing | A build with `NODE_ENV=development`, served inside, and `scripts/scenario.mjs` in headless Chromium |
+| Nearest tests first | The suite that covers the file's folder | The tests of its package, then all |
+| Opens | Nothing | One script of the reviewer: a build with `NODE_ENV=development`, a server inside, and `scripts/scenario.mjs` in headless Chromium |
 
-- A suite passes when it exits with 0 and its report counts at least one test. A text such as "all tests passed" counts for nothing.
+- Which folders a recipe covers stands in `reviewMode.ts`, because that list decides what may pass without the owner. See [Review](review.md#which-reviews-are-hands-on).
+- A suite passes when it exits with 0 and its report counts at least one test. A text such as "all tests passed" counts for nothing. A suite that reaches its time limit has failed.
+- The report shows the number of tests on the change and on the merge base. When the change has fewer, Claude is told so and "What ran" says so.
+- A step that the merge base has and the change lacks, such as a deleted build script, is listed as not judged.
 - The app's production build leaves out the handle that `scenario.mjs` needs. That is why the browser test gets a build of its own.
 - Chromium runs without its own sandbox. The machine is the boundary.
 
+A pass is not proof. The change's tests and test settings run in the same process as the test runner, so code written to deceive can forge a report with exit code 0. What the seal guarantees is that such code stays in the machine. Claude reads the change for this, and CI on GitHub is a second, separate run.
+
 ## When the tool is missing
 
-`setup` looks for `container` and stores its path. When the tool's service does not run, for example after a restart, the reviewer starts it once. When a machine cannot open, the review has failed like after any other error: nothing is approved, and the next poll tries again.
+- `setup` looks for `container`, stores its path, pulls the image and downloads `jq`. Without the tool it says so and goes on, and the reviewer reads as today, with the code listed as not judged.
+- The path is an optional key in `settings.json`, so the settings of an installed reviewer stay valid.
+- When the tool's service does not run, for example after a restart, the reviewer starts it once with `container system start --disable-kernel-install --timeout 60`. That form asks no question.
+- Calls that open, inspect or delete a machine have 60 seconds and up to 3 tries.

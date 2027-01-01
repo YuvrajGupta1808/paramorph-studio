@@ -34,16 +34,19 @@ Paramorph Code Reviewer builds a change, runs its tests, checks that the tests n
 
 ## Pull requests, in order
 
-Both start once #70 and #71 are merged, because those change the same files.
+All start once #70 and #71 are merged, because those change the same files.
 
 - [ ] 1. The sealed machine, the packages, the recipes, their unit tests and the break-in tests. No review uses it yet: `npm run break-in` runs it
-- [ ] 2. The hands-on review, its unit tests and the practice reviews. It changes protected files, so it waits for the owner's accept. This plan moves to the archive
+- [ ] 2. The other repos for reviews that only read, with the change to the prompt
+- [ ] 3. The hands-on review, its unit tests and the practice reviews. It changes protected files, so it waits for the owner's accept. This plan moves to the archive
 
-After the second, the owner decides when the new version is installed on the Mac.
+Each one updates `reviewer/README.md` for what it changes: the first the files on the Mac, `setup` and the tests, the second "What it runs, and what it never runs", the third that section again, "How it decides", "Failures" and "What gets posted".
+
+After the third, the owner decides when the new version is installed on the Mac.
 
 ## Done when
 
-- Every break-in test fails to break in, and each one has a control that shows the attack works without the seal.
+- Every break-in test fails to break in, and each one has a control that shows the attack works without that seal. The forged test report is the one known limit.
 - Every practice review gets its expected result.
 - The unit tests, the script tests and the existing dry runs pass.
 - The owner has the results, the time for each review and the disk space used.
@@ -56,10 +59,11 @@ Apple M2 Pro with 10 cores, 16 GB of memory with 6 GB in swap, 35 GB of free dis
 | --- | --- |
 | Image, on disk | About 3.6 GB, once |
 | Open a machine and copy the code in | 3 s |
-| App: packages, downloaded once per lock file | 14 s, 97 MB |
+| App: packages, downloaded for each review | 14 s, 97 MB |
 | App: install from that copy, without a network | 7 s |
 | App: production build | 20 s |
-| App: 9,999 tests, 4 processors | 82 s |
+| App: 9,999 tests, 4 processors | 82 to 120 s, depending on what else the Mac does |
+| App: peak of memory for install, build, browser test and tests, at a limit of 3 GB | 2.7 GB |
 | App: tests of one package (`core`) | 9 s |
 | App: build for the browser test, and its 2 scenarios | 20 s |
 | Studio: 1,089 reviewer tests, 2 processors | 22 s |
@@ -69,5 +73,8 @@ Apple M2 Pro with 10 cores, 16 GB of memory with 6 GB in swap, 35 GB of free dis
 ## Decisions
 
 - 2027-01-01: one sealed review runs at a time. A machine keeps its whole memory limit until it ends, so the app's costs 3 GB, and the Mac already swaps 6 GB. Two app reviews would add 6 GB of memory and 8 busy processors to a Mac that runs hot. Reviews that only read go on beside it, up to the limit of 12. The others wait.
-- 2027-01-01: two pull requests, so that the seal is reviewed and broken into before anything uses it.
+- 2027-01-01: three pull requests, so that the seal is reviewed and broken into before anything uses it, and each stays small enough to review.
+- 2027-01-01: every command of the change starts through a launcher that refuses vsock and ends what the command leaves behind. `--network none` alone leaves that line to the Mac open, and a trial faked 6 of 30 results over it. The owner agreed to the launcher on 2027-01-01.
+- 2027-01-01: no cache of packages. It would save 14 s for each review, and cost up to 485 MB and rules for naming and deleting.
+- 2027-01-01: a failure is compared with the merge base and not with the newest commit of the target branch, so a change that is behind does not get the blame for a fix it lacks.
 - 2027-01-01: the new code goes in `services/workspace/sealed/` and `services/claude/`. A change there gets `max` effort under the rules as they stand.
