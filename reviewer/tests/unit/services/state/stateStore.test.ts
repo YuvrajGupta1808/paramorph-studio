@@ -112,6 +112,16 @@ test("a damaged state file is reported and never overwritten", async () => {
     });
 });
 
+test("a state file with a list of attempts counts as damaged", async () => {
+    await withStore(async (store, stateFile) => {
+        await writeFile(stateFile, JSON.stringify({ ...IDLE_STATE, attempts: [] }));
+
+        const state = await store.load();
+
+        assert.equal(!state.isOk && state.error.category, "invalid-input");
+    });
+});
+
 test("a state file that is not JSON says what to do", async () => {
     await withStore(async (store, stateFile) => {
         await writeFile(stateFile, "{");
