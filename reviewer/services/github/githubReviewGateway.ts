@@ -22,6 +22,7 @@ import {
     pipelineStateOf,
 } from "./githubParsers.ts";
 import type { InstallationTokens, TokenPermissions } from "./installationTokens.ts";
+import { parseTreePaths } from "./parseTreePaths.ts";
 import { PAGE_SIZE } from "./readAllPages.ts";
 import { readReviewThreads } from "./readReviewThreads.ts";
 
@@ -52,6 +53,7 @@ const REFUSED_CATEGORIES: readonly ErrorCategory[] = ["not-found", "rejected", "
 const REVIEW_PERMISSIONS: TokenPermissions = { checks: "read", contents: "read", pull_requests: "write" };
 const REVIEW_POST_LIMIT = 3;
 const STANDARDS_PERMISSIONS: TokenPermissions = { contents: "read" };
+const STANDARDS_PREFIX = `/repos/${STANDARDS_REPOSITORY.owner}/${STANDARDS_REPOSITORY.name}`;
 
 function encodePath(path: string): string {
     return path.split("/").map(encodeURIComponent).join("/");
@@ -62,6 +64,8 @@ export class GitHubReviewGateway implements ReviewGateway {
     readonly repository: RepositoryIdentity;
     #options: GatewayOptions;
     #prefix: string;
+    // A poll builds a new gateway for each round, so the list is never older than one round and its reviews.
+    #standardsPaths: ReadonlySet<string> | null = null;
 
     /** @param options The API client, App ID, repo and token source. */
     constructor(options: GatewayOptions) {
@@ -219,11 +223,19 @@ export class GitHubReviewGateway implements ReviewGateway {
         if (!token.isOk) {
             return token;
         }
+        const authorization = `Bearer ${token.value}`;
+        const paths = await this.#listStandardsPaths(authorization);
+        if (!paths.isOk) {
+            return paths;
+        }
+        if (paths.value !== null && !paths.value.has(path)) {
+            return succeed(null);
+        }
         const response = await this.#options.api.request({
             accept: RAW_MEDIA_TYPE,
-            authorization: `Bearer ${token.value}`,
+            authorization,
             method: "GET",
-            path: `/repos/${STANDARDS_REPOSITORY.owner}/${STANDARDS_REPOSITORY.name}/contents/${encodePath(path)}?ref=${RELEASE_BRANCH}`,
+            path: `${STANDARDS_PREFIX}/contents/${encodePath(path)}?ref=${RELEASE_BRANCH}`,
         });
         if (!response.isOk) {
             return response.error.category === "not-found" ? succeed(null) : response;
@@ -248,6 +260,22 @@ export class GitHubReviewGateway implements ReviewGateway {
             }
         }
         return succeed(undefined);
+    }
+
+    // Most changed files have no standard of their name. One list answers that for all of them, in place of a request for each.
+    async #listStandardsPaths(authorization: string): Promise<Result<ReadonlySet<string> | null>> {
+        if (this.#standardsPaths !== null) {
+            return succeed(this.#standardsPaths);
+        }
+        const tree = await this.#options.api.request({ authorization, method: "GET", path: `${STANDARDS_PREFIX}/git/trees/${RELEASE_BRANCH}?recursive=1` });
+        if (!tree.isOk) {
+            return tree;
+        }
+        const paths = parseTreePaths(tree.value.body);
+        if (paths.isOk) {
+            this.#standardsPaths = paths.value;
+        }
+        return paths;
     }
 
     async #readAppReviews(pullRequestNumber: number, commitId: string): Promise<Result<AppReviews>> {
