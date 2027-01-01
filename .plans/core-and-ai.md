@@ -16,7 +16,7 @@ A person opens a STEP part in the app on their own computer and types one change
 | --- | --- | --- |
 | `core` | [Shared formats](https://github.com/YuvrajGupta1808/paramorph-core/blob/develop/.plans/0011-shared-formats.md) | Being built |
 | `core` | [AI client](https://github.com/YuvrajGupta1808/paramorph-core/blob/develop/.plans/ai-client.md) | Next |
-| `core` | [Changing a part in plain words](https://github.com/YuvrajGupta1808/paramorph-core/blob/develop/.plans/part-changes.md): change request, AI loop, credit call, messages | On hold |
+| `core` | [Changing a part in plain words](https://github.com/YuvrajGupta1808/paramorph-core/blob/develop/.plans/part-changes/README.md): change request, AI loop, credit call, messages | On hold |
 | `server` | [Changing a part in plain words](https://github.com/YuvrajGupta1808/paramorph-server/blob/develop/.plans/part-changes.md) | On hold |
 | `app` | [Changing a part in plain words](https://github.com/YuvrajGupta1808/paramorph-app/blob/develop/.plans/part-changes.md) | On hold |
 | `app` | [The preview with Accept and Reject](https://github.com/YuvrajGupta1808/paramorph-app/blob/develop/.plans/0018-change-preview.md) | Has its own order |
@@ -32,9 +32,9 @@ Each link goes to `develop` and works once the pull request with that plan is me
 ## Order
 
 - [ ] 1. `core`: the part description and the receipt in .NET
-- [ ] 2. `core`: the TypeScript types, then release 0.1.0
+- [ ] 2. `core`: the TypeScript types, then a release
 - [ ] 3. `core`: the AI client, tested with a fake AI
-- [ ] 4. On hold. `core`: the change request, the loop and the messages, then release 0.2.0
+- [ ] 4. On hold. `core`: the change request, the loop and the messages, then a release
 - [ ] 5. On hold. `server`: the program for one computer
 - [ ] 6. `app`: the preview, which waits for nothing here
 - [ ] 7. On hold. `app`: measure and change a part. Needs 4
@@ -47,12 +47,12 @@ Steps 1 to 9 cost nothing and put nothing online.
 
 ## Done when
 
-- The "done when" of each plan above is met.
+- The "done when" of each plan in `core`, `server` and `app` above is met. The balance of the credits is not needed, because this version has no login.
 - With a real AI, after the separate yes: at least one accepted change to a hole, a thickness and a length on an imported part (CHG-2). An impossible request ends with a reason and an unchanged part (CHG-8).
 
 ## Open questions for the owner
 
-They belong to the steps on hold, so none blocks the work now.
+None blocks the work now. The first and the third belong to steps on hold. The second does not change the shape of the receipt: it already has a place for "pass", "fail" and "couldn't verify", and for who checked.
 
 | Question | Proposal |
 | --- | --- |
@@ -66,7 +66,7 @@ Decided by the owner on 2027-01-01:
 
 - Core is built in .NET, and before the AI part. It holds no code of the app.
 - The AI builds new parts first and changes STEP files later.
-- Any AI can be used. The settings say which one, and the code names none.
+- Any AI that has an OpenAI-compatible API can be used. The settings say which one, and the code names none.
 - Each repo holds its own plan.
 - Nothing goes online and nothing is paid without a yes.
 

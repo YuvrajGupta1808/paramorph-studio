@@ -31,7 +31,7 @@ Paramorph's own features are not built yet. They are planned in five stages:
 
 The first small version takes stage 1 and the parts of stages 2 and 3 that are needed to change one part and see the proof. Sign-in and the app online belong to the first public version. The [product requirements](docs/product-requirements.md) say what each feature must do, how it is tested and what exists so far.
 
-The plan is to build the backend with .NET (ASP.NET Core) and PostgreSQL, and to work with any AI that offers the OpenAI-compatible way. The app keeps what Chili3D uses: TypeScript, Three.js and Open CASCADE compiled to WebAssembly.
+The plan is to build the backend with .NET (ASP.NET Core) and PostgreSQL, and to work with any AI that has an OpenAI-compatible API. The app keeps what Chili3D uses: TypeScript, Three.js and Open CASCADE compiled to WebAssembly.
 
 ## Run and test
 
@@ -60,7 +60,7 @@ Each folder below is a link to its own repo, and the README there says more. The
 
 | Folder | Repo | Role | Code today |
 | --- | --- | --- | --- |
-| `agent-create` | [paramorph-agent-create](https://github.com/YuvrajGupta1808/paramorph-agent-create) | AI agent that turns text into a part, not the main feature for now | None |
+| `agent-create` | [paramorph-agent-create](https://github.com/YuvrajGupta1808/paramorph-agent-create) | AI agent that turns text into a part. What goes here and what into `core` is not decided yet | None |
 | `agent-rebuild` | [paramorph-agent-rebuild](https://github.com/YuvrajGupta1808/paramorph-agent-rebuild) | AI agent that turns a STEP file into editable steps, out of scope for now | None |
 | `app` | [paramorph-app](https://github.com/YuvrajGupta1808/paramorph-app) | The CAD app people see and use, a fork of Chili3D | Yes |
 | `checker` | [paramorph-checker](https://github.com/YuvrajGupta1808/paramorph-checker) | The part checker: compares two STEP files and writes a receipt | None |

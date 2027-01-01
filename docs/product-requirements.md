@@ -17,6 +17,8 @@ The repo is public, so this file leaves out:
 
 **Open a part, ask for one change, see the proof, save it.** Everything else in this document comes after that works.
 
+**Decided on January 1, 2027:** the AI builds new parts from words first (AI-1), and changes STEP files later. How it builds them is not designed yet. Until it is, the steps below and the stages in this document describe changing a part, which then comes second.
+
 1. Open a STEP file in the app (BASE-2).
 2. Say one change in plain words, to a hole, a thickness or a length (CHG-1, CHG-2).
 3. The AI makes the change, and the checker compares the part before and after (CHG-7, CHG-10, AI-7, CHK-1 to CHK-7).
@@ -111,13 +113,13 @@ These belong to the first public version, except AI-7, which the core already ne
 
 | ID | What it must do | How to test it | Priority | Today |
 | --- | --- | --- | --- | --- |
-| AI-1 | Build a part from a description | “A 10 × 20 × 5 mm box with 2 mm rounded edges” comes out with those sizes | Should | From Chili3D |
+| AI-1 | **Decided**, and before CHG. Build a part from a description | “A 10 × 20 × 5 mm box with 2 mm rounded edges” comes out with those sizes | Should | From Chili3D |
 | AI-2 | Build from a reference picture | A dimensioned photo gives a part with the written sizes | Could | From Chili3D |
 | AI-3 | Answer questions about a part | The length, area and volume it gives match the measuring tools | Should | From Chili3D |
 | AI-4 | Understand what is selected | Select a flange, say “make this thicker”, and only that flange is touched | Must | From Chili3D |
 | AI-5 | Undo its work like any other step, or go back to an earlier message | One undo restores the part, and going back restores the part and the chat | Must | From Chili3D |
 | AI-6 | Make holes, patterns and shells that stay editable | Each one shows up in the part’s history and can be changed there | Must | Planned |
-| AI-7 | Use any AI that offers the OpenAI-compatible way, chosen in the settings | One change request runs from start to end. Another address, key and model need no change to the code | Must | Planned |
+| AI-7 | **Decided.** Use any AI that has an OpenAI-compatible API. The settings hold its address, key, model and the name of its company | One change request runs from start to end. Another AI needs other settings and no change to the code | Must | Planned |
 | AI-8 | Let people pick the AI company and use their own key | Works with an Anthropic key and an OpenAI key, and neither key is saved | Should | From Chili3D |
 | AI-9 | Let an outside AI agent work on the open part | An agent on the same computer reads and changes the part | Could | Partly |
 
