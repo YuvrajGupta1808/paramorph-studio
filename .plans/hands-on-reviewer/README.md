@@ -68,8 +68,8 @@ Apple M2 Pro with 10 cores, 16 GB of memory with 6 GB in swap, 35 GB of free dis
 | App: build for the browser test, and its 2 scenarios | 20 s |
 | Studio: 1,089 reviewer tests, 2 processors | 22 s |
 | Studio: script tests, which run the reviewer tests too | 30 s |
-| Studio: the whole recipe in a sealed machine, machine and code included | 46 s |
-| App: the recipe's steps in a sealed machine | Build 14 s, browser test 13 s, 9,999 tests 81 s |
+| Studio: the whole recipe in a sealed machine, machine and code included | 47 s |
+| App: the recipe's steps in a sealed machine | Build 14 to 27 s, browser test 13 to 18 s, 9,999 tests 81 to 135 s, depending on what else the Mac does |
 | All break-in tests, one after the other | 104 s |
 | Memory that a machine takes from the Mac | Its whole limit, until it ends: 4,255 MB at a limit of 4 GB |
 
