@@ -23,7 +23,7 @@ export interface SetupServices {
     claudeSettingsFile: string;
     /** Builds the access to one repo on GitHub with the settings that setup has just saved. */
     createGateway: (settings: ReviewerSettings, repository: RepositoryIdentity) => ReviewGateway;
-    /** Finds a program by its name. Null when it is not on the PATH. */
+    /** Finds a program by its name. Gives its absolute path, or null when it is not on the PATH. */
     findCommand: (name: string) => Promise<string | null>;
     keyStore: AppKeyStore;
     launchAgent: LaunchAgentControl;
