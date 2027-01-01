@@ -77,3 +77,11 @@ for (const [situation, limitedUntil, shown] of [
         assert.ok(lines.includes(`Waiting for Claude until: ${shown}`));
     });
 }
+
+for (const [isPaused, shown] of [[false, "no"], [true, "yes"]] as const) {
+    test(`status says "${shown}" for a pause when isPaused is ${isPaused}`, async () => {
+        const lines = await readStatusLines({ isPaused });
+
+        assert.ok(lines.includes(`Paused: ${shown}`));
+    });
+}

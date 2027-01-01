@@ -38,6 +38,8 @@ export interface FetchSource {
  * with a token limited to that repo; tests pass a fake. Each method fails when GitHub cannot
  * be reached or refuses the request. An answer that cannot be read is a failure too, except in
  * isCommitFromPassedPullRequest (false), readPipelineState (pending) and readStandardsFile (null).
+ * A list with more than 3,000 entries is a failure. In a shorter one, a changed file or a comment of
+ * the conversation that cannot be read is given with empty fields, and such a review is skipped.
  */
 export interface ReviewGateway {
     /** True when a merged pull request into the integration branch brought this commit, and the reviewer approved its last head commit. */

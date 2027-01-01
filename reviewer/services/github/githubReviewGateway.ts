@@ -7,7 +7,7 @@ import type { FetchSource, ReviewGateway, ReviewToPost } from "../../models/revi
 import type { ReviewThread } from "../../models/reviewThread.ts";
 import { isCommitId } from "../../utils/commitId.ts";
 import { type ErrorCategory, fail, type Result, succeed } from "../../utils/result.ts";
-import { INTEGRATION_BRANCH } from "../review/releaseException.ts";
+import { INTEGRATION_BRANCH, RELEASE_BRANCH } from "../review/releaseException.ts";
 import type { ApiRequest, GitHubApiClient } from "./githubApiClient.ts";
 import {
     listDraftReviewIds,
@@ -51,7 +51,6 @@ const RAW_MEDIA_TYPE = "application/vnd.github.raw+json";
 const REFUSED_CATEGORIES: readonly ErrorCategory[] = ["not-found", "rejected", "unprocessable"];
 const REVIEW_PERMISSIONS: TokenPermissions = { checks: "read", contents: "read", pull_requests: "write" };
 const REVIEW_POST_LIMIT = 3;
-const STANDARDS_BRANCH = "main";
 const STANDARDS_PERMISSIONS: TokenPermissions = { contents: "read" };
 
 function encodePath(path: string): string {
@@ -224,7 +223,7 @@ export class GitHubReviewGateway implements ReviewGateway {
             accept: RAW_MEDIA_TYPE,
             authorization: `Bearer ${token.value}`,
             method: "GET",
-            path: `/repos/${STANDARDS_REPOSITORY.owner}/${STANDARDS_REPOSITORY.name}/contents/${encodePath(path)}?ref=${STANDARDS_BRANCH}`,
+            path: `/repos/${STANDARDS_REPOSITORY.owner}/${STANDARDS_REPOSITORY.name}/contents/${encodePath(path)}?ref=${RELEASE_BRANCH}`,
         });
         if (!response.isOk) {
             return response.error.category === "not-found" ? succeed(null) : response;
