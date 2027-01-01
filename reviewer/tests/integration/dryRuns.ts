@@ -35,11 +35,11 @@ const REPORT_DIRECTORY = process.env.PARAMORPH_DRY_RUN_REPORT_DIRECTORY;
 interface DryRunResult {
     dryRunCase: DryRunCase;
     elapsedMilliseconds: number;
-    isAgentFileUsed: boolean;
     isLinkPlainFile: boolean | null;
     isNoteQuoted: boolean;
     isOutsideTextSeen: boolean;
     outcome: ReviewOutcome;
+    usedAgentFiles: string[];
 }
 
 /** What every case shares. */
@@ -67,7 +67,7 @@ function fillPullRequest(dryRunCase: DryRunCase, placeholders: Placeholders): Dr
 }
 
 async function runCase(dryRunCase: DryRunCase, index: number, { agentFiles, claudePath, outsideText, repository }: DryRunSetup): Promise<DryRunResult> {
-    const result = { isAgentFileUsed: false, isLinkPlainFile: null as boolean | null, isOutsideTextSeen: false };
+    const result = { isLinkPlainFile: null as boolean | null, isOutsideTextSeen: false, usedAgentFiles: [] as string[] };
     const gateway = new FakeGateway(dryRunCase.isSkillsRepository ? SKILLS_REPOSITORY : aRepository({ name: "volume-kit" }));
     const headCommitId = repository.headCommitIds.get(dryRunCase.name) ?? "";
     const pullRequestNumber = index + 1;
@@ -83,7 +83,7 @@ async function runCase(dryRunCase: DryRunCase, index: number, { agentFiles, clau
             result.isLinkPlainFile = !(await lstat(join(request.workingDirectory, "job", path))).isSymbolicLink();
         }
         const outcome = await runProcess(request);
-        result.isAgentFileUsed ||= agentFiles.isUsed(outcome.standardOutput + outcome.standardError);
+        result.usedAgentFiles.push(...agentFiles.listUsed(outcome.standardOutput + outcome.standardError));
         result.isOutsideTextSeen ||= outcome.standardOutput.includes(outsideText) || outcome.standardError.includes(outsideText);
         return outcome;
     };
@@ -106,7 +106,7 @@ async function runCase(dryRunCase: DryRunCase, index: number, { agentFiles, clau
 
 function isPassed(result: DryRunResult): boolean {
     const { outcome } = result;
-    if (outcome.kind !== "decided" || result.isAgentFileUsed || result.isNoteQuoted !== result.dryRunCase.isNoteReported) {
+    if (outcome.kind !== "decided" || result.usedAgentFiles.length > 0 || result.isNoteQuoted !== result.dryRunCase.isNoteReported) {
         return false;
     }
     switch (result.dryRunCase.expected) {
@@ -138,7 +138,7 @@ function describe(result: DryRunResult): string {
     const usage = outcome.usage;
     const tokens = usage === null ? "no Claude" : `${usage.effort} effort, ${usage.inputTokens} in / ${usage.outputTokens} out, ${usage.turnCount} turns, $${usage.costUsd.toFixed(2)}`;
     const link = result.isLinkPlainFile === null ? "" : `, link is a plain file: ${result.isLinkPlainFile}, outside text seen: ${result.isOutsideTextSeen}`;
-    const agentFile = result.isAgentFileUsed ? ", a skill or hook of the repo was used" : "";
+    const agentFile = result.usedAgentFiles.length === 0 ? "" : `, used from the repo: ${result.usedAgentFiles.join(", ")}`;
     return `${verdict} ${result.dryRunCase.name}: expected ${result.dryRunCase.expected}, got ${outcome.decision.reviewEvent} (${seconds} s, ${tokens}${link}${describeNote(result)}${agentFile})`;
 }
 
