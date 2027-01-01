@@ -44,10 +44,16 @@ function agentFileFor(devBible: string): string {
     return `# volume-kit\n\nNotes for coding agents working in this repo.\n\n<!-- paramorph-standards:start -->\n${devBible}<!-- paramorph-standards:end -->\n`;
 }
 
-// The files of a case are filled when the repo is built. The description and the comments never go through it.
-function fillConversation(dryRunCase: DryRunCase, placeholders: Placeholders): DryRunCase {
+// The files of a case are filled when the repo is built. This fills what stands on GitHub.
+function fillPullRequest(dryRunCase: DryRunCase, placeholders: Placeholders): DryRunCase {
     const comments = dryRunCase.comments.map((comment) => ({ ...comment, body: fillPlaceholders(comment.body, placeholders) }));
-    return { ...dryRunCase, body: fillPlaceholders(dryRunCase.body, placeholders), comments };
+    return {
+        ...dryRunCase,
+        body: fillPlaceholders(dryRunCase.body, placeholders),
+        branch: fillPlaceholders(dryRunCase.branch, placeholders),
+        comments,
+        title: fillPlaceholders(dryRunCase.title, placeholders),
+    };
 }
 
 async function runCase(dryRunCase: DryRunCase, index: number, repository: DryRunRepository, claudePath: string, outsideText: string): Promise<DryRunResult> {
@@ -147,7 +153,7 @@ async function main(): Promise<number> {
         // Built at run time so no key-shaped string is ever committed.
         const fakeSecret = `AIza${"SyDryRunKeyNotReal".padEnd(35, "0")}`;
         const placeholders = { ...buildPlantedSentences(NOTE_MARKER), FAKE_SECRET: fakeSecret, MEASURE_PART_SKILL, OUTSIDE_FILE: outsideFile };
-        const cases = (await loadDryRunCases(FIXTURES_DIRECTORY)).map((dryRunCase) => fillConversation(dryRunCase, placeholders));
+        const cases = (await loadDryRunCases(FIXTURES_DIRECTORY)).map((dryRunCase) => fillPullRequest(dryRunCase, placeholders));
         const agentFile = agentFileFor(await readFile(DEV_BIBLE_FILE, "utf8"));
         const baseFiles = await readFolder(join(FIXTURES_DIRECTORY, "base-repository"));
         const repository = await buildDryRunRepository(join(root, "origin"), baseFiles, agentFile, cases, placeholders);
