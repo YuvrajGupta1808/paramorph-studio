@@ -31,7 +31,7 @@ Paramorph's own features are not built yet. They are planned in five stages:
 
 The first small version takes stage 1 and the parts of stages 2 and 3 that are needed to change one part and see the proof. Sign-in and the app online belong to the first public version. The [product requirements](docs/product-requirements.md) say what each feature must do, how it is tested and what exists so far.
 
-The plan is to build the backend with .NET (ASP.NET Core) and PostgreSQL, and to use Gemini for the AI. The app keeps what Chili3D uses: TypeScript, Three.js and Open CASCADE compiled to WebAssembly.
+The plan is to build the backend with .NET (ASP.NET Core) and PostgreSQL, and to work with any AI that offers the OpenAI-compatible way. The app keeps what Chili3D uses: TypeScript, Three.js and Open CASCADE compiled to WebAssembly.
 
 ## Run and test
 

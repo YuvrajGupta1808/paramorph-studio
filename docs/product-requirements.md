@@ -117,7 +117,7 @@ These belong to the first public version, except AI-7, which the core already ne
 | AI-4 | Understand what is selected | Select a flange, say “make this thicker”, and only that flange is touched | Must | From Chili3D |
 | AI-5 | Undo its work like any other step, or go back to an earlier message | One undo restores the part, and going back restores the part and the chat | Must | From Chili3D |
 | AI-6 | Make holes, patterns and shells that stay editable | Each one shows up in the part’s history and can be changed there | Must | Planned |
-| AI-7 | Use Gemini through Google Cloud | One change request runs from start to end on Gemini | Must | Planned |
+| AI-7 | Use any AI that offers the OpenAI-compatible way, chosen in the settings | One change request runs from start to end. Another address, key and model need no change to the code | Must | Planned |
 | AI-8 | Let people pick the AI company and use their own key | Works with an Anthropic key and an OpenAI key, and neither key is saved | Should | From Chili3D |
 | AI-9 | Let an outside AI agent work on the open part | An agent on the same computer reads and changes the part | Could | Partly |
 
