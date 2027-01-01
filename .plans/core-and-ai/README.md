@@ -1,7 +1,7 @@
 # Core and the first AI change
 
 - Issue: [paramorph-core #11](https://github.com/YuvrajGupta1808/paramorph-core/issues/11) for the shared formats, none for the rest
-- Status: Active. The plan waits for the owner's yes, and nothing is built
+- Status: Active. Core is being built. The AI part is put off, see [On hold](#on-hold)
 - Started: 2027-01-01
 
 ## What was asked
@@ -17,6 +17,22 @@ In the owner's words, on 2027-01-01:
 ## Goal
 
 A person opens a STEP part in the app on their own computer and types one change, such as "make the big hole 12 mm". The app shows the new shape over the old one with a list of what changed, and the person accepts or rejects it.
+
+## On hold
+
+On 2027-01-01, after this plan was written, the owner decided two things: the AI builds new parts from a person's words first and changes STEP files later, and the core comes before any of the AI part. So only the pieces that both kinds of AI need are built now.
+
+| Piece | Now | Reason |
+| --- | --- | --- |
+| Part description, receipt | Built first | A new part is measured and checked in the same way as a changed one |
+| TypeScript types of these two | Built next | The app needs them in both cases |
+| AI client, with the fake Gemini | Built after that | It knows nothing about parts |
+| Change request | On hold | Its operations fit only a part that exists already. Building a part needs other ones |
+| AI loop, quick check, credit call, messages to the app | On hold | They are made around the change request |
+| Server, and the app's steps 7 to 9 | On hold | They need the loop |
+| First paid requests | On hold | They need a separate yes in any case |
+
+What follows describes the change to a STEP file as it was planned. It is checked and stays valid for later. Its design is looked at again together with the one for building parts.
 
 ## How one change runs
 
@@ -97,12 +113,12 @@ Each `feature/` branch gets a short plan in its own repo that links this folder.
 
 Core:
 
-- [ ] 1. `core`: the three formats, their examples and the .NET types ([formats](formats.md)). Needs the MIT `LICENSE` file in the repo first, which the sync of the shared files brings
-- [ ] 2. `core`: the TypeScript types. Then the weekly merge releases version 0.1.0, and #11 is closed
+- [ ] 1. `core`: the part description and the receipt, their examples and the .NET types ([formats](formats.md))
+- [ ] 2. `core`: the TypeScript types. Then the weekly merge releases version 0.1.0. The MIT `LICENSE` file has to be in the repo by then, and the sync of the shared files brings it. #11 stays open for the change request
 - [ ] 3. `core`: the AI client, tested against a fake Gemini ([AI client](ai-client.md))
-- [ ] 4. `core`: the loop, the quick check, the credit call and the messages to the app ([loop](ai-loop.md), [credits](credits.md), [link](app-link.md)). Before it starts, a trial in a temporary folder shows that the geometry engine runs in a [worker](app.md#the-worker). The next weekly merge releases it as 0.2.0
+- [ ] 4. On hold. `core`: the change request, the loop, the quick check, the credit call and the messages to the app ([loop](ai-loop.md), [credits](credits.md), [link](app-link.md)). Before it starts, a trial in a temporary folder shows that the geometry engine runs in a [worker](app.md#the-worker). The next weekly merge releases it as 0.2.0
 
-The first AI change:
+The first AI change, all on hold except 6:
 
 - [ ] 5. `server`: the program with two routes, for one computer only ([server](server.md))
 - [ ] 6. `app`: the preview with Accept and Reject. It has its own plan, `.plans/0018-change-preview.md` on the branch `feature/change-preview`, with three pull requests
@@ -134,6 +150,8 @@ Requirements that pass then: AI-7, CHG-3, CHG-7, CHG-8, CHG-10 and CHG-11. CHG-1
 ## Decisions
 
 Decided by the owner on 2027-01-01: core in .NET, core before the AI part, the credit balance in `identity`, no app code in core, nothing online and nothing paid without a yes.
+
+Decided by the owner later that day: the AI builds new parts first, and core comes before the AI part.
 
 Proposed here, and open until the owner's yes:
 

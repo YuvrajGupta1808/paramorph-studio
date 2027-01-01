@@ -1,6 +1,6 @@
 # Shared formats
 
-Repo: `paramorph-core`. Pull requests 1 and 2. Issue: [#11](https://github.com/YuvrajGupta1808/paramorph-core/issues/11).
+Repo: `paramorph-core`. Pull requests 1 and 2, and the change request with 4. Issue: [#11](https://github.com/YuvrajGupta1808/paramorph-core/issues/11).
 
 The issue names two formats, the receipt and the change request. A third is added here, the part description, because the app has to tell core what it may change.
 
@@ -15,7 +15,7 @@ The issue names two formats, the receipt and the change request. A third is adde
 | Path | Holds |
 | --- | --- |
 | `schemas/` | One JSON Schema file (draft 2020-12) for each format. This is the only place where a rule about a format is written |
-| `schemas/examples/valid/`, `schemas/examples/invalid/` | Example files. The tests of every repo read the same ones |
+| `schemas/examples/<format>/valid/` and `invalid/` | Example files. The tests of every repo read the same ones |
 | `src/Paramorph.Formats/` | The .NET types and the class that reads and checks a format |
 | `typescript/` | The TypeScript types, generated from the schemas |
 | `tests/Paramorph.Formats.Tests/` | The tests |
@@ -41,7 +41,6 @@ What the app measured. Every face and hole gets an ID, which holds for this one 
         {
             "id": "face-6",
             "areaSquareMillimetres": 2252.35,
-            "isMovable": true,
             "kind": "plane",
             "normal": [0, 0, 1],
             "pointMillimetres": [30, 20, 10]
@@ -54,7 +53,6 @@ What the app measured. Every face and hole gets an ID, which holds for this one 
             "axisPointMillimetres": [30, 20, 0],
             "depthMillimetres": 10,
             "diameterMillimetres": 10,
-            "isEditable": true,
             "isThrough": true
         }
     ],
@@ -65,9 +63,11 @@ What the app measured. Every face and hole gets an ID, which holds for this one 
 - At most 1,000 faces, the limit of the app's preview. At most 500 holes.
 - `kind` is `cone`, `cylinder`, `other`, `plane`, `sphere` or `torus`. Each kind but `other` has the numbers that define its surface, such as axis and diameter for a cylinder.
 - The list may hold several faces on one surface. Whoever compares two parts compares surfaces.
-- A hole with several diameters or a countersink is listed with `isEditable: false`. The AI can keep it but not change it.
+- It fits a new part as well as a changed one. Which holes and faces the AI may change is not in it. That comes with the change request.
 
 ## Change request
+
+On hold, see [On hold](README.md#on-hold).
 
 What the person asked for, and the operations that make it. These two are the only ones that exist:
 
@@ -80,6 +80,7 @@ What the person asked for, and the operations that make it. These two are the on
 - "Fit the larger motor" needs five: one for the middle hole, and one with a new size and place for each of four screw holes.
 - The request also lists `keep`: the faces and holes that the person wants left alone.
 - It has the number of the try.
+- Beside the description it says which holes are editable and which faces are movable. A hole with several diameters or a countersink is not editable: the AI can keep it but not change it.
 - Each operation holds the hole or face with its position and size, not only its ID. The checker reads only files and has its own way to count faces, so an ID from the app would mean nothing there.
 
 ## Receipt
@@ -89,16 +90,16 @@ What the person asked for, and the operations that make it. These two are the on
     "formatVersion": 1,
     "asked": [
         {
-            "hole": { "id": "hole-3" },
             "isDone": true,
-            "kind": "changeHole",
-            "measuredDiameterMillimetres": 12,
-            "previousDiameterMillimetres": 10,
-            "wantedDiameterMillimetres": 12
+            "measuredMillimetres": 12,
+            "previousMillimetres": 10,
+            "quantity": "diameter",
+            "subject": { "hole": { "id": "hole-3" }, "kind": "hole" },
+            "wantedMillimetres": 12
         }
     ],
     "checkedBy": "quickCheck",
-    "kept": [{ "hole": { "id": "hole-1" }, "isKept": true }],
+    "kept": [{ "feature": { "hole": { "id": "hole-1" }, "kind": "hole" }, "isKept": true }],
     "sideEffects": [],
     "unexpected": [],
     "verdict": "couldNotVerify",
@@ -108,9 +109,10 @@ What the person asked for, and the operations that make it. These two are the on
 
 - `verdict` is `couldNotVerify`, `fail` or `pass`.
 - `checkedBy` is `checker` or `quickCheck`. The schema refuses `pass` together with `quickCheck`.
-- Each kind of operation has its own entry under `asked`, with the value before, the wanted one and the measured one. A moved hole has three positions, and a face distance three lengths.
+- Each entry under `asked` is one size: what was wanted, what was measured and what it was before. A moved hole has one entry for each of X, Y and Z. A new part has no size before.
+- `quantity` is the diameter, depth or position of a hole, the distance between two flat faces, or the size of the whole part.
 - `sideEffects` holds what had to change along with it, such as a hole that got deeper in a thicker plate.
-- `unexpected` holds everything else that moved, with its size before and after. One entry there makes the verdict `fail`.
+- `unexpected` holds everything else that changed, as it was before and as it is now. One without "before" is new, and one without "after" is gone. A receipt with an entry there cannot be a `pass`.
 - The receipt has no time and no random ID, so that the same two files give the same receipt (CHK-5).
 
 The example shortens `hole`. The real one holds its position and size too.
@@ -118,7 +120,7 @@ The example shortens `hole`. The real one holds its position and size too.
 ## .NET types
 
 - C# records, written by hand, with the doc comments that the Dev Bible asks for. A test fails when a record and its schema do not have the same fields.
-- `FormatReader` checks the text against the schema first and only then makes the record. What a schema cannot say, such as "each for another hole", it checks afterwards. It returns a failed result with the place of the first error, and never the text itself.
+- `JsonFormat` checks the text against the schema first and only then makes the record. What a schema cannot say, such as "each for another hole", it checks afterwards. It returns a failed result with the place of the first error, and never the text itself.
 - The check uses [Corvus.Text.Json.Validator](https://github.com/corvus-dotnet/Corvus.JsonSchema) 5.8.20 (Apache-2.0). Tried on .NET 10: it accepted a right answer and refused an extra field, an unknown operation and a diameter of 0.
 
 ## TypeScript types
@@ -132,8 +134,8 @@ The example shortens `hole`. The real one holds its position and size too.
 | When | Test |
 | --- | --- |
 | Pull request 1 | Every valid example is read, written again and is the same. Every invalid one is refused |
-| Pull request 1 | One invalid example for each rule: unknown field, missing field, wrong version, too long, out of range, `1e999`, an unknown operation, 0 and 21 operations, the same hole twice, two face distances, 1,001 faces, `pass` from the quick check |
-| Pull request 1 | At the limit it is accepted: 20 operations, 1,000 faces, 100,000 mm |
+| Pull request 1 | One invalid example for each rule: unknown field, missing field, wrong version, too long, out of range, `1e999`, 1,001 faces, and a `pass` from the quick check or with a mistake in its lists. With the change request: an unknown operation, 0 and 21 operations, the same hole twice, two face distances |
+| Pull request 1 | At the limit it is accepted: 1,000 faces and 100,000 mm. With the change request: 20 operations |
 | Pull request 1 | Each record has the same fields as its schema |
 | Pull request 2 | The generated types match the schemas, and the valid examples compile against them |
 
