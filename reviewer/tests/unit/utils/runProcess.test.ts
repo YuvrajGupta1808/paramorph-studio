@@ -32,7 +32,8 @@ test("a process past its time limit is killed and reported", async (t) => {
     t.mock.timers.tick(BASE.timeoutMilliseconds);
     const outcome = await running;
 
-    assert.equal(outcome.isTimedOut, true);
+    // A process that a signal ended has no exit code.
+    assert.deepEqual([outcome.isTimedOut, outcome.exitCode], [true, null]);
 });
 
 test("output past the limit is cut and reported", async () => {
