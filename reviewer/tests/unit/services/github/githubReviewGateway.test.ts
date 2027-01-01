@@ -521,6 +521,14 @@ test("files that the standards do not have cost one request in all", async () =>
     assert.deepEqual(listStandardsRequests(sent), ["/git/trees/main?recursive=1"]);
 });
 
+test("files that are read at the same time share one request for the list", async () => {
+    const { gateway, sent } = gatewayWithStandards(LISTED_TREE);
+
+    await Promise.all([gateway.readStandardsFile("standards/unknown.md"), gateway.readStandardsFile("standards/other.md")]);
+
+    assert.deepEqual(listStandardsRequests(sent), ["/git/trees/main?recursive=1"]);
+});
+
 test("each file is asked for when GitHub cuts the list of files short", async () => {
     const { gateway, sent } = gatewayWithStandards({ ...LISTED_TREE, tree: [], truncated: true });
 
