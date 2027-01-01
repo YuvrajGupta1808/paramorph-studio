@@ -47,16 +47,18 @@ sequenceDiagram
     end
 ```
 
+After three tries without success the person sees the last receipt with what was wrong, and the part is unchanged.
+
 The STEP file never leaves the browser. Gemini gets the words and a list of sizes and positions.
 
 ## What the owner decides
 
 | Question | Proposal |
 | --- | --- |
-| Which changes can the first version make? | Three: the size of a hole, the place of a hole, and the distance between two flat faces. The last one covers thickness and length |
+| Which changes can the first version make? | The size and place of holes, or the distance between two flat faces. The second covers thickness and length. One request does one of the two, not both |
 | What does the receipt say before the checker exists? | It lists what changed, and its result is "couldn't verify". Only the checker may write "pass" |
 | Where does it run? | On the owner's Mac only, without a login |
-| When does the first paid request go out? | After a separate yes. Everything before it runs against a fake Gemini. About $0.02 for a usual request ([cost](ai-client.md#cost)) |
+| When does the first paid request go out? | After a separate yes. Everything before it runs against a fake Gemini, and the server refuses to use the real one. About $0.02 for a usual request ([cost](ai-client.md#cost)) |
 
 The second row has an alternative: build the checker first, as the order of stages in the [requirements](../../docs/product-requirements.md#main-features-at-a-glance) has it. The receipt could then say "pass" from the first day, but the first AI change would come later. This plan puts the AI first, because that is what was asked for.
 
@@ -68,7 +70,7 @@ The second row has an alternative: build the checker first, as the order of stag
 | [AI client](ai-client.md) | `core` | One class that asks Gemini through Google Cloud |
 | [AI loop](ai-loop.md) | `core` | Asks, checks the answer, checks the result, and tries again up to three times |
 | [Credits](credits.md) | `core` | One call before the first AI request. The count stays in `identity` |
-| [Link to the app](app-link.md) | `core`, `server` | Three routes and the messages on them |
+| [Link to the app](app-link.md) | `core`, `server` | Two routes and the messages on them |
 | [Server](server.md) | `server` | The small program that runs core on one computer |
 | [App](app.md) | `app` | Measures the part, makes the change, and shows it |
 | Database, infra | | No change |
@@ -95,31 +97,39 @@ Each `feature/` branch gets a short plan in its own repo that links this folder.
 
 Core:
 
-- [ ] 1. `core`: the three formats, their examples and the .NET types ([formats](formats.md))
+- [ ] 1. `core`: the three formats, their examples and the .NET types ([formats](formats.md)). Needs the MIT `LICENSE` file in the repo first, which the sync of the shared files brings
 - [ ] 2. `core`: the TypeScript types. Then the weekly merge releases version 0.1.0, and #11 is closed
 - [ ] 3. `core`: the AI client, tested against a fake Gemini ([AI client](ai-client.md))
-- [ ] 4. `core`: the loop, the quick check, the credit call and the messages to the app ([loop](ai-loop.md), [credits](credits.md), [link](app-link.md))
+- [ ] 4. `core`: the loop, the quick check, the credit call and the messages to the app ([loop](ai-loop.md), [credits](credits.md), [link](app-link.md)). Before it starts, a trial in a temporary folder shows that the geometry engine runs in a [worker](app.md#the-worker). The next weekly merge releases it as 0.2.0
 
 The first AI change:
 
-- [ ] 5. `server`: the program with three routes, for one computer only ([server](server.md))
+- [ ] 5. `server`: the program with two routes, for one computer only ([server](server.md))
 - [ ] 6. `app`: the preview with Accept and Reject. It has its own plan, `.plans/0018-change-preview.md` on the branch `feature/change-preview`, with three pull requests
-- [ ] 7. `app`: measure a part and make the three changes ([app](app.md))
+- [ ] 7. `app`: measure a part and make the changes ([app](app.md)). After it, core and app are [tried together](app.md#core-and-app-together) for the first time
 - [ ] 8. `app`: the panel where a person types the change and reads the receipt
 - [ ] 9. On the Mac: the whole way once in the browser, with the fake Gemini
 - [ ] 10. After a separate yes of the owner: [the first paid requests](ai-client.md#the-first-paid-requests)
 - [ ] 11. `studio`: the "Today" column in the requirements, and this plan moves to the archive
 
-5 needs `core` from 1 to 4 released on `main`. It also needs the shared CI to check out submodules, which is pull request 2 of the [sign-in plan](https://github.com/YuvrajGupta1808/paramorph-studio/blob/docs/sign-in-and-credits-plan/.plans/sign-in-and-credits/infra.md#the-shared-ci). Whichever plan gets there first makes that change. 6 and 7 do not wait for 5.
+| Step | Waits for |
+| --- | --- |
+| 5 | `core` 0.2.0, and the change to the shared CI below |
+| 6 | Nothing |
+| 7 | `core` 0.1.0 |
+| 8 | `core` 0.2.0, 6 and 7 |
+| 9 | 5 and 8 |
+
+5 needs the shared CI to check out submodules, which is pull request 2 of the [sign-in plan](https://github.com/YuvrajGupta1808/paramorph-studio/blob/docs/sign-in-and-credits-plan/.plans/sign-in-and-credits/infra.md#the-shared-ci). Whichever plan gets there first makes that change.
 
 ## Done when
 
 - Every test named in the area files passes in CI, without a network and without a key.
 - With the fake Gemini, a person at the Mac opens a STEP plate, changes a hole, a thickness and a length, accepts each, and saves. The saved files have the volumes that the tests expect.
 - After Reject, the part has the same volume and the saved file is the same as before.
-- With the real Gemini, after the separate yes: at least one accepted change of each of the three kinds on an imported part (CHG-2), and an impossible request ends with a reason and an unchanged part (CHG-8).
+- With the real Gemini, after the separate yes: at least one accepted change to a hole, a thickness and a length on an imported part (CHG-2), and an impossible request ends with a reason and an unchanged part (CHG-8).
 
-Requirements that pass then: AI-7, CHG-3, CHG-7, CHG-8, CHG-10 and CHG-11. CHG-1, CHG-2 and CHG-5 pass for imported parts. CHG-4 stays open, because its test compares the receipt with the checker's.
+Requirements that pass then: AI-7, CHG-3, CHG-7, CHG-8, CHG-10 and CHG-11. CHG-1 and CHG-2 pass for imported parts. CHG-4 and CHG-5 stay open, because their tests use the checker.
 
 ## Decisions
 
@@ -132,5 +142,7 @@ Proposed here, and open until the owner's yes:
 - The browser makes the change and core decides what to change. The geometry engine already runs in the browser, so the smallest version needs no second one.
 - The app asks and the server answers, over plain HTTP. See [Link to the app](app-link.md#options).
 - The plan is in `paramorph-studio`, because it covers three repos.
+
+Checked by a separate plan checker on 2027-01-01, before any code. It had 20 findings, 6 of them blocking, and all are worked in. The largest: a thickness change broke on a plate with rounded corners, and the cause is now [known and avoided](app.md#tried).
 
 "Tried" in this folder means: run on 2027-01-01 on the owner's Mac in a temporary folder, with no account, no key and no request to Google's AI.

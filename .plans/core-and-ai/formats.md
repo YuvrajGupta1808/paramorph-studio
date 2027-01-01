@@ -63,21 +63,23 @@ What the app measured. Every face and hole gets an ID, which holds for this one 
 ```
 
 - At most 1,000 faces, the limit of the app's preview. At most 500 holes.
-- `kind` is `cone`, `cylinder`, `other`, `plane`, `sphere` or `torus`.
+- `kind` is `cone`, `cylinder`, `other`, `plane`, `sphere` or `torus`. Each kind but `other` has the numbers that define its surface, such as axis and diameter for a cylinder.
+- The list may hold several faces on one surface. Whoever compares two parts compares surfaces.
 - A hole with several diameters or a countersink is listed with `isEditable: false`. The AI can keep it but not change it.
 
 ## Change request
 
-What the person asked for, and the operations that make it. These three are the only ones that exist:
+What the person asked for, and the operations that make it. These two are the only ones that exist:
 
 | Operation | Fields | Covers |
 | --- | --- | --- |
-| `moveHole` | The hole, and the offset in X, Y and Z | The spacing of holes |
-| `resizeHole` | The hole, and the new diameter | Holes |
+| `changeHole` | The hole, and a new diameter, an offset in X, Y and Z, or both | Size and place of holes |
 | `setFaceDistance` | The face that stays, the face that moves, and the new distance | Thickness and length |
 
-- 1 to 20 operations. "Fit the larger motor" needs nine: one for the middle hole, and a new size and place for each of four screw holes.
+- A request holds either 1 to 20 `changeHole`, each for another hole, or exactly one `setFaceDistance`. So no operation changes what a later one relies on, and the order does not matter.
+- "Fit the larger motor" needs five: one for the middle hole, and one with a new size and place for each of four screw holes.
 - The request also lists `keep`: the faces and holes that the person wants left alone.
+- It has the number of the try.
 - Each operation holds the hole or face with its position and size, not only its ID. The checker reads only files and has its own way to count faces, so an ID from the app would mean nothing there.
 
 ## Receipt
@@ -86,10 +88,18 @@ What the person asked for, and the operations that make it. These three are the 
 {
     "formatVersion": 1,
     "asked": [
-        { "operationNumber": 1, "afterMillimetres": 12, "beforeMillimetres": 10, "isDone": true }
+        {
+            "hole": { "id": "hole-3" },
+            "isDone": true,
+            "kind": "changeHole",
+            "measuredDiameterMillimetres": 12,
+            "previousDiameterMillimetres": 10,
+            "wantedDiameterMillimetres": 12
+        }
     ],
     "checkedBy": "quickCheck",
-    "kept": [{ "isKept": true, "target": { "id": "hole-1" } }],
+    "kept": [{ "hole": { "id": "hole-1" }, "isKept": true }],
+    "sideEffects": [],
     "unexpected": [],
     "verdict": "couldNotVerify",
     "verdictReasons": ["quickCheckOnly"]
@@ -98,15 +108,17 @@ What the person asked for, and the operations that make it. These three are the 
 
 - `verdict` is `couldNotVerify`, `fail` or `pass`.
 - `checkedBy` is `checker` or `quickCheck`. The schema refuses `pass` together with `quickCheck`.
-- `unexpected` holds everything that moved without being asked for, with its size before and after.
+- Each kind of operation has its own entry under `asked`, with the value before, the wanted one and the measured one. A moved hole has three positions, and a face distance three lengths.
+- `sideEffects` holds what had to change along with it, such as a hole that got deeper in a thicker plate.
+- `unexpected` holds everything else that moved, with its size before and after. One entry there makes the verdict `fail`.
 - The receipt has no time and no random ID, so that the same two files give the same receipt (CHK-5).
 
-The example shortens `target`. The real one holds the whole hole or face.
+The example shortens `hole`. The real one holds its position and size too.
 
 ## .NET types
 
 - C# records, written by hand, with the doc comments that the Dev Bible asks for. A test fails when a record and its schema do not have the same fields.
-- `FormatReader` checks the text against the schema first and only then makes the record. It returns a failed result with the place of the first error, and never the text itself.
+- `FormatReader` checks the text against the schema first and only then makes the record. What a schema cannot say, such as "each for another hole", it checks afterwards. It returns a failed result with the place of the first error, and never the text itself.
 - The check uses [Corvus.Text.Json.Validator](https://github.com/corvus-dotnet/Corvus.JsonSchema) 5.8.20 (Apache-2.0). Tried on .NET 10: it accepted a right answer and refused an extra field, an unknown operation and a diameter of 0.
 
 ## TypeScript types
@@ -120,7 +132,7 @@ The example shortens `target`. The real one holds the whole hole or face.
 | When | Test |
 | --- | --- |
 | Pull request 1 | Every valid example is read, written again and is the same. Every invalid one is refused |
-| Pull request 1 | One invalid example for each rule: unknown field, missing field, wrong version, too long, out of range, `1e999`, an unknown operation, 0 and 21 operations, 1,001 faces, `pass` from the quick check |
+| Pull request 1 | One invalid example for each rule: unknown field, missing field, wrong version, too long, out of range, `1e999`, an unknown operation, 0 and 21 operations, the same hole twice, two face distances, 1,001 faces, `pass` from the quick check |
 | Pull request 1 | At the limit it is accepted: 20 operations, 1,000 faces, 100,000 mm |
 | Pull request 1 | Each record has the same fields as its schema |
 | Pull request 2 | The generated types match the schemas, and the valid examples compile against them |

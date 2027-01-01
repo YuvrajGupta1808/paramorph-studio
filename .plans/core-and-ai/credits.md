@@ -29,7 +29,7 @@ public interface ICreditCheck
 
 - The loop calls `TakeAsync` once for each change, before the first question. More tries cost nothing.
 - Anything but `Allowed` ends the change, and the AI is not asked. This also holds when the count cannot be read.
-- `GiveBackAsync` is called only when the first question ended as `Refused` or `Unreachable`. After any answer of the AI the credit is used, also when a later question fails.
+- `GiveBackAsync` is called only when the first question ended as `QuestionBlocked`, `Refused` or `Unreachable`. After any answer of the AI the credit is used, also when a later question fails.
 - `GiveBackAsync` has no cancellation token. A person who closes the page would otherwise lose the credit.
 
 ## Who provides it
@@ -59,7 +59,7 @@ Pull request 4, with a fake `ICreditCheck` that writes down each call:
 
 - Three tries call `TakeAsync` once.
 - `OutOfCredits` and `Unavailable` end the change, and the fake AI was never asked.
-- `Refused` and `Unreachable` at the first question call `GiveBackAsync` once. `TimedOut`, `CutOff` and `Blocked` do not.
+- `QuestionBlocked`, `Refused` and `Unreachable` at the first question call `GiveBackAsync` once. `AnswerBlocked`, `CutOff` and `NoAnswer` do not.
 - `Unreachable` at the second question does not give the credit back.
 - A change that the person cancels during the first question does not give it back.
 

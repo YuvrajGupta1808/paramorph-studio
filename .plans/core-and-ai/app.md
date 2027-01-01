@@ -5,7 +5,7 @@ Repo: `paramorph-app`. Pull requests 7 and 8, after or beside the preview of [is
 ## Before this plan
 
 - A STEP file opens as one plain shape for each part, without history.
-- The geometry engine has what the three operations need: `pushPull`, `removeFeature`, `booleanCut`, `cylinder` and `simplifyShape` (`packages/core/src/shape/shapeFactory.ts`).
+- The geometry engine has what the two operations need: `pushPull`, `removeFeature`, `booleanCut`, `cylinder` and `simplifyShape` (`packages/core/src/shape/shapeFactory.ts`).
 - The preview with Accept, Adjust and Reject is planned in `.plans/0018-change-preview.md` on the branch `feature/change-preview` and not built. It takes the part and a new shape.
 
 ## Pull request 7: measure and change
@@ -17,60 +17,100 @@ New folder `packages/app/src/partChange/`:
 | `describePart.ts` | Turns a shape into a part description |
 | `findHoles.ts` | Finds the holes among the faces |
 | `applyOperations.ts` | Makes the new shape from a change request |
-| `partChangeWorker.ts` | Runs these three in a worker, a second thread that the app can stop |
+| `partChangeWorker.ts` | Runs these three in a [worker](#the-worker) |
 
 How each operation is made:
 
 | Operation | Steps |
 | --- | --- |
-| `moveHole` | Fill the hole, then cut it at the new place |
-| `resizeHole`, larger | Cut a larger cylinder |
-| `resizeHole`, smaller | Fill the hole, then cut the smaller one |
-| `setFaceDistance` | Push or pull the face that moves, then merge the faces |
+| `changeHole`, only larger | Cut a larger cylinder |
+| `changeHole`, every other case | Fill the hole, then cut it with its new size at its new place |
+| `setFaceDistance` | Push or pull the face that moves |
 
 Rules:
 
-- The change is always made on a copy of the original, also at the second try.
-- A hole is a full circle: all inward cylinder faces with the same axis and the same diameter together. One face alone is not enough, as the trial below shows.
+- Each try starts from a new copy of the original, read from saved text. A shape that an earlier operation has used is never used again. The trial below shows what happens otherwise.
+- A cylinder that cuts is exactly as long as the hole. A longer one can cut into another wall of the part.
+- Afterwards the faces on one surface are merged. The merged shape is taken only when it is valid and has the same volume. Otherwise the unmerged one is taken, which is right too and only shows an extra line.
+- A hole is a full circle: all inward cylinder faces with the same axis and the same diameter together.
 - To fill a blind hole, its wall and its floor are removed together.
-- A face is movable when it is flat and every face that touches it is at a right angle to it. A face with a rounded edge is not.
-- The part has to be one closed solid with at most 1,000 faces. The result is checked for the same.
-- The worker is stopped after 30 seconds, and the try counts as `timeLimit`. The preview's plan asks for this limit.
+- A face is movable when it is flat and every face that touches it is at a right angle to it. Rounded upright corners are fine. A face with a rounded or slanted edge is not movable.
+- A face that the engine reports as part of a larger surface (`OccRectangularSurface`) is described by the surface under it.
+
+### The worker
+
+A worker is a second thread in the browser, and the app can stop it. The preview's plan asks for a time limit, and the Dev Bible wants a hostile STEP file handled where it can be stopped.
+
+- The app gives the part to the worker as BREP text, the geometry engine's own file format. The worker sends the new part back the same way.
+- The worker measures the new part after reading its own text again, so what is measured is what the preview shows.
+- After 30 seconds the app stops it, and the try counts as `timeLimit`.
+- The rest of the code sees only an interface. The tests in CI use one without a second thread, because they run in Node and not in a browser. The real worker is tried by hand in step 9.
+
+A short trial in a temporary folder comes before pull request 4 of core. If the engine does not run in a worker, this plan changes first.
 
 ### Tried
 
-With the app at commit `f5377e4`, on a 60 × 40 × 10 mm plate that was saved as STEP and opened again. It has through holes of 6, 6 and 10 mm and a blind hole of 4 mm, 5 mm deep.
+With the app at commit `f5377e4`. Each part was saved as STEP and opened again, and each change started from a new copy. All results are one valid, closed solid, and each volume agrees with the calculated one within one millionth.
 
-| Change | Volume, mm³ | Expected, mm³ | Valid |
-| --- | --- | --- | --- |
-| None | 22,586.283 | 22,586.283 | Yes |
-| Thickness 10 to 13 | 29,343.319 | 29,343.319 | Yes |
-| Thickness 10 to 8 | 18,081.593 | 18,081.593 | Yes |
-| Length 60 to 67 | 25,386.283 | 25,386.283 | Yes |
-| Length 60 to 57 | 21,386.283 | 21,386.283 | Yes |
-| Hole 10 to 12 | 22,240.708 | 22,240.708 | Yes |
-| Hole 10 to 8 | 22,869.027 | 22,869.027 | Yes |
-| Hole moved by 4 | 22,586.283 | 22,586.283 | Yes |
-| Blind hole filled | 22,649.115 | 22,649.115 | Yes |
+The plate: 60 × 40 × 10 mm, through holes of 6, 6 and 10 mm, and a blind hole of 4 mm, 5 mm deep.
 
-Each thickness and length change took less than 0.15 seconds, with saving and opening. Three things came out that the rules above take care of:
+| Change | Volume, mm³ |
+| --- | --- |
+| None | 22,586.283 |
+| Thickness 10 to 13 | 29,343.319 |
+| Thickness 10 to 8 | 18,081.593 |
+| Length 60 to 67 | 25,386.283 |
+| Length 60 to 57 | 21,386.283 |
+| Hole 10 to 12 | 22,240.708 |
+| Hole 10 to 8 | 22,869.027 |
+| Hole moved by 4 | 22,586.283 |
 
-- After "thickness 10 to 13" the wall of each through hole is two faces, one above the other, also after merging.
-- Filling the blind hole failed with its wall alone and worked with wall and floor.
-- A hole moved over the edge gives a valid solid with a notch. Only the [quick check](ai-loop.md#the-quick-check) finds that.
+The plate with four corners rounded at 5 mm, one through hole of 10 mm and the blind hole:
 
-Not tried: parts from other CAD programs, and the geometry engine in a worker. Pull request 7 starts with both. If the worker does not work, this plan changes before anything else is built on it.
+| Change | Volume, mm³ |
+| --- | --- |
+| None | 22,937.168 |
+| Top up by 3, down by 2 | 29,799.469 and 18,362.301 |
+| Bottom down by 3, up by 2 | 29,837.168 and 18,337.168 |
+| Length 60 to 67, 60 to 59 | 25,037.168 and 22,637.168 |
+| Blind hole 4 to 6 | 22,858.628 |
+
+The bracket, L-shaped: base 60 × 40 × 10 mm, upright 10 mm thick and 60 mm high, a hole of 6 mm in the base and one of 10 mm in the upright:
+
+| Change | Volume, mm³ |
+| --- | --- |
+| None | 42,931.858 |
+| Base 10 to 13, 10 to 8 | 48,847.035 and 38,988.407 |
+| Upright 10 to 13, 10 to 8 | 48,696.239 and 39,088.938 |
+| Height 60 to 70, 60 to 55 | 46,931.858 and 40,931.858 |
+| Length 60 to 65 | 44,931.858 |
+| Hole in the upright 10 to 14 | 42,177.876 |
+
+What went wrong in the trials, and is now a rule above:
+
+- One shape was used for several changes with merging in between. Some later results were broken or had the wrong volume, such as 12,143.560 instead of 18,337.168 mm³.
+- Merging broke 1 of 13 good results, the rounded plate with its top moved up.
+- Without merging, the wall of a hole is two faces after "thicker".
+- Filling the blind hole failed with its wall alone.
+
+Not tried: parts from other CAD programs, and the worker.
+
+### Core and app together
+
+Core's tests use descriptions written by hand, and the app's tests do not use core. So after pull request 7, in a temporary folder, the app measures each part and change in the tables above, and core's quick check reads the result. It has to accept all of them, and has to call the three [wrong results](ai-loop.md#the-quick-check) `fail`. This comes before pull request 8 starts. Nothing from the app is copied into core.
 
 ## Pull request 8: the panel
 
 New files `partChangeClient.ts` (the requests), `partChangeSession.ts` (one change from start to end) in the same folder, and `packages/ui/src/partChange/partChangePanel.ts`.
 
 - A panel "Change this part" with a text box and one button. It works on the selected part, or on the only one in the file.
+- Before anything is sent, the app checks what the preview would refuse later: a part with history, a part with copies, more than one solid, more than 1,000 faces, or a place beyond ±100,000 mm. The person gets the reason, and no credit is used.
+- The session keeps the shape it started with. When the part has another shape at the end, because the person changed it meanwhile, no preview opens and the panel says so.
 - Under the box, before the first use and always visible: "Your words and the part's sizes go to Google Gemini. The file stays on this computer." (CHG-11)
 - While it runs: "Asking the AI", "Making the change", "Checking", and a button to stop.
-- Then the preview opens, and the panel shows the receipt in three lists: asked for, kept, and changed without being asked. Above them stands: "Not proven yet. This is a quick check by the app."
+- Then the preview opens, and the panel shows the receipt: asked for, kept, and changed along with it. Above them stands: "Not proven yet. This is a quick check by the app."
 - Accept and Reject come from the preview. Adjust closes the preview and puts the words back into the box. Sending them again is a new change.
-- When it does not work, the panel shows the reason and says that the part was not changed.
+- When it does not work, the panel shows the reason and says that the part was not changed. After three tries it also shows the last receipt, with what moved without being asked. The same holds when the preview refuses the new shape.
 - Text from the AI is shown as text, never as HTML.
 - Without `PARAMORPH_API_URL` the panel does not exist, and the app sends nothing. The sign-in plan uses the same setting.
 
@@ -82,17 +122,23 @@ With `npm test`, which uses the real geometry engine:
 
 | Pull request | Test |
 | --- | --- |
-| 7 | Each row of the table above, with volume, bounding box and leftover volume within named tolerances |
-| 7 | The description of the plate: 11 faces, 4 holes, and the right size and place for each |
-| 7 | After a thickness change there are still 4 holes |
+| 7 | Each row of the three tables above, with volume, bounding box and leftover volume within named tolerances |
+| 7 | The description of each part: the number of holes and surfaces, and the right size and place for each |
+| 7 | After a thickness change the part still has the same holes |
 | 7 | A stepped hole and a countersink are found and are not editable. A face with a rounded edge is not movable |
-| 7 | Each of the four problems. The worker is stopped at its time limit, and the next change works |
+| 7 | The two holes near another wall in the bracket: the other wall is not touched |
+| 7 | A merge that breaks the shape is not taken |
+| 7 | Each of the four problems. After a time limit the next change works |
 | 7 | One STEP file from another CAD program, with a license that allows it and its source noted |
 | 8 | Each step that the server can send, from core's example files, and each failure of the connection |
 | 8 | After Reject, after an error and after stopping, the saved file is the same as before |
+| 8 | A part that was changed while the AI worked keeps that change, and no preview opens |
+| 8 | Each part that the preview would refuse is refused before a request goes out |
 | 8 | An AI text with HTML in it is shown as text. Without the setting there is no panel and no request |
 
-Step 9 is by hand, in Chrome, with the fake Gemini: open the plate, make one change of each kind, accept, save, open the saved file and measure it. Then reject one, and ask for something impossible.
+The app's CI runs only the tests and no type check of its own. So for 7 and 8 the builder also runs `npm run build`, which finds a wrong use of core's types.
+
+Step 9 is by hand, in Chrome, with the fake Gemini: open the plate, change a hole, a thickness and a length, accept each, save, open the saved file and measure it. Then reject one, ask for something impossible, and let the worker run into its time limit.
 
 ## What can go wrong
 

@@ -17,16 +17,17 @@ public interface IAiClient
 }
 ```
 
-| Status of the answer | When | Does the credit come back? |
-| --- | --- | --- |
-| `Answered` | Text came back | No |
-| `CutOff` | The answer hit its length limit | No |
-| `Blocked` | Gemini started and stopped for a safety reason | No |
-| `Refused` | Google refused the request before any work: wrong settings, no rights, or a blocked question | Yes |
-| `TimedOut` | Our own limit of 60 seconds | No, because Google may have done the work |
-| `Unreachable` | No connection, or Google is overloaded, also after the repeats | Yes |
+| Status of the answer | When | Next step of the loop | Does the credit come back? |
+| --- | --- | --- | --- |
+| `Answered` | Text came back | The check of the answer | No |
+| `AnswerBlocked` | Gemini started and stopped for a safety reason | `blocked` | No |
+| `CutOff` | The answer hit its length limit | Another try, or `gaveUp` | No |
+| `NoAnswer` | Our limit of 60 seconds, a connection that broke after sending, or `500`, `502`, `504` | `unavailable` | No, because Google may have done the work |
+| `QuestionBlocked` | Google's safety rules stopped the question before any work | `blocked` | Yes |
+| `Refused` | Google refused the request: wrong settings or no rights | `unavailable` | Yes |
+| `Unreachable` | The connection was never made, or `429` or `503`, also after the repeats | `unavailable` | Yes |
 
-The last column follows the [rules for credits](https://github.com/YuvrajGupta1808/paramorph-studio/blob/docs/sign-in-and-credits-plan/.plans/sign-in-and-credits/credits.md#rules) in the sign-in plan. [Credits](credits.md) says who gives the credit back.
+The last column holds for the first question of a change and follows the [rules for credits](https://github.com/YuvrajGupta1808/paramorph-studio/blob/docs/sign-in-and-credits-plan/.plans/sign-in-and-credits/credits.md#rules) in the sign-in plan. [Credits](credits.md) says who gives the credit back.
 
 ## Gemini
 
@@ -35,7 +36,7 @@ The last column follows the [rules for credits](https://github.com/YuvrajGupta18
 - Model `gemini-3.8-flash`, listed as [stable](https://aistudio.google.com/docs/models) on 2027-01-01. The name is a setting, so a change needs no release.
 - The answer has to be JSON in the shape of our schema. Google says that the values still [have to be checked](https://aistudio.google.com/docs/structured-output), so the [loop](ai-loop.md#checking-the-answer) checks each answer again.
 - At most 8,192 tokens of output, which includes Gemini's own thinking.
-- Two repeats after an overload (`429`, `500`, `502`, `503`, `504`) or a lost connection, after about 1 and 4 seconds. No repeat after `TimedOut`, because that could be paid twice.
+- Two repeats, after about 1 and 4 seconds, when the connection was never made or Google answered `429` or `503`. Nothing else is repeated, because it could be paid twice.
 - The log gets the ID of the change, the status, the time and the number of tokens. It never gets the question or the answer.
 
 Tried against a fake Gemini on the same computer:
@@ -43,7 +44,7 @@ Tried against a fake Gemini on the same computer:
 - The package sends our schema unchanged, and sends it to `locations/global/.../gemini-3.8-flash:generateContent`.
 - It can be pointed at another address, so a test needs no network. It also has a setting for an own `HttpClient` (`ClientOptions.HttpClientFactory`), which was seen and not run.
 - It does not repeat a `503` by itself. The repeats are therefore ours, and they are not doubled.
-- Overload, time limit and no connection arrive as three different exceptions, so the table above can tell them apart.
+- Overload, time limit and a connection that was never made arrive as three different exceptions, so the table above can tell them apart. A connection that breaks after sending was not tried. Pull request 3 has a test for it.
 
 Not known until the first paid request: whether the real Gemini accepts this exact schema, and how good its answers are.
 
@@ -74,10 +75,12 @@ Only after a separate yes of the owner, and never in CI.
 
 1. The owner has a Google Cloud project with a payment method and signs in on the Mac.
 2. A budget alert at $5. It only warns. Google's [limits page](https://docs.cloud.google.com/vertex-ai/generative-ai/docs/quotas) names no daily limit that an owner could set for this model.
-3. Five requests through the real client: one for each of the three operations, one impossible and one unclear. About $0.11.
-4. The result goes to the owner: what was asked, what came back, tokens and cost. Then the same five in the app.
+3. Five requests through the real client: a hole, a thickness, a length, one impossible and one unclear. The result goes to the owner: what was asked, what came back, tokens and cost.
+4. Then the same five in the app.
 
-These five are a test project, `tests/Paramorph.Core.PaidTests/`. It is not in the solution file, so `dotnet test` and CI never run it. It also stops unless `PARAMORPH_ALLOW_PAID_REQUESTS` is `yes`.
+Together this is about $0.21 when each works at the first try. The most is about $1.40: 20 questions, each with the longest answer that is allowed.
+
+The five of step 3 are a test project, `tests/Paramorph.Core.PaidTests/`. It is not in the solution file, so `dotnet test` and CI never run it. Like the [server](server.md#no-paid-request-by-accident), it stops unless `PARAMORPH_ALLOW_PAID_REQUESTS` is `yes`.
 
 ## How it is tested
 
@@ -86,7 +89,7 @@ Pull request 3, with a fake `HttpMessageHandler`, a fake clock and a fixed rando
 - The question that goes out holds the model, the schema, the length limit and the messages in order.
 - One test for each row of the status table.
 - An overload twice and then an answer gives `Answered` after three calls. Three times gives `Unreachable`, and there is no fourth call.
-- `TimedOut` makes one call only. A cancelled question ends at once.
+- Each case of `NoAnswer` makes one call only. A cancelled question ends at once.
 - An empty answer, an answer without text and one that is not JSON cause no exception.
 - The log of each test holds no part of the question or the answer.
 
