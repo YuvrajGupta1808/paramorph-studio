@@ -12,6 +12,7 @@ export interface InstallationTokenOptions {
     api: GitHubApiClient;
     appId: string;
     clock: Clock;
+    /** Reads the App key in PEM form, or fails when it is missing. */
     readPrivateKey: () => Promise<Result<string>>;
 }
 
@@ -22,7 +23,7 @@ interface Installation {
 }
 
 interface CachedToken {
-    expiresAt: number;
+    expiresAtMilliseconds: number;
     token: string;
 }
 
@@ -49,7 +50,7 @@ function readTokenResponse(body: unknown): Result<CachedToken> {
     if (typeof response?.token !== "string" || typeof response.expires_at !== "string") {
         return fail("invalid-output", "the installation token response had no token");
     }
-    return succeed({ expiresAt: Date.parse(response.expires_at), token: response.token });
+    return succeed({ expiresAtMilliseconds: Date.parse(response.expires_at), token: response.token });
 }
 
 /** Mints one-hour installation tokens, each limited to one repo and to the rights asked for. */
@@ -69,10 +70,10 @@ export class InstallationTokens {
      * @param permissions The only rights the token gets.
      * @returns The token, or a failure when the App is not installed there or cannot be signed in.
      */
-    async tokenFor(repository: RepositoryIdentity, permissions: TokenPermissions): Promise<Result<string>> {
+    async obtainToken(repository: RepositoryIdentity, permissions: TokenPermissions): Promise<Result<string>> {
         const cacheKey = `${repository.owner}/${repository.name}:${JSON.stringify(permissions)}`;
         const cached = this.#cache.get(cacheKey);
-        if (cached !== undefined && cached.expiresAt - this.#options.clock.now().getTime() > REFRESH_MARGIN_MILLISECONDS) {
+        if (cached !== undefined && cached.expiresAtMilliseconds - this.#options.clock.now().getTime() > REFRESH_MARGIN_MILLISECONDS) {
             return succeed(cached.token);
         }
         const minted = await this.#mint(repository, permissions);
@@ -92,7 +93,7 @@ export class InstallationTokens {
         if (this.#appLogin !== null) {
             return succeed(this.#appLogin);
         }
-        const authorization = await this.#appAuthorization();
+        const authorization = await this.#buildAppAuthorization();
         if (!authorization.isOk) {
             return authorization;
         }
@@ -107,7 +108,7 @@ export class InstallationTokens {
         return succeed(this.#appLogin);
     }
 
-    async #appAuthorization(): Promise<Result<string>> {
+    async #buildAppAuthorization(): Promise<Result<string>> {
         const privateKey = await this.#options.readPrivateKey();
         if (!privateKey.isOk) {
             return privateKey;
@@ -133,7 +134,7 @@ export class InstallationTokens {
     }
 
     async #mint(repository: RepositoryIdentity, permissions: TokenPermissions): Promise<Result<CachedToken>> {
-        const authorization = await this.#appAuthorization();
+        const authorization = await this.#buildAppAuthorization();
         if (!authorization.isOk) {
             return authorization;
         }

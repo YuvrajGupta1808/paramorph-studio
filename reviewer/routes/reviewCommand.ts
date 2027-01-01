@@ -2,7 +2,7 @@ import { type ReviewOutcome, reviewPullRequest } from "../services/review/review
 import { toPrintableText } from "../utils/printableText.ts";
 import { type Command, EXIT_CODES } from "./commandContext.ts";
 import { parsePullRequestTarget } from "./parsePullRequestTarget.ts";
-import { pullRequestLockerFor } from "./pullRequestLocker.ts";
+import { createPullRequestLocker } from "./pullRequestLocker.ts";
 
 const DRY_RUN_FLAG = "--dry-run";
 
@@ -42,8 +42,8 @@ export const reviewCommand: Command = {
             return EXIT_CODES.failure;
         }
         const { pullRequestNumber, repository } = target.value;
-        const services = connected.value.reviewServicesFor(connected.value.gatewayFor(repository));
-        const outcome = await reviewPullRequest({ isDryRun, lockPullRequest: pullRequestLockerFor(context, repository), pullRequestNumber }, services);
+        const services = connected.value.createReviewServices(connected.value.createGateway(repository));
+        const outcome = await reviewPullRequest({ isDryRun, lockPullRequest: createPullRequestLocker(context, repository), pullRequestNumber }, services);
         // The report quotes the change, so every line is cleaned before it is printed.
         context.terminal.print(toPrintableText(`${isDryRun ? "Dry run, nothing posted.\n" : ""}${describeOutcome(outcome)}`));
         return outcome.kind === "failed" || outcome.kind === "locked" ? EXIT_CODES.failure : EXIT_CODES.success;

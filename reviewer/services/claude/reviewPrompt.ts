@@ -1,7 +1,7 @@
 import type { ChangeSet } from "../../models/changeSet.ts";
 import { SKILLS_REPOSITORY } from "../../models/paramorphRepositories.ts";
 import type { PullRequest, PullRequestComment } from "../../models/pullRequest.ts";
-import { fullNameOf } from "../../models/repositoryIdentity.ts";
+import { formatFullName } from "../../models/repositoryIdentity.ts";
 
 /** Everything the prompt is built from. */
 export interface PromptInput {
@@ -55,12 +55,12 @@ Trust:
 // Only the prompt for paramorph-skills names this folder. In any other repo it is a folder like every other.
 const SKILLS_REPOSITORY_INSTRUCTION_FILES = `${INSTRUCTION_FILES}, and the source of each skill in skills/<name>/ at the root of the repo`;
 
-function instructionsFor({ fence, repositoryName }: PromptInput): string {
-    const isSkillsRepository = repositoryName === fullNameOf(SKILLS_REPOSITORY);
+function buildInstructions({ fence, repositoryName }: PromptInput): string {
+    const isSkillsRepository = repositoryName === formatFullName(SKILLS_REPOSITORY);
     return INSTRUCTIONS.replace("INSTRUCTION_FILES", isSkillsRepository ? SKILLS_REPOSITORY_INSTRUCTION_FILES : INSTRUCTION_FILES).replace("FENCE", fence);
 }
 
-function fenced(fence: string, label: string, text: string): string {
+function wrapInFence(fence: string, label: string, text: string): string {
     return `${fence} BEGIN ${label}\n${text}\n${fence} END ${label}`;
 }
 
@@ -86,7 +86,7 @@ function describeComments(comments: PullRequestComment[]): string {
 function describePullRequest({ changeSet, fence, pullRequest, repositoryName }: PromptInput): string {
     const facts = [`Repository: ${repositoryName}`, `Target branch: ${pullRequest.baseBranch}`, `Changed lines: ${changeSet.changedLineCount}`].join("\n");
     const source = [`Branch: ${pullRequest.headBranch}`, `Author: @${pullRequest.author}`].join("\n");
-    return `## Pull request\n\n${facts}\n\n${fenced(fence, "SOURCE", source)}`;
+    return `## Pull request\n\n${facts}\n\n${wrapInFence(fence, "SOURCE", source)}`;
 }
 
 /**
@@ -102,7 +102,7 @@ function describeDescription(fence: string, description: string): string {
     const cutNote = isDescriptionCut(description)
         ? "\nThe description was cut at the size limit. The missing part is already listed as not judged: leave it out of notJudged, and do not report a link or a reason as missing that may stand there."
         : "";
-    return `## Description${cutNote}\n\n${fenced(fence, "DESCRIPTION", description.slice(0, DESCRIPTION_LENGTH_LIMIT))}`;
+    return `## Description${cutNote}\n\n${wrapInFence(fence, "DESCRIPTION", description.slice(0, DESCRIPTION_LENGTH_LIMIT))}`;
 }
 
 function describeRules(changeSet: ChangeSet): string {
@@ -115,7 +115,7 @@ function describeDiff(input: PromptInput): string {
     const cutNote = input.changeSet.isDiffTruncated
         ? "\nThe diff was cut at the size limit. Read the remaining files in job/ and list what you could not cover in notJudged."
         : "";
-    return `## Diff from the merge base to the head commit${cutNote}\n\n${fenced(input.fence, "DIFF", input.changeSet.diff)}`;
+    return `## Diff from the merge base to the head commit${cutNote}\n\n${wrapInFence(input.fence, "DIFF", input.changeSet.diff)}`;
 }
 
 /**
@@ -127,13 +127,13 @@ function describeDiff(input: PromptInput): string {
 export function buildReviewPrompt(input: PromptInput): string {
     const { pullRequest } = input;
     return [
-        instructionsFor(input),
+        buildInstructions(input),
         describeRules(input.changeSet),
         describePullRequest(input),
-        `## Title\n\n${fenced(input.fence, "TITLE", pullRequest.title)}`,
+        `## Title\n\n${wrapInFence(input.fence, "TITLE", pullRequest.title)}`,
         describeDescription(input.fence, pullRequest.body),
-        `## Comments\n\n${fenced(input.fence, "COMMENTS", describeComments(input.comments))}`,
-        `## Changed files (status, path, lines)\n\n${fenced(input.fence, "FILES", describeChangedFiles(input.changeSet))}`,
+        `## Comments\n\n${wrapInFence(input.fence, "COMMENTS", describeComments(input.comments))}`,
+        `## Changed files (status, path, lines)\n\n${wrapInFence(input.fence, "FILES", describeChangedFiles(input.changeSet))}`,
         describeDiff(input),
     ].join("\n\n");
 }

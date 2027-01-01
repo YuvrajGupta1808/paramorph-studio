@@ -2,7 +2,7 @@ import type { ChangeSet } from "../../models/changeSet.ts";
 import type { ClaudeUsage } from "../../models/claudeUsage.ts";
 import type { ReviewFindings, UnjudgedArea } from "../../models/finding.ts";
 import type { PullRequestSnapshot } from "../../models/pullRequest.ts";
-import { fullNameOf } from "../../models/repositoryIdentity.ts";
+import { formatFullName } from "../../models/repositoryIdentity.ts";
 import type { ReviewDecision } from "../../models/reviewDecision.ts";
 import type { ReviewGateway } from "../../models/reviewGateway.ts";
 import { type Result, succeed } from "../../utils/result.ts";
@@ -18,6 +18,7 @@ import { findStandardsCopies } from "./standardsCopy.ts";
 /** The parts an assessment uses. */
 export interface AssessmentServices {
     claude: ClaudeReviewer;
+    /** Makes the random text that marks off untrusted parts of the prompt, new for each review. */
     createFence: () => string;
     gateway: ReviewGateway;
     openWorkspace: WorkspaceOpener;
@@ -93,7 +94,7 @@ async function reviewInWorkspace(
         comments: comments.value,
         fence: services.createFence(),
         pullRequest: snapshot.pullRequest,
-        repositoryName: fullNameOf(services.gateway.repository),
+        repositoryName: formatFullName(services.gateway.repository),
     });
     const changedPaths = new Set(changeSet.changedFiles.map((file) => file.path));
     const review = await services.claude.review(prompt, workspace.parentDirectory, changedPaths, chooseEffort(changeSet, services.gateway.repository));

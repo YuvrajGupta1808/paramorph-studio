@@ -3,7 +3,7 @@ import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { test } from "node:test";
 import { findRepository, PARAMORPH_REPOSITORIES, STANDARDS_REPOSITORY } from "../../../models/paramorphRepositories.ts";
-import { fullNameOf } from "../../../models/repositoryIdentity.ts";
+import { formatFullName } from "../../../models/repositoryIdentity.ts";
 
 // Repos on the reviewer's list that .gitmodules does not have yet, as owner/name. A new repo is
 // here from the start of its setup until it is linked: see "Adding a repo" in standards/README.md.
@@ -32,9 +32,9 @@ test("the reviewer polls the expected repos", () => {
 test("the reviewer polls this repo, every repo in .gitmodules and no other", async () => {
     const submodules = await readFile(SUBMODULES_FILE, "utf8");
     const linkedNames = [...submodules.matchAll(SUBMODULE_URL_PATTERN)].map((match) => match[1] ?? "");
-    const expectedNames = [...linkedNames, ...REPOSITORIES_NOT_LINKED_YET, fullNameOf(STANDARDS_REPOSITORY)];
+    const expectedNames = [...linkedNames, ...REPOSITORIES_NOT_LINKED_YET, formatFullName(STANDARDS_REPOSITORY)];
 
-    const polledNames = PARAMORPH_REPOSITORIES.map(fullNameOf);
+    const polledNames = PARAMORPH_REPOSITORIES.map(formatFullName);
 
     // A URL the pattern does not read would otherwise go unchecked.
     assert.equal(linkedNames.length, submodules.match(/^\[submodule /gm)?.length);

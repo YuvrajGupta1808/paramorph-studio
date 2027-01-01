@@ -1,6 +1,6 @@
 import type { PostedReview } from "../../models/postedReview.ts";
 import type { PullRequest } from "../../models/pullRequest.ts";
-import { pullRequestNameOf, type RepositoryIdentity } from "../../models/repositoryIdentity.ts";
+import { formatPullRequestName, type RepositoryIdentity } from "../../models/repositoryIdentity.ts";
 import type { ReviewGateway } from "../../models/reviewGateway.ts";
 import { readReviewHeadline } from "./reviewHeading.ts";
 
@@ -14,7 +14,7 @@ export interface WaitingList {
 }
 
 function describe(gateway: ReviewGateway, pullRequest: PullRequest, detail: string): string {
-    return `${pullRequestNameOf(gateway.repository, pullRequest.number)} ${pullRequest.title}\n  ${detail}: ${pullRequest.url}`;
+    return `${formatPullRequestName(gateway.repository, pullRequest.number)} ${pullRequest.title}\n  ${detail}: ${pullRequest.url}`;
 }
 
 async function sortPullRequest(gateway: ReviewGateway, pullRequest: PullRequest, review: PostedReview, list: WaitingList): Promise<void> {
@@ -23,7 +23,7 @@ async function sortPullRequest(gateway: ReviewGateway, pullRequest: PullRequest,
     }
     const threads = await gateway.listReviewThreads(pullRequest.number);
     if (!threads.isOk) {
-        list.errors.push(`${pullRequestNameOf(gateway.repository, pullRequest.number)}: ${threads.error.message}`);
+        list.errors.push(`${formatPullRequestName(gateway.repository, pullRequest.number)}: ${threads.error.message}`);
     }
     const openThreadCount = threads.isOk ? threads.value.filter((thread) => !thread.isResolved).length : 0;
     const openThreads = `${openThreadCount} open comment thread(s)`;
@@ -47,7 +47,7 @@ async function listRepository(gateway: ReviewGateway, list: WaitingList): Promis
     for (const pullRequest of pullRequests.value) {
         const latestReview = await gateway.readLatestReview(pullRequest.number, pullRequest.headCommitId);
         if (!latestReview.isOk) {
-            list.errors.push(`${pullRequestNameOf(gateway.repository, pullRequest.number)}: ${latestReview.error.message}`);
+            list.errors.push(`${formatPullRequestName(gateway.repository, pullRequest.number)}: ${latestReview.error.message}`);
             continue;
         }
         if (latestReview.value !== null) {
@@ -60,13 +60,13 @@ async function listRepository(gateway: ReviewGateway, list: WaitingList): Promis
  * Lists what waits for the owner: open pull requests whose newest commit the reviewer leaves to
  * them, and approved ones that an open comment thread keeps from merging.
  * @param repositories The repos to look in.
- * @param gatewayFor GitHub, per repo.
+ * @param createGateway GitHub, per repo.
  * @returns Both lists, and one entry per repo or pull request that could not be read.
  */
-export async function listWaiting(repositories: readonly RepositoryIdentity[], gatewayFor: (repository: RepositoryIdentity) => ReviewGateway): Promise<WaitingList> {
+export async function listWaiting(repositories: readonly RepositoryIdentity[], createGateway: (repository: RepositoryIdentity) => ReviewGateway): Promise<WaitingList> {
     const list: WaitingList = { errors: [], heldByThreads: [], waiting: [] };
     for (const repository of repositories) {
-        await listRepository(gatewayFor(repository), list);
+        await listRepository(createGateway(repository), list);
     }
     return list;
 }

@@ -60,7 +60,7 @@ class BoundedBuffer {
         this.sizeBytes += kept.length;
     }
 
-    text(): string {
+    readText(): string {
         return Buffer.concat(this.chunks).toString("utf8");
     }
 }
@@ -130,8 +130,8 @@ export const runProcess: ProcessRunner = (request) =>
                 isOutputTruncated: output.isTruncated,
                 isTimedOut,
                 spawnError,
-                standardError: errors.text(),
-                standardOutput: output.text(),
+                standardError: errors.readText(),
+                standardOutput: output.readText(),
             });
         });
         child.stdin.end(request.input ?? "");

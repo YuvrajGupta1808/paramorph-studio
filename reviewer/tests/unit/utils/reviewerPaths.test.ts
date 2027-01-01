@@ -1,18 +1,18 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { pullRequestLockFileFor, reviewerPathsFor } from "../../../utils/reviewerPaths.ts";
+import { buildPullRequestLockPath, buildReviewerPaths } from "../../../utils/reviewerPaths.ts";
 import { aRepository } from "../../fakes/builders.ts";
 
 const APPLICATION_DIRECTORY = "/home/ada/Library/Application Support/claude-reviewer";
 
 test("the short command lives outside the reviewer's own folder", () => {
-    assert.equal(reviewerPathsFor("/home/ada").commandFile, "/home/ada/.local/bin/claude-reviewer");
+    assert.equal(buildReviewerPaths("/home/ada").commandFile, "/home/ada/.local/bin/claude-reviewer");
 });
 
 test("every lock lives where the README tells the owner to look", () => {
-    const paths = reviewerPathsFor("/home/ada");
+    const paths = buildReviewerPaths("/home/ada");
 
-    const lockFiles = [paths.lockFile, paths.stateLockFile, pullRequestLockFileFor(paths, aRepository(), 12)];
+    const lockFiles = [paths.lockFile, paths.stateLockFile, buildPullRequestLockPath(paths, aRepository(), 12)];
 
     assert.deepEqual(lockFiles, [
         `${APPLICATION_DIRECTORY}/run.lock`,

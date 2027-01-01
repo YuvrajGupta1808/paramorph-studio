@@ -8,7 +8,7 @@ import {
     parsePullRequestFile,
     parseThreadCommentPage,
     parseThreadPage,
-    pipelineStateOf,
+    derivePipelineState,
 } from "../../../../services/github/githubParsers.ts";
 import { HEAD_COMMIT } from "../../../fakes/builders.ts";
 
@@ -19,14 +19,14 @@ const check = (isCompleted: boolean, conclusion: string | null) => ({ conclusion
 
 test("ci / passed is green only when it finished with success", () => {
     const states = [
-        pipelineStateOf(null),
-        pipelineStateOf(check(false, null)),
-        pipelineStateOf(check(true, "success")),
-        pipelineStateOf(check(true, "failure")),
-        pipelineStateOf(check(true, "timed_out")),
-        pipelineStateOf(check(true, "neutral")),
-        pipelineStateOf(check(true, "skipped")),
-        pipelineStateOf(check(true, "cancelled")),
+        derivePipelineState(null),
+        derivePipelineState(check(false, null)),
+        derivePipelineState(check(true, "success")),
+        derivePipelineState(check(true, "failure")),
+        derivePipelineState(check(true, "timed_out")),
+        derivePipelineState(check(true, "neutral")),
+        derivePipelineState(check(true, "skipped")),
+        derivePipelineState(check(true, "cancelled")),
     ];
 
     assert.deepEqual(states, ["pending", "pending", "passed", "failed", "failed", "failed", "failed", "pending"]);

@@ -4,7 +4,7 @@ import { STANDARDS_REPOSITORY } from "../../../models/paramorphRepositories.ts";
 import { acceptCommand } from "../../../routes/acceptCommand.ts";
 import { pollCommand } from "../../../routes/pollCommand.ts";
 import { reviewCommand } from "../../../routes/reviewCommand.ts";
-import { pullRequestLockFileFor } from "../../../utils/reviewerPaths.ts";
+import { buildPullRequestLockPath } from "../../../utils/reviewerPaths.ts";
 import { aPullRequest, aStudioPullRequest, BASE_COMMIT, HEAD_COMMIT, NEW_HEAD_COMMIT } from "../../fakes/builders.ts";
 import { aCommandWorld } from "../../fakes/fakeCommandContext.ts";
 import type { FakeGateway } from "../../fakes/fakeGateway.ts";
@@ -142,6 +142,6 @@ test("a command that ends in an exception frees its lock", async (t) => {
 
     await assert.rejects(reviewCommand.run(["studio", "12"], context), /a bug/);
 
-    const lock = await context.takeFileLock(pullRequestLockFileFor(context.paths, STANDARDS_REPOSITORY, 12));
+    const lock = await context.takeFileLock(buildPullRequestLockPath(context.paths, STANDARDS_REPOSITORY, 12));
     assert.equal(lock.isOk, true);
 });

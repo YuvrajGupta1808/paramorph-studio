@@ -33,10 +33,10 @@ for (const [description, remainingMilliseconds, expectedToken] of [
 ] as const) {
     test(`a token ${description}`, async () => {
         const { time, tokens } = createTokensWithClock();
-        await tokens.tokenFor(aRepository(), { contents: "read" });
+        await tokens.obtainToken(aRepository(), { contents: "read" });
         time.nowMilliseconds = START_MILLISECONDS + ONE_HOUR_MILLISECONDS - remainingMilliseconds;
 
-        const token = await tokens.tokenFor(aRepository(), { contents: "read" });
+        const token = await tokens.obtainToken(aRepository(), { contents: "read" });
 
         assert.deepEqual(token, succeed(expectedToken));
     });

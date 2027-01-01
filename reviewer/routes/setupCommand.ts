@@ -12,8 +12,8 @@ export const setupCommand: Command = {
         const services: SetupServices = {
             appIdFromEnvironment: context.environment.PARAMORPH_REVIEWER_APP_ID,
             claudeSettingsFile: join(homedir(), ".claude", "settings.json"),
+            createGateway: (settings, repository) => context.createGatewayFromSettings(settings, repository),
             findCommand: (name) => findExecutable(name, context.environment.PATH ?? ""),
-            gatewayFor: (settings, repository) => context.gatewayForSettings(settings, repository),
             keyStore: context.keyStore,
             launchAgent: context.launchAgent,
             nodePath: process.execPath,

@@ -14,6 +14,14 @@ export interface ClaudeReview {
 
 /** Runs Claude on a prompt in a job's parent folder. Tests pass a fake. */
 export interface ClaudeReviewer {
+    /**
+     * Runs one review.
+     * @param prompt What Claude is asked, with the change in it.
+     * @param parentDirectory The folder Claude runs in. It holds only the job folder.
+     * @param changedPaths The files the change touches. A finding outside them is not taken.
+     * @param effort How long Claude thinks.
+     * @returns The findings and what the run used, or a failure when Claude did not finish or its answer is not valid.
+     */
     review(prompt: string, parentDirectory: string, changedPaths: ReadonlySet<string>, effort: ReviewEffort): Promise<Result<ClaudeReview>>;
 }
 
@@ -122,18 +130,18 @@ function sumModelUsage(modelUsage: unknown): { inputTokens: number; outputTokens
 }
 
 function readUsage(result: Record<string, unknown>, effort: ReviewEffort): ClaudeUsage {
-    const number = (value: unknown) => (typeof value === "number" ? value : 0);
+    const readNumber = (value: unknown) => (typeof value === "number" ? value : 0);
     return {
-        costUsd: number(result.total_cost_usd),
-        durationMilliseconds: number(result.duration_ms),
+        costUsd: readNumber(result.total_cost_usd),
+        durationMilliseconds: readNumber(result.duration_ms),
         effort,
-        turnCount: number(result.num_turns),
+        turnCount: readNumber(result.num_turns),
         ...sumModelUsage(result.modelUsage),
     };
 }
 
 // An overload comes first: its text says "not your usage limit", which the plan limit's pattern matches.
-function categoryOf(text: string, apiStatus: unknown): ErrorCategory {
+function pickCategory(text: string, apiStatus: unknown): ErrorCategory {
     if (apiStatus === OVERLOAD_STATUS || OVERLOAD_PATTERN.test(text)) {
         return "overloaded";
     }
@@ -175,7 +183,7 @@ function describeEnding({ api_error_status: apiStatus, subtype }: Record<string,
 }
 
 function parseFailedRun(result: Record<string, unknown>): ParsedOutput {
-    const category = categoryOf(readFailureText(result), result.api_error_status);
+    const category = pickCategory(readFailureText(result), result.api_error_status);
     const message = LIMIT_MESSAGES[category] ?? `Claude Code ended with ${describeEnding(result)}`;
     return { isCauseNamed: namesCause(result, category), review: fail(category, message) };
 }
@@ -208,7 +216,7 @@ function readReview({ exitCode, standardError, standardOutput }: ProcessOutcome,
     if (exitCode === 0 || isCauseNamed) {
         return review;
     }
-    const category = categoryOf(standardError, null);
+    const category = pickCategory(standardError, null);
     const limitMessage = LIMIT_MESSAGES[category];
     if (limitMessage !== undefined) {
         return fail(category, limitMessage);
