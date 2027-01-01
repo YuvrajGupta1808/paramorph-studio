@@ -10,6 +10,7 @@ import { type ErrorCategory, fail, type Result, succeed } from "../../utils/resu
 import { INTEGRATION_BRANCH, RELEASE_BRANCH } from "../review/releaseException.ts";
 import type { ApiRequest, GitHubApiClient } from "./githubApiClient.ts";
 import {
+    derivePipelineState,
     listDraftReviewIds,
     listMergedHeadCommits,
     parseBranchHead,
@@ -19,7 +20,6 @@ import {
     parseMergeBase,
     parsePullRequest,
     parsePullRequestFile,
-    derivePipelineState,
 } from "./githubParsers.ts";
 import type { InstallationTokens, TokenPermissions } from "./installationTokens.ts";
 import { PAGE_SIZE } from "./readAllPages.ts";

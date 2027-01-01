@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import {
+    derivePipelineState,
     listDraftReviewIds,
     listMergedHeadCommits,
     parseLatestReview,
@@ -8,7 +9,6 @@ import {
     parsePullRequestFile,
     parseThreadCommentPage,
     parseThreadPage,
-    derivePipelineState,
 } from "../../../../services/github/githubParsers.ts";
 import { HEAD_COMMIT } from "../../../fakes/builders.ts";
 
