@@ -8,7 +8,8 @@ All routes are in `paramorph-identity` and run inside `paramorph-server`. The ap
 - The account always comes from the session. No route takes an account ID.
 - A request that changes something needs the CSRF token and has to come from the app's own address ([Security](security.md#requests-from-other-sites)). Otherwise it gets `403` `request-not-trusted`. The app then reads the state again and tries once more, because a sign-in in another tab makes the old token invalid.
 - Bodies are JSON of at most 16 KB, except the two that open the small window and send a form. Unknown fields, an address over 254 characters and a password over 128 characters are refused with `400`.
-- Errors use the standard form `application/problem+json` with a fixed `code`. They never hold an exception, a query or a path.
+- The two routes that open the small window never answer with JSON, because the app cannot read that window. Each refusal is a `302` to the [closing page](#the-closing-page-of-the-small-window), also for a missing token, too many requests and a database that is away.
+- Errors of all other routes use the standard form `application/problem+json` with a fixed `code`. They never hold an exception, a query or a path.
 - Too many requests: `429` with `Retry-After`. The database is away: `503`.
 
 ## Routes
@@ -17,9 +18,9 @@ All routes are in `paramorph-identity` and run inside `paramorph-server`. The ap
 | --- | --- | --- | --- |
 | `POST /api/accounts` | Everybody | Sign up: sends a link to `email` | `202` |
 | `DELETE /api/accounts/current` | Signed in | Deletes the account | `204`, `403` `sign-in-again` |
-| `POST /api/external-logins` | Signed in | Form: connects `provider` in the small window | `302` to Google or GitHub, `403` `sign-in-again` |
+| `POST /api/external-logins` | Signed in | Form: connects `provider` in the small window | `302` to Google or GitHub, or to the closing page |
 | `DELETE /api/external-logins/{provider}` | Signed in | Removes this way in | `204`, `403` `sign-in-again`, `409` `last-way-in` |
-| `POST /api/external-sign-ins` | Everybody | Form: signs in with `provider` in the small window | `302` to Google or GitHub |
+| `POST /api/external-sign-ins` | Everybody | Form: signs in with `provider` in the small window | `302` to Google or GitHub, or to the closing page |
 | `GET /api/external-sign-ins/result` | Everybody | The step after Google or GitHub | `302` to the app's closing page |
 | `POST /api/password-reset-links` | Everybody | Forgotten password: sends a link to `email` | `202` |
 | `POST /api/password-resets` | Everybody | Sets the first or a new password with `email`, `token` and `password`, and signs in | `204` and the cookie, `400` `link-not-valid` or `password-not-allowed` |
@@ -32,7 +33,7 @@ The two routes with `202` answer the same for every address. That also holds whe
 
 Google and GitHub return to `/api/external-sign-ins/google/callback` and `/api/external-sign-ins/github/callback`. The framework answers these two. `/health` tells Google Cloud that the program runs, and says nothing else.
 
-`provider` is `github` or `google`. Anything else is `400`.
+`provider` is `github` or `google`. Anything else is `400`, and in the small window `failed`.
 
 ## The state of the session
 
@@ -65,7 +66,13 @@ The server sends the window to `https://<domain>/signed-in.html#result=<result>`
 | `failed` | Cancelled, or Google or GitHub did not answer |
 | `link-needed` | The address has an account. Its ways in are named, because Google or GitHub vouches for the address |
 | `no-verified-email` | No confirmed address came back |
+| `request-not-trusted` | The CSRF token is old. The app reads the state again and asks the person to press the button once more |
+| `sign-in-again` | The sign-in is older than 10 minutes |
 | `signed-in` | Done |
+| `too-many-requests` | A limit is reached |
+| `unavailable` | The database is away |
+
+With `link-needed` the address is `#result=link-needed&methods=google,password`. The app accepts only `github`, `google` and `password` there.
 
 Anybody can make a link to this page. So the app accepts only these results, only while it waits for one, and then asks the server for the state. The address of the app comes from a setting and never from the request.
 

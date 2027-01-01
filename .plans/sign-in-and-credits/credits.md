@@ -19,7 +19,7 @@ One database transaction does two things:
 
 If the second changes no row, the whole transaction is undone and the answer is "out of credits". PostgreSQL lets the second of two requests wait for the first and then checks the condition again.
 
-Tried on 2027-01-01 with PostgreSQL 14: in each of three rounds, 40 requests at once for one credit gave exactly one yes. 40 requests for 20 credits gave 20. Giving the same credit back ten times at once counted once.
+Tried on 2027-01-01 with PostgreSQL 14 and 17: in each of three rounds, 40 requests at once for one credit gave exactly one yes. 40 requests for 20 credits gave 20. Giving the same credit back ten times at once counted once.
 
 ## The interface for the AI
 
@@ -37,7 +37,7 @@ public interface ICreditMeter
     /// <param name="cancellationToken">Ends the wait for the database.</param>
     /// <returns>What happened, and the credits that are left.</returns>
     /// <exception cref="InvalidOperationException">
-    /// The ID belongs to another account, or its credit was already given back.
+    /// The ID belongs to another account, its credit was already given back, or the account was deleted.
     /// </exception>
     Task<CreditUse> UseCreditAsync(Guid accountId, Guid requestId, CancellationToken cancellationToken);
 

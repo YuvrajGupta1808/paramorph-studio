@@ -1,6 +1,6 @@
 # Requirements
 
-What changes in [product-requirements.md](../../docs/product-requirements.md) after the owner's yes, in the first pull request. The file itself is unchanged so far.
+What changes in [product-requirements.md](../../docs/product-requirements.md) in the first pull request. The file itself is unchanged so far.
 
 ## ACC-1 to ACC-10
 

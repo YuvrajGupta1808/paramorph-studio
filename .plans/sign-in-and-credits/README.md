@@ -1,7 +1,7 @@
 # Sign-in and AI credits
 
 - Issue: none
-- Status: Active. The design waits for the owner's yes, and nothing is built
+- Status: Active. The owner said yes to building it on 2027-01-01. Going online needs a separate yes
 - Started: 2027-01-01
 
 ## What was asked
@@ -16,9 +16,9 @@ In the owner's words, on 2027-01-01:
 
 A person signs in to Paramorph Studio with Google, GitHub, or an email address and a password. Each account has a fixed number of AI credits that the server counts. At zero, Paramorph's AI stops and the app names the staff's address.
 
-## What the owner decides
+## What the owner decided
 
-| Question | Proposal |
+| Question | Answer |
 | --- | --- |
 | What can somebody do without an account? | Draw freely, and sign in only for Paramorph's AI |
 | How many credits does an account get? | 20, once. The number is a setting and can change later |
@@ -76,7 +76,7 @@ The plan is written for option 1. Option 2 adds one check at the start of the ap
 Each `feature/` branch gets a short plan in its own repo that links this folder.
 
 - [ ] 1. `paramorph-studio`: the [requirements](requirements.md)
-- [ ] 2. `paramorph-studio`: the shared CI, as [Infra](infra.md#the-shared-ci) says
+- [ ] 2. `paramorph-studio`: the shared CI, as [Infra](infra.md#the-shared-ci) says, and then the sync into every repo
 - [ ] 3. `paramorph-identity`: the accounts, their tables, and sign-in with email and password
 - [ ] 4. `paramorph-identity`: Google and GitHub, and connecting them to an account
 - [ ] 5. `paramorph-identity`: the credits and their interface
@@ -90,7 +90,9 @@ Each `feature/` branch gets a short plan in its own repo that links this folder.
 - [ ] 13. After a separate yes of the owner: the [rollout](infra.md#order-of-the-rollout)
 - [ ] 14. `paramorph-studio`: this plan moves to the archive
 
-2 has to be on `main` of studio before 7 and 10, because every repo uses the CI from there. 3 to 6 have to be released from `main` of `identity` before 7, which takes a released version.
+2 has to be on `main` of studio before 7 and 10, because every repo uses the CI from there. 3 to 6 have to be released from `main` of `identity` before 7, which takes a released version. 1 waits for the open pull requests [60](https://github.com/YuvrajGupta1808/paramorph-studio/pull/60) and [73](https://github.com/YuvrajGupta1808/paramorph-studio/pull/73), which change the same file.
+
+A migration that comes fresh from the tool fails the format check of CI, so `dotnet format` runs before each commit.
 
 Steps 1 to 12 cost nothing and put nothing online.
 
@@ -108,18 +110,17 @@ Steps 1 to 12 cost nothing and put nothing online.
 
 ## Decisions
 
-Decided by the owner on 2027-01-01: Google, GitHub, and email with a password. Credits as a placeholder. At zero, people contact the staff. No scripts.
+Decided by the owner on 2027-01-01: Google, GitHub, and email with a password. Credits as a placeholder. At zero, people contact the staff. No scripts. Also the answers under [What the owner decided](#what-the-owner-decided), except the cost, which comes with the rollout.
 
-Proposed here, and open until the owner's yes:
+Decided in this plan:
 
-- The four answers under [What the owner decides](#what-the-owner-decides).
 - One credit is one request that a person sends to Paramorph's AI. When the program itself tries again after a failed check, that costs nothing.
-- .NET 10. It is the long-term version, [supported until November 14, 2028](https://dotnet.microsoft.com/en-us/platform/support/policy/dotnet-core), and the shared CI uses it already.
+- .NET 10. It is the long-term version, [supported until November 14, 2028](https://dotnet.microsoft.com/en-us/platform/support/policy/dotnet-core), and the shared CI uses it already. The packages stay on 10.0, and Dependabot leaves out their next major version.
 - `identity` comes into `server` as a git submodule. A NuGet package from GitHub needs a token even for public code.
 - Sign-up asks only for the address, and the password is chosen after the link. A password that is chosen before the address is proved lets a stranger block or take over a sign-up.
 - The AI panel that the app has today works with a person's own key (AI-8), straight from the browser. The server cannot count that, so it costs no credits. The panel gets the line "Uses your own key, not your credits". Whether it stays is a question for the AI plan.
 
-Checked by a separate plan checker on 2027-01-01. Two of its points were not taken over:
+Checked twice by separate plan checkers on 2027-01-01. Every point of the second check is in the text. Two points of the first were not taken over:
 
 - Remembering deleted accounts, so that nobody gets new credits by deleting and signing up again. Anybody can also use a new address each time, so this would store data about people who left and stop nobody. The [limits](security.md#guessing-and-flooding) and a daily limit in the AI plan do that job.
 - Putting the sign-in code straight into `server`. It is simpler, and the owner asked for `identity`. The price stands above.

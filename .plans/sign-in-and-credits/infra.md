@@ -12,7 +12,7 @@ No Google Cloud setup exists in the repo, and Paramorph is not online.
 | --- | --- | --- |
 | The app's files | Firebase Hosting, at `<domain>` | Gives out files without a program of our own |
 | The server | Cloud Run, at `api.<domain>`, 0 to 2 copies | Stops when nobody uses it. Two copies at most also limit the cost |
-| The database | Cloud SQL for PostgreSQL, smallest size, 10 GB, daily backup | Google runs and updates it |
+| The database | Cloud SQL for PostgreSQL, edition Enterprise, smallest size, 10 GB, daily backup | Google runs and updates it. The other edition does not have this size |
 | Secrets | Secret Manager | The server reads them at the start. None is in git or in the Terraform files |
 | The server's releases | Artifact Registry, the newest 5 | Needed to go back to an older one (REL-6) |
 | Emails | Resend, not a Google product | Google Cloud has no service for single emails |
@@ -85,7 +85,8 @@ Pull request 2 changes `reusable-ci.yml` in `paramorph-studio`, which every repo
 
 - The .NET job also checks out submodules. Without them `server` cannot be built.
 - A new job for Terraform runs `terraform fmt -check`, `terraform validate` and `terraform test`, and counts for `ci / passed`. Today a repo with only Terraform files would be green without any check.
-- `dependabot.yml` also covers NuGet, Terraform, Docker and submodules. Today it covers only GitHub's actions.
+- A new job for repos with a `Dockerfile` builds the container image and starts it once. It counts for `ci / passed` too.
+- `dependabot.yml` also covers NuGet, Terraform, Docker and submodules. Today it covers only GitHub's actions. The file is the same in every repo, so the sync has to run in all of them. The pull request shows what Dependabot does in a repo that has none of these files.
 
 The nightly check for known holes reads NuGet and npm packages. Terraform providers are not in it.
 
@@ -101,10 +102,11 @@ The nightly check for known holes reads NuGet and npm packages. Terraform provid
 1. The owner says yes to the cost, buys the domain, and opens the Google Cloud project with a payment method.
 2. A budget alert at $15 a month, which only warns, and a closed storage bucket for Terraform's state file.
 3. The app without sign-in and the privacy page go to `<domain>`. Google wants to see both in step 5.
-4. Database, secrets and server. The setup makes the database passwords and the certificate itself.
+4. Database, secrets, and the service for the server with Google's sample image. The setup makes the database passwords and the certificate itself. The owner runs the SQL file for the two [database users](database.md#database-users) in Cloud SQL Studio.
 5. The DNS record for `api.<domain>`, then Resend, Google and GitHub. The owner puts those three secrets into Secret Manager.
-6. The checks by hand from [Tests](tests.md#by-hand-once-it-is-online), with an app that only the owner knows.
-7. The app is built with the server's address, and the sign-in appears.
+6. The first release runs the migrations and puts our server in place of the sample image. Before step 5 it could not start, because settings would be missing.
+7. The checks by hand from [Tests](tests.md#by-hand-once-it-is-online), with an app that only the owner knows.
+8. The app is built with the server's address, and the sign-in appears.
 
 Before step 4 the owner sees the output of `terraform plan`, which lists everything that would be made.
 

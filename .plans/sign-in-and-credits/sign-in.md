@@ -38,14 +38,22 @@ The password comes last for a reason. If it came first, a stranger could sign up
 The page shows "Check your email" in every case, so it tells nobody which addresses have an account. When the address already has one, the email says so and how it signs in.
 
 - An address counts only if .NET's `MailAddress` reads it and finds nothing but the address in it. Identity's own rule refuses real addresses such as `o'brien@example.com` (tried), so the internal user name is the account's ID.
+- Only addresses of plain ASCII characters count, also those from Google and GitHub. Identity turns `ſ` into `S`, so `maſſey@example.com` and `massey@example.com` would be one account (tried).
+- A link always goes to the address that is stored in the account, never to the typed one.
 - Two sign-ups at the same moment make one account, and both get the same answer.
-- An account that is not confirmed is deleted after 7 days.
+- An account that is not confirmed is deleted after 7 days, but not within a day of its last link.
 
 ## Sign in with email
 
 Every failed try gets the same answer: wrong password, unknown address, not confirmed, or paused. Tried: Identity answers `NotAllowed` for an address that is not confirmed before it looks at the password. Passing that on would reveal the account.
 
 After 5 wrong passwords the password sign-in pauses for 5 minutes. Both are the [defaults of Identity](https://learn.microsoft.com/en-us/aspnet/core/security/authentication/identity-configuration?view=aspnetcore-10.0). Alone they do not hold against many tries at the same moment: with 50 at once, at least 136 passwords were checked before the pause (tried). So the service checks one password at a time for each address, with .NET's `PartitionedRateLimiter`. Tried: then exactly 5 are checked, and at most 10 with two copies of the server.
+
+Three rules make that hold:
+
+- The key is the address after Identity's normalizing. With the address as typed, upper and lower case got around it, and 50 of 50 were checked (tried).
+- The account is read from the database only after the turn has come. When it was read before, 50 of 50 were checked too (tried).
+- Every turn lasts 0.5 seconds, also for an address that is unknown, not confirmed or paused. Three more may wait, and the rest get `429`. Otherwise the waiting line shows who has an account (tried).
 
 ## Forgotten password
 
@@ -80,7 +88,7 @@ The app never connects accounts by itself because two addresses are equal. A per
 
 - A Google or GitHub account that already opens another Paramorph account is not connected, and a message says so.
 - A way in can be removed there too, except the last one. Identity then signs out every browser (tried), so the service signs this one in again with the same end date.
-- Connecting, removing and deleting the account need a sign-in of the last 10 minutes. Somebody at an unlocked computer cannot do it.
+- Connecting, removing and deleting the account need a sign-in of the last 10 minutes. Somebody at an unlocked computer cannot do it. The time of the sign-in is the cookie's end date minus 14 days. The cookie's `IssuedUtc` is no use, because each comparison of the stamp sets it to now (tried).
 - An email tells the person about each connected or removed way in.
 
 ## Signing out

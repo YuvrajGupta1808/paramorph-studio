@@ -8,14 +8,15 @@ Nothing here is needed to build and test sign-in on one computer. All of it is n
 | 2 | Name the staff's contact address, and say how many credits an account gets | Nothing now, later the AI behind the credits | The count and the out-of-credits message |
 | 3 | Choose and buy a domain | A yearly fee that depends on the name | Cookies, emails, and [Google's rules](https://developers.google.com/identity/protocols/oauth2/policies) |
 | 4 | Have a Google Cloud project with a payment method | Nothing by itself | Everything that runs at Google |
-| 5 | Read the privacy page and agree to it | Nothing | ACC-9 and task 8 |
+| 5 | Read the privacy page and agree to it | Nothing | ACC-9 and task 9 |
 | 6 | Look at the list of what Terraform would make, and say yes | See task 1 | The database and the server |
-| 7 | Enter the DNS records for the app, the server and the emails at the seller of the domain | Nothing | The web addresses and the emails |
-| 8 | Show Google in Search Console that the domain is yours. Then register the app: name, home page, privacy page and the address to return to, and set it to "In production" | No price found in Google's pages | Google sign-in for everybody |
-| 9 | Register the app at GitHub, as an OAuth app, with the address to return to | No price found in GitHub's pages | GitHub sign-in |
-| 10 | Open an account at Resend for the domain | Nothing up to 100 emails a day | Links by email |
-| 11 | Put the secrets of 8, 9 and 10 into Google's Secret Manager. Never into a chat, an issue or a file | Nothing | All three ways to sign in |
-| 12 | Try each way to sign in, before others see it | Nothing | The last step of the rollout |
+| 7 | Run one SQL file in Cloud SQL Studio, which makes the two users of the database | Nothing | The server and its tables |
+| 8 | Enter the DNS records for the app, the server and the emails at the seller of the domain | Nothing | The web addresses and the emails |
+| 9 | Show Google in Search Console that the domain is yours. Then register the app: name, home page, privacy page and the address to return to, and set it to "In production" | No price found in Google's pages | Google sign-in for everybody |
+| 10 | Register the app at GitHub, as an OAuth app, with the address to return to | No price found in GitHub's pages | GitHub sign-in |
+| 11 | Open an account at Resend for the domain | Nothing up to 100 emails a day | Links by email |
+| 12 | Put the secrets of 9, 10 and 11 into Google's Secret Manager. Never into a chat, an issue or a file | Nothing | All three ways to sign in |
+| 13 | Try each way to sign in, before others see it | Nothing | The last step of the rollout |
 
 Paramorph asks Google only for the ID and the address, which [needs no review of the app](https://support.google.com/cloud/answer/13463073). It does check the name, and without that check people see only the domain.
 

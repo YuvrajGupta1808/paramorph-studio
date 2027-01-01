@@ -16,14 +16,14 @@ No database exists, so no old data has to be moved.
 | `credit_accounts` | `account_id`, `credits_granted`, `credits_used` | One row for each account, made in the same transaction. The database refuses `credits_used` below 0 or above `credits_granted` |
 | `credit_uses` | `request_id`, `account_id`, `used_at`, `returned_at` | `request_id` is the key |
 | `data_protection_keys` | Framework's own | The keys that seal cookies and links, themselves sealed with a certificate |
-| `email_sends` | `id`, `account_id`, `kind`, `sent_at` | Counts emails for the [limits](security.md#guessing-and-flooding) |
+| `email_sends` | `id`, `account_id` (empty once the account is deleted), `kind`, `sent_at` | Counts emails for the [limits](security.md#guessing-and-flooding). Counting and adding happen in one transaction that holds a PostgreSQL advisory lock |
 | `external_logins` | `provider`, `provider_key`, `account_id` | Provider and key together are the key, so one Google account opens one Paramorph account |
 
-Every `account_id` points to `accounts` and is removed with it. Deleting an account therefore deletes one row, and everything here goes with it.
+Every `account_id` points to `accounts`, and its row is removed with the account. So deleting an account deletes one row, and everything here goes with it. Only the rows in `email_sends` stay, without the account's ID. Otherwise a deletion would give its emails back to the day's total (tried). Without the lock, 40 requests at once got up to 30 emails past a limit of 5 (tried).
 
 Nothing else is stored: no name, no picture, no internet address, and no key for the person's Google or GitHub account.
 
-Each new sign-up also removes accounts that were not confirmed within 7 days, and rows in `email_sends` older than 2 days. So no timer is needed.
+Each new sign-up also removes accounts that were not confirmed within 7 days and got no link in the last day, and rows in `email_sends` older than 2 days. So no timer is needed.
 
 ## Database users
 
@@ -33,13 +33,14 @@ Each new sign-up also removes accounts that were not confirmed within 7 days, an
 | `server_migrations` | Change the tables | The release, while it runs the migrations |
 | The administrator that Google makes | Everything | The owner, to raise somebody's credits |
 
-Both `server_` users are made with SQL commands. A user made the usual way at Google gets [administrator rights](https://docs.cloud.google.com/sql/docs/postgres/users).
+`identity` holds the SQL file that makes the two `server_` users, the schema and the rights. The integration tests and the database on one computer use the same file. At Google the owner runs it once as the administrator. A user made the usual way at Google gets [administrator rights](https://docs.cloud.google.com/sql/docs/postgres/users).
 
-Each copy of the server opens at most 10 connections. The smallest database allows 25, and the default would be 100.
+Each copy of the server opens at most 5 connections. The smallest database allows 25, the default would be 100, and during a release four copies can run.
 
 ## Migrations
 
 - Entity Framework Core writes them, and they are in git. A merged migration is never edited.
+- The table in which Entity Framework notes them is in the schema `identity` too. In `public`, its default, `server_migrations` may not write (tried).
 - A release runs them before the new version starts. When one fails, the release stops and the old version stays.
 - A change that the old version cannot work with is split over two releases: first add, later remove. So the way back (REL-6) stays open.
 - All access goes through Entity Framework Core, which passes values as parameters.

@@ -1,6 +1,6 @@
 # Screens
 
-They are built in `paramorph-app`, with the colors, buttons and fields that the app has today. The pictures are mock-ups: the real app of 2026-12-25 with the planned parts drawn on top. The blue sign is a stand-in until Paramorph has its own (BASE-9). The chat in them is an example of Paramorph's own AI, which does not exist yet.
+They are built in `paramorph-app`, with the colors, buttons and fields that the app has today. The pictures are mock-ups: the real app of 2026-12-25 with the planned parts drawn on top. The blue sign is a stand-in. The screens use the app's own sign (BASE-9). The chat in them is an example of Paramorph's own AI, which does not exist yet.
 
 ## Login
 
@@ -10,7 +10,7 @@ They are built in `paramorph-app`, with the colors, buttons and fields that the 
 - "Sign in" in the top bar opens it.
 - A failed try says: "That did not work. Check your email and password. New here? Open the link in our email first. After 5 wrong passwords, sign-in with a password pauses for 5 minutes."
 - After the sign-in the page closes and the person is back in the drawing.
-- The staff's address is at the bottom.
+- The staff's address is at the bottom. The picture does not show it.
 
 ## Sign up
 
@@ -44,7 +44,8 @@ They are built in `paramorph-app`, with the colors, buttons and fields that the 
 ![Check your email, choose a password, forgotten password, account exists](pictures/5-other-sign-in-screens.png)
 
 - "Choose a password" is the same page after a sign-up and after a forgotten password. It names the address, so nobody can be sent the link of another account without seeing it.
-- "You already have an account" appears when Google or GitHub gives an address that is known.
+- "You already have an account" appears when Google or GitHub gives an address that is known. It names the ways in that the [closing page](api.md#the-closing-page-of-the-small-window) passes on.
+- "Sign in again" appears when somebody connects or removes a way in, or deletes the account, more than 10 minutes after the sign-in.
 
 ## Account
 
@@ -56,8 +57,8 @@ A plain page at `https://<domain>/privacy.html`, linked from the home page and t
 
 ## The app's code
 
-- A new package `packages/account` holds the screens and one client for the API. The other packages do not know the server.
-- Every call has a time limit of 10 seconds. Only reading the state is tried again, twice.
+- A new package `packages/account` holds the screens and one client for the API. The other packages do not know the server. The package gets its row in `packages/README.md`, and its texts go into `packages/i18n`.
+- Every call has a time limit of 10 seconds, and of 15 seconds for the two that send an email, because the server may try twice. Only reading the state is tried again, twice.
 - The server's address comes in when the app is built, as `PARAMORPH_API_URL`. Without it the app shows no sign-in at all and works as today. So the code can be merged before anything is online, and a person who runs the app alone is not asked to sign in.
 - The CSRF token stays in memory. The app stores nothing about the account in the browser.
 

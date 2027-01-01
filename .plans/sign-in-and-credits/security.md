@@ -7,16 +7,16 @@ The server is open to the whole internet, and its code is public. So every rule 
 | What | Limit | Counted in |
 | --- | --- | --- |
 | Wrong passwords for one account | 5, then 5 minutes pause | The database, by Identity |
-| Password checks for one address at the same time | 1, the others wait shortly or get `429` | The server's memory |
+| Password checks for one address at the same time | 1. Three more wait, the rest get `429`, also for an unknown address ([rules](sign-in.md#sign-in-with-email)) | The server's memory |
 | Sign-in tries from one visitor | 10 a minute | The server's memory |
 | New accounts from one visitor, in any of the three ways | 10 an hour | The server's memory |
 | Emails that one visitor causes | 10 a day | The server's memory |
 | All requests from one visitor | 120 a minute | The server's memory |
-| Links to one account | 3 an hour. Not confirmed: 3 a day | The table `email_sends` |
+| Links to one account | 3 an hour and 10 a day | The table `email_sends` |
 | Links for sign-up, all together | 50 a day | The table `email_sends` |
 | Links for a forgotten password, all together | 30 a day | The table `email_sends` |
 
-- ASP.NET Core's own rate limiter does the counting in memory. Each copy of the server [counts alone](https://learn.microsoft.com/en-us/aspnet/core/performance/rate-limit?view=aspnetcore-10.0), and a copy that stops forgets. So these limits only slow somebody down. Those in the database hold.
+- ASP.NET Core's own rate limiter does the counting in memory. Each copy of the server [counts alone](https://learn.microsoft.com/en-us/aspnet/core/performance/rate-limit?view=aspnetcore-10.0), and a copy that stops forgets. So these limits only slow somebody down. Those in the database hold, because [counting and adding are one step](database.md#tables).
 - Warnings, such as "GitHub was connected", have no limit for an account. Otherwise three requested links would silence them. The remaining 20 of the 100 free emails a day are for them.
 - The owner gets a message from Google Cloud when a daily limit is used up.
 - At an office or a school many people can look like one visitor. The message for `429` on sign-up says to try later.
@@ -77,6 +77,7 @@ The start of Google and GitHub is such a request too. Otherwise a foreign page c
 ## The page itself
 
 - `firebase.json` in `paramorph-app` sets a Content Security Policy, and forbids other sites to show the app inside their page.
+- The text tool loads `opentype.js` from another address today, and the policy would block it (tried). Pull request 8 makes it a package of the app, in the same version.
 - Scripts may come only from the app's own address: `script-src 'self' 'unsafe-eval'`. The second part is needed today, because the geometry engine builds functions from text. Without it the app does not start (tried). Foreign scripts and scripts written into the page stay blocked.
 - A stricter policy needs a new build of the engine. That is a pull request of its own and not part of this plan.
 - No plugin can be loaded once sign-in is online ([README](README.md#before-the-public-can-sign-up)).
