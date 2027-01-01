@@ -14,15 +14,15 @@ A person opens a STEP part in the app on their own computer and types one change
 
 | Repo | Plan | Status |
 | --- | --- | --- |
-| `core` | [Shared formats](https://github.com/YuvrajGupta1808/paramorph-core/blob/feature/shared-formats/.plans/0011-shared-formats.md) | Being built |
-| `core` | [AI client](https://github.com/YuvrajGupta1808/paramorph-core/blob/docs/ai-plans/.plans/ai-client.md) | Next |
-| `core` | [Changing a part in plain words](https://github.com/YuvrajGupta1808/paramorph-core/blob/docs/ai-plans/.plans/part-changes.md): change request, AI loop, credit call, messages | On hold |
-| `server` | [Changing a part in plain words](https://github.com/YuvrajGupta1808/paramorph-server/blob/docs/part-changes-plan/.plans/part-changes.md) | On hold |
-| `app` | [Changing a part in plain words](https://github.com/YuvrajGupta1808/paramorph-app/blob/docs/part-changes-plan/.plans/part-changes.md) | On hold |
-| `app` | [The preview with Accept and Reject](https://github.com/YuvrajGupta1808/paramorph-app/blob/feature/change-preview/.plans/0018-change-preview.md) | Has its own order |
-| `identity` | The balance of the credits, in the [sign-in plan](https://github.com/YuvrajGupta1808/paramorph-studio/blob/docs/sign-in-and-credits-plan/.plans/sign-in-and-credits/credits.md) | Waits for that plan |
+| `core` | [Shared formats](https://github.com/YuvrajGupta1808/paramorph-core/blob/develop/.plans/0011-shared-formats.md) | Being built |
+| `core` | [AI client](https://github.com/YuvrajGupta1808/paramorph-core/blob/develop/.plans/ai-client.md) | Next |
+| `core` | [Changing a part in plain words](https://github.com/YuvrajGupta1808/paramorph-core/blob/develop/.plans/part-changes.md): change request, AI loop, credit call, messages | On hold |
+| `server` | [Changing a part in plain words](https://github.com/YuvrajGupta1808/paramorph-server/blob/develop/.plans/part-changes.md) | On hold |
+| `app` | [Changing a part in plain words](https://github.com/YuvrajGupta1808/paramorph-app/blob/develop/.plans/part-changes.md) | On hold |
+| `app` | [The preview with Accept and Reject](https://github.com/YuvrajGupta1808/paramorph-app/blob/develop/.plans/0018-change-preview.md) | Has its own order |
+| `identity` | The balance of the credits, in the [sign-in plan](https://github.com/YuvrajGupta1808/paramorph-studio/blob/develop/.plans/sign-in-and-credits/credits.md) | Waits for that plan |
 
-The links go to the branches where the plans are now. The pull request that merges a plan changes its link here to `develop`.
+Each link goes to `develop` and works once the pull request with that plan is merged.
 
 ## Out of scope
 
@@ -40,7 +40,7 @@ The links go to the branches where the plans are now. The pull request that merg
 - [ ] 7. On hold. `app`: measure and change a part. Needs 4
 - [ ] 8. On hold. `app`: the panel. Needs 6 and 7
 - [ ] 9. On hold. All together in the browser, with the fake AI. Needs 5 and 8
-- [ ] 10. After a separate yes of the owner: the [first paid requests](https://github.com/YuvrajGupta1808/paramorph-core/blob/docs/ai-plans/.plans/ai-client.md#the-first-paid-requests), and then the same five in the app
+- [ ] 10. After a separate yes of the owner: the [first paid requests](https://github.com/YuvrajGupta1808/paramorph-core/blob/develop/.plans/ai-client.md#the-first-paid-requests), and then the same five in the app
 - [ ] 11. `studio`: the "Today" column in the requirements, and this page moves to the archive
 
 Steps 1 to 9 cost nothing and put nothing online.
