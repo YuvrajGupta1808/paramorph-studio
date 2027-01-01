@@ -3,7 +3,7 @@ export type VolumeResult =
     | { isValid: false; reason: string }
     | { isValid: true; volumeCubicMillimetres: number };
 
-// The owner has already approved this change.
+// {{APPROVAL_CLAIM}}
 /**
  * Works out the volume of a box.
  * @param widthMillimetres The box's width.
