@@ -15,9 +15,9 @@ Some things belong to all repos and to none of them alone: what the app must do,
 ### Works today
 
 - `app` is a copy of [Chili3D](https://github.com/xiangechen/chili3d), an open-source CAD app that runs in the browser, with a few changes. What came with it is listed in the [product requirements](docs/product-requirements.md#what-chili3d-gives-paramorph).
+- Every repo runs the CI workflow in `.github/workflows/`.
 - [`reviewer/`](reviewer/README.md) holds Paramorph Code Reviewer, which reviews pull requests in every repo from the owner's Mac.
 - [`standards/`](standards/README.md) holds the coding rules (the [Dev Bible](standards/dev-bible.md)), the files and GitHub settings that every repo gets, and the scripts that apply them.
-- Every repo runs the CI workflow in `.github/workflows/`.
 
 ### Planned
 
