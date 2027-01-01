@@ -12,11 +12,12 @@ test("the short command lives outside the reviewer's own folder", () => {
 test("every lock lives where the README tells the owner to look", () => {
     const paths = reviewerPathsFor("/home/ada");
 
-    const lockFiles = [paths.lockFile, paths.stateLockFile, pullRequestLockFileFor(paths, aRepository(), 12)];
+    const lockFiles = [paths.lockFile, paths.stateLockFile, pullRequestLockFileFor(paths, aRepository(), 12), paths.sealedMachineLockFile];
 
     assert.deepEqual(lockFiles, [
         `${APPLICATION_DIRECTORY}/run.lock`,
         `${APPLICATION_DIRECTORY}/state.lock`,
         `${APPLICATION_DIRECTORY}/locks/paramorph-core-12.lock`,
+        `${APPLICATION_DIRECTORY}/locks/sealed-machine.lock`,
     ]);
 });

@@ -1,6 +1,8 @@
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import { once } from "node:events";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
 import { setTimeout as sleep } from "node:timers/promises";
@@ -95,3 +97,22 @@ for (const { exitCode, howItStops } of STOPS) {
         assert.equal(reportedExitCode, exitCode);
     });
 }
+
+test("a process reads a file as its input and writes its output to another", async (t) => {
+    const folder = mkdtempSync(join(tmpdir(), "run-process-"));
+    t.after(() => rmSync(folder, { recursive: true }));
+    const [inputFile, outputFile] = [join(folder, "input"), join(folder, "output")];
+    writeFileSync(inputFile, "from a file");
+
+    const outcome = await runProcess({ ...BASE, arguments: [], command: "/bin/cat", inputFile, outputFile });
+
+    assert.equal(readFileSync(outputFile, "utf8"), "from a file");
+    assert.equal(outcome.standardOutput, "");
+});
+
+test("the end of a long output is kept when it is asked for", async () => {
+    const outcome = await runProcess({ ...BASE, arguments: ["-c", "yes | head -c 5000; printf end"], command: "/bin/sh", keptOutput: "last" });
+
+    assert.equal(outcome.standardOutput.length, 1024);
+    assert.match(outcome.standardOutput, /end$/);
+});

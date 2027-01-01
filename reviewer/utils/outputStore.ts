@@ -56,9 +56,12 @@ export class MemoryOutput implements OutputStore {
         return kept.subarray(Math.max(0, kept.length - this.limitBytes)).toString("utf8");
     }
 
+    // Even an empty part of a chunk would hold the whole chunk in memory.
     keep(chunk: Buffer): void {
-        this.chunks.push(chunk);
-        this.sizeBytes += chunk.length;
+        if (chunk.length > 0) {
+            this.chunks.push(chunk);
+            this.sizeBytes += chunk.length;
+        }
     }
 
     // A chunk goes only when the ones after it fill the limit alone, so the kept end is never too short.
