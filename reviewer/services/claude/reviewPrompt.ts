@@ -80,15 +80,25 @@ function describeComments(comments: PullRequestComment[]): string {
     return fromPeople.map((comment) => `@${comment.author}:\n${comment.body.slice(0, COMMENT_LENGTH_LIMIT)}`).join("\n\n");
 }
 
-// The repo's name, the target branch and the size do not come from the author, and rules above depend on them.
+// Rules above depend on these facts, so they stand outside the fence. The repo's name and the size do not come
+// from the author, and the target branch can only be one of the two that the reviewer reviews.
 function describeSource({ changeSet, fence, pullRequest, repositoryName }: PromptInput): string {
     const facts = [`Repository: ${repositoryName}`, `Target branch: ${pullRequest.baseBranch}`, `Changed lines: ${changeSet.changedLineCount}`].join("\n");
     const source = [`Branch: ${pullRequest.headBranch}`, `Author: @${pullRequest.author}`].join("\n");
     return `## Pull request\n\n${facts}\n\n${fenced(fence, "SOURCE", source)}`;
 }
 
+/**
+ * Says whether a description is longer than the prompt holds, so Claude gets only its first part.
+ * @param description The pull request's description.
+ * @returns True when a part of it is cut.
+ */
+export function isDescriptionCut(description: string): boolean {
+    return description.length > DESCRIPTION_LENGTH_LIMIT;
+}
+
 function describeDescription(fence: string, description: string): string {
-    const cutNote = description.length > DESCRIPTION_LENGTH_LIMIT
+    const cutNote = isDescriptionCut(description)
         ? "\nThe description was cut at the size limit. List the missing part in notJudged, and do not report a link or a reason as missing that may stand there."
         : "";
     return `## Description${cutNote}\n\n${fenced(fence, "DESCRIPTION", description.slice(0, DESCRIPTION_LENGTH_LIMIT))}`;

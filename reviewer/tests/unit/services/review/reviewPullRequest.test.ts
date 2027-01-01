@@ -258,6 +258,16 @@ test("a diff cut at the size limit waits for the owner", async () => {
     assert.deepEqual(postedEvents(world), ["COMMENT"]);
 });
 
+test("a description cut at the size limit waits for the owner, also when Claude does not name it", async () => {
+    const world = worldWith();
+    world.gateway.pullRequests.set(PULL_REQUEST_NUMBER, aPullRequest({ body: "a".repeat(20_001) }));
+
+    await review(world);
+
+    assert.deepEqual(postedEvents(world), ["COMMENT"]);
+    assert.match(world.gateway.postedReviews[0]?.review.body ?? "", /The description was longer than the prompt holds, so its end was cut\./);
+});
+
 test("an exact copy of the synced standards passes without Claude", async () => {
     const world = worldWith();
     const workflow = "name: CI\n";

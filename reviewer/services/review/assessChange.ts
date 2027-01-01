@@ -7,7 +7,7 @@ import type { ReviewGateway } from "../../models/reviewGateway.ts";
 import { fullNameOf } from "../../models/repositoryIdentity.ts";
 import { type Result, succeed } from "../../utils/result.ts";
 import type { ClaudeReviewer } from "../claude/claudeCodeReviewer.ts";
-import { buildReviewPrompt } from "../claude/reviewPrompt.ts";
+import { buildReviewPrompt, isDescriptionCut } from "../claude/reviewPrompt.ts";
 import type { JobWorkspace, WorkspaceOpener } from "../workspace/jobWorkspace.ts";
 import { chooseEffort } from "./chooseEffort.ts";
 import { type DecisionInput, decideReview, type ReviewExemption } from "./decideReview.ts";
@@ -41,7 +41,7 @@ function exempt(exemption: ReviewExemption): Assessment {
 }
 
 // What the code knows Claude cannot have judged, whatever Claude says.
-function unjudgedByCode(changeSet: ChangeSet): UnjudgedArea[] {
+function listUnjudgedByCode(changeSet: ChangeSet, description: string): UnjudgedArea[] {
     const areas: UnjudgedArea[] = changeSet.changedFiles
         .filter((file) => file.isBinary)
         .map((file) => ({ file: file.path, reason: "A binary file: the reviewer does not read it." }));
@@ -50,6 +50,9 @@ function unjudgedByCode(changeSet: ChangeSet): UnjudgedArea[] {
     }
     if (changeSet.isDiffTruncated) {
         areas.push({ file: null, reason: "The diff was larger than the prompt holds, so part of it was cut." });
+    }
+    if (isDescriptionCut(description)) {
+        areas.push({ file: null, reason: "The description was longer than the prompt holds, so its end was cut." });
     }
     if (changeSet.devBible === null) {
         areas.push({ file: null, reason: "The target branch has no CLAUDE.md to review against." });
@@ -97,7 +100,7 @@ async function reviewInWorkspace(
     if (!review.isOk) {
         return review;
     }
-    const findings = { findings: review.value.findings.findings, notJudged: [...review.value.findings.notJudged, ...unjudgedByCode(changeSet)] };
+    const findings = { findings: review.value.findings.findings, notJudged: [...review.value.findings.notJudged, ...listUnjudgedByCode(changeSet, snapshot.pullRequest.body)] };
     const decision = decideReview({
         ...findings,
         exemption: null,
