@@ -68,8 +68,8 @@ async function resolveAppId(services: SetupServices): Promise<Result<string>> {
     services.terminal.print(`  ${appRegistrationLink()}\n`);
     services.terminal.print("Then generate a private key on the App's page and install the App on these repos:");
     services.terminal.print(`  ${services.repositories.map((repository) => repository.name).join(", ")}\n`);
-    services.terminal.print("Then run:");
-    services.terminal.print("  PARAMORPH_REVIEWER_APP_ID=<the App ID> <node 24> reviewer/main.ts setup");
+    services.terminal.print("Then run, in the same folder:");
+    services.terminal.print("  PARAMORPH_REVIEWER_APP_ID=<the App ID> <node 24> main.ts setup");
     return fail("not-found", "no App ID yet");
 }
 
@@ -84,15 +84,27 @@ async function askForKey(services: SetupServices): Promise<Result<string>> {
     return isPrivateKey(privateKey) ? succeed(privateKey) : fail("invalid-input", "that file is not a private key");
 }
 
-async function storeKeyUnlessUsable(services: SetupServices): Promise<Result<void>> {
-    const storedKey = await services.keyStore.readKey();
+async function askYesOrNo(terminal: Terminal, question: string): Promise<boolean> {
+    return YES_PATTERN.test(await terminal.ask(`${question} [y/N] `));
+}
+
+// A key can be good and still be the wrong one, for example after a new App or a new key, so the owner may replace it.
+async function needsNewKey({ keyStore, terminal }: SetupServices): Promise<Result<boolean>> {
+    const storedKey = await keyStore.readKey();
     if (storedKey.isOk) {
-        services.terminal.print("The App key is already in the Keychain.");
-        return succeed(undefined);
+        return succeed(await askYesOrNo(terminal, "The App key is already in the Keychain. Replace it with another one?"));
     }
     // Any other failure says nothing about the key, which may be there and be good.
-    if (!REPLACED_KEY_CATEGORIES.includes(storedKey.error.category)) {
-        return storedKey;
+    return REPLACED_KEY_CATEGORIES.includes(storedKey.error.category) ? succeed(true) : storedKey;
+}
+
+async function storeKeyIfNeeded(services: SetupServices): Promise<Result<void>> {
+    const isNeeded = await needsNewKey(services);
+    if (!isNeeded.isOk) {
+        return isNeeded;
+    }
+    if (!isNeeded.value) {
+        return succeed(undefined);
     }
     const newKey = await askForKey(services);
     if (!newKey.isOk) {
@@ -128,8 +140,7 @@ async function addDenyRules(services: SetupServices): Promise<Result<void>> {
 }
 
 async function offerDenyRules(services: SetupServices): Promise<Result<void>> {
-    const answer = await services.terminal.ask(`Add Claude Code deny rules for "${COMMAND_NAME} accept" and for reading the App key to ~/.claude/settings.json? [y/N] `);
-    if (!YES_PATTERN.test(answer)) {
+    if (!(await askYesOrNo(services.terminal, `Add Claude Code deny rules for "${COMMAND_NAME} accept" and for reading the App key to ~/.claude/settings.json?`))) {
         return succeed(undefined);
     }
     return failOnDiskError(() => addDenyRules(services), "~/.claude/settings.json");
@@ -185,7 +196,7 @@ export async function setupReviewer(services: SetupServices): Promise<Result<voi
     if (!appId.isOk) {
         return appId;
     }
-    const key = await storeKeyUnlessUsable(services);
+    const key = await storeKeyIfNeeded(services);
     const settings = key.isOk ? await findTools(services, appId.value) : key;
     if (!settings.isOk) {
         return settings;

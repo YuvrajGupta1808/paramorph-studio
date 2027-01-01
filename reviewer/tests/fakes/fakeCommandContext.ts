@@ -39,7 +39,7 @@ export async function aCommandWorld(world: FakeReviewWorld = aReviewWorld()): Pr
         environment: {},
         gatewayForSettings: () => world.gateway,
         keyStore: new AppKeyStore(runProcess, {}),
-        launchAgent: new LaunchAgentControl(runProcess, 0),
+        launchAgent: new LaunchAgentControl(runProcess, 0, async () => {}),
         logger: world.logger,
         paths,
         runProcess,

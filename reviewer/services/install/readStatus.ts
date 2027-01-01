@@ -17,11 +17,11 @@ export interface StatusSources {
     paths: ReviewerPaths;
 }
 
-function describeKey(hasKey: Result<boolean>): string {
-    if (!hasKey.isOk) {
-        return `unknown, ${hasKey.error.message}`;
+function describeAnswer(answer: Result<boolean>, yes: string, no: string): string {
+    if (!answer.isOk) {
+        return `unknown, ${answer.error.message}`;
     }
-    return hasKey.value ? "yes" : "no";
+    return answer.value ? yes : no;
 }
 
 function describeState(state: Result<ReviewerState>, now: Date): string[] {
@@ -41,8 +41,8 @@ function describeState(state: Result<ReviewerState>, now: Date): string[] {
 }
 
 /**
- * Reads how the reviewer stands: set up or not, the LaunchAgent, the key (present, not present or
- * why that is unknown, never its value), and the last round of the poll.
+ * Reads how the reviewer stands: set up or not, the LaunchAgent (loaded, not loaded or why
+ * that is unknown), the key (present, not present or why that is unknown, never its value), and the last round of the poll.
  * @param sources The clock, the stores and launchctl.
  * @returns One line per fact, without a path: the README lists the files.
  */
@@ -52,8 +52,8 @@ export async function readStatus(sources: StatusSources): Promise<string[]> {
     const hasKey = await sources.keyStore.hasKey();
     return [
         settings.isOk ? `App ID: ${settings.value.appId}` : `Settings: ${settings.error.message}`,
-        `App key in the Keychain: ${describeKey(hasKey)}`,
-        `LaunchAgent: ${isLoaded ? "loaded" : "not loaded"}`,
+        `App key in the Keychain: ${describeAnswer(hasKey, "yes", "no")}`,
+        `LaunchAgent: ${describeAnswer(isLoaded, "loaded", "not loaded")}`,
         ...describeState(await sources.loadState(), sources.clock.now()),
     ];
 }

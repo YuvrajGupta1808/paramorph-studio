@@ -22,7 +22,7 @@ function readStatusLines(changes: Partial<ReviewerState>, processOutcome: Partia
     return readStatus({
         clock: fixedClock,
         keyStore: new AppKeyStore(runProcess, {}),
-        launchAgent: new LaunchAgentControl(runProcess, 0),
+        launchAgent: new LaunchAgentControl(runProcess, 0, async () => {}),
         loadState: async () => succeed({ ...IDLE_STATE, ...changes }),
         paths: reviewerPathsFor("/nonexistent/ada"),
     });
@@ -51,6 +51,18 @@ for (const [situation, processOutcome, shown] of [
         const lines = await readStatusLines({}, processOutcome);
 
         assert.ok(lines.includes(`App key in the Keychain: ${shown}`));
+    });
+}
+
+for (const [situation, processOutcome, shown] of [
+    ["is loaded", {}, "loaded"],
+    ["is not loaded", { exitCode: 113 }, "not loaded"],
+    ["could not be looked for in time", { exitCode: null, isTimedOut: true }, "unknown, launchctl print did not answer within 30 seconds"],
+] as const) {
+    test(`status says "${shown}" for a LaunchAgent that ${situation}`, async () => {
+        const lines = await readStatusLines({}, processOutcome);
+
+        assert.ok(lines.includes(`LaunchAgent: ${shown}`));
     });
 }
 

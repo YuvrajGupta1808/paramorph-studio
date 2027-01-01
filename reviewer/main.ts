@@ -88,7 +88,7 @@ const context: CommandContext = {
     environment: process.env,
     gatewayForSettings: (settings, repository) => gatewayFactory(settings)(repository),
     keyStore,
-    launchAgent: new LaunchAgentControl(runProcess, userId),
+    launchAgent: new LaunchAgentControl(runProcess, userId, sleep),
     logger,
     paths,
     runProcess,
