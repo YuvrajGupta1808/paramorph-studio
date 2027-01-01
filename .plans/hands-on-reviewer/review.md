@@ -17,12 +17,12 @@ What each recipe covers, by name:
 
 | Repo | Covered |
 | --- | --- |
-| Studio | `reviewer/`, `standards/scripts/`, `standards/config.sh` |
-| App | `packages/`, `public/`, `plugins/visual-programming/`, `plugins/rspackOptions.ts`, the scripts that the recipe or a test runs, `package.json`, `package-lock.json`, `tsconfig.json`, `rspack.config.ts`, `rstest.config.ts` |
+| Studio | `reviewer/`, `standards/scripts/`, `standards/config.sh`, `standards/ci-variables/`, `standards/github-settings/` |
+| App | `packages/`, `public/`, `plugins/visual-programming/`, `plugins/macro/`, `plugins/rspackOptions.ts`, `scripts/test/`, in `scripts/` the files `build-plugins.mjs`, `check-garlic.mjs`, `finalize-pwa.mjs`, `generate-shape-capabilities.mjs`, `scenario.mjs` and `sourceCommit.ts`, `package.json`, `package-lock.json`, `tsconfig.json`, `rspack.config.ts`, `rstest.config.ts` |
 
-Code that no recipe covers is listed as not judged in every mode, so the change waits for the owner. In the app that is for example `cpp/`, the other plugins and `Dockerfile`. Not listed are:
+Code that no recipe covers is listed as not judged in every mode, so the change waits for the owner. In the app that is for example `cpp/`, the two example plugins and `Dockerfile`. It is also everywhere `.vscode/`, whose tasks can start programs on the Mac of whoever opens the folder. Not listed are, at any depth:
 
-- settings that nothing runs: `.editorconfig`, `.gitignore`, `.gitattributes`, `.gitkeep`, `.vscode/`, and `.github/` outside the protected folders,
+- settings that nothing runs: `.editorconfig`, `.gitignore`, `.gitattributes`, `.gitkeep`, and `.github/` outside the protected folders,
 - exact copies of the standards, as today.
 
 A file with an unknown ending counts as code.
@@ -33,16 +33,16 @@ A file with an unknown ending counts as code.
 
 1. Take the machine's lock, or end as "waits for the machine".
 2. Open the machine, and bring in the packages and the code.
-3. Build, run the full tests, and for the app run the browser test.
-4. If one of them fails twice on the change and passes on the target branch, request changes. Claude does not start. The review has one critical finding with the command and the end of its output.
+3. Build, run the full tests, and for the app run the browser test. Run the full tests of the target branch too.
+4. If the build or the browser test fails twice on the change and passes on the target branch, or a named test does, request changes. Claude does not start. The review has one critical finding with the command and the end of its output.
 5. If it fails on both, Claude still reviews. The code is listed as not judged, because nothing was proved.
-6. Otherwise Claude reviews with the eight tools.
+6. Otherwise read the pull request again, and start over if it has a new commit. Then Claude reviews with the eight tools.
 7. Check that the machine still answers. If it does not, the review has failed.
 8. Delete the machine and give back its lock, then decide and post.
 
-The second run on the change keeps one unstable test from blocking it. CI was green on this commit already.
+The second run on the change keeps one unstable test from blocking it. CI was green on this commit already. "What ran" says when a suite passed only on its second run.
 
-"The target branch" in step 4 is the merge base, the commit of the target branch that the change starts from. The newest commit of the target branch could hold a fix that the change does not have yet, and the change would get the blame.
+"The target branch" in step 4 is the merge base, the commit of the target branch that the change starts from. The newest commit of the target branch could hold a fix that the change does not have yet, and the change would get the blame. When both fail, the comment suggests updating the branch.
 
 Steps 3 to 5 stand in `services/review/checkBeforeClaude.ts`. They hand findings and areas that were not judged to `decideReview.ts`, which stays as it is.
 
@@ -59,7 +59,7 @@ claude -p --restricted --strict-mcp-config --mcp-config <file> --disable-slash-c
 
 - `--safe-mode` is gone here, because it also turns off the tool server. `--restricted` still ignores the owner's settings, hooks and `CLAUDE.md`. A trial showed none of them in the session.
 - The environment stays as it is: no GitHub token and no API key.
-- The reviewer reads the output line by line. The first line lists the tools. Unless it is exactly the eight, `StructuredOutput` and the one connected server, the reviewer kills Claude before it does anything, and the review does not count.
+- The reviewer reads the output line by line. The `init` event lists the tools. Unless it is exactly the eight, `StructuredOutput` and the one connected server, the reviewer kills Claude before it does anything, and the review does not count.
 
 The tool server is a second small program without packages, `services/claude/toolServer.ts`, which setup copies with the rest. It speaks the protocol (MCP) over standard input and output and opens no port. It knows the name of one machine and can only run commands in it, one at a time. It ends when its input closes. It writes each check and its result to a journal in a private folder on the Mac. Claude cannot write to the journal.
 
@@ -76,10 +76,12 @@ The tool server is a second small program without packages, `services/claude/too
 
 Rules of the checks:
 
-- `break_line` takes the line from the change's own diff and only files that the recipe covers. It tries the nearest tests first and stops at the first failure. When the changed file does not load or build, the check has no result: it shows a typing error, not a good test. A time limit counts as noticed.
-- An unnoticed break that no finding names becomes a warning that the code writes itself, with the line. Claude can name the break in a finding of its own, or answer in `harmlessBreaks` with the check's number and the reason why the line changes no behaviour, such as a log text.
+- `break_line` takes the line from the change's own diff, and only from source files that a test can load and that the recipe covers. For a test file, a style sheet, a page or a setting it answers "no check possible", which does not count towards the 15.
+- It tries the nearest tests first and stops at the first failure. A break is noticed when the report names a failed test that passed before, or when the tests ran to their own full time limit. Anything else that is not a pass has no result: a file that does not load, a memory kill, or a command that did not start.
+- An unnoticed break that no finding names becomes a warning that the code writes itself, with the line. Claude can name the break in a finding of its own, which then counts as a warning at least, or answer in `harmlessBreaks` with the check's number and the reason why the line changes no behaviour, such as a log text. "What ran" lists each dismissed break with its line and the reason, so that nobody can dismiss one unseen.
 - `prove_bug` looks for the reason only in the failure messages of the test report. A test file that does not load is no proof.
 - `prove_fix` refuses a patch that changes, moves or deletes a test file that is there already, or the settings of the tests.
+- A check starts only when its full time limit fits into the time that is left.
 - A time limit in `run`, `prove_bug`, `prove_fix` or `open_app` is a result that Claude gets, not a failed review.
 
 Rules of every tool:
@@ -100,7 +102,7 @@ Each review gets a read-only copy of `develop` of the other public repos in `mod
 
 ## What gets posted
 
-Claude's answer gets one new field for each finding, `proofs`, the numbers of checks in the journal, such as `bug-1` or `break-3`, and one for the whole answer, `harmlessBreaks`. The text of a proof comes from the journal and never from Claude, so a review cannot claim a check that did not run. A number that is not in the journal is logged, and the finding is posted without that proof.
+Claude's answer gets one new field for each finding, `proofs`, the numbers of checks in the journal, such as `bug-1` or `break-3`, and one for the whole answer, `harmlessBreaks`. The text of a proof comes from the journal and never from Claude, so a review cannot claim a check that did not run. A number that is not in the journal, or whose check proved nothing, is logged, and the finding is posted without that proof.
 
 A thread has, after today's text:
 
@@ -130,8 +132,9 @@ A review that did not finish never passes. Which failures count as an attempt de
 
 | Failure | Attempt |
 | --- | --- |
-| Claude's time limit, an outer time limit, or a lost machine | Counts, as after any error today. The third one ends with "the review could not finish" |
-| The machine is taken | Does not count. The next round tries again |
-| The tool's service does not start, a machine does not open, the download of packages fails on both sides, or Claude's tool list is another one | Does not count. The reason stands in the log and in `status`, and no hands-on review starts for 30 minutes. Reviews that only read go on |
+| Claude's limit of time or turns, the 45 minutes before Claude, an outer time limit, or a lost machine | Counts, as after any error today. The third one ends with "the review could not finish" |
+| The machine is taken | Does not count. A later round tries again |
+| The tool's service does not start, a machine does not open, the download of packages fails for another reason than the change, or Claude's tool list is another one | Counts like an overload today: the 12th one on a commit ends with "the review could not finish". The reason stands in the log and in `status`, and no hands-on review starts for 30 minutes. Reviews that only read go on |
+| The check of the seal finds a difference | No hands-on review starts at all until the owner runs `setup` again. `status` names the difference. Reviews that only read go on |
 
 - A commit or target branch that changed while the review ran restarts it, under today's rules.

@@ -37,10 +37,10 @@ Paramorph Code Reviewer builds a change, runs its tests, checks that the tests n
 All start once #70 and #71 are merged, because those change the same files.
 
 - [ ] 1. The sealed machine, the packages, the recipes, their unit tests and the break-in tests. No review uses it yet: `npm run break-in` runs it
-- [ ] 2. The other repos for reviews that only read, with the change to the prompt
+- [ ] 2. The other repos for reviews that only read, with the change to the prompt. It waits for the owner's accept if it changes `assessChange.ts`
 - [ ] 3. The hands-on review, its unit tests and the practice reviews. It changes protected files, so it waits for the owner's accept. This plan moves to the archive
 
-Each one updates `reviewer/README.md` for what it changes: the first the files on the Mac, `setup` and the tests, the second "What it runs, and what it never runs", the third that section again, "How it decides", "Failures" and "What gets posted".
+Each one updates `reviewer/README.md` for what it changes: the first the files on the Mac and the tests, the second "What it runs, and what it never runs", the third that section again, "How it decides", "Failures", "What gets posted" and `setup`. Until the third, `npm run break-in` pulls the image and downloads `jq` itself, so an installed reviewer notices nothing.
 
 After the third, the owner decides when the new version is installed on the Mac.
 
@@ -76,5 +76,6 @@ Apple M2 Pro with 10 cores, 16 GB of memory with 6 GB in swap, 35 GB of free dis
 - 2027-01-01: three pull requests, so that the seal is reviewed and broken into before anything uses it, and each stays small enough to review.
 - 2027-01-01: every command of the change starts through a launcher that refuses vsock and ends what the command leaves behind. `--network none` alone leaves that line to the Mac open, and a trial faked 6 of 30 results over it. The owner agreed to the launcher on 2027-01-01.
 - 2027-01-01: no cache of packages. It would save 14 s for each review, and cost up to 485 MB and rules for naming and deleting.
-- 2027-01-01: a failure is compared with the merge base and not with the newest commit of the target branch, so a change that is behind does not get the blame for a fix it lacks.
+- 2027-01-01: a failure is compared with the merge base and not with the newest commit of the target branch, so a change that is behind does not get the blame for a fix it lacks. A failure on both is never approved, so nothing passes because of it.
+- 2027-01-01: code written to deceive can forge its own test report. The seal keeps it in the machine, and this plan does not claim more.
 - 2027-01-01: the new code goes in `services/workspace/sealed/` and `services/claude/`. A change there gets `max` effort under the rules as they stand.

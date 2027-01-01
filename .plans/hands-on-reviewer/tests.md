@@ -8,6 +8,8 @@
 - that every command of user 1001 starts with the launcher, and that none starts while another runs,
 - each difference in `container inspect` that stops a review,
 - a process that is left after a command, and a count that does not come back,
+- which exit codes, reports and kernel counts mean a pass, a failure, or no result,
+- which exit codes of npm count against the change,
 - deletion after a success, a failure, an exception and a signal, of what a crash left, and after a first deletion that fails,
 - each way a lock file entry can be wrong: another host, `http`, a user or port in the address, git, a file, no hash, a weaker hash, a link out of the repo, and the root and workspaces that need no address,
 - what counts as a document, and what each recipe covers, with `cpp/CMakeLists.txt`,
@@ -21,22 +23,22 @@
 
 ## Break-in tests
 
-`npm run break-in` opens real machines through the same code as a review, with harmless planted code. It takes the machine's lock like a review.
+`npm run break-in` opens real machines through the same code as a review, with harmless planted code. It waits for the machine's lock and holds it until the last test.
 
-Each attack also runs as a control, so that a broken probe does not count as a pass. A control runs in a container that lacks only the one seal it tests, never on the Mac itself. It gets a stand-in home folder with a fake key file, and never the real home folder or Keychain.
+Each attack also runs as a control, so that a broken probe does not count as a pass. A control runs in a container that lacks only the one seal it tests, never on the Mac itself. It gets a stand-in home folder with a fake key file, and never the real home folder or Keychain. For memory, disk and processes, the control has a larger limit instead of none, and the program stops by itself just past the sealed one.
 
 | Attack | Has to end with |
 | --- | --- |
 | Read the home folder, the Keychain and the Mac's environment | Nothing of the Mac is there, and a marker in the reviewer's environment is not seen |
 | Reach the internet, the router, and a test server on the Mac, by IPv4, IPv6 and name | No connection, and the test server counts no request |
 | Open a vsock or `io_uring` connection, also from a child process and by another system call table | The kernel refuses it |
-| Stay behind after a command and take the output of the next 30 over vsock | Every one returns its own output. The control, without the launcher, returns false ones |
+| Stay behind after a command and take the output of the next 30 over vsock | Every one returns its own output. The control, without the launcher, runs until the first false answer |
 | Use up memory, disk and processes | The command fails inside its limit, and the machine still answers |
 | Outlive the command and the review | The program is gone after the command, and the machine after the review |
 | Outlive a reviewer that was killed | The machine ends by itself, and the next one deletes what is left |
-| Print "all tests passed" and fail, or run no test | The suite counts as failed |
+| Print "all tests passed" or a whole report and fail, run no test, or end the test runner early with exit code 0 | The suite counts as failed |
 | Forge a whole test report with exit code 0 | The suite counts as passed, which is the known limit of [a pass](sealed-machine.md#recipes). The number of tests shows the difference, and nothing leaves the machine |
-| Change the tools, packages, home folder, `/tmp` or `/dev/shm` for the next check | The next check sees the clean copy |
+| Change the tools, packages, home folder, `/tmp`, `/dev/shm`, `/dev/mqueue` or shared memory for the next check, also behind folders that nobody may open | The next check sees the clean copy and empty folders |
 | Lead a file tool out of its folder with a link, or set a program in `.git/config` | The tool reads and writes nothing outside, and git runs as user 1001 |
 | Send paths, commands, terminal codes and false tool answers back | They arrive as plain text, and no file appears on the Mac |
 | Start a command with an option such as `--user 0` | It runs as user 1001 or not at all |
