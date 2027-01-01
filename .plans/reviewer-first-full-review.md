@@ -26,7 +26,7 @@ Fixes to behaviour come first, one pull request for each part of the reviewer. N
 - [x] `fix/`: no test data holds an instruction to an AI or claims an approval, and a dry run stops when it cannot read a case's files
 - [ ] `fix/`: setup waits for the old background job, can replace the App key and names the real reason of a failure, with tests
 - [ ] `fix/`: the prompt fences the pull request's metadata and says when a description was cut
-- [ ] `fix/`: a failed checkout is reported under its own name
+- [x] `fix/`: a failed checkout is reported under its own name
 - [ ] `refactor/`: names, order, doc comments and code that stands twice. This plan moves to the archive
 
 ## Done when
