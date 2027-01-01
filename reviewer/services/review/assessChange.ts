@@ -10,7 +10,7 @@ import type { ClaudeReviewer } from "../claude/claudeCodeReviewer.ts";
 import { buildReviewPrompt } from "../claude/reviewPrompt.ts";
 import type { JobWorkspace, WorkspaceOpener } from "../workspace/jobWorkspace.ts";
 import { chooseEffort } from "./chooseEffort.ts";
-import { type DecisionInput, decideReview, type ReviewExemption } from "./decideReview.ts";
+import { decideReview, type DecisionInput, type ReviewExemption } from "./decideReview.ts";
 import { isProtectedPath } from "./protectedPaths.ts";
 import { isReleaseOfPassedWork } from "./releaseException.ts";
 import { findStandardsCopies } from "./standardsCopy.ts";

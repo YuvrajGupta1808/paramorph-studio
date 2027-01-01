@@ -7,7 +7,7 @@ import type { Clock } from "../../utils/clock.ts";
 import type { ReleaseLock } from "../../utils/fileLock.ts";
 import { type Logger, withName } from "../../utils/logger.ts";
 import { type Result, type ReviewerError, succeed } from "../../utils/result.ts";
-import { type AssessmentServices, assessChange } from "./assessChange.ts";
+import { assessChange, type AssessmentServices } from "./assessChange.ts";
 import { clearFailureCounts, endWhenOutOfAttempts, type FailedReview, handleFailure, reportFailure } from "./failedReview.ts";
 import { isSameChange } from "./isSameChange.ts";
 import { type PlacedFinding, placeFindings } from "./placeFindings.ts";

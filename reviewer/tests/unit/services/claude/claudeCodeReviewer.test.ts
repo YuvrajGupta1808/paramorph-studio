@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { ClaudeCodeReviewer, buildClaudeArguments, pickClaudeEnvironment } from "../../../../services/claude/claudeCodeReviewer.ts";
+import { buildClaudeArguments, ClaudeCodeReviewer, pickClaudeEnvironment } from "../../../../services/claude/claudeCodeReviewer.ts";
 import type { ProcessOutcome, ProcessRequest } from "../../../../utils/runProcess.ts";
 import { aFinding, aProcessOutcome } from "../../../fakes/builders.ts";
 

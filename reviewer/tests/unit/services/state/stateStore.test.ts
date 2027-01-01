@@ -102,7 +102,7 @@ test("pause is saved", async () => {
 
 test("a damaged state file is reported and never overwritten", async () => {
     await withStore(async (store, stateFile) => {
-        const damagedText = '{"paused":"maybe"}';
+        const damagedText = JSON.stringify({ ...IDLE_STATE, isPaused: "maybe" });
         await writeFile(stateFile, damagedText);
 
         const updated = await store.update((state) => ({ ...state, isPaused: false }));
@@ -184,7 +184,7 @@ test("a change that ends in an exception throws it and gives the lock back", asy
 
 test("a change that finds a damaged file fails and gives the lock back", async () => {
     await withStore(async (store, stateFile, lockFile) => {
-        await writeFile(stateFile, '{"paused":"maybe"}');
+        await writeFile(stateFile, JSON.stringify({ ...IDLE_STATE, isPaused: "maybe" }));
 
         const updated = await store.update((state) => state);
 

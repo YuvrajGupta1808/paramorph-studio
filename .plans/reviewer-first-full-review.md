@@ -1,7 +1,7 @@
 # Fixes from the first full review of the reviewer
 
 - Issue: none
-- Status: Done
+- Status: Active
 - Started: 2026-12-27
 
 ## Goal
@@ -25,9 +25,9 @@ Fixes to behaviour come first, one pull request for each part of the reviewer. N
 - [x] `fix/`: the lookup of `claude` and `git` passes over a folder with that name, with the tests it lacked
 - [x] `fix/`: no test data holds an instruction to an AI or claims an approval, and a dry run stops when it cannot read a case's files
 - [x] `fix/`: setup waits for the old background job, can replace the App key and names the real reason of a failure, with tests
-- [x] `fix/`: the prompt fences the pull request's metadata and says when a description was cut
+- [ ] `fix/`: the prompt fences the pull request's metadata and says when a description was cut
 - [x] `fix/`: a failed checkout is reported under its own name
-- [x] `refactor/`: names, order, doc comments and code that stands twice. This plan moves to the archive
+- [x] `refactor/`: names, order, doc comments and code that stands twice
 
 ## Done when
 
