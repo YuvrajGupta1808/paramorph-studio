@@ -54,7 +54,7 @@ The app also has an AI chat today, which came with Chili3D. It asks an AI servic
 | [identity](https://github.com/YuvrajGupta1808/paramorph-identity) | Will know who a person is, and count their AI credits | Now | Sign-in with email is being written. Credits are not started | Nothing. It will be built into `server` and not run alone |
 | [infra](https://github.com/YuvrajGupta1808/paramorph-infra) | Will hold the Google Cloud Platform setup, written as files: where the app, the server and the database run | Next | None | `app` and `server`, because it will put them online |
 | [server](https://github.com/YuvrajGupta1808/paramorph-server) | The program that will run online: it answers the app, and keeps accounts and projects in the database | Next | None | `core` and `identity`, which will be built into it. Later `checker` |
-| [agent-create](https://github.com/YuvrajGupta1808/paramorph-agent-create) | Will turn a text into a new part. Not designed yet | Later | None | `core` |
+| [agent-create](https://github.com/YuvrajGupta1808/paramorph-agent-create) | Will turn a text into a new part. It is not designed yet, so it is also open which part of this work goes here and which into `core` | Later | None | `core` |
 | [agent-rebuild](https://github.com/YuvrajGupta1808/paramorph-agent-rebuild) | Will turn a STEP file into steps that can be edited | Later, out of scope for now | None | `core` |
 | [checker](https://github.com/YuvrajGupta1808/paramorph-checker) | Will compare a part before and after a change, and write a receipt | Later, but the first small version needs it | None | The formats in `core` |
 
@@ -67,6 +67,8 @@ Two repos help to build Paramorph and are not part of the program:
 | [skills](https://github.com/YuvrajGupta1808/paramorph-skills) | Instructions for Claude Code, the AI tool that helps to write the code | Now | The first skill is being written. Not linked yet: paramorph-studio has no folder for it | Nothing |
 | [studio](https://github.com/YuvrajGupta1808/paramorph-studio) (this repo) | Holds the requirements, the shared rules and the code reviewer, and links the other repos as folders | Now | Yes | Nothing |
 
+Every repo also gets its shared rules and its automatic checks on GitHub from `studio`, as [standards/README.md](../standards/README.md) says. A mistake there can stop the checks in all of them.
+
 ## Where new work goes
 
 | You want to | Repo |
@@ -76,6 +78,7 @@ Two repos help to build Paramorph and are not part of the program:
 | Change how the sign-in screen looks | `app` |
 | Change the AI chat that is in the app today | `app`, in `packages/ai` |
 | Add a step to Paramorph's own AI, such as one more check of its answer | `core`. A step that changes the shape itself goes into `app`, where the geometry engine is |
+| Build new parts from words | Not decided yet, `agent-create` or `core`. It needs a design first |
 | Change a format that two repos read | `core` |
 | Change the Google Cloud Platform setup, such as the size of the database | `infra` |
 | Connect two parts online, such as "only signed-in people may ask the AI" | `server` |

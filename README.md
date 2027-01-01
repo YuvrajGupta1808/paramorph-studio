@@ -6,7 +6,7 @@ An open-source CAD app (a program for designing parts) for single 3D parts. The 
 
 This repo is the parent of all Paramorph repos. It holds the requirements, the shared rules and the code reviewer, and it links the other repos as folders. The app itself is in [paramorph-app](https://github.com/YuvrajGupta1808/paramorph-app).
 
-**New here?** [How the repos fit together](docs/architecture.md) shows in one picture what each repo is for, what is needed now and what comes later.
+**New here?** [How the repos fit together](docs/architecture.md) shows with one picture and a table what each repo is for, what is needed now and what comes later.
 
 ## Why it is a separate repo
 
@@ -31,7 +31,7 @@ Paramorph's own features are not built yet. They are planned in five stages:
 4. Rules that stay true, such as "this hole stays centered".
 5. Help with making the part, such as fits for a 3D printer.
 
-The first small version takes stage 1 and the parts of stages 2 and 3 that are needed to change one part and see the proof. Sign-in and the app online belong to the first public version. The [product requirements](docs/product-requirements.md) say what each feature must do, how it is tested and what exists so far.
+The first small version takes stage 1 and the parts of stages 2 and 3 that are needed to change one part and see the proof. Sign-in and the app online belong to the first public version. One thing changed on January 1, 2027: Paramorph's own AI will build new parts from words first, and change STEP files later. What is being built now is in [How the repos fit together](docs/architecture.md#what-each-repo-is-for). The [product requirements](docs/product-requirements.md) say what each feature must do, how it is tested and what exists so far.
 
 The plan is to build the backend with .NET (ASP.NET Core) and PostgreSQL. The app keeps what Chili3D uses: TypeScript, Three.js and Open CASCADE compiled to WebAssembly.
 
