@@ -50,13 +50,15 @@ test("no command starts while another one runs or is being counted", async () =>
     assert.equal(container.requests.length, 6);
 });
 
-test("the next command still runs after one that threw", async () => {
+test("after a command that threw, the next one is told that the machine is lost", async () => {
     const container = new FakeContainer();
     const machine = container.openMachine();
 
     await assert.rejects(machine.run(aCommand({ environment: { "": "no name" } })));
 
-    assert.equal((await machine.run(aCommand())).isOk, true);
+    const next = await machine.run(aCommand());
+    assert.equal(!next.isOk && next.error.category, "unavailable");
+    assert.equal(container.commands.length, 0);
 });
 
 interface Loss {

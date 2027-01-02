@@ -3,6 +3,7 @@ import { test } from "node:test";
 import { bringInPackages } from "../../../../../services/workspace/packages/bringInPackages.ts";
 import { installPackages, type NpmRequest } from "../../../../../services/workspace/packages/installPackages.ts";
 import type { ProcessOutcome } from "../../../../../utils/runProcess.ts";
+import { aDiskError } from "../../../../fakes/builders.ts";
 import { FakeContainer, type FakeCommand } from "../../../../fakes/fakeContainer.ts";
 
 const FILES = { files: new Map([["package.json", '{"name":"$(touch planted)"}']]) };
@@ -21,6 +22,7 @@ test("npm installs from the official registry, runs no script and reads no setti
     assert.deepEqual(result, { isOk: true, value: { kind: "installed" } });
     assert.deepEqual(npm?.command, [
         ...["/usr/bin/npm", "ci", "--ignore-scripts", "--no-audit", "--no-fund", "--no-update-notifier"],
+        ...["--allow-directory=none", "--allow-file=none", "--allow-git=none", "--allow-remote=none"],
         ...["--registry", "https://registry.npmjs.org/", "--cache", "/work/checks/1/cache"],
     ]);
     assert.deepEqual([npm?.environment.NPM_CONFIG_USERCONFIG, npm?.environment.TMPDIR], ["/dev/null", "/work/checks/1"]);
@@ -50,7 +52,7 @@ interface NpmEnd {
 }
 
 const NPM_ENDS: readonly NpmEnd[] = [
-    ...["E404", "EINTEGRITY", "ETARGET", "EUSAGE"].map((code) => ({ answer: { exitCode: 1, standardError: `npm error code ${code}\n` }, kind: "rejected" })),
+    ...["E404", "EALLOWDIRECTORY", "EALLOWFILE", "EALLOWGIT", "EALLOWREMOTE", "EINTEGRITY", "ETARGET", "EUSAGE"].map((code) => ({ answer: { exitCode: 1, standardError: `npm error code ${code}\n` }, kind: "rejected" })),
     ...["ECONNRESET", "ETIMEDOUT", "E500", "ENOTCACHED"].map((code) => ({ answer: { exitCode: 1, standardError: `npm error code ${code}\n` }, kind: "unfinished" })),
     { answer: { exitCode: 1, standardError: "npm error code ENOSPC\n" }, kind: "over-limit" },
     { answer: { exitCode: 1, standardError: "no code at all" }, kind: "unfinished" },
@@ -102,4 +104,20 @@ test("packages that cannot be unpacked are unavailable", async () => {
 
     assert.equal(!result.isOk && result.error.category, "unavailable");
     assert.equal(container.commands.some(isNpm), false);
+});
+
+test("a file with packages that the Mac's disk cannot read is unavailable, and the machine is not used again", async () => {
+    const container = new FakeContainer();
+    container.answerCommand = ({ inputFile }) => {
+        if (inputFile !== undefined) {
+            throw aDiskError("ENOSPC");
+        }
+        return undefined;
+    };
+    const machine = container.openMachine();
+
+    const result = await bringInPackages(machine, { archiveFile: "/tmp/job/packages.tar", copyName: "head", files: FILES });
+
+    assert.deepEqual(result, { error: { category: "unavailable", message: "the file with the packages cannot be used (ENOSPC)" }, isOk: false });
+    assert.equal(machine.isLost, true);
 });

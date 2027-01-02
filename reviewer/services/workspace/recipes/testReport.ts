@@ -24,9 +24,9 @@ const FAILURE_TAGS: readonly string[] = ["<error", "<failure"];
 const HIGHEST_CODE_POINT = 0x10ffff;
 const REPORT_END = "</testsuites>";
 const REPORT_START = "<testsuites";
+const SCRIPT_TEST_FAILURE_PATTERN = /^FAIL (.*)$/gm;
 // The last line of standards/scripts/tests/run.sh.
 const SCRIPT_TEST_PATTERN = /(?:^|\n)(\d+) passed, (\d+) failed\s*$/;
-const SCRIPT_TEST_FAILURE_PATTERN = /^FAIL (.*)$/gm;
 const SKIPPED_TAG = "<skipped";
 const TEST_END = "</testcase>";
 const TEST_TAG = "<testcase";

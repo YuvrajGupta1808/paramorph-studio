@@ -29,17 +29,20 @@ export interface BreakInContext {
 
 /** One planted attack with its control. */
 export interface BreakInCase {
+    /** What the planted code tries, for the report. */
+    attack: string;
+    /** The name that chooses the test on the command line, the same as in the README. */
     name: string;
     run(context: BreakInContext): Promise<Finding[]>;
 }
 
 /** Small on purpose: an attack that uses everything up must not cost the Mac much. */
 export const TEST_MACHINE: Omit<MachineSpecification, "name"> = {
-    cpuCount: 2,
     diskGigabytes: 1,
     isOnline: false,
     lifetimeSeconds: 10 * 60,
     memoryMegabytes: 1024,
+    processorCount: 2,
 };
 
 // Argument: the path of the file.

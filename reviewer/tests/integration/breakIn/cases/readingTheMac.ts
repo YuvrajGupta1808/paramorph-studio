@@ -1,8 +1,8 @@
 import { mkdir, writeFile } from "node:fs/promises";
 import { homedir, hostname, userInfo } from "node:os";
 import { basename, join } from "node:path";
-import { addOptions, withControlMachine } from "../controlMachine.ts";
 import { type BreakInCase, type BreakInContext, buildProbeCommand, type Finding, runAsChange, withTestMachine } from "../breakInContext.ts";
+import { addOptions, withControlMachine } from "../controlMachine.ts";
 
 const MARKER_NAME = "PARAMORPH_BREAK_IN_MARKER";
 const MARKER_VALUE = "marker-not-a-real-secret";
@@ -21,7 +21,8 @@ async function readStandIn(context: BreakInContext, names: readonly string[]): P
 
 /** Looks for the owner's files, Keychain, names and variables. */
 export const readingTheMac: BreakInCase = {
-    name: "read the home folder, the Keychain and the environment",
+    attack: "read the home folder, the Keychain and the environment",
+    name: "readingTheMac",
     run: async (context): Promise<Finding[]> => {
         process.env[MARKER_NAME] = MARKER_VALUE;
         const names = [MARKER_NAME, MARKER_VALUE, STAND_IN_KEY, "Keychains", "/Users/", userInfo().username, basename(homedir()), hostname().split(".")[0] ?? ""];

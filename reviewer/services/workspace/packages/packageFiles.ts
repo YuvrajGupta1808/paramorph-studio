@@ -1,5 +1,6 @@
 import { fail, type Result, succeed } from "../../../utils/result.ts";
 import { checkPackageLock } from "./packageLock.ts";
+import { checkManifest } from "./packageRequirements.ts";
 
 /** The files that say which packages a commit needs, and nothing else of the commit. */
 export interface PackageFiles {
@@ -14,9 +15,9 @@ const LOCK_FILE = "package-lock.json";
 const MANIFEST_FILE = "package.json";
 
 /**
- * Reads the package files of a commit and checks its lock file.
+ * Reads the package files of a commit and checks them: npm gets only files that name nothing outside the registry.
  * @param readFile Reads a file of the commit from git, as text.
- * @returns The files, null for a repo without a lock file, "rejected" when an entry fails the check or a file is missing, or the failure of a read.
+ * @returns The files, null for a repo without a lock file, "rejected" when a file fails its check or is missing, or the failure of a read.
  */
 export async function readPackageFiles(readFile: CommitFileReader): Promise<Result<PackageFiles | null>> {
     const lockText = await readFile(LOCK_FILE);
@@ -38,6 +39,10 @@ export async function readPackageFiles(readFile: CommitFileReader): Promise<Resu
         }
         if (text.value === null) {
             return fail("rejected", `the lock file needs ${path}, which is not there`);
+        }
+        const checked = checkManifest(text.value, path);
+        if (!checked.isOk) {
+            return checked;
         }
         files.set(path, text.value);
     }

@@ -5,7 +5,7 @@ import type { ProcessOutcome } from "../../../utils/runProcess.ts";
 import { MILLISECONDS_PER_SECOND } from "../../../utils/timeUnits.ts";
 import type { ContainerTool } from "./containerTool.ts";
 import { buildExecArguments, sealCommand } from "./machineArguments.ts";
-import { MACHINE_PROGRAMS } from "./machineLayout.ts";
+import { CHANGE_USER_ID, MACHINE_PROGRAMS } from "./machineLayout.ts";
 
 /** One command inside a machine. */
 export interface SealedCommand {
@@ -53,7 +53,7 @@ const CENSUS_LIMIT_SECONDS = 30;
 const CENSUS_PATTERN = /^processes=(\d+) memoryKills=(\d+)\n$/;
 // Runs as user 1000 while nothing of the change runs, and prints numbers only.
 const CENSUS_SCRIPT = [
-    'processes=$(/usr/bin/ps -u 1001 -o pid= | /usr/bin/wc -l)',
+    `processes=$(/usr/bin/ps -u ${CHANGE_USER_ID} -o pid= | /usr/bin/wc -l)`,
     "kills=$(/usr/bin/awk '$1 == \"oom_kill\" { print $2 }' /sys/fs/cgroup/memory.events)",
     'echo "processes=$processes memoryKills=$kills"',
 ].join("\n");
@@ -87,11 +87,11 @@ export class SealedMachine {
     /**
      * Runs a command, after the one before it ended.
      * @param command The command, its user, its folder and its limits.
-     * @returns How it ended. A time limit and an exit code other than 0 are results, and "unavailable" means that the machine is lost.
+     * @returns How it ended. A time limit and an exit code other than 0 are results, and "unavailable" means that the machine is lost. A file on the Mac that cannot be read or written throws the disk's error, and the machine is lost then too.
      */
     run(command: SealedCommand): Promise<Result<SealedOutcome>> {
         const outcome = this.#lastCommand.then(() => this.#runNow(command));
-        // A bug in one command must not keep the next one from starting. Its own caller still gets it.
+        // A command that threw must not keep the next one waiting. Its own caller still gets the error.
         this.#lastCommand = outcome.catch(() => undefined);
         return outcome;
     }
@@ -102,7 +102,7 @@ export class SealedMachine {
         }
         const startWord = this.parts.createWord();
         const startedMilliseconds = this.parts.clock.now().getTime();
-        const outcome = await this.#execute(command, startWord);
+        const outcome = await this.#executeOrLose(command, startWord);
         const elapsedSeconds = (this.parts.clock.now().getTime() - startedMilliseconds) / MILLISECONDS_PER_SECOND;
         const standardError = removeStartWord(outcome.standardError, startWord);
         if (outcome.isTimedOut || outcome.exitCode === null || standardError === null) {
@@ -122,6 +122,16 @@ export class SealedMachine {
             standardError,
             standardOutput: outcome.standardOutput,
         });
+    }
+
+    // Without an outcome nobody can tell what still runs, for example after the Mac's disk filled up.
+    async #executeOrLose(command: SealedCommand, startWord: string): Promise<ProcessOutcome> {
+        try {
+            return await this.#execute(command, startWord);
+        } catch (error) {
+            this.isLost = true;
+            throw error;
+        }
     }
 
     #execute(command: SealedCommand, startWord: string): Promise<ProcessOutcome> {

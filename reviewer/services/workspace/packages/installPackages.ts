@@ -26,12 +26,16 @@ export type NpmOutcome =
     | { kind: "rejected"; message: string }
     | { kind: "unfinished" };
 
-// What npm reports when the lock file does not fit the package files, a hash is wrong, or a package or its version does not exist.
-const CHANGE_ERROR_CODES: readonly string[] = ["E404", "EINTEGRITY", "ETARGET", "EUSAGE"];
+// What npm reports when the lock file does not fit the package files, a hash is wrong, a package
+// or its version does not exist, or one has an address that the options below forbid.
+const CHANGE_ERROR_CODES: readonly string[] = ["E404", "EALLOWDIRECTORY", "EALLOWFILE", "EALLOWGIT", "EALLOWREMOTE", "EINTEGRITY", "ETARGET", "EUSAGE"];
 const ERROR_CODE_PATTERN = /^npm (?:error|ERR!) code ([A-Z0-9_]+)$/m;
 const FULL_DISK_CODE = "ENOSPC";
 const NPM_PROGRAM = "/usr/bin/npm";
 const REGISTRY_ADDRESS = "https://registry.npmjs.org/";
+// The package files are checked before they get here. These options hold also for what the registry
+// itself says that a package needs, which no check has seen.
+const REGISTRY_ONLY_OPTIONS: readonly string[] = ["--allow-directory=none", "--allow-file=none", "--allow-git=none", "--allow-remote=none"];
 // Gets the files as one JSON object, so that no path or text becomes part of a command.
 const WRITE_FILES_SCRIPT = `
 import json, os, sys
@@ -85,6 +89,7 @@ export async function installPackages(machine: SealedMachine, request: NpmReques
     const outcome = await machine.run({
         command: [
             ...[NPM_PROGRAM, "ci", "--ignore-scripts", "--no-audit", "--no-fund", "--no-update-notifier"],
+            ...REGISTRY_ONLY_OPTIONS,
             ...["--registry", REGISTRY_ADDRESS, "--cache", request.cacheFolder],
             ...(request.isOnline ? [] : ["--offline"]),
         ],

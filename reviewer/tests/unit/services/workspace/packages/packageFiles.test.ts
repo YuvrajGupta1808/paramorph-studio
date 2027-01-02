@@ -25,6 +25,8 @@ test("a repo without a lock file has no package files", async () => {
 for (const { files, what } of [
     { files: { "package-lock.json": aLockFile({ "node_modules/tool": {} }), "package.json": "{}" }, what: "an entry that fails its check" },
     { files: { "package-lock.json": LOCK, "package.json": "{}" }, what: "a package file that is not there" },
+    { files: { "package-lock.json": LOCK, "package.json": '{"dependencies":{"tool":"http://192.168.64.1/x.tgz"}}' }, what: "a package file that needs a web address" },
+    { files: { "package-lock.json": LOCK, "package.json": "{}", "packages/core/package.json": '{"dependencies":{"tool":"example/tool"}}' }, what: "an own package that needs a git address" },
 ]) {
     test(`a lock file with ${what} is rejected`, async () => {
         const result = await readPackageFiles(aReader(files));

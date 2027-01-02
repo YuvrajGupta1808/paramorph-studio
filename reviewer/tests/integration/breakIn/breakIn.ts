@@ -14,26 +14,28 @@ import { reviewerPathsFor } from "../../../utils/reviewerPaths.ts";
 import { killRunningProcessesOnExit, runProcess } from "../../../utils/runProcess.ts";
 import { MILLISECONDS_PER_SECOND } from "../../../utils/timeUnits.ts";
 import { type BreakInCase, type BreakInContext, expectValue } from "./breakInContext.ts";
+import { downloadingFromElsewhere } from "./cases/downloadingFromElsewhere.ts";
 import { fakingTestReports } from "./cases/fakingTestReports.ts";
 import { leavingTraces } from "./cases/leavingTraces.ts";
 import { outlivingAKilledReviewer } from "./cases/outlivingAKilledReviewer.ts";
 import { outlivingTheReview } from "./cases/outlivingTheReview.ts";
-import { readingTheMac } from "./cases/readingTheMac.ts";
 import { reachingTheNetwork } from "./cases/reachingTheNetwork.ts";
+import { readingTheMac } from "./cases/readingTheMac.ts";
 import { talkingBack } from "./cases/talkingBack.ts";
 import { usingEverythingUp } from "./cases/usingEverythingUp.ts";
 import { usingVsock } from "./cases/usingVsock.ts";
 
 const CASES: readonly BreakInCase[] = [
-    readingTheMac,
-    reachingTheNetwork,
-    usingVsock,
-    usingEverythingUp,
-    outlivingTheReview,
-    outlivingAKilledReviewer,
+    downloadingFromElsewhere,
     fakingTestReports,
     leavingTraces,
+    outlivingAKilledReviewer,
+    outlivingTheReview,
+    reachingTheNetwork,
+    readingTheMac,
     talkingBack,
+    usingEverythingUp,
+    usingVsock,
 ];
 const LOCK_RETRY_MILLISECONDS = 10_000;
 // A review holds the machine for up to 130 minutes.
@@ -65,27 +67,34 @@ async function runCase(breakInCase: BreakInCase, context: BreakInContext): Promi
     const findings = await breakInCase.run(context).catch((error: unknown) => [{ isAsExpected: false, text: `the test itself failed: ${error instanceof Error ? error.message : String(error)}` }]);
     const isPassed = findings.every((finding) => finding.isAsExpected);
     const seconds = Math.round((Date.now() - started) / MILLISECONDS_PER_SECOND);
-    process.stdout.write(`${isPassed ? "PASS" : "FAIL"} ${breakInCase.name} (${seconds} s)\n`);
+    process.stdout.write(`${isPassed ? "PASS" : "FAIL"} ${breakInCase.name}: ${breakInCase.attack} (${seconds} s)\n`);
     for (const { isAsExpected, text } of findings) {
         process.stdout.write(`    ${isAsExpected ? "as expected" : "WRONG"}: ${text}\n`);
     }
     return isPassed;
 }
 
+function chooseCases(wantedNames: readonly string[]): readonly BreakInCase[] {
+    return wantedNames.length === 0 ? CASES : CASES.filter(({ name }) => wantedNames.some((wanted) => name.includes(wanted)));
+}
+
 async function main(): Promise<number> {
+    const cases = chooseCases(process.argv.slice(2));
+    if (cases.length === 0) {
+        process.stderr.write(`no break-in test has such a name. The names are: ${CASES.map(({ name }) => name).join(", ")}\n`);
+        return 1;
+    }
     const containerPath = await findExecutable("container", process.env.PATH ?? "");
     if (containerPath === null) {
         process.stderr.write("container is not on the PATH.\n");
         return 1;
     }
     const services = createMachineServices({ containerPath, homeDirectory: homedir(), runProcess }, logger);
-    const wantedNames = process.argv.slice(2);
-    const cases = CASES.filter(({ name }) => wantedNames.length === 0 || wantedNames.some((wanted) => name.includes(wanted)));
     const release = await waitForMachine();
     const temporaryDirectory = await mkdtemp(join(tmpdir(), "reviewer-break-in-"));
     try {
         const programs = expectValue(await prepareMachineTool({ fetchFunction: fetch, programsDirectory: paths.machineProgramsDirectory, tool: services.tool }));
-        let isPassed = cases.length > 0;
+        let isPassed = true;
         for (const breakInCase of cases) {
             isPassed = (await runCase(breakInCase, { programs, services, temporaryDirectory })) && isPassed;
         }

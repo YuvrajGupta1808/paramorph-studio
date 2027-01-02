@@ -24,7 +24,7 @@ done
 CHROME=${MACHINE_PATHS.toolsFolder}/chromium.sh CHILI3D_URL=http://127.0.0.1:${APP_PORT} SCENARIO_OUT="$TMPDIR/scenarios" node ${SCENARIO_FILE}
 `;
 
-function appScript(name: string, file: string): RecipeStep {
+function buildAppScriptStep(name: string, file: string): RecipeStep {
     return {
         command: [MACHINE_PROGRAMS.node, file],
         environment: { NODE_ENV: "production" },
@@ -50,12 +50,12 @@ const APP_RECIPE: Recipe = {
             limitSeconds: APP_BUILD_LIMIT_SECONDS,
             name: "build the app",
         },
-        appScript("build the plugins", "scripts/build-plugins.mjs"),
-        appScript("build the offline files", "scripts/finalize-pwa.mjs"),
+        buildAppScriptStep("build the plugins", "scripts/build-plugins.mjs"),
+        buildAppScriptStep("build the offline files", "scripts/finalize-pwa.mjs"),
     ],
-    cpuCount: 4,
     diskGigabytes: 4,
     memoryMegabytes: 3072,
+    processorCount: 4,
     suites: [
         {
             command: [MACHINE_PROGRAMS.node, "node_modules/@rstest/core/bin/rstest.js", "run", "--reporter=junit"],
@@ -69,9 +69,9 @@ const APP_RECIPE: Recipe = {
 const STUDIO_RECIPE: Recipe = {
     browserTest: null,
     buildSteps: [],
-    cpuCount: 2,
     diskGigabytes: 4,
     memoryMegabytes: 1536,
+    processorCount: 2,
     suites: [
         {
             command: [

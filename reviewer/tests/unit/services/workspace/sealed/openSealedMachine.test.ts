@@ -11,10 +11,6 @@ function actionsOf({ requests }: FakeContainer): string[] {
     return requests.map((request) => request.arguments[0] ?? "");
 }
 
-function countLeftovers({ machineNames, volumeNames }: FakeContainer): number {
-    return machineNames.size + volumeNames.size;
-}
-
 test("a machine opens under a new name, and closing it leaves nothing", async () => {
     const container = new FakeContainer();
 
@@ -23,7 +19,7 @@ test("a machine opens under a new name, and closing it leaves nothing", async ()
     await (opened.isOk ? opened.value.close() : assert.fail(opened.error.message));
 
     assert.deepEqual(namesWhileOpen, ["paramorph-reviewer-word-1", "paramorph-reviewer-word-1-work"]);
-    assert.equal(countLeftovers(container), 0);
+    assert.equal(container.countLeftovers(), 0);
 });
 
 test("what a crash left is deleted before the next machine opens", async () => {
@@ -63,7 +59,7 @@ test("a machine whose settings differ is unsealed and does not stay", async () =
     const opened = await openSealedMachine(SPECIFICATION, [], container.services());
 
     assert.deepEqual(opened, { error: { category: "unsealed", message: "the sealed machine is not sealed: resources" }, isOk: false });
-    assert.equal(countLeftovers(container), 0);
+    assert.equal(container.countLeftovers(), 0);
 });
 
 test("a machine whose probe opened a connection is unsealed and does not stay", async () => {
@@ -74,7 +70,7 @@ test("a machine whose probe opened a connection is unsealed and does not stay", 
     const opened = await openSealedMachine(SPECIFICATION, [], container.services());
 
     assert.equal(!opened.isOk && opened.error.message, "the sealed machine is not sealed: vsockError");
-    assert.equal(countLeftovers(container), 0);
+    assert.equal(container.countLeftovers(), 0);
 });
 
 test("a machine that opens at the third try is used", async () => {
@@ -103,7 +99,7 @@ for (const { action, what } of [
         const opened = await openSealedMachine(SPECIFICATION, [], container.services());
 
         assert.equal(!opened.isOk && opened.error.category, "unavailable");
-        assert.equal(countLeftovers(container), 0);
+        assert.equal(container.countLeftovers(), 0);
     });
 }
 
@@ -123,7 +119,7 @@ test("a program that cannot be placed makes the machine unavailable", async () =
     const opened = await openSealedMachine(SPECIFICATION, [JQ], container.services());
 
     assert.equal(!opened.isOk && opened.error.message, "jq could not be placed in the sealed machine");
-    assert.equal(countLeftovers(container), 0);
+    assert.equal(container.countLeftovers(), 0);
 });
 
 test("an exception leaves no machine either", async () => {
@@ -134,7 +130,7 @@ test("an exception leaves no machine either", async () => {
 
     await assert.rejects(openSealedMachine(SPECIFICATION, [], container.services()), /a bug/);
 
-    assert.equal(countLeftovers(container), 0);
+    assert.equal(container.countLeftovers(), 0);
 });
 
 test("the guard for an early end stands while the machine is open, and only then", async () => {
@@ -150,4 +146,18 @@ test("the guard for an early end stands while the machine is open, and only then
     await (opened.isOk ? opened.value.close() : assert.fail(opened.error.message));
 
     assert.deepEqual([countWhileOpen, guarded.size], [1, 0]);
+});
+
+test("the guard stays when the machine could not be deleted", async () => {
+    const container = new FakeContainer();
+    let callOffCount = 0;
+    const guardAgainstExit = () => () => {
+        callOffCount += 1;
+    };
+
+    const opened = await openSealedMachine(SPECIFICATION, [], container.services({ guardAgainstExit }));
+    container.answerTool = ([action]) => (action === "delete" ? { exitCode: 1 } : undefined);
+    await (opened.isOk ? opened.value.close() : assert.fail(opened.error.message));
+
+    assert.equal(callOffCount, 0);
 });

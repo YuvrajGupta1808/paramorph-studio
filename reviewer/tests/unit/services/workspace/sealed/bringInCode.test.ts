@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { bringInGitFolder, checkOutCleanCopy } from "../../../../../services/workspace/sealed/bringInCode.ts";
 import type { ProcessOutcome, ProcessRequest } from "../../../../../utils/runProcess.ts";
-import { aProcessOutcome, HEAD_COMMIT } from "../../../../fakes/builders.ts";
+import { aDiskError, aProcessOutcome, HEAD_COMMIT } from "../../../../fakes/builders.ts";
 import { FakeContainer } from "../../../../fakes/fakeContainer.ts";
 
 function aSource(requests: ProcessRequest[], outcome: Partial<ProcessOutcome> = {}) {
@@ -39,6 +39,16 @@ for (const outcome of [{ exitCode: 1 }, { isOutputTruncated: true }]) {
         assert.equal(container.commands.length, 0);
     });
 }
+
+test("code that the Mac's disk does not take is unavailable, and never goes in", async () => {
+    const container = new FakeContainer();
+    const source = { ...aSource([]), runProcess: () => Promise.reject(aDiskError("ENOSPC")) };
+
+    const result = await bringInGitFolder(container.openMachine(), source);
+
+    assert.deepEqual(result, { error: { category: "unavailable", message: "the file for the code cannot be used (ENOSPC)" }, isOk: false });
+    assert.equal(container.commands.length, 0);
+});
 
 test("the reviewer's user checks a commit out, without settings of git, a hook or a filter", async () => {
     const container = new FakeContainer();

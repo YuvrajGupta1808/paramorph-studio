@@ -87,6 +87,15 @@ function startChild(request: ProcessRequest): ChildProcess {
     }
 }
 
+function startChildOrClose(request: ProcessRequest, output: OutputStore): ChildProcess {
+    try {
+        return startChild(request);
+    } catch (error) {
+        output.close();
+        throw error;
+    }
+}
+
 function giveInput(child: ChildProcess, input: string): void {
     // A child that exits before reading its input breaks the pipe. The close event reports how it ended.
     child.stdin?.on("error", () => undefined);
@@ -96,15 +105,15 @@ function giveInput(child: ChildProcess, input: string): void {
 /**
  * Runs a command with no shell, a fixed environment, a time limit and a cap on captured output.
  * @param request The command, its arguments, environment, input and limits.
- * @returns How the process ended. A command that cannot start reports spawnError instead of throwing. An input or output file that cannot be opened throws the disk's error.
+ * @returns How the process ended. A command that cannot start reports spawnError instead of throwing. An input or output file that cannot be opened or written throws the disk's error.
  */
 export const runProcess: ProcessRunner = (request) =>
-    new Promise((resolve) => {
+    new Promise((resolve, reject) => {
         const output = createOutputStore(request);
         const errors = new MemoryOutput(request.outputLimitBytes, "first");
         let isTimedOut = false;
         let spawnError: string | null = null;
-        const child = startChild(request);
+        const child = startChildOrClose(request, output);
         const processId = child.pid;
         const timer = setTimeout(() => {
             isTimedOut = true;
@@ -124,6 +133,10 @@ export const runProcess: ProcessRunner = (request) =>
         child.on("close", (exitCode) => {
             clearTimeout(timer);
             output.close();
+            if (output.diskError !== null) {
+                reject(output.diskError);
+                return;
+            }
             resolve({
                 exitCode,
                 isOutputTruncated: output.isTruncated,

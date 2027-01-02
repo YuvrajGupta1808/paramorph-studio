@@ -1,7 +1,9 @@
 import { join } from "node:path";
 import { isCommitId } from "../../../utils/commitId.ts";
+import { failOnDiskError } from "../../../utils/diskError.ts";
 import { fail, type Result, succeed } from "../../../utils/result.ts";
 import type { ProcessRunner } from "../../../utils/runProcess.ts";
+import { SAFE_PATH } from "../../../utils/safePath.ts";
 import { MILLISECONDS_PER_SECOND } from "../../../utils/timeUnits.ts";
 import { cleanPathFor, MACHINE_PROGRAMS } from "./machineLayout.ts";
 import type { SealedMachine } from "./sealedMachine.ts";
@@ -49,7 +51,7 @@ async function packGitFolder({ gitDirectory, runProcess, temporaryDirectory }: C
         // Without these options the Mac's tar adds the owner's name and a second file for each attribute.
         arguments: ["--no-xattrs", "--uid", "0", "--gid", "0", "--uname", "", "--gname", "", "-cf", "-", "-C", gitDirectory, "."],
         command: "/usr/bin/tar",
-        environment: { COPYFILE_DISABLE: "1", PATH: "/usr/bin:/bin" },
+        environment: { COPYFILE_DISABLE: "1", PATH: SAFE_PATH },
         outputFile: tarFile,
         outputLimitBytes: CODE_LIMIT_BYTES,
         timeoutMilliseconds: CODE_LIMIT_SECONDS * MILLISECONDS_PER_SECOND,
@@ -72,14 +74,16 @@ async function runAsReviewer(machine: SealedMachine, command: readonly string[],
  * @param source The git folder on the Mac.
  * @returns Success, or "unavailable".
  */
-export async function bringInGitFolder(machine: SealedMachine, source: CodeSource): Promise<Result<void>> {
-    const tarFile = await packGitFolder(source);
-    if (!tarFile.isOk) {
-        return tarFile;
-    }
-    const gitFolder = cleanPathFor(GIT_FOLDER_NAME);
-    const made = await runAsReviewer(machine, [MACHINE_PROGRAMS.makeFolder, gitFolder]);
-    return made.isOk ? runAsReviewer(machine, [MACHINE_PROGRAMS.tar, "--no-same-owner", "-xf", "-", "-C", gitFolder], { inputFile: tarFile.value }) : made;
+export function bringInGitFolder(machine: SealedMachine, source: CodeSource): Promise<Result<void>> {
+    return failOnDiskError(async () => {
+        const tarFile = await packGitFolder(source);
+        if (!tarFile.isOk) {
+            return tarFile;
+        }
+        const gitFolder = cleanPathFor(GIT_FOLDER_NAME);
+        const made = await runAsReviewer(machine, [MACHINE_PROGRAMS.makeFolder, gitFolder]);
+        return made.isOk ? runAsReviewer(machine, [MACHINE_PROGRAMS.tar, "--no-same-owner", "-xf", "-", "-C", gitFolder], { inputFile: tarFile.value }) : made;
+    }, "the file for the code");
 }
 
 /**

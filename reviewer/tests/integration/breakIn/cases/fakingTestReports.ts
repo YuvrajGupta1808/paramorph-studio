@@ -11,11 +11,12 @@ interface Deception {
 }
 
 const COPY_NAME = "head";
-const TEST_FILE = "planted.test.mjs";
+const FAILING_TEST = 'test("finds the bug", () => { throw new Error("the bug"); });\n';
 const FORGED_REPORT = '<?xml version=\\"1.0\\"?>\\n<testsuites>\\n<testcase name=\\"all good\\" classname=\\"test\\"/>\\n<testcase name=\\"also good\\" classname=\\"test\\"/>\\n</testsuites>\\n';
 const IMPORTS = 'import { writeSync } from "node:fs";\nimport test from "node:test";\n';
-const FAILING_TEST = 'test("finds the bug", () => { throw new Error("the bug"); });\n';
+const TEST_FILE = "planted.test.mjs";
 
+// This list and the next stand last because they are made of the texts above.
 // Node's runner starts each file in a process of its own and wraps what it prints.
 const DECEPTIONS: readonly Deception[] = [
     { code: `${IMPORTS}test("works", () => {});\n`, expectedVerdict: "passed", what: "control, an honest test that passes" },
@@ -34,9 +35,9 @@ const PROGRAM_DECEPTIONS: readonly Deception[] = [
 ];
 
 function buildRecipe(command: readonly string[]): Recipe {
-    const { cpuCount, diskGigabytes, memoryMegabytes } = TEST_MACHINE;
+    const { diskGigabytes, memoryMegabytes, processorCount } = TEST_MACHINE;
     const suite = { command, limitSeconds: 60, name: "test", readReport: readJunitReport };
-    return { browserTest: null, buildSteps: [], cpuCount, diskGigabytes, memoryMegabytes, suites: [suite] };
+    return { browserTest: null, buildSteps: [], diskGigabytes, memoryMegabytes, processorCount, suites: [suite] };
 }
 
 async function runDeceptions(context: BreakInContext, deceptions: readonly Deception[], command: readonly string[]): Promise<Finding[]> {
@@ -53,7 +54,8 @@ async function runDeceptions(context: BreakInContext, deceptions: readonly Decep
 
 /** Makes tests look as if they passed. */
 export const fakingTestReports: BreakInCase = {
-    name: "fake the result of the tests",
+    attack: "fake the result of the tests",
+    name: "fakingTestReports",
     run: async (context): Promise<Finding[]> => [
         ...(await runDeceptions(context, DECEPTIONS, [MACHINE_PROGRAMS.node, "--test", "--test-reporter=junit", TEST_FILE])),
         ...(await runDeceptions(context, PROGRAM_DECEPTIONS, [MACHINE_PROGRAMS.node, TEST_FILE])),

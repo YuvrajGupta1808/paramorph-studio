@@ -1,5 +1,6 @@
 import { isRecord } from "../../../utils/isRecord.ts";
 import { fail, type Result, succeed } from "../../../utils/result.ts";
+import { findForeignRequirement } from "./packageRequirements.ts";
 
 /** What a lock file says once every entry passed. */
 export interface PackageLock {
@@ -14,11 +15,13 @@ const MODULE_FOLDER = "node_modules";
 const PATH_PATTERN = /^(?!\.{1,2}(\/|$))[A-Za-z0-9@._+~-]+(\/(?!\.{1,2}(\/|$))[A-Za-z0-9@._+~-]+)*$/;
 const REGISTRY_ADDRESS_PATTERN = /^https:\/\/registry\.npmjs\.org\/[A-Za-z0-9@._+~%/-]+\.tgz$/;
 const ROOT_PATH = "";
+// Enough to find the entry, and short enough for a message.
+const SHOWN_PATH_LENGTH = 200;
 
 type LockEntries = Record<string, unknown>;
 
 function reject(path: string, problem: string): Result<never> {
-    return fail("rejected", `the lock file's entry "${path.slice(0, 200)}" ${problem}`);
+    return fail("rejected", `the lock file's entry "${path.slice(0, SHOWN_PATH_LENGTH)}" ${problem}`);
 }
 
 function isWorkspacePath(path: string): boolean {
@@ -33,6 +36,9 @@ function checkLink(path: string, entry: Record<string, unknown>, entries: LockEn
 }
 
 function checkDownload(path: string, { integrity, resolved }: Record<string, unknown>): Result<void> {
+    if (resolved === undefined) {
+        return reject(path, "has no address");
+    }
     if (typeof resolved !== "string" || !REGISTRY_ADDRESS_PATTERN.test(resolved)) {
         return reject(path, "has an address that is not the official npm registry");
     }
@@ -50,6 +56,9 @@ function checkEntry(path: string, entry: unknown, entries: LockEntries): Result<
     if (!isRecord(entry)) {
         return reject(path, "is not an object");
     }
+    if (findForeignRequirement(entry) !== null) {
+        return reject(path, "needs a package from an address that is not the official npm registry");
+    }
     if (entry.link !== undefined) {
         return checkLink(path, entry, entries);
     }
@@ -59,7 +68,9 @@ function checkEntry(path: string, entry: unknown, entries: LockEntries): Result<
 function readEntries(text: string): LockEntries | null {
     try {
         const lock: unknown = JSON.parse(text);
-        return isRecord(lock) && lock.lockfileVersion === LOCK_FILE_VERSION && isRecord(lock.packages) ? lock.packages : null;
+        // Older versions keep a second list in "dependencies", which nothing here checks.
+        const isKnownForm = isRecord(lock) && lock.lockfileVersion === LOCK_FILE_VERSION && lock.dependencies === undefined;
+        return isKnownForm && isRecord(lock.packages) ? lock.packages : null;
     } catch {
         return null;
     }
@@ -67,7 +78,7 @@ function readEntries(text: string): LockEntries | null {
 
 /**
  * Checks every entry of an npm lock file before anything is downloaded for it: each package comes
- * from the official registry with a SHA-512 hash, and nothing points out of the repo.
+ * from the official registry with a SHA-512 hash, and nothing that an entry needs or links to lies elsewhere.
  * @param text The lock file, as untrusted text.
  * @returns The folders of the repo's own packages, or "rejected" with the first entry that fails.
  */

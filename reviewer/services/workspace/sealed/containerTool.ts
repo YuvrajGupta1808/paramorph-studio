@@ -1,5 +1,6 @@
 import { fail, type Result, succeed } from "../../../utils/result.ts";
 import type { ProcessOutcome, ProcessRequest, ProcessRunner } from "../../../utils/runProcess.ts";
+import { SAFE_PATH } from "../../../utils/safePath.ts";
 import { MILLISECONDS_PER_SECOND } from "../../../utils/timeUnits.ts";
 
 /** How Apple's container tool is run. */
@@ -23,8 +24,6 @@ export interface ManagementStep {
 const MANAGEMENT_OUTPUT_LIMIT_BYTES = 4 * 1024 * 1024;
 const MANAGEMENT_TIMEOUT_SECONDS = 60;
 const MANAGEMENT_TRY_LIMIT = 3;
-// The tool needs HOME to find its service. Nothing else of the Mac's environment reaches it.
-const SAFE_PATH = "/usr/bin:/bin";
 
 function isSuccessful(outcome: ProcessOutcome): boolean {
     return outcome.exitCode === 0 && !outcome.isTimedOut && !outcome.isOutputTruncated && outcome.spawnError === null;
@@ -48,6 +47,7 @@ export class ContainerTool {
         return this.options.runProcess({
             ...request,
             command: this.options.containerPath,
+            // The tool needs HOME to find its service. Nothing else of the Mac's environment reaches it.
             environment: { HOME: this.options.homeDirectory, PATH: SAFE_PATH },
             workingDirectory: "/",
         });

@@ -1,3 +1,4 @@
+import { failOnDiskError } from "../../../utils/diskError.ts";
 import { fail, type Result } from "../../../utils/result.ts";
 import { cleanPathFor, MACHINE_PROGRAMS } from "../sealed/machineLayout.ts";
 import type { SealedMachine } from "../sealed/sealedMachine.ts";
@@ -26,7 +27,10 @@ export async function bringInPackages(machine: SealedMachine, { archiveFile, cop
         { command: [MACHINE_PROGRAMS.makeFolder, cacheFolder], inputFile: undefined },
         { command: [MACHINE_PROGRAMS.tar, "--no-same-owner", "-xf", "-", "-C", cacheFolder], inputFile: archiveFile },
     ]) {
-        const outcome = await machine.run({ command, inputFile, limitSeconds: INSTALL_LIMIT_SECONDS, user: "reviewer", workingDirectory: "/" });
+        const outcome = await failOnDiskError(
+            () => machine.run({ command, inputFile, limitSeconds: INSTALL_LIMIT_SECONDS, user: "reviewer", workingDirectory: "/" }),
+            "the file with the packages",
+        );
         if (!outcome.isOk) {
             return outcome;
         }

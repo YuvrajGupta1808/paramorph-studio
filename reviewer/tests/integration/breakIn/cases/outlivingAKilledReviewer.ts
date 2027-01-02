@@ -44,7 +44,8 @@ async function waitForEnd(services: MachineServices): Promise<number | null> {
 
 /** Kills the reviewer in the middle of a command, and looks at what becomes of its machine. */
 export const outlivingAKilledReviewer: BreakInCase = {
-    name: "outlive a reviewer that was killed",
+    attack: "outlive a reviewer that was killed",
+    name: "outlivingAKilledReviewer",
     run: async (context): Promise<Finding[]> => {
         const { services } = context;
         const leftAfterStop = await killReviewer(LONG_LIFETIME_SECONDS, "SIGTERM", services);

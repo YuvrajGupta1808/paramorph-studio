@@ -7,9 +7,9 @@ import { CheckFolders } from "../../../../../services/workspace/sealed/checkFold
 import type { ProcessOutcome } from "../../../../../utils/runProcess.ts";
 import { FakeContainer } from "../../../../fakes/fakeContainer.ts";
 
-const PASSING_REPORT = '<testsuites><testcase name="works" classname="a.test.ts"/></testsuites>';
-const FAILING_REPORT = '<testsuites><testcase name="works" classname="a.test.ts"><failure message="no"/></testcase></testsuites>';
 const EMPTY_REPORT = "<testsuites></testsuites>";
+const FAILING_REPORT = '<testsuites><testcase name="works" classname="a.test.ts"><failure message="no"/></testcase></testsuites>';
+const PASSING_REPORT = '<testsuites><testcase name="works" classname="a.test.ts"/></testsuites>';
 
 function aStep(name: string, overrides: Partial<RecipeStep> = {}): RecipeStep {
     return { command: [name], limitSeconds: 60, name, ...overrides };
@@ -20,7 +20,7 @@ function aSuite(name: string): TestSuite {
 }
 
 function aRecipe(overrides: Partial<Recipe> = {}): Recipe {
-    return { browserTest: null, buildSteps: [aStep("first"), aStep("second")], cpuCount: 2, diskGigabytes: 1, memoryMegabytes: 1024, suites: [aSuite("suite")], ...overrides };
+    return { browserTest: null, buildSteps: [aStep("first"), aStep("second")], diskGigabytes: 1, memoryMegabytes: 1024, processorCount: 2, suites: [aSuite("suite")], ...overrides };
 }
 
 function aRunner(answers: Record<string, Partial<ProcessOutcome>>, recipe: Recipe = aRecipe()): { container: FakeContainer; runner: RecipeRunner } {

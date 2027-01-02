@@ -15,9 +15,6 @@ export interface CheckFolder {
 /** A command of a check. Its user, home folder and temporary folder are given by the check. */
 export type CheckCommand = Omit<SealedCommand, "user" | "workingDirectory"> & { folder?: string };
 
-const FOLDER_LIMIT_SECONDS = 120;
-const SHARED_FOLDERS: readonly string[] = [MACHINE_PATHS.messageQueueFolder, MACHINE_PATHS.sharedMemoryFolder, MACHINE_PATHS.temporaryFolder];
-
 // Runs as user 1001, so that the change can edit its copy. Packages come as hard links to files of
 // user 1000: that takes no time and no room, and the change cannot edit them.
 // Arguments: the clean copy, the new copy.
@@ -40,6 +37,8 @@ for folder in "$@"; do
 done
 exit 0
 `;
+const FOLDER_LIMIT_SECONDS = 120;
+const SHARED_FOLDERS: readonly string[] = [MACHINE_PATHS.messageQueueFolder, MACHINE_PATHS.sharedMemoryFolder, MACHINE_PATHS.temporaryFolder];
 // Runs as user 1000, so the change has no say in the answer. Arguments: the folder of the check, the shared folders.
 const VERIFY_SCRIPT = `
 check=$1; shift

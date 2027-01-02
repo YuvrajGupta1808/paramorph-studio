@@ -1,7 +1,7 @@
 import { isDeepStrictEqual } from "node:util";
 import { isRecord } from "../../../utils/isRecord.ts";
 import { IMAGE_REFERENCE, MACHINE_LABEL, type MachineSpecification, PROCESS_LIMIT, TEMPORARY_MEGABYTES, volumeNameFor } from "./machineArguments.ts";
-import { MACHINE_PATHS, MACHINE_PROGRAMS, MACHINE_USERS } from "./machineLayout.ts";
+import { CHANGE_USER_ID, MACHINE_PATHS, MACHINE_PROGRAMS, MACHINE_USERS } from "./machineLayout.ts";
 
 const BYTES_PER_MEGABYTE = 1024 * 1024;
 // These say when or with which part of the tool the machine was made, and how its name service is
@@ -23,7 +23,7 @@ function buildExpectedProcess(lifetimeSeconds: number): Record<string, unknown> 
 }
 
 function buildExpectedConfiguration(specification: MachineSpecification): Record<string, unknown> {
-    const { cpuCount, isOnline, lifetimeSeconds, memoryMegabytes, name } = specification;
+    const { isOnline, lifetimeSeconds, memoryMegabytes, name, processorCount } = specification;
     return {
         capAdd: [],
         capDrop: ["ALL"],
@@ -40,7 +40,7 @@ function buildExpectedConfiguration(specification: MachineSpecification): Record
         publishedPorts: [],
         publishedSockets: [],
         readOnly: true,
-        resources: { cpuOverhead: 1, cpus: cpuCount, memoryInBytes: memoryMegabytes * BYTES_PER_MEGABYTE },
+        resources: { cpuOverhead: 1, cpus: processorCount, memoryInBytes: memoryMegabytes * BYTES_PER_MEGABYTE },
         rosetta: false,
         shmSize: TEMPORARY_MEGABYTES * BYTES_PER_MEGABYTE,
         ssh: false,
@@ -121,7 +121,7 @@ export function findProbeDifferences(output: string, isOnline: boolean): string[
         capabilities: 0,
         ioUringError: "ENOSYS",
         networkInterfaces: isOnline ? actual.networkInterfaces : ["lo"],
-        userId: 1001,
+        userId: CHANGE_USER_ID,
         vsockError: "EAFNOSUPPORT",
     };
     return Object.keys(expected).filter((name) => !isDeepStrictEqual(actual[name], expected[name]));

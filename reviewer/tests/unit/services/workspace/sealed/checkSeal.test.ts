@@ -3,11 +3,11 @@ import { test } from "node:test";
 import { findConfigurationDifferences, findProbeDifferences } from "../../../../../services/workspace/sealed/checkSeal.ts";
 import { aMachineReport, aMachineSpecification } from "../../../../fakes/fakeContainer.ts";
 
+const MAC_FOLDER = { destination: "/Users/ada", options: [], type: { virtiofs: {} } };
 const PROBE = { canWriteWorkFolder: false, capabilities: 0, ioUringError: "ENOSYS", networkInterfaces: ["lo"], userId: 1001, vsockError: "EAFNOSUPPORT" };
 const SPECIFICATION = aMachineSpecification();
-const MAC_FOLDER = { destination: "/Users/ada", options: [], type: { virtiofs: {} } };
-const TMP = { destination: "/tmp", options: ["size=256M"], type: { tmpfs: {} } };
-const WORK = { destination: "/work", options: [], type: { volume: { name: "machine-1-work" } } };
+const TEMPORARY_MOUNT = { destination: "/tmp", options: ["size=256M"], type: { tmpfs: {} } };
+const WORK_MOUNT = { destination: "/work", options: [], type: { volume: { name: "machine-1-work" } } };
 
 test("a machine that is as it was asked for has no difference", () => {
     assert.deepEqual(findConfigurationDifferences(aMachineReport(SPECIFICATION), SPECIFICATION), []);
@@ -27,7 +27,7 @@ for (const [name, value] of Object.entries({
     image: { reference: "docker.io/library/alpine:latest" },
     initProcess: { user: { raw: { userString: "0:0" } } },
     labels: {},
-    mounts: [TMP, WORK, MAC_FOLDER],
+    mounts: [TEMPORARY_MOUNT, WORK_MOUNT, MAC_FOLDER],
     networks: [{ network: "default" }],
     platform: { architecture: "amd64", os: "linux" },
     publishedPorts: [{ hostPort: 8080 }],
@@ -47,9 +47,9 @@ for (const [name, value] of Object.entries({
 }
 
 for (const { mounts, what } of [
-    { mounts: [TMP, { ...WORK, type: { volume: { name: "another-disk" } } }], what: "another disk" },
-    { mounts: [TMP, { ...WORK, type: { virtiofs: {}, volume: { name: "machine-1-work" } } }], what: "a mount of two kinds" },
-    { mounts: [{ ...TMP, options: [] }, WORK], what: "a temporary folder without a limit" },
+    { mounts: [TEMPORARY_MOUNT, { ...WORK_MOUNT, type: { volume: { name: "another-disk" } } }], what: "another disk" },
+    { mounts: [TEMPORARY_MOUNT, { ...WORK_MOUNT, type: { virtiofs: {}, volume: { name: "machine-1-work" } } }], what: "a mount of two kinds" },
+    { mounts: [{ ...TEMPORARY_MOUNT, options: [] }, WORK_MOUNT], what: "a temporary folder without a limit" },
 ]) {
     test(`${what} is a difference`, () => {
         assert.deepEqual(findConfigurationDifferences(aMachineReport(SPECIFICATION, { mounts }), SPECIFICATION), ["mounts"]);

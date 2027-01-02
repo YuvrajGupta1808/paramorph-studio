@@ -3,6 +3,7 @@ import { mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from "node
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test, type TestContext } from "node:test";
+import { errorCodeOf } from "../../../utils/diskError.ts";
 import { FileOutput, MemoryOutput } from "../../../utils/outputStore.ts";
 
 function aNewFile(t: TestContext): string {
@@ -73,4 +74,14 @@ test("a file that is there already is never written over", (t) => {
     writeFileSync(path, "older");
 
     assert.throws(() => new FileOutput(path, 4), { code: "EEXIST" });
+});
+
+test("a disk that refuses a part is kept apart from the limit", (t) => {
+    const output = new FileOutput(aNewFile(t), 4);
+    output.close();
+
+    output.append(Buffer.from("ab"));
+
+    assert.equal(errorCodeOf(output.diskError), "EBADF");
+    assert.equal(output.isTruncated, false);
 });

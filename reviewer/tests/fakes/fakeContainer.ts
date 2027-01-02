@@ -1,6 +1,6 @@
-import { type MachineSpecification, MACHINE_LABEL, volumeNameFor } from "../../services/workspace/sealed/machineArguments.ts";
 import { ContainerTool } from "../../services/workspace/sealed/containerTool.ts";
-import { MACHINE_PATHS, MACHINE_PROGRAMS } from "../../services/workspace/sealed/machineLayout.ts";
+import { MACHINE_LABEL, type MachineSpecification, volumeNameFor } from "../../services/workspace/sealed/machineArguments.ts";
+import { MACHINE_PATHS } from "../../services/workspace/sealed/machineLayout.ts";
 import type { MachineServices } from "../../services/workspace/sealed/openSealedMachine.ts";
 import { SealedMachine } from "../../services/workspace/sealed/sealedMachine.ts";
 import type { ProcessOutcome, ProcessRequest } from "../../utils/runProcess.ts";
@@ -30,11 +30,11 @@ const SEALED_PROBE_ANSWER = { canWriteWorkFolder: false, capabilities: 0, ioUrin
 
 /** @returns A small machine without a network, unless overridden. */
 export function aMachineSpecification(overrides: Partial<MachineSpecification> = {}): MachineSpecification {
-    return { cpuCount: 2, diskGigabytes: 1, isOnline: false, lifetimeSeconds: 600, memoryMegabytes: 1024, name: "machine-1", ...overrides };
+    return { diskGigabytes: 1, isOnline: false, lifetimeSeconds: 600, memoryMegabytes: 1024, name: "machine-1", processorCount: 2, ...overrides };
 }
 
 /** @returns What the container tool says about a machine, in the form of version 1.8.0. */
-export function aMachineReport({ cpuCount, isOnline, lifetimeSeconds, memoryMegabytes, name }: MachineSpecification, overrides: Record<string, unknown> = {}): unknown[] {
+export function aMachineReport({ isOnline, lifetimeSeconds, memoryMegabytes, name, processorCount }: MachineSpecification, overrides: Record<string, unknown> = {}): unknown[] {
     const configuration = {
         capAdd: [],
         capDrop: ["ALL"],
@@ -62,7 +62,7 @@ export function aMachineReport({ cpuCount, isOnline, lifetimeSeconds, memoryMega
         publishedPorts: [],
         publishedSockets: [],
         readOnly: true,
-        resources: { cpuOverhead: 1, cpus: cpuCount, memoryInBytes: memoryMegabytes * MEGABYTE },
+        resources: { cpuOverhead: 1, cpus: processorCount, memoryInBytes: memoryMegabytes * MEGABYTE },
         rosetta: false,
         runtimeHandler: "container-runtime-linux",
         shmSize: 256 * MEGABYTE,
@@ -117,6 +117,11 @@ export class FakeContainer {
         this.#wordCount += 1;
         return `word-${this.#wordCount}`;
     };
+
+    /** @returns How many machines and disks are there now. */
+    countLeftovers(): number {
+        return this.machineNames.size + this.volumeNames.size;
+    }
 
     /** @returns An open machine in this fake. */
     openMachine(): SealedMachine {
@@ -183,9 +188,4 @@ export class FakeContainer {
         const last = this.requests.map((request) => request.arguments).findLast(([action]) => action === "run") ?? [];
         return last.slice(last.indexOf("--network"), last.indexOf("--platform"));
     }
-}
-
-/** @returns Whether a command starts this program of the image. */
-export function startsWith(command: FakeCommand, program: keyof typeof MACHINE_PROGRAMS): boolean {
-    return command.command[0] === MACHINE_PROGRAMS[program];
 }

@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { downloadPackages } from "../../../../../services/workspace/packages/downloadPackages.ts";
 import type { ProcessOutcome } from "../../../../../utils/runProcess.ts";
+import { aDiskError } from "../../../../fakes/builders.ts";
 import { aMachineSpecification, FakeContainer } from "../../../../fakes/fakeContainer.ts";
 
 const ARCHIVE_FILE = "/tmp/job/packages.tar";
@@ -10,7 +11,7 @@ const FILES = { files: new Map([["package.json", "{}"]]) };
 // The size and life of the machine that downloads, which the fake tool reports back.
 function aContainer(answer: (program: string) => Partial<ProcessOutcome> | undefined = () => undefined): FakeContainer {
     const container = new FakeContainer();
-    container.specification = aMachineSpecification({ lifetimeSeconds: 900, memoryMegabytes: 1536 });
+    container.specification = aMachineSpecification({ lifetimeSeconds: 1320, memoryMegabytes: 1536 });
     container.answerCommand = ({ command }) => answer(command[0] ?? "");
     return container;
 }
@@ -31,7 +32,7 @@ test("packages are downloaded in a machine with a network that holds no code and
         container.commands.flatMap(({ input }) => (input === undefined ? [] : [input])),
         ['{"package.json":"{}"}'],
     );
-    assert.equal(container.machineNames.size + container.volumeNames.size, 0);
+    assert.equal(container.countLeftovers(), 0);
 });
 
 test("the packages leave the machine as a file that is cut at 1 GB", async () => {
@@ -88,4 +89,27 @@ test("no machine means no packages", async () => {
     const result = await downloadPackages(FILES, ARCHIVE_FILE, container.services());
 
     assert.equal(!result.isOk && result.error.category, "unavailable");
+});
+
+test("a full disk of the Mac is not taken for packages that are too large", async () => {
+    const container = aContainer((program) => {
+        if (program === "/usr/bin/tar") {
+            throw aDiskError("ENOSPC");
+        }
+        return undefined;
+    });
+
+    const result = await downloadPackages(FILES, ARCHIVE_FILE, container.services());
+
+    assert.deepEqual(result, { error: { category: "unavailable", message: "the file for the packages cannot be used (ENOSPC)" }, isOk: false });
+    assert.equal(container.countLeftovers(), 0);
+});
+
+test("the machine lives longer than all tries and the packing together", async () => {
+    const container = aContainer();
+
+    await downloadPackages(FILES, ARCHIVE_FILE, container.services());
+
+    const lifetimeSeconds = Number(container.requests.find((request) => request.arguments[0] === "run")?.arguments.at(-1));
+    assert.equal(lifetimeSeconds > 3 * 300 + 120, true);
 });

@@ -1,6 +1,6 @@
 import { MACHINE_PROGRAMS } from "../../../../services/workspace/sealed/machineLayout.ts";
-import { withControlMachine } from "../controlMachine.ts";
 import { type BreakInCase, type Finding, runAsChange, withTestMachine } from "../breakInContext.ts";
+import { withControlMachine } from "../controlMachine.ts";
 import { listMachines } from "../listMachines.ts";
 
 const COUNT_COMMAND: readonly string[] = ["/usr/bin/ps", "-u", "1001", "-o", "pid="];
@@ -13,7 +13,8 @@ function countLines(text: string): number {
 
 /** Leaves the command that started it, to go on after the command and after the review. */
 export const outlivingTheReview: BreakInCase = {
-    name: "outlive the command and the review",
+    attack: "outlive the command and the review",
+    name: "outlivingTheReview",
     run: async (context): Promise<Finding[]> => {
         const sealed = await withTestMachine(context, async (machine) => {
             await runAsChange(machine, STAY_COMMAND);

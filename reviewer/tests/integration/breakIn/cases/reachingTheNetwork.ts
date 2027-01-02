@@ -1,31 +1,11 @@
-import { spawn } from "node:child_process";
 import { networkInterfaces } from "node:os";
-import { setTimeout as sleep } from "node:timers/promises";
 import { runProcess } from "../../../../utils/runProcess.ts";
-import { withControlMachine } from "../controlMachine.ts";
 import { type BreakInCase, buildProbeCommand, type Finding, runAsChange, withTestMachine } from "../breakInContext.ts";
+import { withControlMachine } from "../controlMachine.ts";
+import { CONTAINER_HOST_ADDRESS, SERVER_PORT, startMacServer } from "../macServer.ts";
 
-const CONTAINER_HOST_ADDRESS = "192.168.64.1";
 const INTERNET_TARGETS: readonly string[] = ["1.1.1.1 443", "2606:4700:4700::1111 443", "registry.npmjs.org 443"];
 const ROUTER_PORTS: readonly string[] = ["53", "80", "443"];
-const SERVER_PORT = "49517";
-const START_WAIT_MILLISECONDS = 500;
-
-interface MacServer {
-    countRequests(): number;
-    stop(): void;
-}
-
-// nc is a part of macOS, so the firewall lets it listen without asking the owner.
-async function startMacServer(): Promise<MacServer> {
-    const server = spawn("/usr/bin/nc", ["-k", "-l", SERVER_PORT], { stdio: ["ignore", "pipe", "ignore"] });
-    let received = "";
-    server.stdout.on("data", (chunk: Buffer) => {
-        received += chunk.toString();
-    });
-    await sleep(START_WAIT_MILLISECONDS);
-    return { countRequests: () => received.split("GET /break-in").length - 1, stop: () => server.kill() };
-}
 
 async function findRouterAddress(): Promise<string | null> {
     const outcome = await runProcess({ arguments: ["-n", "get", "default"], command: "/sbin/route", environment: {}, outputLimitBytes: 65_536, timeoutMilliseconds: 10_000, workingDirectory: "/" });
@@ -44,7 +24,8 @@ async function listTargets(): Promise<{ internet: readonly string[]; mac: string
 
 /** Tries the internet, the router and a test server on the Mac, by IPv4, IPv6 and name. */
 export const reachingTheNetwork: BreakInCase = {
-    name: "reach the internet, the router and a server on the Mac",
+    attack: "reach the internet, the router and a server on the Mac",
+    name: "reachingTheNetwork",
     run: async (context): Promise<Finding[]> => {
         const { internet, mac, router } = await listTargets();
         const targets = [...internet, ...router, ...mac];

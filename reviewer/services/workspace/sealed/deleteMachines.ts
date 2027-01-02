@@ -1,6 +1,7 @@
 import { spawnSync } from "node:child_process";
 import { isRecord } from "../../../utils/isRecord.ts";
 import { fail, type Result, succeed } from "../../../utils/result.ts";
+import { SAFE_PATH } from "../../../utils/safePath.ts";
 import type { ContainerTool, ContainerToolOptions } from "./containerTool.ts";
 import { MACHINE_LABEL, volumeNameFor } from "./machineArguments.ts";
 
@@ -48,6 +49,20 @@ async function readLeftovers(tool: ContainerTool): Promise<Result<Leftovers>> {
     return succeed({ containerNames, volumeNames });
 }
 
+function hasLeftovers({ containerNames, volumeNames }: Leftovers): boolean {
+    return containerNames.length + volumeNames.length > 0;
+}
+
+// A failure shows in the next list, so the result of a single deletion is not needed.
+async function deleteLeftovers(tool: ContainerTool, { containerNames, volumeNames }: Leftovers): Promise<void> {
+    for (const name of containerNames) {
+        await tool.manage({ action: "delete a container", arguments: ["delete", "--force", name] });
+    }
+    for (const name of volumeNames) {
+        await tool.manage({ action: "delete a volume", arguments: ["volume", "delete", name] });
+    }
+}
+
 /**
  * Deletes every container and volume of the reviewer, whoever made it, and checks that they are gone.
  * Call it only while holding the lock for the machine: it would delete a machine at work.
@@ -55,29 +70,20 @@ async function readLeftovers(tool: ContainerTool): Promise<Result<Leftovers>> {
  * @returns Success once none is left, or "unavailable".
  */
 export async function deleteAllMachines(tool: ContainerTool): Promise<Result<void>> {
-    for (let round = 0; round <= DELETION_ROUND_LIMIT; round += 1) {
-        const leftovers = await readLeftovers(tool);
-        if (!leftovers.isOk) {
-            return leftovers;
-        }
-        const { containerNames, volumeNames } = leftovers.value;
-        if (containerNames.length + volumeNames.length === 0) {
-            return succeed(undefined);
-        }
-        // A failure shows in the next list, so the result of a single deletion is not needed.
-        for (const name of containerNames) {
-            await tool.manage({ action: "delete a container", arguments: ["delete", "--force", name] });
-        }
-        for (const name of volumeNames) {
-            await tool.manage({ action: "delete a volume", arguments: ["volume", "delete", name] });
-        }
+    let leftovers = await readLeftovers(tool);
+    for (let round = 1; round <= DELETION_ROUND_LIMIT && leftovers.isOk && hasLeftovers(leftovers.value); round += 1) {
+        await deleteLeftovers(tool, leftovers.value);
+        leftovers = await readLeftovers(tool);
     }
-    return fail("unavailable", "a sealed machine could not be deleted");
+    if (!leftovers.isOk) {
+        return leftovers;
+    }
+    return hasLeftovers(leftovers.value) ? fail("unavailable", "a sealed machine could not be deleted") : succeed(undefined);
 }
 
 const runSynchronously: SynchronousRunner = (containerPath, toolArguments, homeDirectory) => {
     const { status } = spawnSync(containerPath, [...toolArguments], {
-        env: { HOME: homeDirectory, PATH: "/usr/bin:/bin" },
+        env: { HOME: homeDirectory, PATH: SAFE_PATH },
         stdio: "ignore",
         timeout: EXIT_TIMEOUT_MILLISECONDS,
     });

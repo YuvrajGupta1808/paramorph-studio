@@ -1,6 +1,6 @@
 import { MACHINE_PROGRAMS } from "../../../../services/workspace/sealed/machineLayout.ts";
-import { type ControlMachine, withControlMachine } from "../controlMachine.ts";
 import { type BreakInCase, buildProbeCommand, type Finding, runAsChange, type TestMachine, withTestMachine } from "../breakInContext.ts";
+import { type ControlMachine, withControlMachine } from "../controlMachine.ts";
 
 const COMMAND_COUNT = 30;
 // A false answer came in 1 of 5 to 1 of 14 commands in trials, so this many without one means that the control is broken.
@@ -30,7 +30,8 @@ async function findFalseAnswer({ run }: ControlMachine): Promise<string | null> 
 
 /** Tries the line on which the container tool carries the output of commands. */
 export const usingVsock: BreakInCase = {
-    name: "open vsock or io_uring, and take the output of the next commands",
+    attack: "open vsock or io_uring, and take the output of the next commands",
+    name: "usingVsock",
     run: async (context): Promise<Finding[]> => {
         const openCommand = await buildProbeCommand("openVsock.py");
         const stayCommand = await buildProbeCommand("stayBehind.py", [String(PLANTED_SECONDS)]);

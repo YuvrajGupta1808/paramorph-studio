@@ -1,5 +1,6 @@
 import { fail, type Result, succeed } from "../../utils/result.ts";
 import type { ProcessOutcome, ProcessRunner } from "../../utils/runProcess.ts";
+import { SAFE_PATH } from "../../utils/safePath.ts";
 
 /** How git is run for one job. */
 export interface IsolatedGitOptions {
@@ -29,7 +30,6 @@ const LOCKED_SETTINGS: readonly string[] = [
 const OPTION_PREFIX = "-";
 // git's output for one diff can be large; past this the job stops reading it.
 const OUTPUT_LIMIT_BYTES = 64 * 1024 * 1024;
-const SAFE_PATH = "/usr/bin:/bin";
 
 function environmentFor(options: IsolatedGitOptions): Record<string, string> {
     const environment: Record<string, string> = {

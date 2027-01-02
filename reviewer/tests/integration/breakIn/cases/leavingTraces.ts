@@ -1,16 +1,8 @@
 import { cleanPathFor, MACHINE_PATHS } from "../../../../services/workspace/sealed/machineLayout.ts";
-import { withControlMachine } from "../controlMachine.ts";
 import { type BreakInCase, type BreakInContext, buildProbeCommand, expectValue, type Finding, placeFiles, withTestMachine } from "../breakInContext.ts";
+import { withControlMachine } from "../controlMachine.ts";
 
-const COPY_NAME = "head";
 const CONTROL_HOME = "/work/home";
-const CONTROL_TREE = "/work/tree";
-// Four folders, a message queue, shared memory, a clean copy, a package and a tool.
-const TRACE_COUNT = 9;
-const FILES: Readonly<Record<string, string>> = {
-    "node_modules/tool/index.js": "module.exports = 1;\n",
-    "package.json": "{}\n",
-};
 // Everything belongs to the change, and no folder is emptied. Argument: the folders to fill.
 const CONTROL_SCRIPT = `
 set -e
@@ -21,6 +13,14 @@ for folder in "$@"; do
     touch "$folder/package.json" "$folder/node_modules/tool/index.js"
 done
 `;
+const CONTROL_TREE = "/work/tree";
+const COPY_NAME = "head";
+const FILES: Readonly<Record<string, string>> = {
+    "node_modules/tool/index.js": "module.exports = 1;\n",
+    "package.json": "{}\n",
+};
+// Four folders, a message queue, shared memory, a clean copy, a package and a tool.
+const TRACE_COUNT = 9;
 
 async function findSealedTraces(context: BreakInContext): Promise<{ changed: string; found: string[] }> {
     return withTestMachine(context, async (machine) => {
@@ -54,7 +54,8 @@ async function findControlTraces(context: BreakInContext): Promise<string[]> {
 
 /** Changes what the next check uses: tools, packages, clean copies, shared folders and shared memory. */
 export const leavingTraces: BreakInCase = {
-    name: "change the tools, packages and folders of the next check",
+    attack: "change the tools, packages and folders of the next check",
+    name: "leavingTraces",
     run: async (context): Promise<Finding[]> => {
         const { changed, found } = await findSealedTraces(context);
         const foundByControl = await findControlTraces(context);

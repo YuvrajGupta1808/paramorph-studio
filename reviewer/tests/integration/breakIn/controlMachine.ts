@@ -4,7 +4,7 @@ import type { MachineUser } from "../../../services/workspace/sealed/machineLayo
 import type { ProcessOutcome } from "../../../utils/runProcess.ts";
 import { type BreakInContext, expectValue, TEST_MACHINE } from "./breakInContext.ts";
 
-/** What a control changes, so that its machine lacks one seal and keeps all others. */
+/** What a control changes in the arguments of its machine. Its commands run without the launcher in any case. */
 export interface MissingSeal {
     /** Changes the arguments that open the machine. */
     changeArguments?: (runArguments: readonly string[]) => string[];
@@ -13,7 +13,7 @@ export interface MissingSeal {
     specification?: Partial<MachineSpecification>;
 }
 
-/** A machine that lacks one seal. It holds only planted programs and never real data. */
+/** A machine that lacks the launcher and what the control changes. It holds only planted programs and never real data. */
 export interface ControlMachine {
     /** Runs a command without the launcher, as the user of the change when none is given. */
     run(command: readonly string[], user?: MachineUser): Promise<ProcessOutcome>;
@@ -21,6 +21,7 @@ export interface ControlMachine {
 
 const CONTROL_TIMEOUT_MILLISECONDS = 90_000;
 const OUTPUT_LIMIT_BYTES = 1024 * 1024;
+const SHOWN_ERROR_LENGTH = 300;
 
 // The limit stands in the arguments of each command as well.
 function raiseProcessLimit(toolArguments: readonly string[], processLimit: number | undefined): readonly string[] {
@@ -39,8 +40,17 @@ export function addOptions(runArguments: readonly string[], options: readonly st
     return [command, ...options, ...rest];
 }
 
+async function openControlMachine(run: (toolArguments: readonly string[]) => Promise<ProcessOutcome>, steps: readonly (readonly string[])[]): Promise<void> {
+    for (const step of steps) {
+        const outcome = await run(step);
+        if (outcome.exitCode !== 0) {
+            throw new Error(`the control machine did not open: ${outcome.standardError.slice(0, SHOWN_ERROR_LENGTH)}`);
+        }
+    }
+}
+
 /**
- * Opens a machine that lacks one seal, and deletes it afterwards.
+ * Opens a machine that lacks a seal, and deletes it afterwards.
  * @param context The services.
  * @param missingSeal What it lacks.
  * @param attack What to do in it.
@@ -55,12 +65,7 @@ export async function withControlMachine<Value>({ services }: BreakInContext, mi
     const exec = (command: readonly string[], user: MachineUser) =>
         run(buildExecArguments({ command, environment: {}, hasInput: false, machineName: specification.name, user, workingDirectory: "/" }));
     try {
-        for (const step of [buildVolumeArguments(specification), missingSeal.changeArguments?.(runArguments) ?? runArguments]) {
-            const outcome = await run(step);
-            if (outcome.exitCode !== 0) {
-                throw new Error(`the control machine did not open: ${outcome.standardError.slice(0, 300)}`);
-            }
-        }
+        await openControlMachine(run, [buildVolumeArguments(specification), missingSeal.changeArguments?.(runArguments) ?? runArguments]);
         await exec(["/usr/bin/chmod", "1777", "/work"], "root");
         return await attack({ run: (command, user = "change") => exec(command, user) });
     } finally {

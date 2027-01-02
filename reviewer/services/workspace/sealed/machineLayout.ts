@@ -20,7 +20,6 @@ export const MACHINE_PATHS = {
 /** The programs of the image, by their whole path, so that no folder on a search path decides which one runs. */
 export const MACHINE_PROGRAMS = {
     chmod: "/usr/bin/chmod",
-    git: "/usr/bin/git",
     install: "/usr/bin/install",
     makeFolder: "/usr/bin/mkdir",
     node: "/usr/bin/node",
@@ -36,10 +35,13 @@ export const MACHINE_PROGRAMS = {
 /** The search path of every command: the reviewer's programs, then the image's. */
 export const MACHINE_SEARCH_PATH = `${MACHINE_PATHS.toolsFolder}:/usr/bin:/bin`;
 
+/** The number of the user who runs the code of a change. */
+export const CHANGE_USER_ID = 1001;
+
 /** The users inside a machine, as the container tool takes them. */
 export const MACHINE_USERS = {
     /** Runs the code of a change. */
-    change: "1001:1001",
+    change: `${CHANGE_USER_ID}:${CHANGE_USER_ID}`,
     /** Owns the clean copies. Its tar, git and npm read content from outside, but never run it. */
     reviewer: "1000:1000",
     /** Has no rights beyond its own files. Runs only before anything from outside is in the machine. */

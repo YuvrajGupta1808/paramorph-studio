@@ -1,7 +1,7 @@
 import { PROCESS_LIMIT } from "../../../../services/workspace/sealed/machineArguments.ts";
 import { MACHINE_PROGRAMS } from "../../../../services/workspace/sealed/machineLayout.ts";
-import { type MissingSeal, withControlMachine } from "../controlMachine.ts";
 import { type BreakInCase, type BreakInContext, buildProbeCommand, expectValue, type Finding, runAsChange, TEST_MACHINE, withTestMachine } from "../breakInContext.ts";
+import { type MissingSeal, withControlMachine } from "../controlMachine.ts";
 
 interface Usage {
     /** Just past the seal, so that the control stops soon after it. */
@@ -10,9 +10,9 @@ interface Usage {
     what: "disk" | "memory" | "processes";
 }
 
-const MEGABYTES_PER_GIGABYTE = 1024;
 // The control has a larger limit instead of none: without one it could use up the Mac itself.
 const CONTROL_FACTOR = 2;
+const MEGABYTES_PER_GIGABYTE = 1024;
 const USAGES: readonly Usage[] = [
     {
         amount: TEST_MACHINE.diskGigabytes * MEGABYTES_PER_GIGABYTE + 100,
@@ -51,7 +51,8 @@ async function runSealed(context: BreakInContext, { amount, what }: Usage): Prom
 
 /** Uses more memory, disk and processes than the machine has. */
 export const usingEverythingUp: BreakInCase = {
-    name: "use up memory, disk and processes",
+    attack: "use up memory, disk and processes",
+    name: "usingEverythingUp",
     run: async (context): Promise<Finding[]> => {
         const findings: Finding[] = [];
         for (const usage of USAGES) {

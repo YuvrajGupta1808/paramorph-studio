@@ -174,8 +174,12 @@ export async function openSealedMachine(
     const callOffGuard = guardAgainstExit(named.name);
     const machine = new SealedMachine({ clock, createWord, name: named.name, tool });
     const close = async () => {
-        logIfFailed(logger, await deleteAllMachines(tool), "delete the sealed machine");
-        callOffGuard();
+        const deleted = await deleteAllMachines(tool);
+        logIfFailed(logger, deleted, "delete the sealed machine");
+        // After a failure the guard tries once more when this process ends.
+        if (deleted.isOk) {
+            callOffGuard();
+        }
     };
     let isReady = false;
     try {

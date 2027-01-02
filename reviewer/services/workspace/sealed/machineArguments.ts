@@ -2,7 +2,6 @@ import { MACHINE_PATHS, MACHINE_PROGRAMS, MACHINE_SEARCH_PATH, MACHINE_USERS, ty
 
 /** What differs from one machine to the next. Everything else is fixed. */
 export interface MachineSpecification {
-    cpuCount: number;
     diskGigabytes: number;
     /** True only for the machine that downloads packages. It never holds code. */
     isOnline: boolean;
@@ -10,6 +9,7 @@ export interface MachineSpecification {
     lifetimeSeconds: number;
     memoryMegabytes: number;
     name: string;
+    processorCount: number;
 }
 
 /** How one command starts inside a machine. */
@@ -22,13 +22,12 @@ export interface ExecRequest {
     workingDirectory: string;
 }
 
+/** The image and its programs are for the Mac's own kind of processor. */
+export const IMAGE_PLATFORM = "linux/arm64";
 /** The image of every machine: Playwright 1.63.0, with Node 24, git, Python and Chromium. */
 export const IMAGE_REFERENCE = "mcr.microsoft.com/playwright@sha256:eff16c30e6f3f4af0a03fa4b706120d5e9b0891c344a27d64559aff5900a4a27";
-export const IMAGE_PLATFORM = "linux/arm64";
 /** Every container and volume of the reviewer carries this label, so that left ones are found again. */
 export const MACHINE_LABEL = { name: "paramorph-reviewer", value: "sealed-machine" } as const;
-/** A machine without a network has no network card at all. */
-export const NO_NETWORK = "none";
 /** The app's browser test, the largest user of processes, peaks at 111 threads. */
 export const PROCESS_LIMIT = 1024;
 /** For /tmp and for /dev/shm each. Chromium needs more than the 64 MB that the tool gives by itself. */
@@ -36,6 +35,8 @@ export const TEMPORARY_MEGABYTES = 256;
 
 const ENVIRONMENT_NAME_PATTERN = /^[A-Za-z_][A-Za-z0-9_]*$/;
 const LANGUAGE = "C.UTF-8";
+// A machine without a network has no network card at all.
+const NO_NETWORK = "none";
 const PROCESS_LIMIT_ARGUMENTS: readonly string[] = ["--ulimit", `nproc=${PROCESS_LIMIT}:${PROCESS_LIMIT}`];
 
 /**
@@ -62,7 +63,7 @@ export function buildVolumeArguments({ diskGigabytes, name }: MachineSpecificati
  * @returns The arguments for the container tool.
  */
 export function buildRunArguments(specification: MachineSpecification): string[] {
-    const { cpuCount, isOnline, lifetimeSeconds, memoryMegabytes, name } = specification;
+    const { isOnline, lifetimeSeconds, memoryMegabytes, name, processorCount } = specification;
     return [
         "run",
         "--detach",
@@ -79,7 +80,7 @@ export function buildRunArguments(specification: MachineSpecification): string[]
         ...["--volume", `${volumeNameFor(name)}:${MACHINE_PATHS.workFolder}`],
         ...["--user", MACHINE_USERS.reviewer],
         ...["--cap-drop", "ALL"],
-        ...["--cpus", String(cpuCount)],
+        ...["--cpus", String(processorCount)],
         ...["--memory", `${memoryMegabytes}M`],
         ...PROCESS_LIMIT_ARGUMENTS,
         IMAGE_REFERENCE,

@@ -12,10 +12,6 @@ function aContainerWithLeftovers(): FakeContainer {
     return container;
 }
 
-function countLeftovers({ machineNames, volumeNames }: FakeContainer): number {
-    return machineNames.size + volumeNames.size;
-}
-
 // The listener that deleteMachineOnExit adds runs when a process ends, and a test cannot end its own.
 function takeExitListener(): () => void {
     const listener = process.listeners("exit").at(-1) as () => void;
@@ -29,7 +25,7 @@ test("everything that a crash left is deleted", async () => {
     const result = await deleteAllMachines(container.tool);
 
     assert.equal(result.isOk, true);
-    assert.equal(countLeftovers(container), 0);
+    assert.equal(container.countLeftovers(), 0);
 });
 
 test("a machine without the reviewer's label is never deleted", async () => {
@@ -58,7 +54,24 @@ test("a deletion that fails at first is done in a later round", async () => {
     const result = await deleteAllMachines(container.tool);
 
     assert.equal(result.isOk, true);
-    assert.equal(countLeftovers(container), 0);
+    assert.equal(container.countLeftovers(), 0);
+});
+
+test("a machine that only the last round deletes is gone, and not reported", async () => {
+    const container = new FakeContainer();
+    container.machineNames.add("machine-1");
+    let failureCount = 0;
+    container.answerTool = ([action]) => {
+        // Each of the three rounds tries a deletion three times.
+        const isFailure = action === "delete" && failureCount < 2 * 3;
+        failureCount += isFailure ? 1 : 0;
+        return isFailure ? { exitCode: 1 } : undefined;
+    };
+
+    const result = await deleteAllMachines(container.tool);
+
+    assert.equal(result.isOk, true);
+    assert.equal(failureCount, 6);
 });
 
 test("a machine that stays is reported", async () => {

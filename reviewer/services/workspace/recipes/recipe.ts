@@ -23,8 +23,8 @@ export interface Recipe {
     /** Opens the app in headless Chromium, in a build of its own. */
     browserTest: RecipeStep | null;
     buildSteps: readonly RecipeStep[];
-    cpuCount: number;
     diskGigabytes: number;
     memoryMegabytes: number;
+    processorCount: number;
     suites: readonly TestSuite[];
 }

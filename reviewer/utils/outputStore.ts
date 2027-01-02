@@ -1,5 +1,6 @@
 import { closeSync, openSync, writeSync } from "node:fs";
 import { errorCodeOf } from "./diskError.ts";
+import { OWNER_ONLY_MODE } from "./ownerOnlyMode.ts";
 
 /** Which part of an output stays when it is longer than its limit. */
 export type KeptPart = "first" | "last";
@@ -10,7 +11,9 @@ export interface OutputStore {
     append(chunk: Buffer): void;
     /** Ends the store, after the last piece. */
     close(): void;
-    /** True once a part of the output is not kept. */
+    /** What the disk answered when it refused a part of the output. Null while it took everything. */
+    diskError: Error | null;
+    /** True once a part of the output is not kept because of the limit. */
     isTruncated: boolean;
     /**
      * Reads what was kept as text.
@@ -22,6 +25,7 @@ export interface OutputStore {
 /** Keeps the first or the last bytes of an output in memory, up to a limit. */
 export class MemoryOutput implements OutputStore {
     chunks: Buffer[] = [];
+    readonly diskError = null;
     isTruncated = false;
     keptPart: KeptPart;
     limitBytes: number;
@@ -40,11 +44,11 @@ export class MemoryOutput implements OutputStore {
         const isOverLimit = this.sizeBytes + chunk.length > this.limitBytes;
         this.isTruncated ||= isOverLimit;
         if (isOverLimit && this.keptPart === "first") {
-            this.keep(chunk.subarray(0, this.limitBytes - this.sizeBytes));
+            this.#keep(chunk.subarray(0, this.limitBytes - this.sizeBytes));
             return;
         }
-        this.keep(chunk);
-        this.dropFirstChunks();
+        this.#keep(chunk);
+        this.#dropFirstChunks();
     }
 
     close(): void {
@@ -57,7 +61,7 @@ export class MemoryOutput implements OutputStore {
     }
 
     // Even an empty part of a chunk would hold the whole chunk in memory.
-    keep(chunk: Buffer): void {
+    #keep(chunk: Buffer): void {
         if (chunk.length > 0) {
             this.chunks.push(chunk);
             this.sizeBytes += chunk.length;
@@ -65,7 +69,7 @@ export class MemoryOutput implements OutputStore {
     }
 
     // A chunk goes only when the ones after it fill the limit alone, so the kept end is never too short.
-    dropFirstChunks(): void {
+    #dropFirstChunks(): void {
         while (this.sizeBytes - (this.chunks[0]?.length ?? 0) >= this.limitBytes && this.chunks.length > 1) {
             this.sizeBytes -= this.chunks.shift()?.length ?? 0;
         }
@@ -74,6 +78,7 @@ export class MemoryOutput implements OutputStore {
 
 /** Writes an output to a file, up to a limit. A tar file cannot go through text. */
 export class FileOutput implements OutputStore {
+    diskError: Error | null = null;
     fileDescriptor: number;
     isTruncated = false;
     limitBytes: number;
@@ -85,15 +90,15 @@ export class FileOutput implements OutputStore {
      * @param limitBytes How much to write.
      */
     constructor(path: string, limitBytes: number) {
-        this.fileDescriptor = openSync(path, "wx", 0o600);
+        this.fileDescriptor = openSync(path, "wx", OWNER_ONLY_MODE);
         this.limitBytes = limitBytes;
     }
 
     append(chunk: Buffer): void {
         this.sizeBytes += chunk.length;
         this.isTruncated ||= this.sizeBytes > this.limitBytes;
-        if (!this.isTruncated) {
-            this.write(chunk);
+        if (!this.isTruncated && this.diskError === null) {
+            this.#write(chunk);
         }
     }
 
@@ -105,17 +110,17 @@ export class FileOutput implements OutputStore {
         return "";
     }
 
-    // A full disk counts as output that was not kept, which no caller takes for a whole file.
-    write(chunk: Buffer): void {
+    // A full disk is no fault of the process, so it is kept apart from the limit.
+    #write(chunk: Buffer): void {
         try {
             for (let offset = 0; offset < chunk.length; ) {
                 offset += writeSync(this.fileDescriptor, chunk, offset);
             }
         } catch (error) {
-            if (errorCodeOf(error) === undefined) {
+            if (!(error instanceof Error) || errorCodeOf(error) === undefined) {
                 throw error;
             }
-            this.isTruncated = true;
+            this.diskError = error;
         }
     }
 }
