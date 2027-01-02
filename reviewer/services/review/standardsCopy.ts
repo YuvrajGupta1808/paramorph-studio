@@ -71,7 +71,7 @@ async function isAgentFileCopy(request: StandardsCopyRequest): Promise<Result<bo
     return succeed(headParts.block === devBible.value && headParts.notes === baseParts.notes);
 }
 
-function sourcePathsFor(path: string, repository: RepositoryIdentity): string[] {
+function listSourcePaths(path: string, repository: RepositoryIdentity): string[] {
     if (repository.isParent && path.startsWith(PARENT_SKIPPED_PREFIX)) {
         return [];
     }
@@ -83,7 +83,7 @@ function sourcePathsFor(path: string, repository: RepositoryIdentity): string[] 
 }
 
 async function readStandardsSource(request: StandardsCopyRequest, path: string): Promise<Result<string | null>> {
-    for (const sourcePath of sourcePathsFor(path, request.repository)) {
+    for (const sourcePath of listSourcePaths(path, request.repository)) {
         const source = await request.readStandardsFile(sourcePath);
         if (!source.isOk || source.value !== null) {
             return source;

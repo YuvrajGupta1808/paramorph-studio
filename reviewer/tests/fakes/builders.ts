@@ -4,7 +4,7 @@ import type { ClaudeUsage } from "../../models/claudeUsage.ts";
 import type { Finding } from "../../models/finding.ts";
 import { STANDARDS_REPOSITORY } from "../../models/paramorphRepositories.ts";
 import type { PullRequest, PullRequestFile } from "../../models/pullRequest.ts";
-import { fullNameOf, type RepositoryIdentity } from "../../models/repositoryIdentity.ts";
+import { formatFullName, type RepositoryIdentity } from "../../models/repositoryIdentity.ts";
 import type { ReviewerState } from "../../models/reviewerSettings.ts";
 import type { ReviewThread } from "../../models/reviewThread.ts";
 import type { ProcessOutcome } from "../../utils/runProcess.ts";
@@ -53,7 +53,7 @@ export function aPullRequest(overrides: Partial<PullRequest> = {}): PullRequest 
 
 /** @returns An open pull request from a branch in paramorph-studio into develop, a repo that a real command knows. */
 export function aStudioPullRequest(overrides: Partial<PullRequest> = {}): PullRequest {
-    const repositoryName = fullNameOf(STANDARDS_REPOSITORY);
+    const repositoryName = formatFullName(STANDARDS_REPOSITORY);
     return aPullRequest({ baseRepository: repositoryName, headRepository: repositoryName, ...overrides });
 }
 

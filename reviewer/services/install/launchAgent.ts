@@ -112,7 +112,7 @@ export class LaunchAgentControl {
         if (!removed.isOk) {
             return removed;
         }
-        const loaded = await this.#launchctl(["bootstrap", `gui/${this.#userId}`, plistFile]);
+        const loaded = await this.#runLaunchctl(["bootstrap", `gui/${this.#userId}`, plistFile]);
         if (!loaded.isOk) {
             return loaded;
         }
@@ -124,12 +124,12 @@ export class LaunchAgentControl {
      * @returns True when launchd has the job loaded. A failure when launchctl did not start, did not answer in time or was ended.
      */
     async isLoaded(label: string): Promise<Result<boolean>> {
-        const outcome = await this.#launchctl(["print", `gui/${this.#userId}/${label}`]);
+        const outcome = await this.#runLaunchctl(["print", `gui/${this.#userId}/${label}`]);
         return outcome.isOk ? succeed(outcome.value === 0) : outcome;
     }
 
     async #remove(label: string): Promise<Result<void>> {
-        const outcome = await this.#launchctl(["bootout", `gui/${this.#userId}/${label}`]);
+        const outcome = await this.#runLaunchctl(["bootout", `gui/${this.#userId}/${label}`]);
         if (!outcome.isOk) {
             return outcome;
         }
@@ -156,7 +156,7 @@ export class LaunchAgentControl {
     }
 
     // The exit code says what launchctl answered. Without one it gave no answer, which is never "not loaded".
-    async #launchctl(commandArguments: string[]): Promise<Result<number>> {
+    async #runLaunchctl(commandArguments: string[]): Promise<Result<number>> {
         const outcome = await this.#runProcess({
             arguments: commandArguments,
             command: LAUNCHCTL_PATH,

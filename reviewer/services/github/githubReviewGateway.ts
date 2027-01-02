@@ -10,6 +10,7 @@ import { type ErrorCategory, fail, type Result, succeed } from "../../utils/resu
 import { INTEGRATION_BRANCH, RELEASE_BRANCH } from "../review/releaseException.ts";
 import type { ApiRequest, GitHubApiClient } from "./githubApiClient.ts";
 import {
+    derivePipelineState,
     listDraftReviewIds,
     listMergedHeadCommits,
     parseBranchHead,
@@ -19,7 +20,6 @@ import {
     parseMergeBase,
     parsePullRequest,
     parsePullRequestFile,
-    pipelineStateOf,
 } from "./githubParsers.ts";
 import type { InstallationTokens, TokenPermissions } from "./installationTokens.ts";
 import { PAGE_SIZE } from "./readAllPages.ts";
@@ -182,7 +182,7 @@ export class GitHubReviewGateway implements ReviewGateway {
     }
 
     async readFetchSource(): Promise<Result<FetchSource>> {
-        const token = await this.#options.tokens.tokenFor(this.repository, REVIEW_PERMISSIONS);
+        const token = await this.#options.tokens.obtainToken(this.repository, REVIEW_PERMISSIONS);
         if (!token.isOk) {
             return token;
         }
@@ -206,7 +206,7 @@ export class GitHubReviewGateway implements ReviewGateway {
     async readPipelineState(commitId: string): Promise<Result<PipelineState>> {
         const query = `check_name=${encodeURIComponent(PIPELINE_CHECK_NAME)}&app_id=${GITHUB_ACTIONS_APP_ID}&filter=all&per_page=${PAGE_SIZE}`;
         const runs = await this.#send({ method: "GET", path: `${this.#prefix}/commits/${commitId}/check-runs?${query}` });
-        return runs.isOk ? succeed(pipelineStateOf(parseLatestCheckRun(runs.value))) : runs;
+        return runs.isOk ? succeed(derivePipelineState(parseLatestCheckRun(runs.value))) : runs;
     }
 
     async readPullRequest(pullRequestNumber: number): Promise<Result<PullRequest>> {
@@ -215,7 +215,7 @@ export class GitHubReviewGateway implements ReviewGateway {
     }
 
     async readStandardsFile(path: string): Promise<Result<string | null>> {
-        const token = await this.#options.tokens.tokenFor(STANDARDS_REPOSITORY, STANDARDS_PERMISSIONS);
+        const token = await this.#options.tokens.obtainToken(STANDARDS_REPOSITORY, STANDARDS_PERMISSIONS);
         if (!token.isOk) {
             return token;
         }
@@ -231,8 +231,8 @@ export class GitHubReviewGateway implements ReviewGateway {
         return typeof response.value.body === "string" ? succeed(response.value.body) : succeed(null);
     }
 
-    async #authorization(): Promise<Result<string>> {
-        const token = await this.#options.tokens.tokenFor(this.repository, REVIEW_PERMISSIONS);
+    async #buildAuthorization(): Promise<Result<string>> {
+        const token = await this.#options.tokens.obtainToken(this.repository, REVIEW_PERMISSIONS);
         return token.isOk ? succeed(`Bearer ${token.value}`) : token;
     }
 
@@ -263,7 +263,7 @@ export class GitHubReviewGateway implements ReviewGateway {
     }
 
     async #send(request: Omit<ApiRequest, "authorization">): Promise<Result<unknown>> {
-        const authorization = await this.#authorization();
+        const authorization = await this.#buildAuthorization();
         if (!authorization.isOk) {
             return authorization;
         }
@@ -277,7 +277,7 @@ export class GitHubReviewGateway implements ReviewGateway {
     }
 
     async #sendAllPages(path: string): Promise<Result<unknown[]>> {
-        const authorization = await this.#authorization();
+        const authorization = await this.#buildAuthorization();
         if (!authorization.isOk) {
             return authorization;
         }

@@ -6,9 +6,9 @@ import { test } from "node:test";
 import type { Finding } from "../../../../models/finding.ts";
 import { SKILLS_REPOSITORY } from "../../../../models/paramorphRepositories.ts";
 import type { PullRequest } from "../../../../models/pullRequest.ts";
-import { fullNameOf } from "../../../../models/repositoryIdentity.ts";
+import { formatFullName } from "../../../../models/repositoryIdentity.ts";
 import type { PipelineState } from "../../../../models/reviewDecision.ts";
-import { attemptKeyOf, isOverloadKey } from "../../../../services/review/failureKeys.ts";
+import { buildAttemptKey, isOverloadKey } from "../../../../services/review/failureKeys.ts";
 import { writeFinding } from "../../../../services/review/findingText.ts";
 import { type PullRequestLocker, reviewPullRequest } from "../../../../services/review/reviewPullRequest.ts";
 import { fail, succeed } from "../../../../utils/result.ts";
@@ -86,7 +86,7 @@ for (const [description, repositoryName, path, expected] of [
 }
 
 test("the prompt gets the repo's name from the reviewer's own list, never from the pull request", async () => {
-    const skillsRepository = fullNameOf(SKILLS_REPOSITORY);
+    const skillsRepository = formatFullName(SKILLS_REPOSITORY);
     const world = worldWith();
     world.gateway.pullRequests.set(PULL_REQUEST_NUMBER, aPullRequest({ baseRepository: skillsRepository, headRepository: skillsRepository }));
 
@@ -1167,7 +1167,7 @@ test("a finished review that cannot be posted counts as a failed attempt", async
 
     await review(world);
 
-    assert.deepEqual([...world.ledger.attempts], [[attemptKeyOf(world.gateway.repository, aPullRequest()), 1]]);
+    assert.deepEqual([...world.ledger.attempts], [[buildAttemptKey(world.gateway.repository, aPullRequest()), 1]]);
 });
 
 /** @returns The fakes after a review with one finding, for which GitHub's file list could not be read. */
@@ -1188,7 +1188,7 @@ test("nothing is posted when GitHub's file list cannot be read", async () => {
 test("a review whose file list cannot be read counts as a failed attempt at its head commit", async () => {
     const world = await reviewWithoutFileList();
 
-    assert.deepEqual([...world.ledger.attempts], [[attemptKeyOf(world.gateway.repository, aPullRequest()), 1]]);
+    assert.deepEqual([...world.ledger.attempts], [[buildAttemptKey(world.gateway.repository, aPullRequest()), 1]]);
 });
 
 test("a dry run gives its finding when GitHub's file list cannot be read", async () => {

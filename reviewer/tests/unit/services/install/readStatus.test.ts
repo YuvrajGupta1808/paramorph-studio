@@ -4,9 +4,9 @@ import type { ReviewerState } from "../../../../models/reviewerSettings.ts";
 import { AppKeyStore } from "../../../../services/install/keychain.ts";
 import { LaunchAgentControl } from "../../../../services/install/launchAgent.ts";
 import { readStatus } from "../../../../services/install/readStatus.ts";
-import { attemptKeyOf, overloadKeyOf } from "../../../../services/review/failureKeys.ts";
+import { buildAttemptKey, buildOverloadKey } from "../../../../services/review/failureKeys.ts";
 import { succeed } from "../../../../utils/result.ts";
-import { reviewerPathsFor } from "../../../../utils/reviewerPaths.ts";
+import { buildReviewerPaths } from "../../../../utils/reviewerPaths.ts";
 import type { ProcessOutcome } from "../../../../utils/runProcess.ts";
 import { aProcessOutcome, aPullRequest, aRepository, IDLE_STATE, NEW_HEAD_COMMIT } from "../../../fakes/builders.ts";
 import { fixedClock } from "../../../fakes/fakeServices.ts";
@@ -24,12 +24,12 @@ function readStatusLines(changes: Partial<ReviewerState>, processOutcome: Partia
         keyStore: new AppKeyStore(runProcess, {}),
         launchAgent: new LaunchAgentControl(runProcess, 0, async () => {}),
         loadState: async () => succeed({ ...IDLE_STATE, ...changes }),
-        paths: reviewerPathsFor("/nonexistent/ada"),
+        paths: buildReviewerPaths("/nonexistent/ada"),
     });
 }
 
 test("status counts reviews with failed attempts apart from head commits with overloads", async () => {
-    const attempts = { [attemptKeyOf(REPOSITORY, PULL_REQUEST)]: 2, [overloadKeyOf(REPOSITORY, MOVED_PULL_REQUEST)]: 3, [overloadKeyOf(REPOSITORY, PULL_REQUEST)]: 11 };
+    const attempts = { [buildAttemptKey(REPOSITORY, PULL_REQUEST)]: 2, [buildOverloadKey(REPOSITORY, MOVED_PULL_REQUEST)]: 3, [buildOverloadKey(REPOSITORY, PULL_REQUEST)]: 11 };
 
     const lines = await readStatusLines({ attempts });
 

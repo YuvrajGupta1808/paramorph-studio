@@ -1,8 +1,9 @@
 import { mkdir, readFile, rename, writeFile } from "node:fs/promises";
 import { dirname } from "node:path";
-import { errorCodeOf } from "../../utils/diskError.ts";
+import { readErrorCode } from "../../utils/diskError.ts";
 import { fail, type Result, succeed } from "../../utils/result.ts";
 
+const INDENT_SPACES = 2;
 // Read and write for the owner only: the state names private pull requests.
 const OWNER_ONLY_MODE = 0o600;
 
@@ -16,7 +17,7 @@ export async function readJsonFile(path: string): Promise<Result<unknown>> {
     try {
         text = await readFile(path, "utf8");
     } catch (error) {
-        if (errorCodeOf(error) === "ENOENT") {
+        if (readErrorCode(error) === "ENOENT") {
             return succeed(null);
         }
         throw error;
@@ -36,6 +37,6 @@ export async function readJsonFile(path: string): Promise<Result<unknown>> {
 export async function writeJsonFile(path: string, value: unknown): Promise<void> {
     await mkdir(dirname(path), { recursive: true });
     const partialPath = `${path}.${process.pid}.partial`;
-    await writeFile(partialPath, `${JSON.stringify(value, null, 2)}\n`, { mode: OWNER_ONLY_MODE });
+    await writeFile(partialPath, `${JSON.stringify(value, null, INDENT_SPACES)}\n`, { mode: OWNER_ONLY_MODE });
     await rename(partialPath, path);
 }

@@ -21,7 +21,7 @@ import { systemClock } from "./utils/clock.ts";
 import { acquireFileLock, calculateLastStartMilliseconds, type FileLocker, waitForFileLock } from "./utils/fileLock.ts";
 import { createStandardErrorLogger } from "./utils/logger.ts";
 import { type Result, succeed } from "./utils/result.ts";
-import { reviewerPathsFor } from "./utils/reviewerPaths.ts";
+import { buildReviewerPaths } from "./utils/reviewerPaths.ts";
 import { killRunningProcessesOnExit, runProcess } from "./utils/runProcess.ts";
 import { processTerminal } from "./utils/terminal.ts";
 
@@ -38,7 +38,7 @@ const userId = process.getuid?.();
 if (userId === undefined) {
     throw new Error("Paramorph Code Reviewer runs on macOS only");
 }
-const paths = reviewerPathsFor(homedir());
+const paths = buildReviewerPaths(homedir());
 const logger = createStandardErrorLogger(() => systemClock.now());
 const takeFileLock: FileLocker = (lockFile) => acquireFileLock(lockFile, calculateLastStartMilliseconds(systemClock.now(), uptime()), logger);
 const stateStore = new StateStore(paths.stateFile, systemClock, () => waitForFileLock(() => takeFileLock(paths.stateLockFile), sleep));
@@ -79,14 +79,14 @@ async function connect(): Promise<Result<ConnectedServices>> {
     if (!settings.isOk) {
         return settings;
     }
-    return succeed({ gatewayFor: createGatewayFactory(settings.value), reviewServicesFor: createReviewServicesFactory(settings.value), settings: settings.value });
+    return succeed({ createGateway: createGatewayFactory(settings.value), createReviewServices: createReviewServicesFactory(settings.value), settings: settings.value });
 }
 
 const context: CommandContext = {
     clock: systemClock,
     connect,
+    createGatewayFromSettings: (settings, repository) => createGatewayFactory(settings)(repository),
     environment: process.env,
-    gatewayForSettings: (settings, repository) => createGatewayFactory(settings)(repository),
     keyStore,
     launchAgent: new LaunchAgentControl(runProcess, userId, sleep),
     logger,

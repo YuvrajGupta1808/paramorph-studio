@@ -154,7 +154,7 @@ test("a poll ends once no review runs", async () => {
 
 test("each review holds its pull request's lock until it ends", async () => {
     const { events, lockPullRequest } = aRecordingLock();
-    const { claude, start } = await preparePoll([1, 2], { pullRequestLockerFor: () => lockPullRequest });
+    const { claude, start } = await preparePoll([1, 2], { createPullRequestLocker: () => lockPullRequest });
     await start();
 
     await claude.end(1);
@@ -175,7 +175,7 @@ test("a pull request whose head moves during its review never runs twice at once
 /** @returns A poll over pull requests 1 and 2, which share one head commit. */
 async function startPairWithOneHead() {
     const lockPullRequest = createLocks();
-    const world = await preparePoll([1], { pullRequestLockerFor: () => lockPullRequest });
+    const world = await preparePoll([1], { createPullRequestLocker: () => lockPullRequest });
     world.open(2, { baseBranch: "main", headCommitId: commitIdOf(1) });
     return { ...world, ...(await world.start()) };
 }
@@ -269,7 +269,7 @@ test("a poll does not stay for a pull request that waits for CI", async () => {
 /** @returns A poll over three pull requests that the owner pauses while its first round starts the second one. */
 async function startPausedPoll() {
     const world = await preparePoll([1, 2, 3], {
-        pullRequestLockerFor: () => async (pullRequestNumber) => {
+        createPullRequestLocker: () => async (pullRequestNumber) => {
             world.state.isPaused ||= pullRequestNumber === 2;
             return takeAnyLock();
         },
@@ -308,7 +308,7 @@ async function startPollThatLosesItsState() {
         isReadable = isReadableNow;
     };
     const world = await preparePoll([1, 2], {
-        pullRequestLockerFor: () => async () => {
+        createPullRequestLocker: () => async () => {
             setReadable(false);
             return takeAnyLock();
         },
@@ -567,7 +567,7 @@ test("a review that ends in an exception is logged under its pull request's name
 
 test("a review that ends while its round still starts others makes room at once, without a wait", async () => {
     const world = await preparePoll([1, 2], {
-        pullRequestLockerFor: () => async (pullRequestNumber) => {
+        createPullRequestLocker: () => async (pullRequestNumber) => {
             if (pullRequestNumber === 2) {
                 world.open(3);
                 await letEverythingRun();
@@ -606,7 +606,7 @@ test("a repo that cannot be listed does not keep the poll from the next one", as
     const unlistedGateway = new FakeGateway(aRepository({ name: "paramorph-app" }));
     unlistedGateway.failures.set("listOpenPullRequests", { category: "unavailable", message: "GitHub is down" });
     const world = await preparePoll([1], {
-        gatewayFor: ({ name }) => (name === "paramorph-app" ? unlistedGateway : world.gateway),
+        createGateway: ({ name }) => (name === "paramorph-app" ? unlistedGateway : world.gateway),
         repositories: [unlistedGateway.repository, aRepository()],
     });
 
