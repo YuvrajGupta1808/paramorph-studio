@@ -76,8 +76,12 @@ function listSourcePaths(path: string, repository: RepositoryIdentity): string[]
     if (repository.isParent && path.startsWith(PARENT_SKIPPED_PREFIX)) {
         return [];
     }
-    // The repo's own version comes first, because it replaces the shared one.
-    const sources = [`${ONE_REPO_FOLDER}${repository.name}/${path}`, `${ALL_REPOS_FOLDER}${path}`];
+    const sources = [`${ALL_REPOS_FOLDER}${path}`];
+    // The parent holds the protected files, so it never gets a folder that could replace one.
+    if (!repository.isParent) {
+        // The repo's own version comes first, because it replaces the shared one.
+        sources.unshift(`${ONE_REPO_FOLDER}${repository.name}/${path}`);
+    }
     if (!repository.isFork) {
         sources.push(`${NON_FORKS_FOLDER}${path}`);
     }
