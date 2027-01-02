@@ -97,7 +97,7 @@ test("each posted review names its model in its last line", async () => {
 
     await review(world);
 
-    assert.match(world.gateway.postedReviews[0]?.review.body ?? "", /\nReviewed locally by Claude \(claude-sonnet-5-6, for small changes\)\.$/);
+    assert.match(world.gateway.postedReviews[0]?.review.body ?? "", /\nReviewed locally by Claude \(claude-opus-5-6, for small changes\)\.$/);
 });
 
 test("the prompt gets the repo's name from the reviewer's own list, never from the pull request", async () => {
@@ -635,10 +635,10 @@ test("every log line about a review names its pull request", async () => {
 
     assert.deepEqual(world.logger.lines, [
         "info paramorph-core#12: review started",
-        "info paramorph-core#12: looked at head aaaaaaa, target develop at bbbbbbb: Claude took 90 s with claude-sonnet-5-6, 8 turns, 40000 input and 3000 output tokens",
+        "info paramorph-core#12: looked at head aaaaaaa, target develop at bbbbbbb: Claude took 90 s with claude-opus-5-6, 8 turns, 40000 input and 3000 output tokens",
         "info paramorph-core#12: changed during the review",
         "info paramorph-core#12: review started",
-        "info paramorph-core#12: looked at head ddddddd, target develop at bbbbbbb: Claude took 90 s with claude-sonnet-5-6, 8 turns, 40000 input and 3000 output tokens",
+        "info paramorph-core#12: looked at head ddddddd, target develop at bbbbbbb: Claude took 90 s with claude-opus-5-6, 8 turns, 40000 input and 3000 output tokens",
         "error paramorph-core#12: review failed: unavailable: GitHub is down",
         "info paramorph-core#12: failed attempts at this commit: 1, limit 3",
     ]);

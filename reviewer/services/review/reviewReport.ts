@@ -1,7 +1,7 @@
 import type { Finding, FindingSeverity, ReviewFindings, UnjudgedArea } from "../../models/finding.ts";
 import type { ReviewDecision, ReviewEvent } from "../../models/reviewDecision.ts";
 import type { CommentPlace, ReviewComment } from "../../models/reviewGateway.ts";
-import type { ReviewModel } from "../../models/reviewModels.ts";
+import type { ReviewModel } from "../../models/reviewModel.ts";
 import { toInlineCode } from "../../utils/markdownText.ts";
 import { maskSecretsInName } from "../../utils/maskSecrets.ts";
 import { writeClosingLine } from "./closingLine.ts";

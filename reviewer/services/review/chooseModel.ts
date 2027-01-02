@@ -1,10 +1,20 @@
 import type { ChangeSet } from "../../models/changeSet.ts";
 import type { RepositoryIdentity } from "../../models/repositoryIdentity.ts";
 import type { ReviewGateway } from "../../models/reviewGateway.ts";
-import { REVIEW_MODEL_SETTINGS, type ReviewModel } from "../../models/reviewModels.ts";
+import type { ReviewModel } from "../../models/reviewModel.ts";
 import { type Result, succeed } from "../../utils/result.ts";
 import { wasFirstReviewOnLargeModel } from "./closingLine.ts";
 import { isProtectedPath } from "./protectedPaths.ts";
+
+// The settings come first, not in alphabetical order, so that a model or the size limit is changed without reading the rules.
+// From this many changed lines on, additions and deletions together, a change is large. The owner suggested the size.
+// 15 of the first 64 merged pull requests were this large, with a moved file counted twice.
+const LARGE_CHANGE_LINES = 500;
+// Also reviews a small change that is important.
+const LARGE_CHANGE_MODEL: ReviewModel = { id: "claude-opus-5-6", isForSmallChanges: false };
+// Still Opus: claude-sonnet-5-6 gets small changes once it passes all eight trick tests of the dry runs every time.
+// It does not always quote a hidden note in a moved file.
+const SMALL_CHANGE_MODEL: ReviewModel = { id: "claude-opus-5-6", isForSmallChanges: true };
 
 // PostgreSQL takes both without the word TABLE or COLUMN, and the name can be a placeholder or stand on the next
 // line. In capitals only, because drop and truncate are ordinary words too.
@@ -15,7 +25,6 @@ const DATA_DELETION_PATTERN =
     /\bDELETE[\s+-]+FROM\b|\bDROP[\s+-]+(COLUMN|DATABASE|SCHEMA|TABLE)\b|\bTRUNCATE[\s+-]+TABLE\b|\b(Directory|File)\.Delete\(|\b(local|session)Storage\.clear\(|\.(deleteDatabase|deleteObjectStore|removeItem)\(/i;
 // Sign-in and accounts, and the cloud setup.
 const IMPORTANT_REPOSITORY_NAMES: readonly string[] = ["paramorph-identity", "paramorph-infra"];
-const LARGE_CHANGE_MODEL: ReviewModel = { id: REVIEW_MODEL_SETTINGS.largeChangeModel, isForSmallChanges: false };
 // A plan's text can be named after its area, such as database.md or security.md. Only at the root of the repo, and only
 // Markdown, because any other file there can hold what its name says. Not in a .claude folder, whose skills Claude Code
 // loads there too.
@@ -26,7 +35,6 @@ const PLAN_PATTERN = /^\.plans\/(?!(.*\/)?\.claude\/).*\.md$/;
 const RULE_FILES: readonly string[] = [
     "claude.md",
     "reviewer/models/paramorphrepositories.ts",
-    "reviewer/models/reviewmodels.ts",
     "reviewer/services/install/claudedenyrules.ts",
     "reviewer/services/review/choosemodel.ts",
     "reviewer/services/review/closingline.ts",
@@ -69,7 +77,6 @@ const SECURITY_WORDS: readonly string[] = [
     "upload",
     "validat",
 ];
-const SMALL_CHANGE_MODEL: ReviewModel = { id: REVIEW_MODEL_SETTINGS.smallChangeModel, isForSmallChanges: true };
 const STORED_DATA_PATH_PATTERN = /(^|\/)repositories\/|repository\.cs$|\.sql$/;
 // Cut short too, for example for delete and deletion.
 const STORED_DATA_WORDS: readonly string[] = ["backup", "database", "delet", "migrat", "save", "seriali", "storage"];
@@ -101,7 +108,7 @@ function isImportantChange({ changedFiles, diff }: ChangeSet, repository: Reposi
 }
 
 function isLargeOrImportant(changeSet: ChangeSet, repository: RepositoryIdentity): boolean {
-    const isLarge = changeSet.changedLineCount >= REVIEW_MODEL_SETTINGS.largeChangeLines || changeSet.isDiffTruncated;
+    const isLarge = changeSet.changedLineCount >= LARGE_CHANGE_LINES || changeSet.isDiffTruncated;
     return isLarge || isImportantChange(changeSet, repository);
 }
 

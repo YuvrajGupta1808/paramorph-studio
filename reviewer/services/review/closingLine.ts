@@ -1,4 +1,4 @@
-import type { ReviewModel } from "../../models/reviewModels.ts";
+import type { ReviewModel } from "../../models/reviewModel.ts";
 
 // The last line of a review that Claude did. It is written and read here only, because a later review reads from it
 // which model the first one ran on. Reviews from before the choice of a model name none.

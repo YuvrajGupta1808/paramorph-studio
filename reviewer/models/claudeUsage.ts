@@ -1,4 +1,4 @@
-import type { ReviewModel } from "./reviewModels.ts";
+import type { ReviewModel } from "./reviewModel.ts";
 
 /** What one Claude review cost. */
 export interface ClaudeUsage {

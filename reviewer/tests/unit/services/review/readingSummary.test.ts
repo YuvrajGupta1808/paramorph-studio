@@ -6,7 +6,7 @@ import { aPullRequest, aUsage, BASE_COMMIT } from "../../../fakes/builders.ts";
 test("the line for the log names both commits, the time, the model, the turns and the tokens", () => {
     const line = summarizeReading({ baseCommitId: BASE_COMMIT, pullRequest: aPullRequest() }, aUsage());
 
-    assert.equal(line, "looked at head aaaaaaa, target develop at bbbbbbb: Claude took 90 s with claude-sonnet-5-6, 8 turns, 40000 input and 3000 output tokens");
+    assert.equal(line, "looked at head aaaaaaa, target develop at bbbbbbb: Claude took 90 s with claude-opus-5-6, 8 turns, 40000 input and 3000 output tokens");
 });
 
 test("the line for the log says when Claude was not needed", () => {

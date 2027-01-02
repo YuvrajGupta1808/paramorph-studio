@@ -137,7 +137,7 @@ test("a dry run prints the whole review", async (t) => {
 
     await review("--dry-run");
 
-    assert.match(terminal.printed[0] ?? "", /\n\n## Paramorph Code Reviewer: approved\n[\s\S]*\nReviewed locally by Claude \(claude-sonnet-5-6, for small changes\)\.$/);
+    assert.match(terminal.printed[0] ?? "", /\n\n## Paramorph Code Reviewer: approved\n[\s\S]*\nReviewed locally by Claude \(claude-opus-5-6, for small changes\)\.$/);
 });
 
 test("a dry run prints a finding", async (t) => {

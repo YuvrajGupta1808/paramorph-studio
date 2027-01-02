@@ -1,6 +1,6 @@
 import type { ClaudeUsage } from "../../models/claudeUsage.ts";
 import type { ReviewFindings } from "../../models/finding.ts";
-import type { ReviewModel } from "../../models/reviewModels.ts";
+import type { ReviewModel } from "../../models/reviewModel.ts";
 import { isRecord } from "../../utils/isRecord.ts";
 import { type ErrorCategory, fail, type Result, succeed } from "../../utils/result.ts";
 import type { ProcessOutcome, ProcessRunner } from "../../utils/runProcess.ts";

@@ -3,7 +3,7 @@ import { setImmediate } from "node:timers/promises";
 import type { ChangeSet } from "../../models/changeSet.ts";
 import type { ReviewFindings } from "../../models/finding.ts";
 import type { ReviewerState } from "../../models/reviewerSettings.ts";
-import type { ReviewModel } from "../../models/reviewModels.ts";
+import type { ReviewModel } from "../../models/reviewModel.ts";
 import type { ClaudeReview, ClaudeReviewer } from "../../services/claude/claudeCodeReviewer.ts";
 import type { PollServices } from "../../services/review/pollRepositories.ts";
 import type { ReviewLedger } from "../../services/review/reviewLedger.ts";

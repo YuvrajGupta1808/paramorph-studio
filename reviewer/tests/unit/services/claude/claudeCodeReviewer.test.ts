@@ -48,7 +48,7 @@ test("Claude Code runs on the model that the review asks for, at high effort on 
     };
     const reviewer = new ClaudeCodeReviewer({ claudePath: "/claude", parentEnvironment: {}, runProcess, timeoutMilliseconds: 1 });
 
-    for (const model of [LARGE_MODEL, SMALL_MODEL]) {
+    for (const model of [LARGE_MODEL, { ...SMALL_MODEL, id: "claude-sonnet-5-6" }]) {
         await reviewer.review("", "/", CHANGED, model);
     }
 

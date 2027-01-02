@@ -4,19 +4,20 @@ import { join } from "node:path";
 import { test } from "node:test";
 import type { ChangeSet } from "../../../../models/changeSet.ts";
 import { PARAMORPH_REPOSITORIES } from "../../../../models/paramorphRepositories.ts";
-import { REVIEW_MODEL_SETTINGS } from "../../../../models/reviewModels.ts";
 import { chooseModel } from "../../../../services/review/chooseModel.ts";
 import { writeClosingLine } from "../../../../services/review/closingLine.ts";
 import { fail, succeed } from "../../../../utils/result.ts";
 import { aChangedFile, aChangeSet, aRepository, LARGE_MODEL, SMALL_MODEL } from "../../../fakes/builders.ts";
 import { FakeGateway } from "../../../fakes/fakeGateway.ts";
 
+// Which of the two models a change goes to. The settings name the model itself, and one test below pins it.
+const LARGE = "the model for large changes";
+const SMALL = "the model for small changes";
 const PULL_REQUEST_NUMBER = 12;
 const REPOSITORY_ROOT = join(import.meta.dirname, "..", "..", "..", "..", "..");
 const RULE_FILES = [
     "CLAUDE.md",
     "reviewer/models/paramorphRepositories.ts",
-    "reviewer/models/reviewModels.ts",
     "reviewer/services/install/claudeDenyRules.ts",
     "reviewer/services/review/chooseModel.ts",
     "reviewer/services/review/closingLine.ts",
@@ -33,7 +34,7 @@ async function modelOf(changes: Partial<ChangeSet>, reviewBodies: string[] = [],
     gateway.postedReviews = reviewBodies.map((body) => ({ pullRequestNumber: PULL_REQUEST_NUMBER, review: { body, commitId: "a".repeat(40), event: "APPROVE" } }));
     const model = await chooseModel({ changeSet: aChangeSet(changes), pullRequestNumber: PULL_REQUEST_NUMBER }, gateway);
     assert.ok(model.isOk);
-    return model.value.id;
+    return model.value.isForSmallChanges ? SMALL : LARGE;
 }
 
 function modelOfPath(path: string) {
@@ -50,28 +51,30 @@ async function listOthers(values: string[], chooseFor: (value: string) => Promis
     return values.filter((_value, index) => models[index] !== expected);
 }
 
-test("the settings name Opus for large changes, Sonnet for small ones and 500 lines as the limit", () => {
-    assert.deepEqual(REVIEW_MODEL_SETTINGS, { largeChangeLines: 500, largeChangeModel: "claude-opus-5-6", smallChangeModel: "claude-sonnet-5-6" });
-});
-
 for (const [description, additions, deletions, expected] of [
-    ["499 changed lines", 300, 199, SMALL_MODEL],
-    ["500 changed lines", 300, 200, LARGE_MODEL],
-    ["no changed lines", 0, 0, SMALL_MODEL],
+    ["499 changed lines", 300, 199, SMALL],
+    ["500 changed lines", 300, 200, LARGE],
+    ["no changed lines", 0, 0, SMALL],
 ] as const) {
-    test(`a change with ${description} goes to ${expected.id}`, async () => {
-        assert.equal(await modelOf({ changedFiles: [aChangedFile({ additions, deletions })] }), expected.id);
+    test(`a change with ${description} goes to ${expected}`, async () => {
+        assert.equal(await modelOf({ changedFiles: [aChangedFile({ additions, deletions })] }), expected);
     });
 }
+
+test("a small change runs on claude-opus-5-6 too, until Sonnet passes the trick tests, and its review says it was small", async () => {
+    const model = await chooseModel({ changeSet: aChangeSet(), pullRequestNumber: PULL_REQUEST_NUMBER }, new FakeGateway());
+
+    assert.deepEqual(model, succeed({ id: "claude-opus-5-6", isForSmallChanges: true }));
+});
 
 test("the lines of all files count together", async () => {
     const changedFiles = [aChangedFile({ additions: 250, deletions: 0 }), aChangedFile({ additions: 0, deletions: 250, path: "src/area.ts" })];
 
-    assert.equal(await modelOf({ changedFiles }), LARGE_MODEL.id);
+    assert.equal(await modelOf({ changedFiles }), LARGE);
 });
 
 test("a diff that was cut goes to the model for large changes", async () => {
-    assert.equal(await modelOf({ isDiffTruncated: true }), LARGE_MODEL.id);
+    assert.equal(await modelOf({ isDiffTruncated: true }), LARGE);
 });
 
 test("a small change to approval rules, workflows, merge rules, sign-in, security or stored data goes to the model for large changes, in any case", async () => {
@@ -128,23 +131,23 @@ test("a small change to approval rules, workflows, merge rules, sign-in, securit
 
     const inEveryCase = [...paths, ...paths.map((path) => path.toLowerCase()), ...paths.map((path) => path.toUpperCase())];
 
-    assert.deepEqual(await listOthers(inEveryCase, modelOfPath, LARGE_MODEL.id), []);
+    assert.deepEqual(await listOthers(inEveryCase, modelOfPath, LARGE), []);
 });
 
 test("a plan's file does not count for the area in its name, in any case", async () => {
     const paths = [".plans/0052-example/database.md", ".plans/0052-example/security.md", ".plans/archive/0052-example/DATABASE.md", ".plans/token-refresh.md"];
 
-    assert.deepEqual(await listOthers(paths, modelOfPath, SMALL_MODEL.id), []);
+    assert.deepEqual(await listOthers(paths, modelOfPath, SMALL), []);
 });
 
 test("such a name counts on a file that is no plan", async () => {
     const paths = [".plans/.claude/skills/example/SKILL.md", ".plans/0052-example/.claude/agents/example.md", ".plans/0052-example/.env", ".plans/0052-example/tokens.json", "docs/.plans/database.md", "plans/security.md", "repositories/database.md", "src/.plans-token.ts"];
 
-    assert.deepEqual(await listOthers(paths, modelOfPath, LARGE_MODEL.id), []);
+    assert.deepEqual(await listOthers(paths, modelOfPath, LARGE), []);
 });
 
 test("a protected file in the plans folder still counts", async () => {
-    assert.equal(await modelOfPath(".plans/0052-example/LICENSE.md"), LARGE_MODEL.id);
+    assert.equal(await modelOfPath(".plans/0052-example/LICENSE.md"), LARGE);
 });
 
 test("each named file and folder exists, so a rename cannot drop one from the list unnoticed", () => {
@@ -164,12 +167,12 @@ test("a small change to other files goes to the model for small changes, the rev
         "tests/volume.test.ts",
     ];
 
-    assert.deepEqual(await listOthers(paths, modelOfPath, SMALL_MODEL.id), []);
+    assert.deepEqual(await listOthers(paths, modelOfPath, SMALL), []);
 });
 
 test("of all repos, only those for sign-in and the cloud setup have every change reviewed by the model for large changes", async () => {
     const models = await Promise.all(PARAMORPH_REPOSITORIES.map((repository) => modelOf({}, [], repository)));
-    const names = PARAMORPH_REPOSITORIES.filter((_repository, index) => models[index] === LARGE_MODEL.id).map(({ name }) => name);
+    const names = PARAMORPH_REPOSITORIES.filter((_repository, index) => models[index] === LARGE).map(({ name }) => name);
 
     assert.deepEqual(names, ["paramorph-identity", "paramorph-infra"]);
 });
@@ -197,7 +200,7 @@ test("a small change that shows a deletion of stored data goes to the model for 
         "+truncate\n+    table parts;",
     ];
 
-    assert.deepEqual(await listOthers(lines, modelOfLine, LARGE_MODEL.id), []);
+    assert.deepEqual(await listOthers(lines, modelOfLine, LARGE), []);
 });
 
 test("words that only look like a deletion of stored data leave a change on the model for small changes", async () => {
@@ -211,7 +214,7 @@ test("words that only look like a deletion of stored data leave a change on the 
         "+undelete from the list",
     ];
 
-    assert.deepEqual(await listOthers(lines, modelOfLine, SMALL_MODEL.id), []);
+    assert.deepEqual(await listOthers(lines, modelOfLine, SMALL), []);
 });
 
 const LARGE_REVIEW = `## Paramorph Code Reviewer: changes requested\n\n${writeClosingLine(LARGE_MODEL)}`;
@@ -220,17 +223,17 @@ const REVIEW_WITHOUT_MODEL = "## Paramorph Code Reviewer: approved\n\nReviewed l
 const SMALL_REVIEW = `## Paramorph Code Reviewer: changes requested\n\n${writeClosingLine(SMALL_MODEL)}`;
 
 for (const [description, reviewBodies, expected] of [
-    ["ran on the model for small changes", [SMALL_REVIEW], SMALL_MODEL],
-    ["ran on the model for large changes, though the change is small now", [LARGE_REVIEW], LARGE_MODEL],
-    ["ran on that model and a later one on the other", [LARGE_REVIEW, SMALL_REVIEW], LARGE_MODEL],
-    ["ran on the model for small changes and a later one on the other, because the change had grown", [SMALL_REVIEW, LARGE_REVIEW], SMALL_MODEL],
-    ["is older than the choice of a model and names none", [REVIEW_WITHOUT_MODEL], LARGE_MODEL],
-    ["came after a review that Claude did not do", [REVIEW_WITHOUT_CLAUDE, SMALL_REVIEW], SMALL_MODEL],
-    ["has not happened yet, because Claude did not do the only review", [REVIEW_WITHOUT_CLAUDE], SMALL_MODEL],
-    ["ran on the model for small changes and quotes the line of the other in a finding", [`${LARGE_REVIEW}\n\n${writeClosingLine(SMALL_MODEL)}`], SMALL_MODEL],
+    ["ran on the model for small changes", [SMALL_REVIEW], SMALL],
+    ["ran on the model for large changes, though the change is small now", [LARGE_REVIEW], LARGE],
+    ["ran on that model and a later one on the other", [LARGE_REVIEW, SMALL_REVIEW], LARGE],
+    ["ran on the model for small changes and a later one on the other, because the change had grown", [SMALL_REVIEW, LARGE_REVIEW], SMALL],
+    ["is older than the choice of a model and names none", [REVIEW_WITHOUT_MODEL], LARGE],
+    ["came after a review that Claude did not do", [REVIEW_WITHOUT_CLAUDE, SMALL_REVIEW], SMALL],
+    ["has not happened yet, because Claude did not do the only review", [REVIEW_WITHOUT_CLAUDE], SMALL],
+    ["ran on the model for small changes and quotes the line of the other in a finding", [`${LARGE_REVIEW}\n\n${writeClosingLine(SMALL_MODEL)}`], SMALL],
 ] as const) {
-    test(`a small change goes to ${expected.id} when the first review ${description}`, async () => {
-        assert.equal(await modelOf({}, [...reviewBodies]), expected.id);
+    test(`a small change goes to ${expected} when the first review ${description}`, async () => {
+        assert.equal(await modelOf({}, [...reviewBodies]), expected);
     });
 }
 
@@ -239,7 +242,7 @@ for (const [description, changes] of [
     ["now touches an important file", { changedFiles: [aChangedFile({ path: ".github/workflows/ci.yml" })] }],
 ] as const) {
     test(`a change that ${description} goes to the model for large changes, whatever the first review ran on`, async () => {
-        assert.equal(await modelOf({ ...changes, changedFiles: [...changes.changedFiles] }, [SMALL_REVIEW]), LARGE_MODEL.id);
+        assert.equal(await modelOf({ ...changes, changedFiles: [...changes.changedFiles] }, [SMALL_REVIEW]), LARGE);
     });
 }
 
