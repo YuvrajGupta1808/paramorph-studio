@@ -1,6 +1,6 @@
 # Paramorph Studio
 
-An open-source CAD app (a program for designing parts) for single 3D parts. The goal: open or draw a part, say what to change in plain words, and see proof of what moved and what did not. It is a personal project by Yuvraj Gupta.
+An open-source CAD app (a program for designing parts) for single 3D parts. The goal: describe, open or draw a part, say what to change in plain words, and see proof of what moved and what did not. It is a personal project by Yuvraj Gupta.
 
 > A paramorph is a crystal that keeps its outside shape while its inside structure changes.
 

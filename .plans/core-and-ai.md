@@ -4,7 +4,7 @@
 - Status: Active. The repo `core` is being built. Changing a part with AI is on hold
 - Started: 2027-01-01
 
-Each repo holds the plan for its own work, except `identity`, whose part is in the sign-in plan in this repo. This page has only the goal, the order and the links.
+Each repo holds the plan for its own work. This page has what the repos share: the goal, the approach, the order, the decisions and the links. The [product requirements](../docs/product-requirements.md) explain IDs such as CHG-2.
 
 ## Goal
 
@@ -20,7 +20,6 @@ A person opens a STEP part in the app on their own computer and types one change
 | `server` | [Changing a part in plain words](https://github.com/YuvrajGupta1808/paramorph-server/blob/docs/part-changes-plan/.plans/part-changes.md) | On hold |
 | `app` | [Changing a part in plain words](https://github.com/YuvrajGupta1808/paramorph-app/blob/docs/part-changes-plan/.plans/part-changes.md) | On hold |
 | `app` | [The preview with Accept and Reject](https://github.com/YuvrajGupta1808/paramorph-app/blob/develop/.plans/0018-change-preview.md) | Has its own order |
-| `identity` | The balance of the credits, in the [sign-in plan](https://github.com/YuvrajGupta1808/paramorph-studio/blob/develop/.plans/sign-in-and-credits/credits.md) | Waits for that plan |
 
 The plans of `app` and `server` for changing a part stay on their own branches until that work starts. Every other link goes to `develop` and works once the pull request with that plan is merged. When a plan is finished, its row says "Done" and links the pull request that finished it, because finished plans leave `develop`.
 
@@ -28,6 +27,7 @@ The plans of `app` and `server` for changing a part stay on their own branches u
 
 - The checker (CHK), the trial with 10 requests (TRY) and anything online.
 - How the AI builds a new part from words. It comes before the plans on hold and gets its own plan.
+- The login and the balance of the credits. They belong to `identity`. The credit call in `core` is part of the plan on hold.
 
 ## Approach
 
