@@ -295,12 +295,27 @@ test_sync_own_file() {
     assert_equals "the check fails while a repo has the shared file instead of its own" "${EXIT_FAIL}" "$(sync_exit_code "${studio}" --check)"
 }
 
-# A folder with a wrong name would be copied nowhere, and nothing else would say so.
-test_one_repo_folders_name_linked_repos() {
-    local folder
+test_sync_unknown_repo() {
+    local studio
+    studio="$(new_studio_with_submodule child)"
+    git config --file "${studio}/.gitmodules" --rename-section "submodule.child" "submodule.other-name"
+
+    assert_equals "the sync fails for a submodule that is not named like its path" "${EXIT_FAIL}" "$(sync_exit_code "${studio}")"
+    assert_equals "it copies nothing there" "" "$(ls -A "${studio}/child" | grep -vx '.git')"
+}
+
+# A folder with a wrong name would be copied nowhere, and a shared entry that is missing in a
+# repo's own dependabot.yml would pass the check. Nothing else would say so.
+test_one_repo_folders() {
+    local folder own_file shared_file
+    shared_file="${STANDARDS_DIRECTORY}/sync-to-all-repos/.github/dependabot.yml"
     for folder in "${STANDARDS_DIRECTORY}"/sync-to-one-repo/*/; do
         assert_equals "$(basename "${folder}") is a linked repo" "1" \
             "$(grep -c "/$(basename "${folder}")\.git$" "${STANDARDS_DIRECTORY}/../.gitmodules")"
+    done
+    for own_file in "${STANDARDS_DIRECTORY}"/sync-to-one-repo/*/.github/dependabot.yml; do
+        assert_equals "${own_file#"${STANDARDS_DIRECTORY}/"} starts with the shared file" "$(cat "${shared_file}")" \
+            "$(head -n "$(wc -l < "${shared_file}")" "${own_file}")"
     done
 }
 
@@ -768,6 +783,7 @@ main() {
     test_merge_approved_retries
     test_merge_approved_time_limit
     test_next_version
+    test_one_repo_folders
     test_policy
     test_policy_step
     test_reviewer
@@ -776,7 +792,7 @@ main() {
     test_sync_agent_file
     test_sync_fork_license
     test_sync_own_file
-    test_one_repo_folders_name_linked_repos
+    test_sync_unknown_repo
     test_version_step
     test_workflow_scripts
 

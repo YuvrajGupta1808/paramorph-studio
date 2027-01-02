@@ -59,7 +59,8 @@ sync_file() {
 # Prints the folder with the files that only this target gets. The folder may not exist.
 own_directory_for() {
     local repository
-    repository="$(github_repository_for "$1")"
+    # Without the return, a failed lookup would name the folder that holds every repo's own files.
+    repository="$(github_repository_for "$1")" || return 1
     echo "${ONE_REPO_DIRECTORY}/${repository#*/}"
 }
 
