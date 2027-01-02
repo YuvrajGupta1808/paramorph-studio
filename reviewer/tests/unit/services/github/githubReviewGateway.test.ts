@@ -549,7 +549,8 @@ test("a list of files that cannot be read is a failure, and is asked for again t
 
 for (const [name, tree, message] of [
     ["an answer without a list of files", { message: "no tree here" }, "the list of files had no files"],
-    ["a list with a file that has no path", { tree: [{ type: "blob" }], truncated: false }, "a file in the list of files had no path"],
+    ["a list with an entry that has no path", { tree: [{ type: "blob" }], truncated: false }, "an entry in the list of files had no path"],
+    ["a list with an entry that is no object", { tree: [null], truncated: false }, "an entry in the list of files had no path"],
 ] as const) {
     test(`${name} is a failure, not an empty standard`, async () => {
         const { gateway } = gatewayWithStandards(tree);

@@ -7,7 +7,7 @@ const FILE_ENTRY_TYPE = "blob";
 /**
  * Reads the files out of GitHub's answer to "get a tree" with recursive=1.
  * @param body The answer's body.
- * @returns The path of every file, null when GitHub cut the list short, or a failure when the answer holds no list or a file in it has no path.
+ * @returns The path of every file, null when GitHub cut the list short, or a failure when the answer holds no list or an entry in it has no path.
  */
 export function parseTreePaths(body: unknown): Result<ReadonlySet<string> | null> {
     if (!isRecord(body) || !Array.isArray(body.tree)) {
@@ -17,14 +17,13 @@ export function parseTreePaths(body: unknown): Result<ReadonlySet<string> | null
         return succeed(null);
     }
     const paths = new Set<string>();
-    for (const entry of body.tree.filter(isRecord)) {
-        if (entry.type !== FILE_ENTRY_TYPE) {
-            continue;
+    for (const entry of body.tree) {
+        if (!isRecord(entry) || typeof entry.path !== "string") {
+            return fail("invalid-output", "an entry in the list of files had no path");
         }
-        if (typeof entry.path !== "string") {
-            return fail("invalid-output", "a file in the list of files had no path");
+        if (entry.type === FILE_ENTRY_TYPE) {
+            paths.add(entry.path);
         }
-        paths.add(entry.path);
     }
     return succeed(paths);
 }

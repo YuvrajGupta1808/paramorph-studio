@@ -275,11 +275,6 @@ export class GitHubReviewGateway implements ReviewGateway {
         return paths;
     }
 
-    async #requestStandardsPaths(authorization: string): Promise<Result<ReadonlySet<string> | null>> {
-        const tree = await this.#options.api.request({ authorization, method: "GET", path: `${STANDARDS_PREFIX}/git/trees/${RELEASE_BRANCH}?recursive=1` });
-        return tree.isOk ? parseTreePaths(tree.value.body) : tree;
-    }
-
     async #readAppReviews(pullRequestNumber: number, commitId: string): Promise<Result<AppReviews>> {
         const appLogin = await this.#options.tokens.readAppLogin(this.repository);
         if (!appLogin.isOk) {
@@ -290,6 +285,11 @@ export class GitHubReviewGateway implements ReviewGateway {
             return reviews;
         }
         return succeed({ draftIds: listDraftReviewIds(reviews.value, appLogin.value), latestReview: parseLatestReview(reviews.value, commitId, appLogin.value) });
+    }
+
+    async #requestStandardsPaths(authorization: string): Promise<Result<ReadonlySet<string> | null>> {
+        const tree = await this.#options.api.request({ authorization, method: "GET", path: `${STANDARDS_PREFIX}/git/trees/${RELEASE_BRANCH}?recursive=1` });
+        return tree.isOk ? parseTreePaths(tree.value.body) : tree;
     }
 
     async #send(request: Omit<ApiRequest, "authorization">): Promise<Result<unknown>> {
