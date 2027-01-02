@@ -1,6 +1,6 @@
 import { lstat, mkdir, readlink, symlink } from "node:fs/promises";
 import { dirname } from "node:path";
-import { errorCodeOf, failOnDiskError } from "../../utils/diskError.ts";
+import { failOnDiskError, readErrorCode } from "../../utils/diskError.ts";
 import { fail, type Result, succeed } from "../../utils/result.ts";
 
 /** Reads where a link points: null when nothing is there, undefined when something else than a link is. */
@@ -8,7 +8,7 @@ async function readLinkTarget(path: string): Promise<string | null | undefined> 
     try {
         return (await lstat(path)).isSymbolicLink() ? await readlink(path) : undefined;
     } catch (error) {
-        if (errorCodeOf(error) === "ENOENT") {
+        if (readErrorCode(error) === "ENOENT") {
             return null;
         }
         throw error;

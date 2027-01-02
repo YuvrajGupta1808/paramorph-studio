@@ -5,7 +5,7 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { test, type TestContext } from "node:test";
 import { setImmediate as nextTurn } from "node:timers/promises";
-import { errorCodeOf } from "../../../utils/diskError.ts";
+import { readErrorCode } from "../../../utils/diskError.ts";
 import { calculateLastStartMilliseconds } from "../../../utils/fileLock.ts";
 import { createFileLocker, fixedClock, RecordingLogger, takeFileLock as acquire } from "../../fakes/fakeServices.ts";
 
@@ -94,7 +94,7 @@ function readIfPresent(file: string): string | null {
     try {
         return readFileSync(file, "utf8");
     } catch (error) {
-        if (errorCodeOf(error) === "ENOENT") {
+        if (readErrorCode(error) === "ENOENT") {
             return null;
         }
         throw error;

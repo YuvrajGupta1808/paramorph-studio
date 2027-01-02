@@ -1,5 +1,5 @@
 import type { PullRequest } from "../../models/pullRequest.ts";
-import { fullNameOf, type RepositoryIdentity } from "../../models/repositoryIdentity.ts";
+import { formatFullName, type RepositoryIdentity } from "../../models/repositoryIdentity.ts";
 
 const OVERLOAD_SUFFIX = ":overloaded";
 
@@ -10,8 +10,8 @@ const OVERLOAD_SUFFIX = ":overloaded";
  * @param pullRequest The pull request.
  * @returns The key in the ledger.
  */
-export function attemptKeyOf(repository: RepositoryIdentity, { headCommitId, number }: PullRequest): string {
-    return `${fullNameOf(repository)}#${number}@${headCommitId}`;
+export function buildAttemptKey(repository: RepositoryIdentity, { headCommitId, number }: PullRequest): string {
+    return `${formatFullName(repository)}#${number}@${headCommitId}`;
 }
 
 /**
@@ -20,8 +20,8 @@ export function attemptKeyOf(repository: RepositoryIdentity, { headCommitId, num
  * @param pullRequest The pull request.
  * @returns The key in the ledger.
  */
-export function overloadKeyOf(repository: RepositoryIdentity, pullRequest: PullRequest): string {
-    return `${attemptKeyOf(repository, pullRequest)}${OVERLOAD_SUFFIX}`;
+export function buildOverloadKey(repository: RepositoryIdentity, pullRequest: PullRequest): string {
+    return `${buildAttemptKey(repository, pullRequest)}${OVERLOAD_SUFFIX}`;
 }
 
 /**

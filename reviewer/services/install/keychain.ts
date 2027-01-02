@@ -15,8 +15,8 @@ const TIMEOUT_MILLISECONDS = 30_000;
 
 /** Reads and writes the App key in the login Keychain. The key never appears in an argument, a log or a file. */
 export class AppKeyStore {
-    #runProcess: ProcessRunner;
     #environment: Record<string, string>;
+    #runProcess: ProcessRunner;
 
     /**
      * @param runProcess Runs /usr/bin/security.
@@ -63,7 +63,7 @@ export class AppKeyStore {
     async storeKey(privateKeyPem: string): Promise<Result<void>> {
         const encoded = Buffer.from(privateKeyPem).toString(STORED_ENCODING);
         const command = `add-generic-password -U -s ${SERVICE} -a ${ACCOUNT} -w ${encoded}\n`;
-        const outcome = await this.#security(["-i"], command);
+        const outcome = await this.#runSecurity(["-i"], command);
         if (!outcome.isOk) {
             return outcome;
         }
@@ -71,7 +71,7 @@ export class AppKeyStore {
     }
 
     async #findItem(outputOptions: string[]): Promise<Result<string>> {
-        const outcome = await this.#security(["find-generic-password", "-s", SERVICE, "-a", ACCOUNT, ...outputOptions], "");
+        const outcome = await this.#runSecurity(["find-generic-password", "-s", SERVICE, "-a", ACCOUNT, ...outputOptions], "");
         if (!outcome.isOk) {
             return outcome;
         }
@@ -87,7 +87,7 @@ export class AppKeyStore {
         return fail("unavailable", `security could not look for the App key in the Keychain (${ending})`);
     }
 
-    async #security(commandArguments: string[], input: string): Promise<Result<ProcessOutcome>> {
+    async #runSecurity(commandArguments: string[], input: string): Promise<Result<ProcessOutcome>> {
         const outcome = await this.#runProcess({
             arguments: commandArguments,
             command: SECURITY_PATH,

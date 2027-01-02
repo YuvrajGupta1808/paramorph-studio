@@ -21,8 +21,10 @@ export interface SetupServices {
     /** PARAMORPH_REVIEWER_APP_ID. */
     appIdFromEnvironment: string | undefined;
     claudeSettingsFile: string;
+    /** Builds the access to one repo on GitHub with the settings that setup has just saved. */
+    createGateway: (settings: ReviewerSettings, repository: RepositoryIdentity) => ReviewGateway;
+    /** Finds a program by its name. Gives its absolute path, or null when it is not on the PATH. */
     findCommand: (name: string) => Promise<string | null>;
-    gatewayFor: (settings: ReviewerSettings, repository: RepositoryIdentity) => ReviewGateway;
     keyStore: AppKeyStore;
     launchAgent: LaunchAgentControl;
     nodePath: string;
@@ -119,7 +121,7 @@ async function storeKeyIfNeeded(services: SetupServices): Promise<Result<void>> 
 
 async function reportInstallations(services: SetupServices, settings: ReviewerSettings): Promise<void> {
     for (const repository of services.repositories) {
-        const source = await services.gatewayFor(settings, repository).readFetchSource();
+        const source = await services.createGateway(settings, repository).readFetchSource();
         const state = source.isOk ? "installed" : `not reachable (${source.error.message})`;
         services.terminal.print(`  ${repository.name}: ${state}`);
     }

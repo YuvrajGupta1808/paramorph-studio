@@ -1,11 +1,11 @@
 import type { PullRequest } from "../../models/pullRequest.ts";
 import type { RepositoryIdentity } from "../../models/repositoryIdentity.ts";
-import { fullNameOf, pullRequestNameOf } from "../../models/repositoryIdentity.ts";
+import { formatFullName, formatPullRequestName } from "../../models/repositoryIdentity.ts";
 import type { ReviewerState } from "../../models/reviewerSettings.ts";
 import type { ReviewGateway } from "../../models/reviewGateway.ts";
 import type { Clock } from "../../utils/clock.ts";
 import { logUntakenLock } from "../../utils/fileLock.ts";
-import { type Logger, logIfFailed, withName } from "../../utils/logger.ts";
+import { createNamedLogger, type Logger, logIfFailed } from "../../utils/logger.ts";
 import { fail, type Result, succeed } from "../../utils/result.ts";
 import { isWaitInForce } from "../state/isWaitInForce.ts";
 import { ExceptionLog } from "./exceptionLog.ts";
@@ -17,15 +17,20 @@ import { type PullRequestLocker, type ReviewOutcome, reviewPullRequest, type Rev
 /** What one poll uses. */
 export interface PollServices {
     clock: Clock;
-    gatewayFor: (repository: RepositoryIdentity) => ReviewGateway;
+    /** Builds the access to one repo on GitHub. */
+    createGateway: (repository: RepositoryIdentity) => ReviewGateway;
+    /** Builds what takes the lock of a pull request in one repo. Every run that may post on the pull request holds that lock. */
+    createPullRequestLocker: (repository: RepositoryIdentity) => PullRequestLocker;
+    /** Builds what one review needs, around the repo's gateway. */
+    createReviewServices: (gateway: ReviewGateway) => ReviewServices;
+    /** Reads the saved state. Fails when the file is damaged or cannot be read. */
     loadState: () => Promise<Result<ReviewerState>>;
     logger: Logger;
-    pullRequestLockerFor: (repository: RepositoryIdentity) => PullRequestLocker;
+    /** Saves when a round ended and what it did, for the status command. Fails when the state file is locked, damaged or cannot be changed. */
     recordRound: (summary: string) => Promise<Result<void>>;
     repositories: readonly RepositoryIdentity[];
     /** How many reviews run at the same time. Without it, the pool's default. */
     reviewLimit?: number;
-    reviewServicesFor: (gateway: ReviewGateway) => ReviewServices;
     /** Waits between two rounds, until the time is over or the signal ends the wait. */
     sleep: (milliseconds: number, signal: AbortSignal) => Promise<unknown>;
 }
@@ -51,7 +56,7 @@ interface Candidate extends PooledPullRequest {
  * @returns True when the poll reviews it.
  */
 export function isPolledPullRequest(pullRequest: PullRequest, repository: RepositoryIdentity): boolean {
-    const fullName = fullNameOf(repository);
+    const fullName = formatFullName(repository);
     return (
         pullRequest.isOpen &&
         !pullRequest.isDraft &&
@@ -79,30 +84,30 @@ function prepareReview({ gateway, name, number, repository }: Candidate, service
                 isDryRun: false,
                 // The list can be older than a push, a review or an accept by hand, so the review asks with the copy it reads itself.
                 isNeeded: async (pullRequest) => (isPolledPullRequest(pullRequest, repository) ? needsReview(pullRequest, gateway) : succeed(false)),
-                lockPullRequest: services.pullRequestLockerFor(repository),
+                lockPullRequest: services.createPullRequestLocker(repository),
                 onStart: (headCommitId) => {
                     hasStarted = true;
                     reportStart(headCommitId);
                 },
                 pullRequestNumber: number,
             },
-            services.reviewServicesFor(gateway),
+            services.createReviewServices(gateway),
         );
-        logOutcome(withName(services.logger, name), outcome, hasStarted);
+        logOutcome(createNamedLogger(services.logger, name), outcome, hasStarted);
     };
 }
 
 async function listCandidates(services: PollServices): Promise<Candidate[]> {
     const candidates: Candidate[] = [];
     for (const repository of services.repositories) {
-        const gateway = services.gatewayFor(repository);
+        const gateway = services.createGateway(repository);
         const pullRequests = await gateway.listOpenPullRequests();
         if (!pullRequests.isOk) {
             services.logger.error(`${repository.name}: ${pullRequests.error.message}`);
             continue;
         }
         const polledPullRequests = pullRequests.value.filter((pullRequest) => isPolledPullRequest(pullRequest, repository));
-        candidates.push(...polledPullRequests.map(({ headCommitId, number }) => ({ gateway, headCommitId, name: pullRequestNameOf(repository, number), number, repository })));
+        candidates.push(...polledPullRequests.map(({ headCommitId, number }) => ({ gateway, headCommitId, name: formatPullRequestName(repository, number), number, repository })));
     }
     return candidates;
 }

@@ -32,7 +32,7 @@ export interface ReviewerPaths {
  * @param homeDirectory The user's home folder.
  * @returns The reviewer's paths under ~/Library, and the short command in ~/.local/bin.
  */
-export function reviewerPathsFor(homeDirectory: string): ReviewerPaths {
+export function buildReviewerPaths(homeDirectory: string): ReviewerPaths {
     const library = join(homeDirectory, "Library");
     const applicationDirectory = join(library, "Application Support", APPLICATION_FOLDER);
     return {
@@ -57,6 +57,6 @@ export function reviewerPathsFor(homeDirectory: string): ReviewerPaths {
  * @param pullRequestNumber The pull request.
  * @returns The lock's path.
  */
-export function pullRequestLockFileFor(paths: ReviewerPaths, repository: RepositoryIdentity, pullRequestNumber: number): string {
+export function buildPullRequestLockPath(paths: ReviewerPaths, repository: RepositoryIdentity, pullRequestNumber: number): string {
     return join(paths.locksDirectory, `${repository.name}-${pullRequestNumber}.lock`);
 }
