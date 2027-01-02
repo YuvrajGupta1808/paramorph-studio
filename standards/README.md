@@ -11,7 +11,7 @@ How the Paramorph repos are run: the shared files every repo carries, the GitHub
 | `scripts/` | The scripts below, `lib/` for what they share and `tests/` for their tests | No |
 | `sync-to-all-repos/` | `dependabot.yml`, the pull request template, `SECURITY.md`, `ci.yml`, `nightly.yml` and `.plans/` | Yes, to every repo |
 | `sync-to-non-forks/` | `.editorconfig`, `.gitignore`, `LICENSE` (MIT) and `release.yml` | Yes, to repos we fully own. The `app` fork keeps Chili3D's own, its AGPL-3.0 license included, and is released by hand |
-| `sync-to-one-repo/` | A folder per repo, named like the repo on GitHub, for a file that differs there. Today `core` and `identity` have their own `dependabot.yml`, which also watches their NuGet packages | Yes, to the repo with the same name as the folder, in place of the shared file. After a change to a shared file, make the same change in each version of it here |
+| `sync-to-one-repo/` | A folder per repo, named like the repo on GitHub, for a file that differs there. Today `core` and `identity` have their own `dependabot.yml`, which also watches their NuGet packages | Yes, to the repo with the same name as the folder, in place of the shared file. paramorph-studio cannot have one, because a file there could replace a protected file. After a change to a shared file, make the same change in each version of it here |
 
 ## When something changes
 

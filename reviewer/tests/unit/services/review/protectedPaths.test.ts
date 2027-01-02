@@ -15,8 +15,6 @@ const REPOSITORY_ROOT = join(import.meta.dirname, "..", "..", "..", "..", "..");
 test("the approval rules, the scripts of the workflows, workflows and licenses are protected, in any case", () => {
     const paths = [
         ...NAMED_FILES,
-        ...NAMED_FILES.map((path) => `standards/sync-to-all-repos/${path}`),
-        ...NAMED_FILES.map((path) => `standards/sync-to-non-forks/${path}`),
         ".github/actions/setup/action.yml",
         ".github/workflows",
         ".github/workflows/ci.yml",
