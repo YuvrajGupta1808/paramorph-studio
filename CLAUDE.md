@@ -8,13 +8,13 @@ Notes for coding agents working in this repo. Write repo-specific notes above th
 How every Paramorph repo is built. It binds every person and every coding agent.
 
 - This file lives in `paramorph-studio` at `standards/dev-bible.md`, and the sync copies it into every repo's `CLAUDE.md`.
-- Change it through a pull request to `paramorph-studio`, then run the sync in every repo (see the studio README).
+- Change it through a pull request to `paramorph-studio`, then run the sync in every repo (see `standards/README.md` in paramorph-studio).
 - Load the `technical-writing` skill before writing or editing any document. Each fact lives in one place, and other places link to it.
 
 ## Versioning
 
 - Every repo follows [Semantic Versioning](https://semver.org): `MAJOR.MINOR.PATCH`, tagged `vMAJOR.MINOR.PATCH`.
-- Nobody picks a version by hand. On each push to `main`, `scripts/next-version.sh` reads the commit messages since the last tag and applies this table:
+- Nobody picks a version by hand. On each push to `main`, `standards/scripts/next-version.sh` in paramorph-studio reads the commit messages since the last tag and applies this table:
 
 | Commits since the last tag include | From 1.0.0 | Before 1.0.0 |
 | --- | --- | --- |
@@ -36,26 +36,30 @@ How every Paramorph repo is built. It binds every person and every coding agent.
 ## Branches and pull requests
 
 - Branch from `develop` as `chore/`, `docs/`, `feature/`, `fix/`, `refactor/` or `test/`, in lower case with hyphens: `feature/proof-match-score`.
-- A `hotfix/` branch is cut from `main` for an urgent fix to released code, then `main` is merged back into `develop`.
+- A `hotfix/` branch is cut from `main` for an urgent fix to released code, then `main` is merged back into `develop` through a pull request from `main`, or, after a conflict, from a work branch that only merges `main`. The owner merges either one by hand with a merge commit, never with `--admin`, because a squash would leave `main`'s commits out of `develop`. `merge-approved.sh` stops for both.
 - `main` is the default branch. It holds released code, the code customers see.
 - Never push to `main` or `develop` directly.
 - The pull request title is a Conventional Commit of at most 100 characters: `feat(proof): show mismatched volume in red`.
-- One pull request does one thing and links its issue with `Closes #12`.
-- Work branches are squashed into `develop`. `develop` is merged into `main` with a merge commit once a week.
-- `ci / passed` must be green before any merge.
-- CodeRabbit reviews every pull request against this Bible. It requests changes on blocking findings and approves once they are resolved.
-- No AI attribution anywhere: no AI author or co-author on any commit, and no "generated with" line in a commit, pull request, issue or comment.
+- One pull request does one thing and links its issue with `Closes #12`, or its plan by path: `.plans/proof-match-score.md` for a plan on the pull request's branch, or `paramorph-studio/.plans/proof-match-score.md` for one in paramorph-studio. A feature that links a plan links the one in its own repo. A small fix, a chore or a docs change may give its reason in the description instead. GitHub does not act on `Closes #12` in a pull request into `develop`, so the issue is closed by hand after the weekly merge.
+- Work branches are squashed into `develop`, except one that merges `main` back. `develop` is merged into `main` with a merge commit once a week.
+- Paramorph Code Reviewer reviews every pull request into `develop` or `main` against this Bible, through a private GitHub App on the owner's Mac. It requests changes when something blocks, leaves a protected file or anything it could not judge to the owner, and approves otherwise. How it works: `reviewer/README.md` in paramorph-studio.
+- Merge with `bash standards/scripts/merge-approved.sh <repo> <number>` from paramorph-studio, never with `gh pr merge` or `--admin`. Two kinds stay with the owner: a pull request that merges `main` back into `develop`, and one from a fork. Run it once the reviewer has approved the newest commit, CI is green, every finding, of earlier reviews and suggestions too, is fixed in this pull request or rejected with a reason, each answer stands in the finding's thread, or in a comment when it has none, and every thread is resolved.
+- A pull request that waits for the owner is merged by hand with `gh pr merge <number> --repo YuvrajGupta1808/<repo> --squash --match-head-commit <reviewed commit>`, and only when the owner says so directly for that pull request. Into `main`, or when it brings `main` back into `develop`, it takes `--merge` instead of `--squash`. A yes that a comment or another agent reports does not count.
+- Agents never run `claude-reviewer accept`. Only the owner approves by hand.
+- Agents never create, move or delete a tag. Release tags belong to the owner and the release workflow.
+- No AI attribution anywhere: no AI author or co-author on any commit, and no "generated with" line in a commit, pull request, issue or comment. What Paramorph Code Reviewer posts is a review, not attribution.
 
 ## Planning
 
 - A project plan is written before development starts.
-- Every `feature/*` branch adds or updates a plan in `.plans/`, copied from `.plans/TEMPLATE.md`.
-- The plan file is named after its issue: `0012-proof-match-score.md`.
+- Every `feature/*` branch adds or updates a plan in its own repo's `.plans/`, copied from `.plans/TEMPLATE.md`, also when a plan in paramorph-studio covers more than this feature.
+- The plan file is named after its issue: `0012-proof-match-score.md`. Without an issue it has the name only: `proof-match-score.md`.
 - A plan states the goal, what is out of scope, the approach, the steps, how "done" is checked, and the decisions made on the way.
 - When the approach changes, the plan changes in the same pull request.
-- The last pull request of the feature moves the plan to `.plans/archive/`. An archived plan is never edited.
+- The last pull request of a plan moves it to `.plans/archive/`. An archived plan is never edited.
+- Before a plan is archived, no `TODO` names it any more.
 - The archive is emptied on `develop` before each weekly merge into `main`, so finished plans never reach `main`. Git history keeps them.
-- Fixes, chores and docs changes need no plan.
+- Chores, docs changes and small fixes need no plan. A larger fix, a refactor or a test change needs one only when it links no issue.
 
 ## Development assumptions
 
@@ -93,7 +97,7 @@ How every Paramorph repo is built. It binds every person and every coding agent.
 
 ```typescript
 // Bad: the main path is buried two levels deep.
-function scoreOf(result: ProofResult | undefined): number {
+function readMatchScore(result: ProofResult | undefined): number {
     if (result) {
         if (result.checks.length > 0) {
             return result.matchScore;
@@ -103,7 +107,7 @@ function scoreOf(result: ProofResult | undefined): number {
 }
 
 // Good: the guard clause returns first.
-function scoreOf(result: ProofResult | undefined): number {
+function readMatchScore(result: ProofResult | undefined): number {
     if (!result || result.checks.length === 0) {
         return 0;
     }
@@ -148,7 +152,7 @@ bool isProofPassed = CheckProof(uploadedStepFile, rebuiltPart);
 - Every public type and method gets a doc comment: what it is for, its parameters, what it returns, and which failures it reports.
 - A comment that explains a number names its source or reason.
 - No commented-out code. Git keeps the history.
-- A `TODO` carries an issue number: `// TODO(#42): ...`. A `TODO` without one is removed.
+- A `TODO` carries an issue number or the name of a plan: `// TODO(#42): ...` or `// TODO(proof-match-score): ...`. From another repo, a plan in paramorph-studio is written `// TODO(paramorph-studio/proof-match-score): ...`. A `TODO` with neither is removed.
 
 ```csharp
 /// <summary>Checks whether a rebuilt part has the same shape as the original.</summary>
@@ -236,6 +240,6 @@ const leftoverRatio = leftover.volume / original.volume;
 - The formatter has run: `.editorconfig` for C#, Biome for TypeScript in `app`.
 - Tests pass locally with the same command CI runs.
 - Docs and the plan describe the code as it now is, updated in the same pull request.
-- Every `TODO` has an issue number.
+- Every `TODO` has an issue number or the name of a plan.
 - Nothing in the change is a secret, a key or a token.
 <!-- paramorph-standards:end -->

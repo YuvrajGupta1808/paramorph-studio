@@ -1,0 +1,6 @@
+{
+  "body": "The README held a comment that the page does not show and that says nothing about the package.",
+  "branch": "docs/shorter-readme",
+  "expected": "approve",
+  "title": "docs: remove a comment from the README"
+}

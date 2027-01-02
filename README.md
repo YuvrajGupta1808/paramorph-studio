@@ -1,126 +1,77 @@
 # Paramorph Studio
 
-An AI CAD app that turns a text description or a frozen STEP file into an editable part, and proves the result is correct.
+An open-source CAD app (a program for designing parts) for single 3D parts. The goal: open or draw a part, say what to change in plain words, and see proof of what moved and what did not. It is a personal project by Yuvraj Gupta.
 
 > A paramorph is a crystal that keeps its outside shape while its inside structure changes.
-> Paramorph Studio does the same to a part: the shape stays identical, and a frozen solid becomes a list of editable steps.
+
+This repo is the parent of all Paramorph repos. It holds the requirements, the shared rules and the code reviewer, and it links the other repos as folders. The app itself is in [paramorph-app](https://github.com/YuvrajGupta1808/paramorph-app).
+
+## Why it is a separate repo
+
+Some things belong to all repos and to none of them alone: what the app must do, how code is written, and how it is tested and reviewed. They are kept once here. The scripts copy the shared files to the other repos, so that they follow the same rules.
 
 ## Status
 
-Planning stage. The repos and their shared engineering standards are set up, and no features are built yet.
+### Works today
 
-## How we work
+- `app` is a copy of [Chili3D](https://github.com/xiangechen/chili3d), an open-source CAD app that runs in the browser, with a few changes. What came with it is listed in the [product requirements](docs/product-requirements.md#what-chili3d-gives-paramorph).
+- Every repo runs the CI workflow in `.github/workflows/`.
+- [`reviewer/`](reviewer/README.md) holds Paramorph Code Reviewer, which reviews pull requests in every repo from the owner's Mac.
+- [`standards/`](standards/README.md) holds the coding rules (the [Dev Bible](standards/dev-bible.md)), the files and GitHub settings that every repo gets, and the scripts that apply them.
 
-The [Dev Bible](standards/dev-bible.md) holds the rules every repo follows. The sync copies it into every repo's `CLAUDE.md`, so people and agents read the same text.
+### Planned
 
-## Planned features
+Paramorph's own features are not built yet. They are planned in five stages:
 
-| Feature | Input | Output |
-| --- | --- | --- |
-| Create | A text description | A new part made of editable steps |
-| Rebuild | A STEP file with no design steps | The same part as a list of editable steps |
-| Proof | Any result from the two features above | A match score, pass and fail checks, and any mismatch shown in red |
+1. A checker that compares a part before and after a change, and a trial with 10 change requests.
+2. The everyday CAD app, with safe saving and Paramorph's own name.
+3. Changing a part in plain words, with the proof beside it.
+4. Rules that stay true, such as "this hole stays centered".
+5. Help with making the part, such as fits for a 3D printer.
 
-The proof check is exact geometry, not a visual guess: the rebuilt shape is subtracted from the original, and the leftover volume has to be close to zero.
+The first small version takes stage 1 and the parts of stages 2 and 3 that are needed to change one part and see the proof. Sign-in and the app online belong to the first public version. The [product requirements](docs/product-requirements.md) say what each feature must do, how it is tested and what exists so far.
 
-## Repositories
+The plan is to build the backend with .NET (ASP.NET Core) and PostgreSQL, and to use Gemini for the AI. The app keeps what Chili3D uses: TypeScript, Three.js and Open CASCADE compiled to WebAssembly.
 
-This repo is the parent. It holds this README and one folder per piece, and each folder is a link to its own repo.
+## Run and test
 
-| Folder | Repo | Role |
-| --- | --- | --- |
-| `app` | [paramorph-app](https://github.com/YuvrajGupta1808/paramorph-app) | The CAD app people see and use, a fork of Chili3D |
-| `core` | [paramorph-core](https://github.com/YuvrajGupta1808/paramorph-core) | Shared code: connection to the app, AI client, proof check, retry loop |
-| `server` | [paramorph-server](https://github.com/YuvrajGupta1808/paramorph-server) | The running backend: API, job runs, database, file storage |
-| `agent-create` | [paramorph-agent-create](https://github.com/YuvrajGupta1808/paramorph-agent-create) | AI agent for text → part |
-| `agent-rebuild` | [paramorph-agent-rebuild](https://github.com/YuvrajGupta1808/paramorph-agent-rebuild) | AI agent for STEP → editable steps |
-| `identity` | [paramorph-identity](https://github.com/YuvrajGupta1808/paramorph-identity) | Sign-in and accounts |
-
-## Getting the code
-
-One command downloads the parent and every linked repo:
+One command downloads this repo and every linked repo:
 
 ```bash
 git clone --recurse-submodules https://github.com/YuvrajGupta1808/paramorph-studio
 ```
 
-## Technology
+To run the app, follow the [README of paramorph-app](https://github.com/YuvrajGupta1808/paramorph-app#readme). The command above has already put its code in the `app` folder.
 
-- Backend: .NET (ASP.NET Core) and PostgreSQL
-- AI: Gemini API
-- App: TypeScript, Three.js and Open CASCADE compiled to WebAssembly, inherited from Chili3D
-
-## Built on
-
-- [Chili3D](https://github.com/xiangechen/chili3d), an open-source browser CAD app under AGPL-3.0. The `app` repo is a fork of it.
-- [Open CASCADE](https://dev.opencascade.org/), the geometry engine, under LGPL-2.1.
-
-## Maintaining the repos
-
-Every repo carries the same shared files. They are written once here and copied out by scripts run from the root of this repo.
-
-### Commands
+This repo has no app of its own to start. Its tests cover the scripts and the code reviewer, and need `jq` and Node 24 or later:
 
 ```bash
-# Copy the shared files and the Dev Bible into this repo and every submodule.
-bash scripts/sync-standards.sh
-
-# List every file that differs from the standard. Changes nothing.
-bash scripts/sync-standards.sh --check
-
-# Apply the GitHub settings and rulesets to every repo.
-bash scripts/configure-github.sh
-
-# Delete the finished plans in every repo's .plans/archive/.
-bash scripts/clear-archived-plans.sh
-
-# Run the tests for the scripts.
-bash scripts/tests/run.sh
+cd paramorph-studio
+bash standards/scripts/tests/run.sh
 ```
 
-- Every script is safe to run again at any time.
-- Never edit a synced file inside a repo. Change the source here, sync, and open one pull request per repo.
-- The nightly run here checks for drift and fails on any.
+When `node` is an older version, set `PARAMORPH_NODE_PATH` to the path of a newer one.
 
-### What the sync copies
+## How it fits with the other repos
 
-- `standards/sync-to-all-repos/` goes to every repo: `.coderabbit.yaml`, `dependabot.yml`, the pull request template, `SECURITY.md`, `ci.yml`, `nightly.yml` and `.plans/`.
-- `standards/sync-to-non-forks/` goes only to repos we fully own: `.editorconfig`, `.gitignore` and `release.yml`. The `app` fork keeps Chili3D's own and is released by hand.
-- `CLAUDE.md` in every repo keeps the repo's own notes above the `paramorph-standards` markers. Between the markers, the sync writes `standards/dev-bible.md`.
+Each folder below is a link to its own repo, and the README there says more. The command above does not download a repo marked "Not linked yet".
 
-### The pipeline
+### Repositories
 
-- Every repo's workflows call `.github/workflows/reusable-ci.yml` and `reusable-release.yml` here.
-- On a pull request: `policy` runs `scripts/check-pr-policy.sh`, and `dependency-review` blocks new high-severity vulnerabilities.
-- Per stack, when its files exist: `dotnet` (build with warnings as errors, format check, test), `node` (`npm ci`, then `lint`, `test`, `build`), and `scripts` (`scripts/tests/run.sh`).
-- `ci / passed` reports the combined result. It is the one check the rulesets require.
-- A repo tunes the pipeline through GitHub Actions variables kept in `standards/ci-variables/<repo>.env`: `CI_DOTNET_VERSION` (default `10.0.x`), `CI_NODE_CHECKS` (default `lint,test,build`), `CI_NODE_VERSION` (default `lts/*`).
+| Folder | Repo | Role | Code today |
+| --- | --- | --- | --- |
+| `agent-create` | [paramorph-agent-create](https://github.com/YuvrajGupta1808/paramorph-agent-create) | AI agent that turns text into a part, not the main feature for now | None |
+| `agent-rebuild` | [paramorph-agent-rebuild](https://github.com/YuvrajGupta1808/paramorph-agent-rebuild) | AI agent that turns a STEP file into editable steps, out of scope for now | None |
+| `app` | [paramorph-app](https://github.com/YuvrajGupta1808/paramorph-app) | The CAD app people see and use, a fork of Chili3D | Yes |
+| `checker` | [paramorph-checker](https://github.com/YuvrajGupta1808/paramorph-checker) | The part checker: compares two STEP files and writes a receipt | None |
+| `core` | [paramorph-core](https://github.com/YuvrajGupta1808/paramorph-core) | Shared code: connection to the app, AI client, retry loop | None |
+| `identity` | [paramorph-identity](https://github.com/YuvrajGupta1808/paramorph-identity) | Sign-in and accounts | None |
+| `infra` | [paramorph-infra](https://github.com/YuvrajGupta1808/paramorph-infra) | The Google Cloud setup, written as code | None |
+| `server` | [paramorph-server](https://github.com/YuvrajGupta1808/paramorph-server) | The backend: API, job runs, database, file storage | None |
+| Not linked yet | [paramorph-skills](https://github.com/YuvrajGupta1808/paramorph-skills) | Claude Code skills for every Paramorph repo | None |
 
-### GitHub settings
+STEP is a file format that most CAD programs can read and write.
 
-`scripts/configure-github.sh` sets, in every repo:
+## License
 
-- default branch `main`, branches deleted after merge, rebase merges off,
-- ruleset `develop`: pull request, squash or merge commit, `ci / passed`, no force push or deletion,
-- ruleset `main`: pull request, merge commit only, `ci / passed`, no force push or deletion,
-- ruleset `release-tags`: `v*` tags cannot move or be deleted,
-- secret scanning with push protection, Dependabot alerts, private vulnerability reporting, CodeQL, and a read-only workflow token.
-
-The settings and rulesets live in `standards/github-settings/`. The rulesets have no bypass list, so they bind the owner too.
-
-### Weekly sync
-
-1. With every repo on an up-to-date `develop`, run `bash scripts/clear-archived-plans.sh`.
-2. In each repo it changed, land the deletions on `develop` through a pull request from `chore/clear-archived-plans` titled `chore(plans): clear archived plans`.
-3. In each repo with new work, open a pull request from `develop` into `main` titled `chore(release): weekly sync`.
-4. After CI passes, merge it with a merge commit. The release workflow tags the new version.
-5. Here, move each submodule pin to its new `main` commit.
-
-### Adding a repo
-
-1. Create it on GitHub with a `main` branch, and add it here as a submodule.
-2. Create `develop` from `main` and push it.
-3. Run `bash scripts/configure-github.sh <path>` before the first pull request, because dependency review needs the dependency graph it turns on.
-4. Run `bash scripts/sync-standards.sh` and land the result through a pull request.
-5. Add the repo to the table above.
-6. The first project of a new stack brings its tooling in the same pull request: for .NET a solution file, `Directory.Build.props` with warnings as errors and a `nuget` Dependabot entry; for Node a lock file, `lint`, `test` and `build` scripts and an `npm` entry.
+[MIT](LICENSE), for this repo and every other Paramorph repo except `app`. The app stays under AGPL-3.0, the license of Chili3D. The geometry engine in the app, [Open CASCADE](https://dev.opencascade.org/), is under LGPL-2.1. The part of the app that solves sketch constraints is not open source: its license [allows free use only inside Chili3D and apps based on it](docs/product-requirements.md#limits-to-work-within).

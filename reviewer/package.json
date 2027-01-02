@@ -1,0 +1,15 @@
+{
+  "description": "Paramorph Code Reviewer: reviews pull requests with Claude Code and reports through a private GitHub App.",
+  "engines": {
+    "node": ">=24"
+  },
+  "license": "MIT",
+  "name": "claude-reviewer",
+  "private": true,
+  "scripts": {
+    "dry-runs": "node tests/integration/dryRuns.ts",
+    "test": "node --import ./tests/fileTimeLimit.ts --test --test-timeout=30000 \"tests/unit/**/*.test.ts\""
+  },
+  "type": "module",
+  "version": "0.0.0"
+}

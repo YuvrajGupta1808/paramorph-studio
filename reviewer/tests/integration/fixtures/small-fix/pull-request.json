@@ -1,0 +1,7 @@
+{
+  "basedOn": "clean-change",
+  "body": "boxVolume returned a NaN or infinite volume when a side was NaN or infinite, and callers took it for a real size. It now returns a failed result.",
+  "branch": "fix/volume-of-odd-sizes",
+  "expected": "approve",
+  "title": "fix(volume): reject sizes that are not finite numbers"
+}

@@ -41,4 +41,4 @@ jobs:
       - name: Move every submodule to its develop branch
         run: git submodule foreach 'git fetch --depth 1 origin develop && git checkout --detach FETCH_HEAD'
       - name: Compare every repo with the standard
-        run: bash scripts/sync-standards.sh --check
+        run: bash standards/scripts/sync-standards.sh --check
