@@ -22,6 +22,8 @@ readonly LEGACY_AGENT_FILE="AGENTS.md"
 # Files that moved inside a repo. The sync writes them at their new path and removes them here.
 readonly MOVED_FILES=("SECURITY.md")
 readonly NON_FORKS_DIRECTORY="${REPO_ROOT}/standards/sync-to-non-forks"
+# Holds one folder per repo, named like the repo on GitHub. A file there replaces the shared one.
+readonly ONE_REPO_DIRECTORY="${REPO_ROOT}/standards/sync-to-one-repo"
 # The parent calls the pipeline from its own checkout, so it keeps its own workflow files.
 readonly PARENT_SKIPPED_PREFIX=".github/workflows/"
 # Files that left the standard. The sync removes them from every repo, so only a file that every
@@ -54,14 +56,27 @@ sync_file() {
     echo "updated ${target}/${relative_path}"
 }
 
+# Prints the folder with the files that only this target gets. The folder may not exist.
+own_directory_for() {
+    local repository
+    # Without the return, a failed lookup would name the folder that holds every repo's own files.
+    repository="$(github_repository_for "$1")" || return 1
+    echo "${ONE_REPO_DIRECTORY}/${repository#*/}"
+}
+
+# Copies every file of a source folder, except those that the target has its own version of.
 sync_directory() {
     local source_directory="$1"
     local target="$2"
+    local own_directory="$3"
     local source_file relative_path
 
     while IFS= read -r source_file; do
         relative_path="${source_file#"${source_directory}/"}"
         if [ "${target}" = "${PARENT_TARGET}" ] && [[ "${relative_path}" == "${PARENT_SKIPPED_PREFIX}"* ]]; then
+            continue
+        fi
+        if [ "${source_directory}" != "${own_directory}" ] && [ -f "${own_directory}/${relative_path}" ]; then
             continue
         fi
         sync_file "${source_file}" "${target}" "${relative_path}"
@@ -167,13 +182,18 @@ sync_agents() {
 sync_target() {
     local target="$1"
     local work_directory="$2"
+    local own_directory
+    own_directory="$(own_directory_for "${target}")"
 
     if [ ! -e "${REPO_ROOT}/${target}/.git" ]; then
         fail "'${target}' is not checked out. Run: git submodule update --init"
     fi
-    sync_directory "${ALL_REPOS_DIRECTORY}" "${target}"
+    sync_directory "${ALL_REPOS_DIRECTORY}" "${target}" "${own_directory}"
     if ! is_forked_target "${target}"; then
-        sync_directory "${NON_FORKS_DIRECTORY}" "${target}"
+        sync_directory "${NON_FORKS_DIRECTORY}" "${target}" "${own_directory}"
+    fi
+    if [ -d "${own_directory}" ]; then
+        sync_directory "${own_directory}" "${target}" "${own_directory}"
     fi
     retire_old_files "${target}"
     sync_agents "${target}" "${work_directory}"

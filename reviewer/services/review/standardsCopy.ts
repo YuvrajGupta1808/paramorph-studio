@@ -23,6 +23,7 @@ const BLOCK_START = "<!-- paramorph-standards:start -->";
 const DELETED_STATUS = "D";
 const DEV_BIBLE_PATH = "standards/dev-bible.md";
 const NON_FORKS_FOLDER = "standards/sync-to-non-forks/";
+const ONE_REPO_FOLDER = "standards/sync-to-one-repo/";
 const PARENT_SKIPPED_PREFIX = ".github/workflows/";
 
 interface SplitAgentFile {
@@ -76,6 +77,11 @@ function listSourcePaths(path: string, repository: RepositoryIdentity): string[]
         return [];
     }
     const sources = [`${ALL_REPOS_FOLDER}${path}`];
+    // The parent holds the protected files, so it never gets a folder that could replace one.
+    if (!repository.isParent) {
+        // The repo's own version comes first, because it replaces the shared one.
+        sources.unshift(`${ONE_REPO_FOLDER}${repository.name}/${path}`);
+    }
     if (!repository.isFork) {
         sources.push(`${NON_FORKS_FOLDER}${path}`);
     }

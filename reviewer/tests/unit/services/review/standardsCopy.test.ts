@@ -47,6 +47,44 @@ test("the fork is never compared with sync-to-non-forks", async () => {
     assert.deepEqual(copies.isOk && [...copies.value], []);
 });
 
+test("a repo with its own version of a shared file is compared with that version", async () => {
+    const path = ".github/dependabot.yml";
+    const standards = { [`standards/sync-to-all-repos/${path}`]: "shared\n", [`standards/sync-to-one-repo/paramorph-core/${path}`]: "own\n" };
+
+    const ownCopies = await copiesOf([path], { [path]: "own\n" }, {}, standards);
+    const sharedCopies = await copiesOf([path], { [path]: "shared\n" }, {}, standards);
+
+    assert.deepEqual(ownCopies.isOk && [...ownCopies.value], [path]);
+    assert.deepEqual(sharedCopies.isOk && [...sharedCopies.value], []);
+});
+
+test("a fork with its own version of a shared file is compared with that version", async () => {
+    const path = ".github/dependabot.yml";
+    const standards = { [`standards/sync-to-all-repos/${path}`]: "shared\n", [`standards/sync-to-one-repo/paramorph-app/${path}`]: "own\n" };
+
+    const copies = await copiesOf([path], { [path]: "own\n" }, {}, standards, aRepository({ isFork: true, name: "paramorph-app" }));
+
+    assert.deepEqual(copies.isOk && [...copies.value], [path]);
+});
+
+test("the parent never has its own version of a file", async () => {
+    const path = "standards/scripts/merge-approved.sh";
+    const standards = { [`standards/sync-to-one-repo/paramorph-studio/${path}`]: "own\n" };
+
+    const copies = await copiesOf([path], { [path]: "own\n" }, {}, standards, aRepository({ isParent: true, name: "paramorph-studio" }));
+
+    assert.deepEqual(copies.isOk && [...copies.value], []);
+});
+
+test("another repo's own version of a shared file is not used", async () => {
+    const path = ".github/dependabot.yml";
+    const standards = { [`standards/sync-to-all-repos/${path}`]: "shared\n", [`standards/sync-to-one-repo/paramorph-core/${path}`]: "own\n" };
+
+    const copies = await copiesOf([path], { [path]: "shared\n" }, {}, standards, aRepository({ name: "paramorph-server" }));
+
+    assert.deepEqual(copies.isOk && [...copies.value], [path]);
+});
+
 test("the parent's own workflow files are never copies", async () => {
     const copies = await copiesOf([".github/workflows/ci.yml"], { ".github/workflows/ci.yml": "name: CI\n" }, {}, { "standards/sync-to-all-repos/.github/workflows/ci.yml": "name: CI\n" }, aRepository({ isParent: true }));
 

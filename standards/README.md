@@ -11,6 +11,7 @@ How the Paramorph repos are run: the shared files every repo carries, the GitHub
 | `scripts/` | The scripts below, `lib/` for what they share and `tests/` for their tests | No |
 | `sync-to-all-repos/` | `dependabot.yml`, the pull request template, `SECURITY.md`, `ci.yml`, `nightly.yml` and `.plans/` | Yes, to every repo |
 | `sync-to-non-forks/` | `.editorconfig`, `.gitignore`, `LICENSE` (MIT) and `release.yml` | Yes, to repos we fully own. The `app` fork keeps Chili3D's own, its AGPL-3.0 license included, and is released by hand |
+| `sync-to-one-repo/` | A folder per repo, named like the repo on GitHub, for a file that differs there. Today `core` and `identity` have their own `dependabot.yml`, which also watches their NuGet packages | Yes, to the repo with the same name as the folder, in place of the shared file. paramorph-studio cannot have one, because a file there could replace a protected file. After a change to a shared file, make the same change in each version of it here |
 
 ## When something changes
 
@@ -18,7 +19,7 @@ How the Paramorph repos are run: the shared files every repo carries, the GitHub
 | --- | --- |
 | `../.github/workflows/reusable-ci.yml` or `reusable-release.yml` | The script tests, which run some of their steps |
 | `config.sh` | The script tests, then whichever script reads the setting you changed. [The reviewer's list](../reviewer/models/paramorphRepositories.ts) repeats the owner and the forks, so change them there too. Then search the repo for the old value, because other files repeat the owner and the branch name |
-| `dev-bible.md`, `sync-to-all-repos/` or `sync-to-non-forks/` | `scripts/sync-standards.sh`. When you take a file out of `sync-to-all-repos/`, first add it to `RETIRED_FILES` in that script, so that the sync removes it from every repo. Delete a workflow, or a file that left `sync-to-non-forks/`, by hand in the repos that got it: paramorph-studio or the `app` fork has its own file of that name, and the sync would delete it too |
+| `dev-bible.md`, `sync-to-all-repos/`, `sync-to-non-forks/` or `sync-to-one-repo/` | `scripts/sync-standards.sh`. When you take a file out of `sync-to-all-repos/`, first add it to `RETIRED_FILES` in that script, so that the sync removes it from every repo. Delete a workflow, or a file that left `sync-to-non-forks/`, by hand in the repos that got it: paramorph-studio or the `app` fork has its own file of that name, and the sync would delete it too. A file that leaves `sync-to-one-repo/` and has no shared version is deleted by hand in its repo. Before a file goes into `RETIRED_FILES`, delete every version of it in `sync-to-one-repo/` |
 | `github-settings/` or `ci-variables/` | `scripts/configure-github.sh` |
 | Anything in `scripts/` | The script tests, `scripts/tests/run.sh`. After a change to what `sync-standards.sh` copies, change [the reviewer's copy of those rules](../reviewer/services/review/standardsCopy.ts) too |
 
@@ -102,4 +103,4 @@ The order matters. The new repo's first pull request needs a reviewer and the Gi
    3. `CLAUDE.md`, through a second pull request into `develop`. It waits for the owner, because the reviewer has no Dev Bible on the target branch to judge it against.
 6. Run step 4 again. CodeQL turns on only once `main` holds files it can scan.
 7. Point the submodule at the new `main` commit. In the table of the [main README](../README.md#repositories), add the repo, or remove "not linked yet" if it already has a row. Take the repo out of `REPOSITORIES_NOT_LINKED_YET`. Land all of this in paramorph-studio through one pull request. It waits for the owner, because the reviewer never reads the code behind a submodule pin.
-8. The first project of a new stack brings its tooling in the same pull request: for .NET a solution file, `Directory.Build.props` with warnings as errors and a `nuget` Dependabot entry; for Node a lock file, `lint`, `test` and `build` scripts and an `npm` entry.
+8. The first project of a new stack brings its tooling in the same pull request: for .NET a solution file and `Directory.Build.props` with warnings as errors; for Node a lock file and `lint`, `test` and `build` scripts. Its `nuget` or `npm` Dependabot entry goes into `sync-to-one-repo/paramorph-<name>/.github/dependabot.yml` through its own pull request in paramorph-studio, because the sync overwrites a change made in the repo.
