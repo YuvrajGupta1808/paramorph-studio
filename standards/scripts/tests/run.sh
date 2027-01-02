@@ -278,6 +278,17 @@ test_sync_fork_license() {
     assert_equals "the sync leaves a fork's license alone" "The fork's own license" "$(cat "${studio}/app/LICENSE")"
 }
 
+test_sync_fork_own_file() {
+    local own_file studio
+    studio="$(new_studio_with_submodule app)"
+    own_file="${studio}/standards/sync-to-one-repo/app/.github/dependabot.yml"
+    mkdir -p "$(dirname "${own_file}")"
+    echo "version: 2" > "${own_file}"
+
+    bash "${studio}/standards/scripts/sync-standards.sh" > /dev/null
+    assert_equals "a fork gets its own version too" "$(cat "${own_file}")" "$(cat "${studio}/app/.github/dependabot.yml")"
+}
+
 test_sync_own_file() {
     local own_file shared_file studio
     studio="$(new_studio_with_submodule child)"
@@ -791,6 +802,7 @@ main() {
     test_stack_step
     test_sync_agent_file
     test_sync_fork_license
+    test_sync_fork_own_file
     test_sync_own_file
     test_sync_unknown_repo
     test_version_step

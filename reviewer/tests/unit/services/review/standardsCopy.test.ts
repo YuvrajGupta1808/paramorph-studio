@@ -58,6 +58,15 @@ test("a repo with its own version of a shared file is compared with that version
     assert.deepEqual(sharedCopies.isOk && [...sharedCopies.value], []);
 });
 
+test("a fork with its own version of a shared file is compared with that version", async () => {
+    const path = ".github/dependabot.yml";
+    const standards = { [`standards/sync-to-all-repos/${path}`]: "shared\n", [`standards/sync-to-one-repo/paramorph-app/${path}`]: "own\n" };
+
+    const copies = await copiesOf([path], { [path]: "own\n" }, {}, standards, aRepository({ isFork: true, name: "paramorph-app" }));
+
+    assert.deepEqual(copies.isOk && [...copies.value], [path]);
+});
+
 test("another repo's own version of a shared file is not used", async () => {
     const path = ".github/dependabot.yml";
     const standards = { [`standards/sync-to-all-repos/${path}`]: "shared\n", [`standards/sync-to-one-repo/paramorph-core/${path}`]: "own\n" };
