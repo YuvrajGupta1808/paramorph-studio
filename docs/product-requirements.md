@@ -15,7 +15,7 @@ The repo is public, so this file leaves out:
 
 ## The smallest core
 
-**Open a part, ask for one change, see the proof, save it.** Everything else in this document comes after that works.
+**Open a part, ask for one change, see the proof, save it.** Only building new parts from words (AI-1) comes before it. Everything else in this document comes after that works.
 
 **Decided on January 1, 2027:** the AI builds new parts from words first (AI-1), and changes STEP files later. How it builds them is not designed yet. Until it is, the steps below and the stages in this document describe changing a part, which then comes second.
 
@@ -38,7 +38,8 @@ The core handles imported parts only, runs locally, and needs no login. The test
 | Projects saved to an account | Paramorph | First public version | ACC-6 to ACC-8 |
 | Sketches with sizes and constraints | Chili3D | First public version | FORK-1, FORK-2 |
 | Solid modeling with an editable history | Chili3D | First public version | FORK-3 to FORK-6 |
-| AI that builds and answers questions about parts | Chili3D | First public version | AI |
+| AI that builds new parts from words | Chili3D has a first form of it | Before the core | AI-1 |
+| AI that answers questions about parts, and builds them from pictures | Chili3D | First public version | AI-2 to AI-6, AI-8, AI-9 |
 | Safe saving, inches, 3MF, a cut-open view, and Paramorph’s own name | Paramorph | First public version | BASE |
 | The app online, hosted on Google | Paramorph | First public version | REL |
 | Rules that must stay true, such as “this hole stays centered” | Paramorph | Later | RULE |
@@ -109,17 +110,17 @@ The `app` repo is a fork of Chili3D 0.8.0. This list comes from its menus and co
 
 ## AI features
 
-These belong to the first public version, except AI-7, which the core already needs. Plain-words changes are in CHG and suggested rules are in RULE. These are the rest.
+These belong to the first public version, with two exceptions: AI-1 comes before the core, and the core already needs AI-7. Plain-words changes are in CHG and suggested rules are in RULE. These are the rest.
 
 | ID | What it must do | How to test it | Priority | Today |
 | --- | --- | --- | --- | --- |
-| AI-1 | **Decided**, and before CHG. Build a part from a description | “A 10 × 20 × 5 mm box with 2 mm rounded edges” comes out with those sizes | Should | From Chili3D |
+| AI-1 | **Decided**, and before CHG. Build a part from a description | “A 10 × 20 × 5 mm box with 2 mm rounded edges” comes out with those sizes | Must | From Chili3D |
 | AI-2 | Build from a reference picture | A dimensioned photo gives a part with the written sizes | Could | From Chili3D |
 | AI-3 | Answer questions about a part | The length, area and volume it gives match the measuring tools | Should | From Chili3D |
 | AI-4 | Understand what is selected | Select a flange, say “make this thicker”, and only that flange is touched | Must | From Chili3D |
 | AI-5 | Undo its work like any other step, or go back to an earlier message | One undo restores the part, and going back restores the part and the chat | Must | From Chili3D |
 | AI-6 | Make holes, patterns and shells that stay editable | Each one shows up in the part’s history and can be changed there | Must | Planned |
-| AI-7 | **Decided.** Use any AI that has an OpenAI-compatible API. The settings hold its address, key, model and the name of its company | One change request runs from start to end. Another AI needs other settings and no change to the code | Must | Planned |
+| AI-7 | **Decided.** Use any AI that has an OpenAI-compatible API. The settings hold its address, key, model and the name of its company | The same request runs from start to end with two different AIs, and only the settings differ | Must | Planned |
 | AI-8 | Let people pick the AI company and use their own key | Works with an Anthropic key and an OpenAI key, and neither key is saved | Should | From Chili3D |
 | AI-9 | Let an outside AI agent work on the open part | An agent on the same computer reads and changes the part | Could | Partly |
 
@@ -217,7 +218,7 @@ The third column says by which release each row is due. All three due dates fall
 ## Out of scope for now
 
 - Assemblies with moving joints, drawing sheets, CNC toolpaths, simulation and electronics. Parts can go to those tools as STEP files.
-- Rebuilding a full design history from a STEP file, and building parts from text as the headline feature.
+- Rebuilding a full design history from a STEP file.
 - Teams, shared editing and payments.
 - Matching Fusion feature by feature.
 

@@ -1,10 +1,10 @@
-# Core and the first AI change
+# `core` and the first AI change
 
 - Issue: [paramorph-core #11](https://github.com/YuvrajGupta1808/paramorph-core/issues/11) for the shared formats, none for the rest
-- Status: Active. Core is being built. Changing a part with AI is on hold
+- Status: Active. The repo `core` is being built. Changing a part with AI is on hold
 - Started: 2027-01-01
 
-Each repo holds the plan for its own work. This page has only the goal, the order and the links.
+Each repo holds the plan for its own work, except `identity`, whose part is in the sign-in plan in this repo. This page has only the goal, the order and the links.
 
 ## Goal
 
@@ -29,12 +29,20 @@ Each link goes to `develop` and works once the pull request with that plan is me
 - The checker (CHK), the trial with 10 requests (TRY) and anything online.
 - How the AI builds a new part from words. It comes before the plans on hold and gets its own plan.
 
+## Approach
+
+- `app` runs in the browser. It measures the part, makes the change with the geometry engine that it already has, and shows the preview.
+- `server` takes the typed words and the measured sizes from `app`. It holds the key of the AI, and runs the loop from `core`.
+- `core` is a library. It asks the AI, checks the answer, and hands `app` a list of changes to make. It then checks what `app` measured, and asks the AI again when something is wrong.
+
+The STEP file never leaves `app`. All three use the same formats from `core`.
+
 ## Order
 
 - [ ] 1. `core`: the part description and the receipt in .NET
 - [ ] 2. `core`: the TypeScript types, then a release
 - [ ] 3. `core`: the AI client, tested with a fake AI
-- [ ] 4. On hold. `core`: the change request, the loop and the messages, then a release
+- [ ] 4. On hold until the AI builds new parts from words, which gets its own plan. `core`: the change request, the loop and the messages, then a release
 - [ ] 5. On hold. `server`: the program for one computer
 - [ ] 6. `app`: the preview, which waits for nothing here
 - [ ] 7. On hold. `app`: measure and change a part. Needs 4
@@ -64,10 +72,10 @@ None blocks the work now. The first and the third belong to steps on hold. The s
 
 Decided by the owner on 2027-01-01:
 
-- Core is built in .NET, and before the AI part. It holds no code of the app.
-- The AI builds new parts first and changes STEP files later.
-- Any AI that has an OpenAI-compatible API can be used. The settings say which one, and the code names none.
-- Each repo holds its own plan.
-- Nothing goes online and nothing is paid without a yes.
+- `core` is built in .NET, like the rest of the backend, and before the AI part, which needs its formats. It holds no code of the app, because the app is under the AGPL and `core` is under the MIT license.
+- The AI builds new parts first and changes STEP files later, because the owner wants to show the AI building a part.
+- Any AI that has an OpenAI-compatible API can be used. The settings say which one, and the code names none, so that a change of AI needs no new code.
+- Each repo holds its own plan, because one plan for all repos was confusing.
+- Nothing goes online and nothing is paid without a yes, so that no cost comes as a surprise.
 
 Checked by a separate plan checker on 2027-01-01, before any code. All 20 findings are worked in. The neutral AI client and the split into repos came after that check.
