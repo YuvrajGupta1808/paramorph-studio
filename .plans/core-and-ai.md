@@ -22,7 +22,7 @@ A person opens a STEP part in the app on their own computer and types one change
 | `app` | [The preview with Accept and Reject](https://github.com/YuvrajGupta1808/paramorph-app/blob/develop/.plans/0018-change-preview.md) | Has its own order |
 | `identity` | The balance of the credits, in the [sign-in plan](https://github.com/YuvrajGupta1808/paramorph-studio/blob/develop/.plans/sign-in-and-credits/credits.md) | Waits for that plan |
 
-The plans of `app` and `server` for changing a part stay on their own branches until that work starts. Every other link goes to `develop` and works once the pull request with that plan is merged.
+The plans of `app` and `server` for changing a part stay on their own branches until that work starts. Every other link goes to `develop` and works once the pull request with that plan is merged. When a plan is finished, its row says "Done" and links the pull request that finished it, because finished plans leave `develop`.
 
 ## Out of scope
 
@@ -43,7 +43,7 @@ The STEP file never leaves `app`. All three use the same formats from `core`.
 - [ ] 2. `core`: the TypeScript types, then a release
 - [ ] 3. `core`: the AI client, tested with a fake AI
 - [ ] 4. On hold until the AI builds new parts from words, which gets its own plan. `core`: the change request, the loop and the messages, then a release
-- [ ] 5. On hold. `server`: the program for one computer
+- [ ] 5. On hold. `server`: the program for one computer. Needs 4
 - [ ] 6. `app`: the preview, which waits for nothing here
 - [ ] 7. On hold. `app`: measure and change a part. Needs 4
 - [ ] 8. On hold. `app`: the panel. Needs 6 and 7
