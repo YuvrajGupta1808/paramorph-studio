@@ -46,7 +46,7 @@ A change is large or important when one of these is true:
 
 A word can match by mistake, which costs only time and usage. The words do not count for a Markdown file in the root `.plans/`, outside any `.claude/` folder in it, because a plan can have a file such as `database.md` or `security.md`. Exact copies of the standards count here too, unless the whole change is one. The title, the description and the branch name never count, because the author could choose the model with them. The lists are not complete on purpose, so a small security change in a file whose path does not say so goes to Sonnet, which still gets the whole change and the same prompt.
 
-A re-review after a fix keeps the model of the first review, unless the change is now large or important. The reviewer reads that model from the last line of the first review that Claude did, which names it. A review from before this rule names none and counts as Opus.
+A re-review after a fix keeps the model of the first review, unless the change is now large or important. The reviewer reads that model from the last line of the first review that Claude did, which names it. A review from before this rule names none and counts as Opus, if it ends with "Reviewed locally by Claude.". Older reviews, from before 2026-12-27, end in another way and do not count. No open pull request had only such reviews when this rule started.
 
 ### When a commit is reviewed
 

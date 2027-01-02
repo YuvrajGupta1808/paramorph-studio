@@ -1235,6 +1235,16 @@ test("nothing is posted when the comments cannot be read", async () => {
     assert.deepEqual([outcome, world.gateway.postedReviews], [{ error, hasGivenUp: false, kind: "failed" }, []]);
 });
 
+test("nothing is posted and Claude does not start when the earlier reviews of a small change cannot be read", async () => {
+    const world = worldWith();
+    const error = { category: "unavailable", message: "GitHub is down" } as const;
+    world.gateway.failures.set("listReviewBodies", error);
+
+    const outcome = await review(world);
+
+    assert.deepEqual([outcome, world.gateway.postedReviews, world.claude.prompts], [{ error, hasGivenUp: false, kind: "failed" }, [], []]);
+});
+
 test("a review without findings does not ask for the file list", async () => {
     const world = worldWith();
     let isListRead = false;
