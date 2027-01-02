@@ -65,7 +65,7 @@ function hasExactKeys(value: Record<string, unknown>, keys: readonly string[]): 
 }
 
 function isBoundedText(value: unknown, lengthLimit: number): value is string {
-    return typeof value === "string" && value.trim().length > 0 && value.length <= lengthLimit;
+    return typeof value === "string" && value.trim().length > 0 && [...value].length <= lengthLimit;
 }
 
 function isCategory(value: unknown): value is FindingCategory {

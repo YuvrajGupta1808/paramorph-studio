@@ -3,19 +3,24 @@ import { spawn } from "node:child_process";
 import { once } from "node:events";
 import { join } from "node:path";
 import { test } from "node:test";
-import { setTimeout as sleep } from "node:timers/promises";
+import { setImmediate } from "node:timers/promises";
 import { runProcess } from "../../../utils/runProcess.ts";
 
 const BASE = { environment: { PATH: "/usr/bin:/bin" }, outputLimitBytes: 1024, timeoutMilliseconds: 5000, workingDirectory: "/" };
 
-test("a process gets its input and only the environment given", async () => {
+test("a process gets its input", async () => {
+    const outcome = await runProcess({ ...BASE, arguments: [], command: "/bin/cat", input: "hello" });
+
+    assert.deepEqual([outcome.standardOutput, outcome.exitCode], ["hello", 0]);
+});
+
+test("a process gets only the environment given", async () => {
     const previous = process.env.GH_TOKEN;
     process.env.GH_TOKEN = "test-token-not-real";
     try {
-        const outcome = await runProcess({ ...BASE, arguments: ["-c", 'cat; printf "%s" "${GH_TOKEN:-none}"'], command: "/bin/sh", input: "hello " });
+        const outcome = await runProcess({ ...BASE, arguments: ["-c", 'printf "%s" "${GH_TOKEN:-none}"'], command: "/bin/sh" });
 
-        assert.equal(outcome.standardOutput, "hello none");
-        assert.equal(outcome.exitCode, 0);
+        assert.equal(outcome.standardOutput, "none");
     } finally {
         if (previous === undefined) {
             delete process.env.GH_TOKEN;
@@ -94,9 +99,10 @@ for (const { exitCode, howItStops } of STOPS) {
             standInPoll.kill(howItStops);
         }
         const [reportedExitCode] = await once(standInPoll, "exit");
-        // Real time, because the system tells nobody when a process ends that this test did not start. It can only be asked.
-        for (let check = 0; check < 100 && sessionIds.some(isRunning); check += 1) {
-            await sleep(20);
+        // The system tells nobody when a process ends that this test did not start, so it is asked after each turn of the
+        // event loop. A session that never ends fails the test at the time limit of the test run.
+        while (sessionIds.some(isRunning)) {
+            await setImmediate();
         }
 
         assert.deepEqual(wereRunning, [true, true, true, true]);

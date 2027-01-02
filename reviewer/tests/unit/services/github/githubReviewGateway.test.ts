@@ -5,7 +5,7 @@ import { GitHubReviewGateway } from "../../../../services/github/githubReviewGat
 import { InstallationTokens } from "../../../../services/github/installationTokens.ts";
 import { postReport } from "../../../../services/review/postReport.ts";
 import { fail, type Result, succeed } from "../../../../utils/result.ts";
-import { buildRepository, HEAD_COMMIT, TEST_PRIVATE_KEY_PEM } from "../../../fakes/builders.ts";
+import { BASE_COMMIT, buildRepository, HEAD_COMMIT, TEST_PRIVATE_KEY_PEM } from "../../../fakes/builders.ts";
 import { fixedClock, RecordingLogger } from "../../../fakes/fakeServices.ts";
 
 const APP_ID = "424242";
@@ -91,15 +91,27 @@ test("the newest run of ci / passed decides", async () => {
     assert.deepEqual(pipelineState, succeed("passed"));
 });
 
-test("the token is limited to the one repo, can read code and checks but never write them, and signs every call", async () => {
+async function readTokenRequest() {
     const { gateway, sent } = createTestGateway();
-
     await gateway.readPullRequest(12);
+    return { asked: listSentTo(sent, "POST", "/app/installations/5/access_tokens")[0]?.body, sent };
+}
 
-    assert.deepEqual(listSentTo(sent, "POST", "/app/installations/5/access_tokens")[0]?.body, {
-        permissions: { checks: "read", contents: "read", pull_requests: "write" },
-        repositories: ["paramorph-core"],
-    });
+test("the token is limited to the one repo", async () => {
+    const { asked } = await readTokenRequest();
+
+    assert.deepEqual(asked?.repositories, ["paramorph-core"]);
+});
+
+test("the token can read code and checks but never write them", async () => {
+    const { asked } = await readTokenRequest();
+
+    assert.deepEqual(asked?.permissions, { checks: "read", contents: "read", pull_requests: "write" });
+});
+
+test("the token signs a call to the repo", async () => {
+    const { sent } = await readTokenRequest();
+
     assert.equal(listSentTo(sent, "GET", "/repos/example/paramorph-core/pulls/12")[0]?.authorization, `Bearer ${INSTALLATION_TOKEN}`);
 });
 
@@ -560,3 +572,64 @@ for (const [name, tree, message] of [
         assert.deepEqual(text, fail("invalid-output", message));
     });
 }
+
+const BRANCH_PATH = "GET /repos/example/paramorph-core/git/ref/heads/develop";
+const COMPARE_PATH = `GET /repos/example/paramorph-core/compare/${SOURCE_HEAD}...${HEAD_COMMIT}`;
+
+test("the head of a branch is the commit its reference points at", async () => {
+    const { gateway } = createTestGateway({ [BRANCH_PATH]: { object: { sha: HEAD_COMMIT } } });
+
+    const head = await gateway.readBranchHead("develop");
+
+    assert.deepEqual(head, succeed(HEAD_COMMIT));
+});
+
+test("a branch reference without a commit is a failure", async () => {
+    const { gateway } = createTestGateway({ [BRANCH_PATH]: {} });
+
+    const head = await gateway.readBranchHead("develop");
+
+    assert.deepEqual(head, fail("invalid-output", "the branch response had no commit"));
+});
+
+test("the merge base is the one that the comparison names", async () => {
+    const { gateway } = createTestGateway({ [COMPARE_PATH]: { merge_base_commit: { sha: BASE_COMMIT } } });
+
+    const mergeBase = await gateway.readMergeBase(SOURCE_HEAD, HEAD_COMMIT);
+
+    assert.deepEqual(mergeBase, succeed(BASE_COMMIT));
+});
+
+test("a comparison without a merge base is a failure", async () => {
+    const { gateway } = createTestGateway({ [COMPARE_PATH]: {} });
+
+    const mergeBase = await gateway.readMergeBase(SOURCE_HEAD, HEAD_COMMIT);
+
+    assert.deepEqual(mergeBase, fail("invalid-output", "the compare response had no merge base"));
+});
+
+test("git gets the repo's address and the token as a basic authorization header", async () => {
+    const { gateway } = createTestGateway();
+
+    const source = await gateway.readFetchSource();
+
+    const credentials = Buffer.from(`x-access-token:${INSTALLATION_TOKEN}`).toString("base64");
+    assert.deepEqual(source, succeed({ authorizationHeader: `Authorization: Basic ${credentials}`, remoteUrl: "https://github.com/example/paramorph-core.git" }));
+});
+
+test("a comment counts as the reviewer's own only when the App posted it", async () => {
+    const posted = [{ body: "mine", performed_via_github_app: { id: Number(APP_ID) }, user: { login: APP_LOGIN } }, { body: "theirs", user: { login: "ada" } }];
+    const { gateway } = createTestGateway({ "GET /repos/example/paramorph-core/issues/12/comments": posted });
+
+    const comments = await gateway.listComments(12);
+
+    assert.deepEqual(comments.isOk && comments.value.map((comment) => comment.isFromReviewer), [true, false]);
+});
+
+test("a commit without a valid ID in a pull request is a failure", async () => {
+    const { gateway } = createTestGateway({ "GET /repos/example/paramorph-core/pulls/12/commits": [{ sha: "not-a-commit" }] });
+
+    const commitIds = await gateway.listCommitIds(12);
+
+    assert.deepEqual(commitIds, fail("invalid-output", "a commit in the pull request had no valid ID"));
+});

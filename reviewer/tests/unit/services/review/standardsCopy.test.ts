@@ -75,3 +75,28 @@ test("a file too large to read is not a copy, and does not fail the review", asy
 
     assert.deepEqual(copies.isOk && [...copies.value], []);
 });
+
+test("CLAUDE.md is not a copy when its block differs from the Dev Bible", async () => {
+    const edited = buildAgentFile("# core\n", `${DEV_BIBLE}- A rule of my own.\n`);
+
+    const copies = await findCopiesOf(["CLAUDE.md"], { "CLAUDE.md": edited }, { "CLAUDE.md": buildAgentFile("# core\n", DEV_BIBLE) }, { "standards/dev-bible.md": DEV_BIBLE });
+
+    assert.deepEqual(copies.isOk && [...copies.value], []);
+});
+
+for (const [path, unreadable] of [["CLAUDE.md", "readHeadFile"], [".editorconfig", "readStandardsFile"], [".editorconfig", "readHeadFile"]] as const) {
+    test(`a ${path} that ${unreadable} cannot read is a failure, never a copy`, async () => {
+        const failing = async () => fail("unavailable", "no answer");
+
+        const copies = await findStandardsCopies({
+            changedFiles: [buildChangedFile({ path })],
+            readHeadFile: async () => succeed("text\n"),
+            readMergeBaseFile: async () => succeed("text\n"),
+            readStandardsFile: async () => succeed("text\n"),
+            repository: buildRepository(),
+            [unreadable]: failing,
+        });
+
+        assert.equal(copies.isOk, false);
+    });
+}

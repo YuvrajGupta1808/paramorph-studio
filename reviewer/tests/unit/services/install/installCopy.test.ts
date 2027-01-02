@@ -28,3 +28,23 @@ test("setup refuses to run from inside the installed copy", () => {
     assert.equal(isInsideInstall("/a/app/routes", "/a/app"), true);
     assert.equal(isInsideInstall("/repo/reviewer", "/a/app"), false);
 });
+
+test("installing again replaces the old copy and leaves no retired folder", async (t) => {
+    const root = await mkdtemp(join(tmpdir(), "reviewer-install-test-"));
+    t.after(() => rm(root, { force: true, recursive: true }));
+    const source = join(root, "reviewer");
+    for (const folder of ["models", "routes", "services", "utils"]) {
+        await mkdir(join(source, folder), { recursive: true });
+        await writeFile(join(source, folder, "file.ts"), "export {};\n");
+    }
+    await writeFile(join(source, "main.ts"), "export {};\n");
+    await writeFile(join(source, "package.json"), "{}\n");
+    const request = { installDirectory: join(root, "app"), launcherFile: join(root, "bin", "claude-reviewer"), nodePath: "/opt/node", sourceDirectory: source };
+    await installCopy(request);
+    await rm(join(source, "utils", "file.ts"));
+
+    await installCopy(request);
+
+    assert.deepEqual(await readdir(join(root, "app", "utils")), []);
+    assert.deepEqual((await readdir(root)).sort(), ["app", "bin", "reviewer"]);
+});

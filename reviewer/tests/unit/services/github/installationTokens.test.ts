@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { GitHubApiClient } from "../../../../services/github/githubApiClient.ts";
 import { InstallationTokens } from "../../../../services/github/installationTokens.ts";
-import { succeed } from "../../../../utils/result.ts";
+import { fail, succeed } from "../../../../utils/result.ts";
 import { buildRepository, TEST_PRIVATE_KEY_PEM } from "../../../fakes/builders.ts";
 
 const ONE_HOUR_MILLISECONDS = 60 * 60 * 1000;
@@ -39,5 +39,27 @@ for (const [description, remainingMilliseconds, expectedToken] of [
         const token = await tokens.obtainToken(buildRepository(), { contents: "read" });
 
         assert.deepEqual(token, succeed(expectedToken));
+    });
+}
+
+/** Creates tokens over a fake GitHub that answers these two calls. */
+function createTokensWithAnswers(installation: unknown, accessToken: unknown, privateKey: string = TEST_PRIVATE_KEY_PEM) {
+    const fetchFunction = async (url: string | URL | Request) => Response.json(String(url).endsWith("/access_tokens") ? accessToken : installation);
+    const api = new GitHubApiClient({ attemptLimit: 1, baseUrl: "https://api.github.invalid", fetchFunction, retryDelayMilliseconds: 1, sleep: async () => undefined, timeoutMilliseconds: 1000 });
+    const clock = { now: () => new Date(START_MILLISECONDS) };
+    return new InstallationTokens({ api, appId: "424242", clock, readPrivateKey: async () => succeed(privateKey) });
+}
+
+for (const [situation, installation, accessToken, privateKey, failure] of [
+    ["the answer holds no token", { id: 5 }, {}, TEST_PRIVATE_KEY_PEM, fail("invalid-output", "the installation token response had no token")],
+    ["the stored key cannot sign", { id: 5 }, {}, "not a key", fail("invalid-input", "the App key in the Keychain is not a valid private key")],
+    ["the answer holds no installation", {}, {}, TEST_PRIVATE_KEY_PEM, fail("invalid-output", "no App installation found for paramorph-core")],
+] as const) {
+    test(`no token is given when ${situation}`, async () => {
+        const source = createTokensWithAnswers(installation, accessToken, privateKey);
+
+        const token = await source.obtainToken(buildRepository(), { contents: "read" });
+
+        assert.deepEqual(token, failure);
     });
 }

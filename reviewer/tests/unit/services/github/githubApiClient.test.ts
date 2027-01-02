@@ -212,3 +212,13 @@ test("a list with pages left past the limit is a failure, never a silent cut", a
 
     assert.equal(elements.isOk, false);
 });
+
+for (const [limit, status, headers] of [["a status 429", 429, {}], ["a 403 with no request left", 403, { "x-ratelimit-remaining": "0" }]] as const) {
+    test(`a call is made again after ${limit}`, async () => {
+        const { calls, client } = createClient([buildJsonResponse({}, status, headers), buildJsonResponse({ id: 7 })]);
+
+        const response = await client.request({ authorization: "Bearer x", method: "GET", path: "/repos/a/b" });
+
+        assert.deepEqual([response.isOk && response.value.body, calls.length], [{ id: 7 }, 2]);
+    });
+}

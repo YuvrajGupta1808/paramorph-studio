@@ -355,7 +355,8 @@ for page in "${pages[@]}"; do
         | if type != "object" or (has("first_answer") | not) then . elif $call_number == 1 then .first_answer else .later_answer end
     ' <<< "${FAKE_GH_RESPONSES:-{\}}")"
     case "${body}" in
-        '"hanging"') exec /bin/sleep 60 ;;
+        # The caller keeps the time. Its alarm is set off at once, so no test waits for the limit.
+        '"hanging"') kill -ALRM "${PPID}"; exec /bin/sleep 60 ;;
         '"unreadable"') exit 1 ;;
         ?*) jq --raw-output "${filter:-.}" <<< "${body}" ;;
     esac
@@ -537,14 +538,10 @@ test_merge_approved_retries() {
 }
 
 test_merge_approved_time_limit() {
-    local short_limit
-    # The script gives perl "-e", the program, the seconds and the command. This perl changes the seconds to 2.
-    short_limit="$(printf '#!/usr/bin/env bash\nexec /usr/bin/perl "$1" "$2" 2 "${@:4}"\n' | install_fake_command perl)"
-
     assert_equals "a read that hangs is ended and tried again" "${EXIT_PASS} 1" \
-        "$(PATH="${short_limit}:${PATH}" read_merge_exit_code '.[$pull] |= { first_answer: "hanging", later_answer: . }') $(count_gh_log 'WAIT')"
+        "$(read_merge_exit_code '.[$pull] |= { first_answer: "hanging", later_answer: . }') $(count_gh_log 'WAIT')"
     assert_equals "a merge that hangs is ended and not tried again" "${EXIT_FAIL} 1" \
-        "$(PATH="${short_limit}:${PATH}" read_merge_exit_code '."pr merge" = "hanging"') $(count_gh_log 'CALL pr merge')"
+        "$(read_merge_exit_code '."pr merge" = "hanging"') $(count_gh_log 'CALL pr merge')"
 }
 
 test_merge_approved_method() {

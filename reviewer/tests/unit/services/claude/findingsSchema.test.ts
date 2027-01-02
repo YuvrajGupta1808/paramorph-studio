@@ -11,6 +11,12 @@ function readMessage(fields: Record<string, unknown>): string {
     return findings.isOk ? "accepted" : findings.error.message;
 }
 
+/** The longest title that the schema Claude gets allows. */
+function readTitleLimit(): number {
+    const schema = typeof FINDINGS_JSON_SCHEMA === "string" ? JSON.parse(FINDINGS_JSON_SCHEMA) : FINDINGS_JSON_SCHEMA;
+    return schema.properties.findings.items.properties.title.maxLength;
+}
+
 function acceptsUnjudged(notJudged: unknown[]): boolean {
     return validateFindings({ findings: [], notJudged }, CHANGED).isOk;
 }
@@ -179,4 +185,12 @@ test("the reason of a not-judged entry is accepted up to its limit, and rejected
 test("the schema given to Claude has no field for a verdict", () => {
     assert.deepEqual(Object.keys(FINDINGS_JSON_SCHEMA.properties), ["findings", "notJudged"]);
     assert.equal(FINDINGS_JSON_SCHEMA.additionalProperties, false);
+});
+
+test("a title at the limit is accepted also when it is made of emoji", () => {
+    const limit = readTitleLimit();
+
+    const message = readMessage({ title: "\u{1F600}".repeat(limit) });
+
+    assert.equal(message, "accepted");
 });

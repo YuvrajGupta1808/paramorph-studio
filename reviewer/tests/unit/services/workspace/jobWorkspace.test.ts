@@ -10,6 +10,7 @@ import { type ProcessOutcome, type ProcessRunner, runProcess } from "../../../..
 import { buildDiskError, buildProcessOutcome } from "../../../fakes/builders.ts";
 import { RecordingLogger } from "../../../fakes/fakeServices.ts";
 
+const FILE_LIMIT_BYTES = 1024 * 1024;
 const GIT = "/usr/bin/git";
 const OUTSIDE_TEXT = "outside-canary-not-a-secret";
 // The folder in each job folder that holds only the checkout.
@@ -37,6 +38,9 @@ async function createOrigin(): Promise<OriginRepository> {
     execFileSync(GIT, ["init", "--quiet", "--initial-branch", "develop", directory]);
     await writeFile(join(directory, "CLAUDE.md"), "# Dev Bible on develop\n");
     await writeFile(join(directory, "LICENSE"), "MIT License\n");
+    // Unchanged by the pull request, and one at the size limit of a file that is read and one past it.
+    await writeFile(join(directory, "at-limit.txt"), "a".repeat(FILE_LIMIT_BYTES));
+    await writeFile(join(directory, "past-limit.txt"), "a".repeat(FILE_LIMIT_BYTES + 1));
     await writeFile(join(directory, "volume.ts"), "export const a = 1;\n");
     await mkdir(join(directory, ".github", "workflows"), { recursive: true });
     await writeFile(join(directory, ".github", "workflows", "ci.yml"), "name: CI\non: pull_request\n");
@@ -238,3 +242,28 @@ test("a change past the diff limit reaches the review marked as cut", async () =
 test("a small change reaches the review whole", () => {
     assert.equal(workspace.changeSet.isDiffTruncated, false);
 });
+
+test("a file at the size limit is read", async () => {
+    const text = await workspace.readFile(origin.headCommitId, "at-limit.txt");
+
+    assert.equal(text.isOk && text.value?.length, FILE_LIMIT_BYTES);
+});
+
+test("a file one byte past the size limit is refused", async () => {
+    const text = await workspace.readFile(origin.headCommitId, "past-limit.txt");
+
+    assert.deepEqual(text, { error: { category: "invalid-input", message: "past-limit.txt is larger than the reviewer reads" }, isOk: false });
+});
+
+for (const [failedStep, isFailing, message] of [
+    ["git diff", (commandArguments: readonly string[]) => commandArguments.includes("diff"), "git diff failed in the job folder"],
+    ["reading the Dev Bible", (commandArguments: readonly string[]) => commandArguments.includes("ls-tree"), "could not read the Dev Bible or license from the target branch"],
+] as const) {
+    test(`a job folder is not opened when ${failedStep} fails`, async () => {
+        const failingGit: ProcessRunner = async (request) => (isFailing(request.arguments) ? buildProcessOutcome({ exitCode: 128 }) : runProcess(request));
+
+        const openedFolder = await openJobFolder({ runProcess: failingGit });
+
+        assert.deepEqual(openedFolder, { error: { category: "unavailable", message }, isOk: false });
+    });
+}

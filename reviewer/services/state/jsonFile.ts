@@ -1,4 +1,4 @@
-import { mkdir, readFile, rename, writeFile } from "node:fs/promises";
+import { mkdir, readFile, realpath, rename, writeFile } from "node:fs/promises";
 import { dirname } from "node:path";
 import { readErrorCode } from "../../utils/diskError.ts";
 import { fail, type Result, succeed } from "../../utils/result.ts";
@@ -29,6 +29,18 @@ export async function readJsonFile(path: string): Promise<Result<unknown>> {
     }
 }
 
+// A link is followed, so the file it points to is changed and the link stays.
+async function findLinkTarget(path: string): Promise<string> {
+    try {
+        return await realpath(path);
+    } catch (error) {
+        if (readErrorCode(error) === "ENOENT") {
+            return path;
+        }
+        throw error;
+    }
+}
+
 /**
  * Writes a JSON file in one step, so a crash never leaves half a file. Only the owner can read it.
  * @param path The file.
@@ -36,7 +48,8 @@ export async function readJsonFile(path: string): Promise<Result<unknown>> {
  */
 export async function writeJsonFile(path: string, value: unknown): Promise<void> {
     await mkdir(dirname(path), { recursive: true });
-    const partialPath = `${path}.${process.pid}.partial`;
+    const targetPath = await findLinkTarget(path);
+    const partialPath = `${targetPath}.${process.pid}.partial`;
     await writeFile(partialPath, `${JSON.stringify(value, null, INDENT_SPACES)}\n`, { mode: OWNER_ONLY_MODE });
-    await rename(partialPath, path);
+    await rename(partialPath, targetPath);
 }

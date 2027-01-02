@@ -92,7 +92,7 @@ export class GitHubApiClient {
 
     /**
      * Sends one request. Unless it may be sent only once, it is sent again after a network failure or a timeout, also
-     * while the answer is read, and after a server error or a rate limit.
+     * while the answer is read, after a server error, after a status 429, and after a status 403 that says no request is left.
      * @param request The call.
      * @returns The response, or a failure that names the call and status but not its body.
      */

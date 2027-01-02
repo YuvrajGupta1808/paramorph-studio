@@ -13,6 +13,7 @@ import type { ReviewerPaths } from "../../../../utils/reviewerPaths.ts";
 import type { ProcessOutcome, ProcessRequest } from "../../../../utils/runProcess.ts";
 import { buildProcessOutcome, buildRepository, TEST_PRIVATE_KEY_PEM } from "../../../fakes/builders.ts";
 import { createCommandWorld, type FakeCommandWorld } from "../../../fakes/fakeCommandContext.ts";
+import { FakeGateway } from "../../../fakes/fakeGateway.ts";
 
 const APP_ID = "424242";
 const ENCODED_KEY = Buffer.from(TEST_PRIVATE_KEY_PEM).toString("base64");
@@ -170,6 +171,8 @@ interface SetupSituation {
     appId?: string | undefined;
     /** What the owner answers to the question about deny rules. */
     denyRulesAnswer?: string;
+    /** Builds GitHub's gateway for each repo that setup reports on. */
+    createGateway?: SetupServices["createGateway"];
     /** Where the PATH has the command. */
     findCommandFile?: (paths: ReviewerPaths) => string | null;
     /** The exit code of launchctl's bootstrap. */
@@ -207,6 +210,7 @@ async function runSetup(t: TestContext, situation: SetupSituation = {}): Promise
         buildSetupServices(commandWorld, {
             appIdFromEnvironment: appId,
             claudeSettingsFile,
+            ...(situation.createGateway === undefined ? {} : { createGateway: situation.createGateway }),
             findCommand: async (name) => (name === "claude-reviewer" ? findCommandFile(paths) : `/tools/${name}`),
             keyStore: createKeychainWith({ standardOutput: `${ENCODED_KEY}\n` }).keyStore,
             launchAgent: new LaunchAgentControl(runLaunchctl, 501, async () => {}),
@@ -343,4 +347,21 @@ test("setup names the settings file when it cannot save the settings", async (t)
 
     // Linux and macOS give this case different codes.
     assert.match(outcome.isOk ? "" : outcome.error.message, /^the reviewer's settings file cannot be used \(E[A-Z]+\)$/);
+});
+
+test("setup says for each repo whether the App reaches it", async (t) => {
+    const reachable = new FakeGateway(buildRepository());
+    const unreachable = new FakeGateway(buildRepository());
+    unreachable.failures.set("readFetchSource", { category: "not-found", message: "no installation" });
+
+    const { printed } = await runSetup(t, { createGateway: (_settings, repository) => (repository.name === "paramorph-core" ? reachable : unreachable) });
+
+    assert.match(printed, /^ {2}paramorph-core: installed$/m);
+    assert.match(printed, /^ {2}paramorph-server: not reachable \(no installation\)$/m);
+});
+
+test("setup refuses an App ID that is not a number", async (t) => {
+    const { outcome } = await runSetup(t, { appId: "not-a-number" });
+
+    assert.deepEqual(outcome, fail("invalid-input", "PARAMORPH_REVIEWER_APP_ID must be the App's numeric ID"));
 });
