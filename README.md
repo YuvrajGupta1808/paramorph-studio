@@ -64,7 +64,7 @@ Each folder below is a link to its own repo, and the README there says more. The
 | `agent-rebuild` | [paramorph-agent-rebuild](https://github.com/YuvrajGupta1808/paramorph-agent-rebuild) | AI agent that turns a STEP file into editable steps, out of scope for now | None |
 | `app` | [paramorph-app](https://github.com/YuvrajGupta1808/paramorph-app) | The CAD app people see and use, a fork of Chili3D | Yes |
 | `checker` | [paramorph-checker](https://github.com/YuvrajGupta1808/paramorph-checker) | The part checker: compares two STEP files and writes a receipt | None |
-| `core` | [paramorph-core](https://github.com/YuvrajGupta1808/paramorph-core) | Shared code: connection to the app, AI client, retry loop | None |
+| `core` | [paramorph-core](https://github.com/YuvrajGupta1808/paramorph-core) | Shared code: formats, connection to the app, AI client, retry loop | None |
 | `identity` | [paramorph-identity](https://github.com/YuvrajGupta1808/paramorph-identity) | Sign-in and accounts | None |
 | `infra` | [paramorph-infra](https://github.com/YuvrajGupta1808/paramorph-infra) | The Google Cloud setup, written as code | None |
 | `server` | [paramorph-server](https://github.com/YuvrajGupta1808/paramorph-server) | The backend: API, job runs, database, file storage | None |

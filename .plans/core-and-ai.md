@@ -4,7 +4,7 @@
 - Status: Active. The repo `core` is being built. Changing a part with AI is on hold
 - Started: 2027-01-01
 
-Each repo holds the plan for its own work. This page has what the repos share: the goal, the approach, the order, the decisions and the links. The [product requirements](../docs/product-requirements.md) explain IDs such as CHG-2.
+Each repo holds the plan for its own work. This page has what the repos share: the goal, the approach, the order, the decisions and the links. The [product requirements](../docs/product-requirements.md) explain IDs such as CHG-2. On this page, `core` is the repo paramorph-core, not "the core" of the requirements, which is the first small version.
 
 ## Goal
 
@@ -42,16 +42,16 @@ The STEP file never leaves `app`. All three use the same formats from `core`.
 - [ ] 1. `core`: the part description and the receipt in .NET
 - [ ] 2. `core`: the TypeScript types, then a release
 - [ ] 3. `core`: the AI client, tested with a fake AI
-- [ ] 4. On hold until the AI builds new parts from words, which gets its own plan. `core`: the change request, the loop and the messages, then a release
+- [ ] 4. On hold until the AI builds new parts from words, which gets its own plan. `core`: the change request, the loop, the credit call and the messages, then a release
 - [ ] 5. On hold. `server`: the program for one computer. Needs 4
 - [ ] 6. `app`: the preview, which waits for nothing here
 - [ ] 7. On hold. `app`: measure and change a part. Needs 4
 - [ ] 8. On hold. `app`: the panel. Needs 6 and 7
 - [ ] 9. On hold. All together in the browser, with the fake AI. Needs 5 and 8
-- [ ] 10. After a separate yes of the owner: the [first paid requests](https://github.com/YuvrajGupta1808/paramorph-core/blob/develop/.plans/ai-client.md#the-first-paid-requests), and then the same five in the app
+- [ ] 10. After a separate yes of the owner: the [first five paid requests](https://github.com/YuvrajGupta1808/paramorph-core/blob/develop/.plans/ai-client.md#the-first-paid-requests), and then the same five in the app
 - [ ] 11. `studio`: the "Today" column in the requirements, and this page moves to the archive
 
-Steps 1 to 9 cost nothing and put nothing online.
+Steps 1 to 9 cost nothing and put nothing online. Building new parts from words comes between steps 3 and 4. Paid requests for it need their own yes.
 
 ## Done when
 
