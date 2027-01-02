@@ -36,7 +36,7 @@ Paramorph Code Reviewer builds a change, runs its tests, checks that the tests n
 
 All start once #70 and #71 are merged, because those change the same files.
 
-- [ ] 1. The sealed machine, the packages, the recipes, their unit tests and the break-in tests. No review uses it yet: `npm run break-in` runs it
+- [x] 1. The sealed machine, the packages, the recipes, their unit tests and the break-in tests. No review uses it yet: `npm run break-in` runs it
 - [ ] 2. The other repos for reviews that only read, with the change to the prompt. It waits for the owner's accept if it changes `assessChange.ts`
 - [ ] 3. The hands-on review, its unit tests and the practice reviews. It changes protected files, so it waits for the owner's accept. This plan moves to the archive
 
@@ -46,7 +46,7 @@ After the third, the owner decides when the new version is installed on the Mac.
 
 ## Done when
 
-- Every break-in test fails to break in, and each one has a control that shows the attack works without that seal. The forged test report is the one known limit.
+- Every break-in test fails to break in, and has the comparison that [its test names](tests.md#break-in-tests). The forged test report is the one known limit.
 - Every practice review gets its expected result.
 - The unit tests, the script tests and the existing dry runs pass.
 - The owner has the results, the time for each review and the disk space used.
@@ -70,7 +70,7 @@ Apple M2 Pro with 10 cores, 16 GB of memory with 6 GB in swap, 35 GB of free dis
 | Studio: script tests, which run the reviewer tests too | 30 s |
 | Studio: the whole recipe in a sealed machine, machine and code included | 47 s |
 | App: the recipe's steps in a sealed machine | Build 14 to 27 s, browser test 13 to 18 s, 9,999 tests 81 to 135 s, depending on what else the Mac does |
-| All break-in tests, one after the other | 104 s |
+| All ten break-in tests, one after the other | 223 s |
 | Memory that a machine takes from the Mac | Its whole limit, until it ends: 4,255 MB at a limit of 4 GB |
 
 ## Decisions

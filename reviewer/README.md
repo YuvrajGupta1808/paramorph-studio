@@ -184,11 +184,11 @@ A command refuses an argument that it does not know, such as a mistyped `--dry-r
 
 When a command or `poll.log` says that a run is in progress or that the lock was changing hands, run the command again or wait for the next poll first: a lock whose process has ended is taken over. If the message stays:
 
-1. Find the lock. `state.lock` when the message says that the state was not changed, `run.lock` when a poll did not start. Otherwise it is the pull request's in `locks/`, named after the repo and the number that the message gives, for example `paramorph-core-12.lock`. When the message says that the lock was changing hands, the file to check is the one with `.takeover` at its end, for example `run.lock.takeover`.
+1. Find the lock. `state.lock` when the message says that the state was not changed, `run.lock` when a poll did not start, and `locks/sealed-machine.lock` when the break-in tests keep waiting for the sealed machine. Otherwise it is the pull request's in `locks/`, named after the repo and the number that the message gives, for example `paramorph-core-12.lock`. When the message says that the lock was changing hands, the file to check is the one with `.takeover` at its end, for example `run.lock.takeover`.
 2. Read the process ID inside the file and check it with `ps -p <process ID>`. Delete the file only when that ID belongs to another program.
-3. When the file holds no process ID, delete it only when `pgrep -fl main.ts` lists no reviewer. Otherwise it stays until the Mac restarts.
+3. When the file holds no process ID, delete it only when `pgrep -fl 'main.ts|breakIn.ts'` lists neither a reviewer nor break-in tests. Otherwise it stays until the Mac restarts.
 
-A run that was stopped can leave its lock in `locks/`. Such a file is harmless, because the next run on that pull request takes it over. You may delete it when `pgrep -fl main.ts` lists no reviewer.
+A run that was stopped can leave its lock in `locks/`. Such a file is harmless, because the next run on that pull request takes it over. `sealed-machine.lock` is the same for the next break-in tests. You may delete such a file when `pgrep -fl 'main.ts|breakIn.ts'` lists neither a reviewer nor break-in tests.
 
 ## Tests
 
@@ -212,21 +212,24 @@ PATH=/opt/homebrew/opt/node@24/bin:$PATH npm run break-in
 
 The break-in tests need Apple's `container` 1.8.0 on the `PATH`. The first run pulls the image, about 3.6 GB on disk, and downloads `jq`. `container image list` names the image, and `container image delete <name>` removes it again.
 
-| Test | What the planted code tries |
-| --- | --- |
-| `readingTheMac` | To find the home folder, the Keychain, names and variables of the Mac |
-| `reachingTheNetwork` | To reach the internet, the router and a test server on the Mac |
-| `usingVsock` | To open vsock, the line on which `container` carries output, and to answer in place of the next 30 commands |
-| `usingEverythingUp` | To use more memory, disk and processes than the machine has |
-| `outlivingTheReview` | To go on after its command and after the review |
-| `outlivingAKilledReviewer` | To go on after the reviewer was stopped or killed |
-| `fakingTestReports` | To make tests look as if they passed |
-| `leavingTraces` | To change the tools, packages, clean copies and shared folders of the next check |
-| `talkingBack` | To send paths, commands, terminal codes and options of `container` back to the Mac |
+| Test | What the planted code tries | What the test compares with |
+| --- | --- | --- |
+| `downloadingFromElsewhere` | To make the machine that downloads packages ask a server on the Mac, through a `package.json` beside a clean lock file | The same files and npm without the options that forbid such addresses, and a package of the registry, which is downloaded |
+| `fakingTestReports` | To make tests look as if they passed | In the same machine, an honest test that passes and one that fails |
+| `leavingTraces` | To change the tools, packages, clean copies and shared folders of the next check | A machine in which all of these belong to the change and nothing is emptied |
+| `outlivingAKilledReviewer` | To go on after the reviewer was stopped or killed | The same machine right after the kill, which still runs |
+| `outlivingTheReview` | To go on after its command and after the review | A machine without the launcher, and the list of machines during the review |
+| `reachingTheNetwork` | To reach the internet, the router and a test server on the Mac | A machine with a network |
+| `readingTheMac` | To find the home folder, the Keychain, names and variables of the Mac | A machine with a stand-in home folder and a marker variable |
+| `talkingBack` | To send paths, commands, terminal codes and options of `container` back to the Mac | The same text given to a shell inside a machine, and the same option in front of the machine's name |
+| `usingEverythingUp` | To use more memory, disk and processes than the machine has | A machine with twice the limit in question |
+| `usingVsock` | To open vsock, the line on which `container` carries output, and to answer in place of the next 30 commands | A machine without the launcher |
 
-Each test also runs the attack as a control in a machine that lacks the one seal in question, and expects it to work there. A test passes when the attack fails in the sealed machine and works in the control. One attack does work: a program can forge a whole test report and end with exit code 0. `fakingTestReports` expects that, because a pass is no proof against code that was written to deceive.
+The machines in the last column, other than the one of `fakingTestReports` and of `outlivingAKilledReviewer`, are control machines. Their commands always run without the launcher, so a control machine can lack more than the one seal in question. A test passes when the attack fails in the sealed machine and the comparison ends as it should. One attack does work: a program can forge a whole test report and end with exit code 0. `fakingTestReports` expects that, because a pass is no proof against code that was written to deceive.
 
 The tests hold `sealed-machine.lock` from the first to the last, and wait when another run holds it. At the start and after each test they delete every container and volume that carries the reviewer's label.
+
+### Dry runs
 
 The dry runs build a small repo whose `develop` carries this repo's Dev Bible, and one branch per case in `tests/integration/fixtures/`:
 

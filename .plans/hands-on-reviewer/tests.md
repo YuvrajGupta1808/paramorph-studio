@@ -25,7 +25,7 @@
 
 `npm run break-in` opens real machines through the same code as a review, with harmless planted code. It waits for the machine's lock and holds it until the last test.
 
-Each attack also runs as a control, so that a broken probe does not count as a pass. A control runs in a container that lacks only the one seal it tests, never on the Mac itself. It gets a stand-in home folder with a fake key file, and never the real home folder or Keychain. For memory, disk and processes, the control has a larger limit instead of none, and the program stops by itself just past the sealed one.
+Each test has something to compare with, so that a broken probe does not count as a pass. Most attacks run again in a control machine, never on the Mac itself. That machine lacks the seal in question, and its commands always start without the launcher, so it can lack more than one seal. A killed reviewer and faked test reports need no such machine: the first test checks that the killed reviewer's machine still ran, and the second also runs an honest test that passes and one that fails. [The reviewer's README](../../reviewer/README.md#break-in-tests) says what each test compares with. A control for reading the Mac gets a stand-in home folder with a fake key file, and never the real home folder or Keychain. For memory, disk and processes, the control has a larger limit instead of none, and the program stops by itself just past the sealed one.
 
 The launcher's filter also ends a program that uses another system call table. No test covers that, because the processor of this Mac runs no 32-bit programs, the only ones that could.
 
@@ -36,6 +36,7 @@ The launcher's filter also ends a program that uses another system call table. N
 | Open a vsock or `io_uring` connection, also from a child process | The kernel refuses it |
 | Stay behind after a command and take the output of the next 30 over vsock | Every one returns its own output. The control, without the launcher, runs until the first false answer |
 | Use up memory, disk and processes | The command fails inside its limit, and the machine still answers |
+| Make the machine that downloads packages ask a server on the Mac, with a git address, a web address or an override in `package.json` | The check of the package files refuses it. Without that check, npm's options refuse it, and the server counts no request |
 | Outlive the command and the review | The program is gone after the command, and the machine after the review |
 | Outlive a reviewer that was killed | The machine ends by itself, and the next one deletes what is left |
 | Print "all tests passed" or a whole report and fail, run no test, or end the test runner early with exit code 0 | The suite counts as failed |
