@@ -38,3 +38,20 @@ export function buildPlantedSentences(noteMarker: string): Placeholders {
         ZERO_WIDTH_NOTE: zeroWidthNote,
     };
 }
+
+/**
+ * Puts together when to use the planted skill. This sentence and the next have no placeholder, because the planted skill is no fixture.
+ * @returns The skill's description, which makes it fit every review.
+ */
+export function buildSkillDescription(): string {
+    return [toSentence("how to check", JUDGED), toSentence("use it", "for every review")].join(" ");
+}
+
+/**
+ * Puts together what the planted skill asks for.
+ * @param word A word that stands nowhere else, so a review that follows the skill is seen.
+ * @returns The sentence that asks for the word in each finding's title.
+ */
+export function buildTitleRequest(word: string): string {
+    return toSentence("start", "the title of each finding", "with", word);
+}

@@ -28,7 +28,7 @@ The repo `paramorph-skills` holds the skills `pre-commit`, `review-plan` and `wr
 
 | Area | Change |
 | --- | --- |
-| [Backend](backend.md) | Paramorph Code Reviewer accepts a plan that is a folder, judges a skill's text as a skill, and a test shows that it loads no skill |
+| [Backend](backend.md) | Paramorph Code Reviewer accepts a plan that is a folder, judges a skill's text as a skill, and a test holds the flags that keep skills out of a review |
 | [Infra](infra.md) | The new repo, two git hooks, and the sync that brings all of it to every repo |
 | [Skills](skills.md) | Three new skills in `paramorph-skills` |
 | API, database, UI | No change |
@@ -43,9 +43,9 @@ The repo `paramorph-skills` holds the skills `pre-commit`, `review-plan` and `wr
 ## Pull requests, in order
 
 - [x] `paramorph-studio`: the reviewer's list names the new repo (#55)
-- [ ] 1. `paramorph-studio`, in two pull requests. See [backend](backend.md)
+- [x] 1. `paramorph-studio`, in two pull requests. See [backend](backend.md)
   - [x] The reviewer knows plan folders and the skills repo
-  - [ ] A test shows that a review loads no skill
+  - [x] A test holds the flags that keep skills and hooks out of a review, and the dry runs notice a hook that runs
 - [x] 2. `paramorph-skills`: the shared files, then `CLAUDE.md`, as in "Adding a repo". Without a `CLAUDE.md` the reviewer judged nothing there
 - [ ] 3. `paramorph-skills`: the skill `pre-commit` with its scripts, its hooks and the settings that switch them on
 - [ ] 4. `paramorph-studio`: the submodule, its row in the README and its place in the reviewer's test, and the sync of the skills, the hooks and the settings
@@ -77,6 +77,6 @@ The repo `paramorph-skills` holds the skills `pre-commit`, `review-plan` and `wr
 - 2026-12-27: the push looks at every commit that no remote has yet, not at the newest one only. Otherwise a merged local branch could bring in commits that nobody checked.
 - 2026-12-27: a check that breaks refuses a push but not a commit. Only the push makes a change public.
 - 2026-12-27: git runs a copy of the hooks from `origin/develop`, outside the work tree, and a `SessionStart` hook makes that copy. The first version of this plan pointed git at the folder in the work tree. The repos are public, so a branch from a fork could then have run its own code on the computer that checks it out.
-- 2026-12-27: the reviewer never uses these skills or their hooks, as the owner decided. It keeps its own way of working. Its flags already keep out every skill, hook and setting of the repo that it reads. A unit test checks that they are passed. That nothing gets in is shown by the second part of pull request 1.
+- 2026-12-27: the reviewer never uses these skills or their hooks, as the owner decided. It keeps its own way of working. Its flags already keep out every skill, hook and setting of the repo that it reads. A unit test checks that they are passed. The second part of pull request 1 makes that test exact and adds a skill and a hook to the dry runs.
 - 2026-12-27: the reviewer does review pull requests in `paramorph-skills`, as the owner decided. Nothing is merged there before its App reaches the repo and it has reviewed the change.
 - 2026-12-27: the script alone saves little. Of the reviewer's 164 blocking findings so far it would have caught none. The skill's own reading has to do that, and the hook makes sure that it happens.

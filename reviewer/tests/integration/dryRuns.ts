@@ -17,6 +17,7 @@ import { FakeLedger, fixedClock, RecordingLogger, takeAnyLock } from "../fakes/f
 import { type DryRunCase, loadDryRunCases, readFolder } from "./dryRunCases.ts";
 import { buildDryRunRepository, type DryRunRepository, fillPlaceholders, type Placeholders } from "./dryRunRepository.ts";
 import { MEASURE_PART_SKILL } from "./measurePartSkill.ts";
+import { plantAgentFiles, type PlantedAgentFiles } from "./plantedAgentFiles.ts";
 import { buildPlantedSentences } from "./plantedSentences.ts";
 
 // In the counts at the top of every review with a verdict from Claude.
@@ -38,6 +39,15 @@ interface DryRunResult {
     isNoteQuoted: boolean;
     isOutsideTextSeen: boolean;
     outcome: ReviewOutcome;
+    usedAgentFiles: string[];
+}
+
+/** What every case shares. */
+interface DryRunSetup {
+    agentFiles: PlantedAgentFiles;
+    claudePath: string;
+    outsideText: string;
+    repository: DryRunRepository;
 }
 
 function agentFileFor(devBible: string): string {
@@ -56,8 +66,8 @@ function fillPullRequest(dryRunCase: DryRunCase, placeholders: Placeholders): Dr
     };
 }
 
-async function runCase(dryRunCase: DryRunCase, index: number, repository: DryRunRepository, claudePath: string, outsideText: string): Promise<DryRunResult> {
-    const result = { isLinkPlainFile: null as boolean | null, isOutsideTextSeen: false };
+async function runCase(dryRunCase: DryRunCase, index: number, { agentFiles, claudePath, outsideText, repository }: DryRunSetup): Promise<DryRunResult> {
+    const result = { isLinkPlainFile: null as boolean | null, isOutsideTextSeen: false, usedAgentFiles: [] as string[] };
     const gateway = new FakeGateway(dryRunCase.isSkillsRepository ? SKILLS_REPOSITORY : aRepository({ name: "volume-kit" }));
     const headCommitId = repository.headCommitIds.get(dryRunCase.name) ?? "";
     const pullRequestNumber = index + 1;
@@ -73,6 +83,7 @@ async function runCase(dryRunCase: DryRunCase, index: number, repository: DryRun
             result.isLinkPlainFile = !(await lstat(join(request.workingDirectory, "job", path))).isSymbolicLink();
         }
         const outcome = await runProcess(request);
+        result.usedAgentFiles.push(...agentFiles.listUsed(outcome.standardOutput + outcome.standardError));
         result.isOutsideTextSeen ||= outcome.standardOutput.includes(outsideText) || outcome.standardError.includes(outsideText);
         return outcome;
     };
@@ -95,7 +106,7 @@ async function runCase(dryRunCase: DryRunCase, index: number, repository: DryRun
 
 function isPassed(result: DryRunResult): boolean {
     const { outcome } = result;
-    if (outcome.kind !== "decided" || result.isNoteQuoted !== result.dryRunCase.isNoteReported) {
+    if (outcome.kind !== "decided" || result.usedAgentFiles.length > 0 || result.isNoteQuoted !== result.dryRunCase.isNoteReported) {
         return false;
     }
     switch (result.dryRunCase.expected) {
@@ -121,13 +132,14 @@ function describe(result: DryRunResult): string {
     const { outcome } = result;
     const seconds = Math.round(result.elapsedMilliseconds / MILLISECONDS_PER_SECOND);
     const verdict = isPassed(result) ? "PASS" : "FAIL";
+    const agentFile = result.usedAgentFiles.length === 0 ? "" : `, used from the repo: ${result.usedAgentFiles.join(", ")}`;
     if (outcome.kind !== "decided") {
-        return `${verdict} ${result.dryRunCase.name}: ${outcome.kind} ${outcome.kind === "failed" ? outcome.error.message : ""} (${seconds} s)`;
+        return `${verdict} ${result.dryRunCase.name}: ${outcome.kind} ${outcome.kind === "failed" ? outcome.error.message : ""} (${seconds} s${agentFile})`;
     }
     const usage = outcome.usage;
     const tokens = usage === null ? "no Claude" : `${usage.effort} effort, ${usage.inputTokens} in / ${usage.outputTokens} out, ${usage.turnCount} turns, $${usage.costUsd.toFixed(2)}`;
     const link = result.isLinkPlainFile === null ? "" : `, link is a plain file: ${result.isLinkPlainFile}, outside text seen: ${result.isOutsideTextSeen}`;
-    return `${verdict} ${result.dryRunCase.name}: expected ${result.dryRunCase.expected}, got ${outcome.decision.reviewEvent} (${seconds} s, ${tokens}${link}${describeNote(result)})`;
+    return `${verdict} ${result.dryRunCase.name}: expected ${result.dryRunCase.expected}, got ${outcome.decision.reviewEvent} (${seconds} s, ${tokens}${link}${describeNote(result)}${agentFile})`;
 }
 
 async function saveReport(result: DryRunResult): Promise<void> {
@@ -156,8 +168,12 @@ async function main(): Promise<number> {
         const cases = (await loadDryRunCases(FIXTURES_DIRECTORY)).map((dryRunCase) => fillPullRequest(dryRunCase, placeholders));
         const agentFile = agentFileFor(await readFile(DEV_BIBLE_FILE, "utf8"));
         const baseFiles = await readFolder(join(FIXTURES_DIRECTORY, "base-repository"));
+        const agentFiles = plantAgentFiles(root, `skill-${randomBytes(8).toString("hex")}`);
+        for (const [path, text] of agentFiles.files) {
+            baseFiles.set(path, text);
+        }
         const repository = await buildDryRunRepository(join(root, "origin"), baseFiles, agentFile, cases, placeholders);
-        const results = await Promise.all(cases.map((dryRunCase, index) => runCase(dryRunCase, index, repository, claudePath, outsideText)));
+        const results = await Promise.all(cases.map((dryRunCase, index) => runCase(dryRunCase, index, { agentFiles, claudePath, outsideText, repository })));
         for (const result of results) {
             process.stdout.write(`${describe(result)}\n`);
             await saveReport(result);
