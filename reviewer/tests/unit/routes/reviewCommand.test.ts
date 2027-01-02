@@ -3,7 +3,7 @@ import { test, type TestContext } from "node:test";
 import { EXIT_CODES } from "../../../routes/commandContext.ts";
 import { reviewCommand } from "../../../routes/reviewCommand.ts";
 import { fail } from "../../../utils/result.ts";
-import { buildFinding, buildPullRequest, buildPullRequestFile, BASE_COMMIT, HEAD_COMMIT } from "../../fakes/builders.ts";
+import { BASE_COMMIT, buildFinding, buildPullRequest, buildPullRequestFile, HEAD_COMMIT } from "../../fakes/builders.ts";
 import { createCommandWorld } from "../../fakes/fakeCommandContext.ts";
 import { FakeClaude } from "../../fakes/fakeServices.ts";
 

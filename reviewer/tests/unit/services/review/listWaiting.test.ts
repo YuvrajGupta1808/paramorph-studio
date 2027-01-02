@@ -2,25 +2,25 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { acceptPullRequest } from "../../../../services/review/acceptPullRequest.ts";
 import { listWaiting } from "../../../../services/review/listWaiting.ts";
-import { buildPullRequest, buildRepository, buildReviewThread, BASE_COMMIT } from "../../../fakes/builders.ts";
+import { BASE_COMMIT, buildPullRequest, buildRepository, buildReviewThread } from "../../../fakes/builders.ts";
 import { FakeGateway } from "../../../fakes/fakeGateway.ts";
 import { ScriptedTerminal, takeAnyLock } from "../../../fakes/fakeServices.ts";
 
 const TWO_OPEN_THREADS = [buildReviewThread(), buildReviewThread({ isResolved: true }), buildReviewThread()];
 const UNREADABLE_THREADS = { category: "rejected", message: "GitHub's GraphQL API refused the review-thread query" } as const;
 
-const readHeadOf = (pullRequestNumber: number) => String(pullRequestNumber).repeat(40);
+const buildCommitId = (pullRequestNumber: number) => String(pullRequestNumber).repeat(40);
 
 /** @returns A repo with an approved pull request (1), one that waits for the owner (2), one with no review (3) and one with requested changes (4). */
 async function createGatewayWithReviews(): Promise<FakeGateway> {
     const gateway = new FakeGateway(buildRepository());
     gateway.branchHeads.set("develop", BASE_COMMIT);
     for (const [index, title] of ["fix: approved", "chore: waiting", "fix: not reviewed", "fix: refused"].entries()) {
-        gateway.pullRequests.set(index + 1, buildPullRequest({ headCommitId: readHeadOf(index + 1), number: index + 1, title }));
+        gateway.pullRequests.set(index + 1, buildPullRequest({ headCommitId: buildCommitId(index + 1), number: index + 1, title }));
     }
-    await gateway.postReview(1, { body: "## Paramorph Code Reviewer: approved", commitId: readHeadOf(1), event: "APPROVE" });
-    await gateway.postReview(2, { body: "## Paramorph Code Reviewer: waiting for the owner\n\n- A reason.", commitId: readHeadOf(2), event: "COMMENT" });
-    await gateway.postReview(4, { body: "## Paramorph Code Reviewer: changes requested", commitId: readHeadOf(4), event: "REQUEST_CHANGES" });
+    await gateway.postReview(1, { body: "## Paramorph Code Reviewer: approved", commitId: buildCommitId(1), event: "APPROVE" });
+    await gateway.postReview(2, { body: "## Paramorph Code Reviewer: waiting for the owner\n\n- A reason.", commitId: buildCommitId(2), event: "COMMENT" });
+    await gateway.postReview(4, { body: "## Paramorph Code Reviewer: changes requested", commitId: buildCommitId(4), event: "REQUEST_CHANGES" });
     return gateway;
 }
 
@@ -84,7 +84,7 @@ test("a pull request that the owner accepted no longer waits", async () => {
 test("an approval of an older commit does not count for the newest one", async () => {
     const gateway = await createGatewayWithReviews();
     gateway.threadsByPullRequest.set(1, TWO_OPEN_THREADS);
-    gateway.pullRequests.set(1, buildPullRequest({ headCommitId: readHeadOf(5), number: 1 }));
+    gateway.pullRequests.set(1, buildPullRequest({ headCommitId: buildCommitId(5), number: 1 }));
 
     const list = await listWaiting([gateway.repository], () => gateway);
 

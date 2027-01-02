@@ -15,18 +15,18 @@ import { HEAD_COMMIT } from "../../../fakes/builders.ts";
 const LAST_PAGE = { nodes: [], pageInfo: { endCursor: null, hasNextPage: false } };
 
 const buildThreadAnswer = (reviewThreads: unknown) => ({ data: { repository: { pullRequest: { reviewThreads } } } });
-const check = (isCompleted: boolean, conclusion: string | null) => ({ conclusion, id: 1, isCompleted });
+const buildCheck = (isCompleted: boolean, conclusion: string | null) => ({ conclusion, id: 1, isCompleted });
 
 test("ci / passed is green only when it finished with success", () => {
     const states = [
         derivePipelineState(null),
-        derivePipelineState(check(false, null)),
-        derivePipelineState(check(true, "success")),
-        derivePipelineState(check(true, "failure")),
-        derivePipelineState(check(true, "timed_out")),
-        derivePipelineState(check(true, "neutral")),
-        derivePipelineState(check(true, "skipped")),
-        derivePipelineState(check(true, "cancelled")),
+        derivePipelineState(buildCheck(false, null)),
+        derivePipelineState(buildCheck(true, "success")),
+        derivePipelineState(buildCheck(true, "failure")),
+        derivePipelineState(buildCheck(true, "timed_out")),
+        derivePipelineState(buildCheck(true, "neutral")),
+        derivePipelineState(buildCheck(true, "skipped")),
+        derivePipelineState(buildCheck(true, "cancelled")),
     ];
 
     assert.deepEqual(states, ["pending", "pending", "passed", "failed", "failed", "failed", "failed", "pending"]);

@@ -57,8 +57,8 @@ test("a server error is retried, then the answer is returned", async () => {
 });
 
 test("a network failure is retried a limited number of times, then reported", async () => {
-    const createFailingClient = () => Promise.reject(new TypeError("fetch failed"));
-    const { calls, client } = createClient([createFailingClient, createFailingClient, createFailingClient, createFailingClient]);
+    const failToFetch = () => Promise.reject(new TypeError("fetch failed"));
+    const { calls, client } = createClient([failToFetch, failToFetch, failToFetch, failToFetch]);
 
     const response = await client.request({ authorization: "Bearer x", method: "GET", path: "/repos/a/b" });
 

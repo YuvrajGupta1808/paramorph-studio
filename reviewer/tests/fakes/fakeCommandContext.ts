@@ -8,7 +8,7 @@ import { LaunchAgentControl } from "../../services/install/launchAgent.ts";
 import { succeed } from "../../utils/result.ts";
 import { buildReviewerPaths } from "../../utils/reviewerPaths.ts";
 import { buildProcessOutcome } from "./builders.ts";
-import { createReviewWorld, createStateStore, createFileLocker, type FakeReviewWorld, fixedClock, ScriptedTerminal, waitForever } from "./fakeServices.ts";
+import { createFileLocker, createReviewWorld, createStateStore, type FakeReviewWorld, fixedClock, ScriptedTerminal, waitForever } from "./fakeServices.ts";
 
 /** A command context over a fake world, with its files in a new temporary home. */
 export interface FakeCommandWorld {

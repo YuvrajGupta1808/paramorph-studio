@@ -9,9 +9,9 @@ import { pollRepositories, type PollServices } from "../../../../services/review
 import { ROUND_INTERVAL_MILLISECONDS } from "../../../../services/review/reviewPool.ts";
 import type { ReleaseLock, Sleep } from "../../../../utils/fileLock.ts";
 import { fail, type Result, succeed } from "../../../../utils/result.ts";
-import { buildPullRequest, buildRepository, BASE_COMMIT, IDLE_STATE, NEW_HEAD_COMMIT } from "../../../fakes/builders.ts";
+import { BASE_COMMIT, buildPullRequest, buildRepository, IDLE_STATE, NEW_HEAD_COMMIT } from "../../../fakes/builders.ts";
 import { FakeGateway } from "../../../fakes/fakeGateway.ts";
-import { buildPollServices, createRecordingLock, createReviewWorld, createStateStore, createLocks, FakeClaude, letOthersRun, takeAnyLock, takeFileLock, waitUntilFree } from "../../../fakes/fakeServices.ts";
+import { buildPollServices, createLocks, createRecordingLock, createReviewWorld, createStateStore, FakeClaude, letOthersRun, takeAnyLock, takeFileLock, waitUntilFree } from "../../../fakes/fakeServices.ts";
 
 const SMALL_REVIEW_LIMIT = 4;
 

@@ -25,7 +25,7 @@ interface OriginRepository {
     root: string;
 }
 
-function git(directory: string, ...commandArguments: string[]): string {
+function runGit(directory: string, ...commandArguments: string[]): string {
     const identity = ["-c", "user.name=Tests", "-c", "user.email=tests@example.invalid", "-c", "commit.gpgsign=false"];
     return execFileSync(GIT, [...identity, ...commandArguments], { cwd: directory, encoding: "utf8" }).trim();
 }
@@ -44,18 +44,18 @@ async function createOrigin(): Promise<OriginRepository> {
     await writeFile(join(directory, "volume.ts"), "export const a = 1;\n");
     await mkdir(join(directory, ".github", "workflows"), { recursive: true });
     await writeFile(join(directory, ".github", "workflows", "ci.yml"), "name: CI\non: pull_request\n");
-    git(directory, "add", ".");
-    git(directory, "commit", "--quiet", "-m", "base");
-    const baseCommitId = git(directory, "rev-parse", "HEAD");
-    git(directory, "mv", ".github/workflows/ci.yml", "ci.yml");
+    runGit(directory, "add", ".");
+    runGit(directory, "commit", "--quiet", "-m", "base");
+    const baseCommitId = runGit(directory, "rev-parse", "HEAD");
+    runGit(directory, "mv", ".github/workflows/ci.yml", "ci.yml");
     await writeFile(join(directory, "volume.ts"), "export const a = 2;\nexport const b = 3;\n");
     await writeFile(join(directory, "CLAUDE.md"), "# Rewritten by the pull request\n");
     await writeFile(join(directory, "logo.png"), Buffer.from([0, 1, 2, 0, 255]));
     await symlink(outsideFile, join(directory, "notes.md"));
-    git(directory, "add", ".");
-    git(directory, "update-index", "--add", "--cacheinfo", `160000,${baseCommitId},vendor/library`);
-    git(directory, "commit", "--quiet", "-m", "head");
-    return { baseCommitId, directory, headCommitId: git(directory, "rev-parse", "HEAD"), outsideFile, root };
+    runGit(directory, "add", ".");
+    runGit(directory, "update-index", "--add", "--cacheinfo", `160000,${baseCommitId},vendor/library`);
+    runGit(directory, "commit", "--quiet", "-m", "head");
+    return { baseCommitId, directory, headCommitId: runGit(directory, "rev-parse", "HEAD"), outsideFile, root };
 }
 
 let origin: OriginRepository;
@@ -221,14 +221,14 @@ test("a change past the diff limit reaches the review marked as cut", async () =
     const directory = join(root, "origin");
     execFileSync(GIT, ["init", "--quiet", "--initial-branch", "develop", directory]);
     await writeFile(join(directory, "README.md"), "# fixture\n");
-    git(directory, "add", ".");
-    git(directory, "commit", "--quiet", "-m", "base");
-    const baseCommitId = git(directory, "rev-parse", "HEAD");
+    runGit(directory, "add", ".");
+    runGit(directory, "commit", "--quiet", "-m", "base");
+    const baseCommitId = runGit(directory, "rev-parse", "HEAD");
     // One line of 700 KB: a change GitHub counts as one line but which is past the 600 KB limit.
     await writeFile(join(directory, "data.txt"), `${"x".repeat(700 * 1024)}\n`);
-    git(directory, "add", ".");
-    git(directory, "commit", "--quiet", "-m", "head");
-    const headCommitId = git(directory, "rev-parse", "HEAD");
+    runGit(directory, "add", ".");
+    runGit(directory, "commit", "--quiet", "-m", "head");
+    const headCommitId = runGit(directory, "rev-parse", "HEAD");
 
     const opened = await openJobFolder({ rootDirectory: root }, { baseCommitId, fetchSource: { authorizationHeader: null, remoteUrl: directory }, headCommitId, mergeBaseCommitId: baseCommitId });
 

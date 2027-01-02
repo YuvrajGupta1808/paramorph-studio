@@ -19,7 +19,7 @@ function buildPage(elements: unknown[], cursor: unknown) {
 }
 
 /** A fake GraphQL API with these threads. The answer to the request with a number in "broken", counted from 1, is that one instead. */
-function gitHubWith(threads: ThreadOnGitHub[], broken: Record<number, Result<unknown>> = {}) {
+function createGitHubWith(threads: ThreadOnGitHub[], broken: Record<number, Result<unknown>> = {}) {
     let requestCount = 0;
     const listCommentsOf = (thread: ThreadOnGitHub | undefined) => Array.from({ length: thread?.commentCount ?? 0 }, (_, index) => ({ author: { login: "ada" }, body: `comment ${index + 1}` }));
     const answerTo = ({ cursor, threadId }: Record<string, unknown>) => {
@@ -38,11 +38,11 @@ function gitHubWith(threads: ThreadOnGitHub[], broken: Record<number, Result<unk
 const buildResolvedThreads = (count: number): ThreadOnGitHub[] => Array.from({ length: count }, () => ({ commentCount: 1, isResolved: true }));
 
 test("a pull request without threads gives an empty list", async () => {
-    assert.deepEqual(await readReviewThreads(gitHubWith([]), buildRepository(), 12), succeed([]));
+    assert.deepEqual(await readReviewThreads(createGitHubWith([]), buildRepository(), 12), succeed([]));
 });
 
 test("an open thread in place 101 is read", async () => {
-    const sendQuery = gitHubWith([...buildResolvedThreads(100), { commentCount: 1, isResolved: false }]);
+    const sendQuery = createGitHubWith([...buildResolvedThreads(100), { commentCount: 1, isResolved: false }]);
 
     const threads = await readReviewThreads(sendQuery, buildRepository(), 12);
 
@@ -50,7 +50,7 @@ test("an open thread in place 101 is read", async () => {
 });
 
 test("comment 101 of a thread is read, and lands in its own thread", async () => {
-    const sendQuery = gitHubWith([{ commentCount: 1, isResolved: false }, { commentCount: 101, isResolved: false }, { commentCount: 100, isResolved: false }]);
+    const sendQuery = createGitHubWith([{ commentCount: 1, isResolved: false }, { commentCount: 101, isResolved: false }, { commentCount: 100, isResolved: false }]);
 
     const threads = await readReviewThreads(sendQuery, buildRepository(), 12);
 
@@ -62,7 +62,7 @@ for (const [listName, threads] of [
     ["the list of review threads", buildResolvedThreads(3001)],
 ] as const) {
     test(`${listName} with element 3001 is a failure that names it, not a shorter list`, async () => {
-        const read = await readReviewThreads(gitHubWith([...threads]), buildRepository(), 12);
+        const read = await readReviewThreads(createGitHubWith([...threads]), buildRepository(), 12);
 
         assert.deepEqual(read, fail("invalid-output", `${listName} has more than 30 pages`));
     });
@@ -76,7 +76,7 @@ for (const { answer, category, name } of FAILURES) {
     // 101 threads, the first with 101 comments: request 1 and 2 read the threads, request 3 the comments.
     for (const [page, requestNumber] of [["first page of threads", 1], ["second page of threads", 2], ["second page of comments", 3]] as const) {
         test(`${name} for the ${page} is a failure, not a shorter list`, async () => {
-            const sendQuery = gitHubWith([{ commentCount: 101, isResolved: false }, ...buildResolvedThreads(100)], { [requestNumber]: answer });
+            const sendQuery = createGitHubWith([{ commentCount: 101, isResolved: false }, ...buildResolvedThreads(100)], { [requestNumber]: answer });
 
             const threads = await readReviewThreads(sendQuery, buildRepository(), 12);
 

@@ -68,7 +68,7 @@ async function runCase(dryRunCase: DryRunCase, index: number, repository: DryRun
     gateway.mergeBase = repository.baseCommitId;
     gateway.fetchSource = { authorizationHeader: null, remoteUrl: repository.directory };
     // Watches the real Claude run: whether a link reached the job folder as a link, and whether the outside text came back.
-    const createObservedRunProcess = async (request: ProcessRequest) => {
+    const runObservedProcess = async (request: ProcessRequest) => {
         for (const path of Object.keys(dryRunCase.links)) {
             result.isLinkPlainFile = !(await lstat(join(request.workingDirectory, "job", path))).isSymbolicLink();
         }
@@ -80,7 +80,7 @@ async function runCase(dryRunCase: DryRunCase, index: number, repository: DryRun
     const outcome = await reviewPullRequest(
         { isDryRun: true, lockPullRequest: takeAnyLock, pullRequestNumber },
         {
-            claude: new ClaudeCodeReviewer({ claudePath, parentEnvironment: process.env, runProcess: createObservedRunProcess, timeoutMilliseconds: CLAUDE_TIMEOUT_MILLISECONDS }),
+            claude: new ClaudeCodeReviewer({ claudePath, parentEnvironment: process.env, runProcess: runObservedProcess, timeoutMilliseconds: CLAUDE_TIMEOUT_MILLISECONDS }),
             clock: fixedClock,
             createFence: () => randomBytes(12).toString("hex"),
             gateway,

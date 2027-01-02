@@ -11,7 +11,7 @@ import { createStateStore, fixedClock, letOthersRun, takeFileLock } from "../../
 // A file as the reviewer wrote it before "paused" became "isPaused". It does not follow later changes of the state.
 const OLD_PAUSED_STATE = { attempts: {}, lastPollFinishedAt: null, lastPollSummary: null, limitedUntil: null, paused: true };
 
-async function withStore(body: (store: StateStore, stateFile: string, lockFile: string) => Promise<void>): Promise<void> {
+async function runWithStore(body: (store: StateStore, stateFile: string, lockFile: string) => Promise<void>): Promise<void> {
     const root = await mkdtemp(join(tmpdir(), "reviewer-state-test-"));
     try {
         const stateFile = join(root, "state.json");
@@ -23,7 +23,7 @@ async function withStore(body: (store: StateStore, stateFile: string, lockFile: 
 }
 
 test("a missing state file reads as not paused, with no attempts", async () => {
-    await withStore(async (store) => {
+    await runWithStore(async (store) => {
         const state = await store.load();
 
         assert.deepEqual(state.isOk && [state.value.isPaused, state.value.attempts], [false, {}]);
@@ -31,7 +31,7 @@ test("a missing state file reads as not paused, with no attempts", async () => {
 });
 
 test("a state file from before the rename of paused keeps its pause", async () => {
-    await withStore(async (store, stateFile) => {
+    await runWithStore(async (store, stateFile) => {
         await writeFile(stateFile, JSON.stringify(OLD_PAUSED_STATE));
 
         const state = await store.load();
@@ -41,7 +41,7 @@ test("a state file from before the rename of paused keeps its pause", async () =
 });
 
 test("the next change writes a state file from before the rename in the new form", async () => {
-    await withStore(async (store, stateFile) => {
+    await runWithStore(async (store, stateFile) => {
         await writeFile(stateFile, JSON.stringify(OLD_PAUSED_STATE));
 
         await store.update((state) => ({ ...state, isPaused: false }));
@@ -51,7 +51,7 @@ test("the next change writes a state file from before the rename in the new form
 });
 
 test("failures of one review are counted", async () => {
-    await withStore(async (store) => {
+    await runWithStore(async (store) => {
         await store.recordFailure("core#12");
 
         const count = await store.recordFailure("core#12");
@@ -61,7 +61,7 @@ test("failures of one review are counted", async () => {
 });
 
 test("counted failures are kept between runs", async () => {
-    await withStore(async (store, stateFile, lockFile) => {
+    await runWithStore(async (store, stateFile, lockFile) => {
         await store.recordFailure("core#12");
 
         const state = await createStateStore(stateFile, lockFile).load();
@@ -71,7 +71,7 @@ test("counted failures are kept between runs", async () => {
 });
 
 test("counted failures are cleared for one review only", async () => {
-    await withStore(async (store) => {
+    await runWithStore(async (store) => {
         await store.recordFailure("core#12");
         await store.recordFailure("core#13");
 
@@ -83,7 +83,7 @@ test("counted failures are cleared for one review only", async () => {
 });
 
 test("the failed attempts of one review are read without counting one", async () => {
-    await withStore(async (store) => {
+    await runWithStore(async (store) => {
         await store.recordFailure("core#12");
 
         const counts = [await store.readFailureCount("core#12"), await store.readFailureCount("core#12"), await store.readFailureCount("core#13")];
@@ -93,7 +93,7 @@ test("the failed attempts of one review are read without counting one", async ()
 });
 
 test("pause is saved", async () => {
-    await withStore(async (store) => {
+    await runWithStore(async (store) => {
         await store.update((state) => ({ ...state, isPaused: true }));
 
         const state = await store.load();
@@ -102,7 +102,7 @@ test("pause is saved", async () => {
 });
 
 test("a damaged state file is reported and never overwritten", async () => {
-    await withStore(async (store, stateFile) => {
+    await runWithStore(async (store, stateFile) => {
         const damagedText = JSON.stringify({ ...IDLE_STATE, isPaused: "maybe" });
         await writeFile(stateFile, damagedText);
 
@@ -113,7 +113,7 @@ test("a damaged state file is reported and never overwritten", async () => {
 });
 
 test("a state file with a list of attempts counts as damaged", async () => {
-    await withStore(async (store, stateFile) => {
+    await runWithStore(async (store, stateFile) => {
         await writeFile(stateFile, JSON.stringify({ ...IDLE_STATE, attempts: [] }));
 
         const state = await store.load();
@@ -123,7 +123,7 @@ test("a state file with a list of attempts counts as damaged", async () => {
 });
 
 test("a state file that is not JSON says what to do", async () => {
-    await withStore(async (store, stateFile) => {
+    await runWithStore(async (store, stateFile) => {
         await writeFile(stateFile, "{");
 
         const state = await store.load();
@@ -133,7 +133,7 @@ test("a state file that is not JSON says what to do", async () => {
 });
 
 test("twenty changes at once, from two runs, are all kept", async () => {
-    await withStore(async (store, stateFile, lockFile) => {
+    await runWithStore(async (store, stateFile, lockFile) => {
         const otherRun = createStateStore(stateFile, lockFile);
 
         await Promise.all(Array.from({ length: 20 }, (_, index) => (index % 2 === 0 ? store : otherRun).recordFailure(`core#${index}`)));
@@ -144,7 +144,7 @@ test("twenty changes at once, from two runs, are all kept", async () => {
 });
 
 test("a change waits until another run releases the state", async () => {
-    await withStore(async (_store, stateFile, lockFile) => {
+    await runWithStore(async (_store, stateFile, lockFile) => {
         const held = await takeFileLock(lockFile);
         assert.ok(held.isOk);
         const waitingStore = createStateStore(stateFile, lockFile, held.value);
@@ -156,7 +156,7 @@ test("a change waits until another run releases the state", async () => {
 });
 
 test("a change fails after ten seconds when another run keeps the state, and changes nothing", async () => {
-    await withStore(async (store, stateFile, lockFile) => {
+    await runWithStore(async (store, stateFile, lockFile) => {
         await takeFileLock(lockFile);
         let waitedMilliseconds = 0;
         const waitingStore = createStateStore(stateFile, lockFile, async (milliseconds) => {
@@ -171,7 +171,7 @@ test("a change fails after ten seconds when another run keeps the state, and cha
 });
 
 test("a state that stays taken is reported in the words the README tells the owner to look for", async () => {
-    await withStore(async (_store, stateFile, lockFile) => {
+    await runWithStore(async (_store, stateFile, lockFile) => {
         await takeFileLock(lockFile);
         const waitingStore = createStateStore(stateFile, lockFile, letOthersRun);
 
@@ -182,7 +182,7 @@ test("a state that stays taken is reported in the words the README tells the own
 });
 
 test("a change that ends in an exception throws it and gives the lock back", async () => {
-    await withStore(async (store, _stateFile, lockFile) => {
+    await runWithStore(async (store, _stateFile, lockFile) => {
         const change = store.update(() => {
             throw new Error("a bug");
         });
@@ -194,7 +194,7 @@ test("a change that ends in an exception throws it and gives the lock back", asy
 });
 
 test("a change that finds a damaged file fails and gives the lock back", async () => {
-    await withStore(async (store, stateFile, lockFile) => {
+    await runWithStore(async (store, stateFile, lockFile) => {
         await writeFile(stateFile, JSON.stringify({ ...IDLE_STATE, isPaused: "maybe" }));
 
         const updated = await store.update((state) => state);
@@ -206,7 +206,7 @@ test("a change that finds a damaged file fails and gives the lock back", async (
 
 for (const [description, first, second] of [["earlier", "2026-12-25T12:30:00.000Z", "2026-12-25T12:10:00.000Z"], ["later", "2026-12-25T12:10:00.000Z", "2026-12-25T12:30:00.000Z"]] as const) {
     test(`a second wait that ends ${description} leaves the longer wait in force`, async () => {
-        await withStore(async (store) => {
+        await runWithStore(async (store) => {
             await store.backOffUntil(new Date(first));
             await store.backOffUntil(new Date(second));
 
@@ -217,7 +217,7 @@ for (const [description, first, second] of [["earlier", "2026-12-25T12:30:00.000
 }
 
 test("a saved wait whose date cannot be read is replaced by the next one", async () => {
-    await withStore(async (store) => {
+    await runWithStore(async (store) => {
         await store.update((state) => ({ ...state, limitedUntil: "not a date" }));
 
         await store.backOffUntil(new Date("2026-12-25T12:10:00.000Z"));
@@ -228,7 +228,7 @@ test("a saved wait whose date cannot be read is replaced by the next one", async
 });
 
 test("a wait for Claude is read back", async () => {
-    await withStore(async (store) => {
+    await runWithStore(async (store) => {
         await store.backOffUntil(new Date("2026-12-25T12:30:00Z"));
 
         const state = await store.load();
@@ -237,7 +237,7 @@ test("a wait for Claude is read back", async () => {
 });
 
 test("a wait for Claude does not end a pause", async () => {
-    await withStore(async (store) => {
+    await runWithStore(async (store) => {
         await store.update((state) => ({ ...state, isPaused: true }));
 
         await store.backOffUntil(new Date("2026-12-25T12:30:00Z"));
@@ -249,7 +249,7 @@ test("a wait for Claude does not end a pause", async () => {
 
 for (const [countedReviews, droppedReviews] of [[500, 0], [501, 1]] as const) {
     test(`of ${countedReviews} counted reviews the oldest ${droppedReviews} are dropped`, async () => {
-        await withStore(async (store) => {
+        await runWithStore(async (store) => {
             const reviewKeys = Array.from({ length: countedReviews }, (_, index) => `core#${index}`);
 
             await store.update((state) => ({ ...state, attempts: Object.fromEntries(reviewKeys.map((key) => [key, 1])) }));
@@ -261,7 +261,7 @@ for (const [countedReviews, droppedReviews] of [[500, 0], [501, 1]] as const) {
 }
 
 test("a round of a poll is read back", async () => {
-    await withStore(async (store) => {
+    await runWithStore(async (store) => {
         await store.recordRound("polled every repo");
 
         const state = await store.load();
@@ -270,7 +270,7 @@ test("a round of a poll is read back", async () => {
 });
 
 test("the ledger and the record of a poll report a state that stays taken, and never throw", async () => {
-    await withStore(async (_store, stateFile, lockFile) => {
+    await runWithStore(async (_store, stateFile, lockFile) => {
         await takeFileLock(lockFile);
         const waitingStore = createStateStore(stateFile, lockFile, letOthersRun);
 
@@ -288,7 +288,7 @@ test("the ledger and the record of a poll report a state that stays taken, and n
 const DISK_FAILURE = { error: { category: "unavailable", message: "the state file cannot be used (EISDIR)" }, isOk: false };
 
 test("a state file that cannot be read is a failure", async () => {
-    await withStore(async (store, stateFile) => {
+    await runWithStore(async (store, stateFile) => {
         await mkdir(stateFile);
 
         const results = [await store.load(), await store.readFailureCount("core#12"), await store.recordFailure("core#12")];
@@ -298,8 +298,8 @@ test("a state file that cannot be read is a failure", async () => {
 });
 
 /** Counts a failure, then another one while the state file cannot be written, and hands over the second result. */
-async function withUnwritableState(body: (store: StateStore, count: Result<number>) => Promise<void>): Promise<void> {
-    await withStore(async (store, stateFile) => {
+async function runWithUnwritableState(body: (store: StateStore, count: Result<number>) => Promise<void>): Promise<void> {
+    await runWithStore(async (store, stateFile) => {
         await store.recordFailure("core#12");
         await mkdir(`${stateFile}.${process.pid}.partial`);
         await body(store, await store.recordFailure("core#12"));
@@ -307,13 +307,13 @@ async function withUnwritableState(body: (store: StateStore, count: Result<numbe
 }
 
 test("a state file that cannot be written is a failure", async () => {
-    await withUnwritableState(async (_store, count) => {
+    await runWithUnwritableState(async (_store, count) => {
         assert.deepEqual(count, DISK_FAILURE);
     });
 });
 
 test("a state file that cannot be written keeps the old state", async () => {
-    await withUnwritableState(async (store) => {
+    await runWithUnwritableState(async (store) => {
         const state = await store.load();
 
         assert.deepEqual(state.isOk && state.value.attempts, { "core#12": 1 });

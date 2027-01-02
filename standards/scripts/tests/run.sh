@@ -245,7 +245,7 @@ create_studio_with_legacy_child() {
     echo "${studio}"
 }
 
-sync_exit_code() {
+read_sync_exit_code() {
     print_exit_code bash "$1/standards/scripts/sync-standards.sh" "${@:2}"
 }
 
@@ -253,8 +253,8 @@ test_sync_agent_file() {
     local studio
     studio="$(create_studio_with_legacy_child)"
 
-    assert_equals "the check fails while a repo still has AGENTS.md" "${EXIT_FAIL}" "$(sync_exit_code "${studio}" --check)"
-    assert_equals "the sync succeeds" "${EXIT_PASS}" "$(sync_exit_code "${studio}")"
+    assert_equals "the check fails while a repo still has AGENTS.md" "${EXIT_FAIL}" "$(read_sync_exit_code "${studio}" --check)"
+    assert_equals "the sync succeeds" "${EXIT_PASS}" "$(read_sync_exit_code "${studio}")"
     assert_equals "the sync removes AGENTS.md" "absent" "$([ -e "${studio}/child/AGENTS.md" ] && echo present || echo absent)"
     assert_equals "the sync turns the CLAUDE.md link into a file" "file" "$([ -f "${studio}/child/CLAUDE.md" ] && [ ! -L "${studio}/child/CLAUDE.md" ] && echo file || echo link)"
     assert_equals "the sync keeps the repo's own notes" "1" "$(grep -c 'Child-only note.' "${studio}/child/CLAUDE.md")"
@@ -263,10 +263,10 @@ test_sync_agent_file() {
     assert_equals "the sync writes SECURITY.md into .github" "present" "$(read_path_state "${studio}/child/.github/SECURITY.md")"
     assert_equals "the sync removes a file that left the standard" "absent" "$(read_path_state "${studio}/child/.coderabbit.yaml")"
     assert_equals "the sync replaces another license" "$(cat "${STANDARDS_DIRECTORY}/sync-to-non-forks/LICENSE")" "$(cat "${studio}/child/LICENSE")"
-    assert_equals "the check passes after the sync" "${EXIT_PASS}" "$(sync_exit_code "${studio}" --check)"
+    assert_equals "the check passes after the sync" "${EXIT_PASS}" "$(read_sync_exit_code "${studio}" --check)"
 
     touch "${studio}/child/.coderabbit.yaml"
-    assert_equals "the check fails while a repo still has a file that left the standard" "${EXIT_FAIL}" "$(sync_exit_code "${studio}" --check)"
+    assert_equals "the check fails while a repo still has a file that left the standard" "${EXIT_FAIL}" "$(read_sync_exit_code "${studio}" --check)"
 }
 
 test_sync_fork_license() {
@@ -368,6 +368,26 @@ printf 'WAIT %s\n' "$*" >> "${FAKE_GH_LOG}"
 FAKE_SLEEP
     chmod +x "${bin_directory}/gh" "${bin_directory}/sleep"
     echo "${bin_directory}"
+}
+
+# Prints the directory of a Perl module that logs the seconds of every alarm, then sets it as usual.
+install_alarm_log() {
+    local directory
+    directory="$(mktemp -d "${WORK_DIRECTORY}/alarm-log.XXXXXX")"
+    cat > "${directory}/LogAlarm.pm" <<'ALARM_LOG'
+package LogAlarm;
+BEGIN {
+    *CORE::GLOBAL::alarm = sub {
+        my ($seconds) = @_;
+        open my $log, ">>", $ENV{FAKE_GH_LOG} or die "cannot log: $!\n";
+        print $log "ALARM $seconds\n";
+        close $log;
+        CORE::alarm($seconds);
+    };
+}
+1;
+ALARM_LOG
+    echo "${directory}"
 }
 
 # Saves its input as a command named $1 and prints the directory, to be put on the PATH.
@@ -538,6 +558,10 @@ test_merge_approved_retries() {
 }
 
 test_merge_approved_time_limit() {
+    local alarm_log
+    alarm_log="$(install_alarm_log)"
+    assert_equals "every call to GitHub has a limit of 30 seconds" "${EXIT_PASS} yes" \
+        "$(PERL5OPT="-I${alarm_log} -MLogAlarm" read_merge_exit_code .) $([ "$(count_gh_log 'ALARM 30')" = "$(count_gh_log 'CALL')" ] && echo yes || echo no)"
     assert_equals "a read that hangs is ended and tried again" "${EXIT_PASS} 1" \
         "$(read_merge_exit_code '.[$pull] |= { first_answer: "hanging", later_answer: . }') $(count_gh_log 'WAIT')"
     assert_equals "a merge that hangs is ended and not tried again" "${EXIT_FAIL} 1" \

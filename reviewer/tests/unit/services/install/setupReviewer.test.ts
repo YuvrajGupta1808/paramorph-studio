@@ -169,10 +169,10 @@ async function createSourceDirectory(t: TestContext): Promise<string> {
 interface SetupSituation {
     /** Undefined when PARAMORPH_REVIEWER_APP_ID is not set. */
     appId?: string | undefined;
-    /** What the owner answers to the question about deny rules. */
-    denyRulesAnswer?: string;
     /** Builds GitHub's gateway for each repo that setup reports on. */
     createGateway?: SetupServices["createGateway"];
+    /** What the owner answers to the question about deny rules. */
+    denyRulesAnswer?: string;
     /** Where the PATH has the command. */
     findCommandFile?: (paths: ReviewerPaths) => string | null;
     /** The exit code of launchctl's bootstrap. */

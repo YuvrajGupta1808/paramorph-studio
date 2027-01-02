@@ -5,7 +5,7 @@ import { acceptCommand } from "../../../routes/acceptCommand.ts";
 import { pollCommand } from "../../../routes/pollCommand.ts";
 import { reviewCommand } from "../../../routes/reviewCommand.ts";
 import { buildPullRequestLockPath } from "../../../utils/reviewerPaths.ts";
-import { buildPullRequest, buildStudioPullRequest, BASE_COMMIT, HEAD_COMMIT, NEW_HEAD_COMMIT } from "../../fakes/builders.ts";
+import { BASE_COMMIT, buildPullRequest, buildStudioPullRequest, HEAD_COMMIT, NEW_HEAD_COMMIT } from "../../fakes/builders.ts";
 import { createCommandWorld } from "../../fakes/fakeCommandContext.ts";
 import type { FakeGateway } from "../../fakes/fakeGateway.ts";
 import type { ScriptedTerminal } from "../../fakes/fakeServices.ts";

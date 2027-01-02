@@ -13,20 +13,20 @@ import { writeFinding } from "../../../../services/review/findingText.ts";
 import { type PullRequestLocker, reviewPullRequest } from "../../../../services/review/reviewPullRequest.ts";
 import { fail, succeed } from "../../../../utils/result.ts";
 import {
+    BASE_COMMIT,
     buildChangedFile,
     buildChangeSet,
     buildFinding,
     buildPullRequest,
     buildPullRequestFile,
     buildRepository,
-    BASE_COMMIT,
     HEAD_COMMIT,
     MERGE_BASE_COMMIT,
     NEW_BASE_COMMIT,
     NEW_HEAD_COMMIT,
 } from "../../../fakes/builders.ts";
 import { FakeGateway } from "../../../fakes/fakeGateway.ts";
-import { createRecordingLock, createReviewWorld, createStateStore, createLocks, FakeClaude, type FakeReviewWorld, takeAnyLock } from "../../../fakes/fakeServices.ts";
+import { createLocks, createRecordingLock, createReviewWorld, createStateStore, FakeClaude, type FakeReviewWorld, takeAnyLock } from "../../../fakes/fakeServices.ts";
 
 const COULD_NOT_FINISH = /^## Paramorph Code Reviewer: the review could not finish\n\nThis review ended without a decision/;
 const OVERLOAD = fail("overloaded", "Claude Code reported an overload or a short limit on requests");

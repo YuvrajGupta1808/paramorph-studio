@@ -15,7 +15,7 @@ const FAILED_LOOKUPS = [
 // What security ends with for errSecItemNotFound.
 const MISSING_ITEM = { exitCode: 44 };
 
-function storeWith(processOutcome: Partial<ProcessOutcome> = {}) {
+function createStoreWith(processOutcome: Partial<ProcessOutcome> = {}) {
     const requests: ProcessRequest[] = [];
     const runProcess = async (request: ProcessRequest): Promise<ProcessOutcome> => {
         requests.push(request);
@@ -25,7 +25,7 @@ function storeWith(processOutcome: Partial<ProcessOutcome> = {}) {
 }
 
 test("the App key goes to the Keychain on standard input, never as an argument", async () => {
-    const { requests, store } = storeWith();
+    const { requests, store } = createStoreWith();
 
     await store.storeKey(TEST_PRIVATE_KEY_PEM);
 
@@ -36,7 +36,7 @@ test("the App key goes to the Keychain on standard input, never as an argument",
 });
 
 test("the App key read from the Keychain comes back as the PEM that was stored", async () => {
-    const { requests, store } = storeWith({ standardOutput: `${ENCODED_KEY}\n` });
+    const { requests, store } = createStoreWith({ standardOutput: `${ENCODED_KEY}\n` });
 
     const key = await store.readKey();
 
@@ -44,7 +44,7 @@ test("the App key read from the Keychain comes back as the PEM that was stored",
 });
 
 test("an App key that the Keychain does not hold sends the owner to setup", async () => {
-    const { store } = storeWith(MISSING_ITEM);
+    const { store } = createStoreWith(MISSING_ITEM);
 
     const key = await store.readKey();
 
@@ -52,7 +52,7 @@ test("an App key that the Keychain does not hold sends the owner to setup", asyn
 });
 
 test("a Keychain entry that is not a private key sends the owner to setup", async () => {
-    const { store } = storeWith({ standardOutput: "bm90LWEta2V5\n" });
+    const { store } = createStoreWith({ standardOutput: "bm90LWEta2V5\n" });
 
     const key = await store.readKey();
 
@@ -60,7 +60,7 @@ test("a Keychain entry that is not a private key sends the owner to setup", asyn
 });
 
 test("looking for an App key that the Keychain does not hold finds none", async () => {
-    const { store } = storeWith(MISSING_ITEM);
+    const { store } = createStoreWith(MISSING_ITEM);
 
     const hasKey = await store.hasKey();
 
@@ -68,7 +68,7 @@ test("looking for an App key that the Keychain does not hold finds none", async 
 });
 
 test("looking for an App key that the Keychain holds finds it without reading it", async () => {
-    const { requests, store } = storeWith();
+    const { requests, store } = createStoreWith();
 
     const hasKey = await store.hasKey();
 
@@ -77,7 +77,7 @@ test("looking for an App key that the Keychain holds finds it without reading it
 
 for (const { category, message, outcome, situation } of FAILED_LOOKUPS) {
     test(`reading the App key says so when security ${situation}`, async () => {
-        const { store } = storeWith(outcome);
+        const { store } = createStoreWith(outcome);
 
         const key = await store.readKey();
 
@@ -85,7 +85,7 @@ for (const { category, message, outcome, situation } of FAILED_LOOKUPS) {
     });
 
     test(`looking for the App key says so when security ${situation}`, async () => {
-        const { store } = storeWith(outcome);
+        const { store } = createStoreWith(outcome);
 
         const hasKey = await store.hasKey();
 
@@ -98,7 +98,7 @@ for (const [situation, outcome, failure] of [
     ["refuses", { exitCode: 1 }, fail("rejected", "security could not save the key in the Keychain")],
 ] as const) {
     test(`saving the App key says so when security ${situation}`, async () => {
-        const { store } = storeWith(outcome);
+        const { store } = createStoreWith(outcome);
 
         const stored = await store.storeKey(TEST_PRIVATE_KEY_PEM);
 

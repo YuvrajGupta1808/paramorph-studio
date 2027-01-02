@@ -1,5 +1,5 @@
-import { mkdir, readFile, realpath, rename, writeFile } from "node:fs/promises";
-import { dirname } from "node:path";
+import { mkdir, readFile, readlink, realpath, rename, writeFile } from "node:fs/promises";
+import { dirname, resolve } from "node:path";
 import { readErrorCode } from "../../utils/diskError.ts";
 import { fail, type Result, succeed } from "../../utils/result.ts";
 
@@ -29,16 +29,30 @@ export async function readJsonFile(path: string): Promise<Result<unknown>> {
     }
 }
 
+// Null when there is nothing at the path.
+async function readLinkedPath(path: string): Promise<string | null> {
+    try {
+        return await readlink(path);
+    } catch (error) {
+        if (readErrorCode(error) === "ENOENT") {
+            return null;
+        }
+        throw error;
+    }
+}
+
 // A link is followed, so the file it points to is changed and the link stays.
 async function findLinkTarget(path: string): Promise<string> {
     try {
         return await realpath(path);
     } catch (error) {
-        if (readErrorCode(error) === "ENOENT") {
-            return path;
+        if (readErrorCode(error) !== "ENOENT") {
+            throw error;
         }
-        throw error;
     }
+    // Nothing is there, or a link whose file does not exist yet.
+    const linkedPath = await readLinkedPath(path);
+    return linkedPath === null ? path : findLinkTarget(resolve(dirname(path), linkedPath));
 }
 
 /**
@@ -47,8 +61,8 @@ async function findLinkTarget(path: string): Promise<string> {
  * @param value The value to write.
  */
 export async function writeJsonFile(path: string, value: unknown): Promise<void> {
-    await mkdir(dirname(path), { recursive: true });
     const targetPath = await findLinkTarget(path);
+    await mkdir(dirname(targetPath), { recursive: true });
     const partialPath = `${targetPath}.${process.pid}.partial`;
     await writeFile(partialPath, `${JSON.stringify(value, null, INDENT_SPACES)}\n`, { mode: OWNER_ONLY_MODE });
     await rename(partialPath, targetPath);

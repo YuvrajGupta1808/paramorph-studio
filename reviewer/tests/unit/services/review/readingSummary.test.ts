@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { summarizeReading } from "../../../../services/review/readingSummary.ts";
-import { buildPullRequest, buildUsage, BASE_COMMIT } from "../../../fakes/builders.ts";
+import { BASE_COMMIT, buildPullRequest, buildUsage } from "../../../fakes/builders.ts";
 
 test("the line for the log names both commits, the time, the effort, the turns and the tokens", () => {
     const line = summarizeReading({ baseCommitId: BASE_COMMIT, pullRequest: buildPullRequest() }, buildUsage());

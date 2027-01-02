@@ -39,7 +39,7 @@ stop() {
     exit 1
 }
 
-usage() {
+stop_with_usage() {
     stop "usage: merge-approved.sh <repo> <number>"
 }
 
@@ -162,7 +162,7 @@ merge_pull_request() {
 
 main() {
     if [ "$#" -ne 2 ] || [[ ! "$1" =~ ${NAME_PATTERN} ]] || [[ ! "$2" =~ ${NUMBER_PATTERN} ]]; then
-        usage
+        stop_with_usage
     fi
     local number="$2"
     local repository pull state is_draft base head_repository head_commit method

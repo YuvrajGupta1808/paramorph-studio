@@ -6,9 +6,9 @@ import { isPolledPullRequest, pollRepositories, type PollServices } from "../../
 import { formatReviewHeading } from "../../../../services/review/reviewHeading.ts";
 import type { PullRequestLocker } from "../../../../services/review/reviewPullRequest.ts";
 import { fail, succeed } from "../../../../utils/result.ts";
-import { buildPullRequest, buildRepository, BASE_COMMIT, HEAD_COMMIT, IDLE_STATE, NEW_BASE_COMMIT, NEW_HEAD_COMMIT } from "../../../fakes/builders.ts";
+import { BASE_COMMIT, buildPullRequest, buildRepository, HEAD_COMMIT, IDLE_STATE, NEW_BASE_COMMIT, NEW_HEAD_COMMIT } from "../../../fakes/builders.ts";
 import { FakeGateway } from "../../../fakes/fakeGateway.ts";
-import { buildPollServices, createRecordingLock, createReviewWorld, createLocks, type FakeReviewWorld, fixedClock, takeAnyLock } from "../../../fakes/fakeServices.ts";
+import { buildPollServices, createLocks, createRecordingLock, createReviewWorld, type FakeReviewWorld, fixedClock, takeAnyLock } from "../../../fakes/fakeServices.ts";
 
 const FIRST_AND_SECOND = [buildPullRequest(), buildPullRequest({ headCommitId: NEW_HEAD_COMMIT, number: 13 })];
 const REPOSITORY = buildRepository();

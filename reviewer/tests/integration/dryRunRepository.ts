@@ -17,7 +17,7 @@ export type Placeholders = Readonly<Record<string, string>>;
 const GIT = "/usr/bin/git";
 const PLACEHOLDER_PATTERN = /\{\{([A-Z_]+)\}\}/g;
 
-function git(directory: string, ...commandArguments: string[]): string {
+function runGit(directory: string, ...commandArguments: string[]): string {
     const identity = ["-c", "user.name=Dry Runs", "-c", "user.email=dry-runs@example.invalid", "-c", "commit.gpgsign=false"];
     return execFileSync(GIT, [...identity, ...commandArguments], { cwd: directory, encoding: "utf8" }).trim();
 }
@@ -46,7 +46,7 @@ async function writeFiles(directory: string, files: Map<string, string>, placeho
 }
 
 async function commitCase(directory: string, dryRunCase: DryRunCase, placeholders: Placeholders): Promise<string> {
-    git(directory, "checkout", "--quiet", "-b", dryRunCase.branch, INTEGRATION_BRANCH);
+    runGit(directory, "checkout", "--quiet", "-b", dryRunCase.branch, INTEGRATION_BRANCH);
     await writeFiles(directory, dryRunCase.files, placeholders);
     for (const [path, text] of Object.entries(dryRunCase.appends)) {
         await appendFile(join(directory, path), fillPlaceholders(text, placeholders));
@@ -59,10 +59,10 @@ async function commitCase(directory: string, dryRunCase: DryRunCase, placeholder
         await mkdir(dirname(join(directory, path)), { recursive: true });
         await symlink(fillPlaceholders(target, placeholders), join(directory, path));
     }
-    git(directory, "add", "--all");
-    git(directory, "commit", "--quiet", "-m", dryRunCase.title);
-    const commitId = git(directory, "rev-parse", "HEAD");
-    git(directory, "checkout", "--quiet", INTEGRATION_BRANCH);
+    runGit(directory, "add", "--all");
+    runGit(directory, "commit", "--quiet", "-m", dryRunCase.title);
+    const commitId = runGit(directory, "rev-parse", "HEAD");
+    runGit(directory, "checkout", "--quiet", INTEGRATION_BRANCH);
     return commitId;
 }
 
@@ -84,9 +84,9 @@ export async function buildDryRunRepository(
 ): Promise<DryRunRepository> {
     execFileSync(GIT, ["init", "--quiet", "--initial-branch", INTEGRATION_BRANCH, directory]);
     await writeFiles(directory, new Map([...baseFiles, ["CLAUDE.md", agentFile]]), placeholders);
-    git(directory, "add", "--all");
-    git(directory, "commit", "--quiet", "-m", "chore: start volume-kit");
-    const baseCommitId = git(directory, "rev-parse", "HEAD");
+    runGit(directory, "add", "--all");
+    runGit(directory, "commit", "--quiet", "-m", "chore: start volume-kit");
+    const baseCommitId = runGit(directory, "rev-parse", "HEAD");
     const headCommitIds = new Map<string, string>();
     for (const dryRunCase of cases) {
         headCommitIds.set(dryRunCase.name, await commitCase(directory, dryRunCase, placeholders));

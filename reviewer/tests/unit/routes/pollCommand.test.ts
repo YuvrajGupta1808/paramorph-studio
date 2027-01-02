@@ -5,7 +5,7 @@ import { STANDARDS_REPOSITORY } from "../../../models/paramorphRepositories.ts";
 import { pollCommand } from "../../../routes/pollCommand.ts";
 import { fail } from "../../../utils/result.ts";
 import { buildPullRequestLockPath } from "../../../utils/reviewerPaths.ts";
-import { buildStudioPullRequest, BASE_COMMIT, HEAD_COMMIT, NEW_HEAD_COMMIT } from "../../fakes/builders.ts";
+import { BASE_COMMIT, buildStudioPullRequest, HEAD_COMMIT, NEW_HEAD_COMMIT } from "../../fakes/builders.ts";
 import { createCommandWorld } from "../../fakes/fakeCommandContext.ts";
 import { waitForever } from "../../fakes/fakeServices.ts";
 

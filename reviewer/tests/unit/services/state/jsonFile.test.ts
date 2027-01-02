@@ -29,3 +29,15 @@ test("writing to a link changes the file it points to and keeps the link", async
     assert.equal((await lstat(linkedFile)).isSymbolicLink(), true);
     assert.deepEqual(JSON.parse(await readFile(sharedFile, "utf8")), { isShared: true });
 });
+
+test("writing to a link whose file is not there yet makes the file and keeps the link", async (t) => {
+    const homeDirectory = await mkdtemp(join(tmpdir(), "reviewer-json-test-"));
+    t.after(() => rm(homeDirectory, { force: true, recursive: true }));
+    const linkedFile = join(homeDirectory, "settings.json");
+    await symlink(join("shared", "settings.json"), linkedFile);
+
+    await writeJsonFile(linkedFile, { isShared: true });
+
+    assert.equal((await lstat(linkedFile)).isSymbolicLink(), true);
+    assert.deepEqual(JSON.parse(await readFile(join(homeDirectory, "shared", "settings.json"), "utf8")), { isShared: true });
+});

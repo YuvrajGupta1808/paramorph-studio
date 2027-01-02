@@ -86,7 +86,7 @@ test("CLAUDE.md is not a copy when its block differs from the Dev Bible", async 
 
 for (const [path, unreadable] of [["CLAUDE.md", "readHeadFile"], [".editorconfig", "readStandardsFile"], [".editorconfig", "readHeadFile"]] as const) {
     test(`a ${path} that ${unreadable} cannot read is a failure, never a copy`, async () => {
-        const failing = async () => fail("unavailable", "no answer");
+        const failToRead = async () => fail("unavailable", "no answer");
 
         const copies = await findStandardsCopies({
             changedFiles: [buildChangedFile({ path })],
@@ -94,7 +94,7 @@ for (const [path, unreadable] of [["CLAUDE.md", "readHeadFile"], [".editorconfig
             readMergeBaseFile: async () => succeed("text\n"),
             readStandardsFile: async () => succeed("text\n"),
             repository: buildRepository(),
-            [unreadable]: failing,
+            [unreadable]: failToRead,
         });
 
         assert.equal(copies.isOk, false);

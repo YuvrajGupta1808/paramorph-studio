@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { acceptCommand } from "../../../routes/acceptCommand.ts";
 import { EXIT_CODES } from "../../../routes/commandContext.ts";
-import { buildPullRequest, BASE_COMMIT } from "../../fakes/builders.ts";
+import { BASE_COMMIT, buildPullRequest } from "../../fakes/builders.ts";
 import { createCommandWorld } from "../../fakes/fakeCommandContext.ts";
 
 test("accept works on the repo it is given", async (t) => {
