@@ -58,7 +58,7 @@ When `node` is an older version, set `PARAMORPH_NODE_PATH` to the path of a newe
 
 ### Repositories
 
-Each folder with the name of a repo, such as `app`, is a link to that repo. What each one does, whether it has code yet and what it needs from the others is in [How the repos fit together](docs/architecture.md#what-each-repo-is-for). The command above does not download a repo marked "Not linked yet" there.
+Each folder with the name of a repo, such as `app`, is a link to that repo. What each one does, whether it has code yet and how it connects to the others is in [How the repos fit together](docs/architecture.md#what-each-repo-is-for). The command above does not download a repo marked "Not linked yet" there.
 
 ## License
 
