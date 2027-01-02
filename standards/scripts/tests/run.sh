@@ -278,6 +278,32 @@ test_sync_fork_license() {
     assert_equals "the sync leaves a fork's license alone" "The fork's own license" "$(cat "${studio}/app/LICENSE")"
 }
 
+test_sync_own_file() {
+    local own_file shared_file studio
+    studio="$(new_studio_with_submodule child)"
+    own_file="${studio}/standards/sync-to-one-repo/child/.github/dependabot.yml"
+    shared_file="${studio}/standards/sync-to-all-repos/.github/dependabot.yml"
+    mkdir -p "$(dirname "${own_file}")"
+    echo "version: 2" > "${own_file}"
+
+    bash "${studio}/standards/scripts/sync-standards.sh" > /dev/null
+    assert_equals "a repo's own version replaces the shared file" "$(cat "${own_file}")" "$(cat "${studio}/child/.github/dependabot.yml")"
+    assert_equals "the other repos still get the shared file" "$(cat "${shared_file}")" "$(cat "${studio}/.github/dependabot.yml")"
+    assert_equals "the check passes with a repo's own version" "${EXIT_PASS}" "$(sync_exit_code "${studio}" --check)"
+
+    cp "${shared_file}" "${studio}/child/.github/dependabot.yml"
+    assert_equals "the check fails while a repo has the shared file instead of its own" "${EXIT_FAIL}" "$(sync_exit_code "${studio}" --check)"
+}
+
+# A folder with a wrong name would be copied nowhere, and nothing else would say so.
+test_one_repo_folders_name_linked_repos() {
+    local folder
+    for folder in "${STANDARDS_DIRECTORY}"/sync-to-one-repo/*/; do
+        assert_equals "$(basename "${folder}") is a linked repo" "1" \
+            "$(grep -c "/$(basename "${folder}")\.git$" "${STANDARDS_DIRECTORY}/../.gitmodules")"
+    done
+}
+
 # --- clear-archived-plans.sh -------------------------------------------------
 
 # Builds a copy of the parent repo with one submodule, "child", that has an
@@ -749,6 +775,8 @@ main() {
     test_stack_step
     test_sync_agent_file
     test_sync_fork_license
+    test_sync_own_file
+    test_one_repo_folders_name_linked_repos
     test_version_step
     test_workflow_scripts
 
