@@ -13,6 +13,7 @@ import {
     derivePipelineState,
     listDraftReviewIds,
     listMergedHeadCommits,
+    listSubmittedReviewBodies,
     parseBranchHead,
     parseComment,
     parseLatestCheckRun,
@@ -31,6 +32,8 @@ interface AppReviews {
     draftIds: number[];
     /** Its newest review of one commit. */
     latestReview: PostedReview | null;
+    /** The text of each submitted review, oldest first. */
+    submittedBodies: string[];
 }
 
 /** What the gateway is built from. */
@@ -131,6 +134,12 @@ export class GitHubReviewGateway implements ReviewGateway {
             parsed.push(pullRequest.value);
         }
         return succeed(parsed);
+    }
+
+    async listReviewBodies(pullRequestNumber: number): Promise<Result<string[]>> {
+        // No commit: only the latest review depends on one.
+        const reviews = await this.#readAppReviews(pullRequestNumber, "");
+        return reviews.isOk ? succeed(reviews.value.submittedBodies) : reviews;
     }
 
     listReviewThreads(pullRequestNumber: number): Promise<Result<ReviewThread[]>> {
@@ -284,7 +293,11 @@ export class GitHubReviewGateway implements ReviewGateway {
         if (!reviews.isOk) {
             return reviews;
         }
-        return succeed({ draftIds: listDraftReviewIds(reviews.value, appLogin.value), latestReview: parseLatestReview(reviews.value, commitId, appLogin.value) });
+        return succeed({
+            draftIds: listDraftReviewIds(reviews.value, appLogin.value),
+            latestReview: parseLatestReview(reviews.value, commitId, appLogin.value),
+            submittedBodies: listSubmittedReviewBodies(reviews.value, appLogin.value),
+        });
     }
 
     async #requestStandardsPaths(authorization: string): Promise<Result<ReadonlySet<string> | null>> {

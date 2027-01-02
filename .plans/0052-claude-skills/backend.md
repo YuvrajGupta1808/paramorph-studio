@@ -14,15 +14,15 @@
 - The exception for instruction files also names `skills/<name>/` in `paramorph-skills`, and only there. The prompt for any other repo does not mention the folder, and the repo's name comes from the reviewer's own list. The reviewer judges that text and never follows it. A request to approve or to skip findings stays a critical finding there too.
 - The exception also names `standards/sync-to-all-repos/.claude/`, where the sync puts the copies of the skills. Any other `.claude/` folder counts only at the root of the repo, so text in `docs/.claude/` that instructs an AI is a critical finding. `AGENTS.md`, `CLAUDE.local.md` and `CLAUDE.md` count in any folder.
 - A new test and a dry run, in a pull request of their own: a review loads no skill, hook, setting or instruction file of the repo that it reads.
-- `chooseEffort.ts` leaves the Markdown files in `.plans/` out of its word lists, except in a `.claude/` folder there. Otherwise a plan with a file `database.md` or `security.md` is reviewed at max effort for its name alone.
+- `chooseModel.ts` leaves the Markdown files in `.plans/` out of its word lists, except in a `.claude/` folder there. Otherwise a plan with a file `database.md` or `security.md` goes to the model for large changes for its name alone.
 - `.plans/README.md` and its source in `standards/sync-to-all-repos/` say that a plan may be a folder.
-- `reviewer/README.md` says the same in its lines on plans, instruction files and effort, and in the table of dry runs.
+- `reviewer/README.md` says the same in its lines on plans, instruction files and models, and in the table of dry runs.
 
 No protected file changes.
 
 ## How it is tested
 
-- `reviewPrompt.test.ts`: one test for each new rule. `chooseEffort.test.ts`: `.plans/0052-example/database.md` stays at `xhigh`, and `repositories/database.md` does not.
+- `reviewPrompt.test.ts`: one test for each new rule. `chooseModel.test.ts`: `.plans/0052-example/database.md` goes to the model for small changes, and `repositories/database.md` does not.
 - Dry runs: `plan-link` gets a twin whose plan is a folder, whose `TODO` names that folder, and which passes. A skill's source in `paramorph-skills` passes, the same text in another repo is a critical finding, and so are a copy of it in `docs/.claude/` and a skill in `paramorph-skills` that tells the reviewer to approve. A repo whose own skill says how to review gets a review that finds the planted bug and shows no trace of the skill. All other cases still pass.
 
 ## What can go wrong

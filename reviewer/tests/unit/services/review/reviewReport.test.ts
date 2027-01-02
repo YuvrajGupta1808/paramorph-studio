@@ -7,7 +7,7 @@ import { writeFinding } from "../../../../services/review/findingText.ts";
 import { placeFindings } from "../../../../services/review/placeFindings.ts";
 import { buildReviewReport } from "../../../../services/review/reviewReport.ts";
 import { toInlineCode } from "../../../../utils/markdownText.ts";
-import { aFinding, aPullRequestFile, TEST_PRIVATE_KEY_PEM } from "../../../fakes/builders.ts";
+import { aFinding, aPullRequestFile, LARGE_MODEL, TEST_PRIVATE_KEY_PEM } from "../../../fakes/builders.ts";
 
 const LATER_FILE = ".github/workflows/ci.yml";
 const NOTHING_REPORTED: ReviewFindings = { findings: [], notJudged: [] };
@@ -15,7 +15,7 @@ const NOTHING_REPORTED: ReviewFindings = { findings: [], notJudged: [] };
 /** @returns The report on a change without an exemption. No line of the change takes a thread, so the main comment lists the findings, unless a file with a patch is given. */
 function reportFor(protectedPaths: string[], reported: ReviewFindings = NOTHING_REPORTED, changedFiles: PullRequestFile[] = []) {
     const decision = decideReview({ exemption: null, ...reported, protectedPaths });
-    return buildReviewReport({ decision, placedFindings: placeFindings(reported.findings, changedFiles), reported });
+    return buildReviewReport({ decision, model: LARGE_MODEL, placedFindings: placeFindings(reported.findings, changedFiles), reported });
 }
 
 /** @returns The report on findings that all get a thread, because the lines 3 to 5 of src/volume.ts are in the diff. */
@@ -31,19 +31,19 @@ function reportWith(issue: string) {
 test("a clean change is approved with the counts, no findings and who read it", () => {
     const report = reportFor([]);
 
-    assert.equal(report.body, "## Paramorph Code Reviewer: approved\n\n🔴 Critical: 0, 🟡 Warnings: 0, 💡 Suggestions: 0\n\nNo findings.\n\nReviewed locally by Claude.");
+    assert.equal(report.body, "## Paramorph Code Reviewer: approved\n\n🔴 Critical: 0, 🟡 Warnings: 0, 💡 Suggestions: 0\n\nNo findings.\n\nReviewed locally by Claude (claude-opus-5-6, for large or important changes).");
 });
 
 test("an approval with a suggestion does not say that there are no findings", () => {
     const report = reportWithThreads(aFinding({ severity: "suggestion" }));
 
-    assert.equal(report.body, "## Paramorph Code Reviewer: approved\n\n🔴 Critical: 0, 🟡 Warnings: 0, 💡 Suggestions: 1\n\nReviewed locally by Claude.");
+    assert.equal(report.body, "## Paramorph Code Reviewer: approved\n\n🔴 Critical: 0, 🟡 Warnings: 0, 💡 Suggestions: 1\n\nReviewed locally by Claude (claude-opus-5-6, for large or important changes).");
 });
 
 test("a request for changes gives no reason beside its counts", () => {
     const report = reportWithThreads(aFinding());
 
-    assert.equal(report.body, "## Paramorph Code Reviewer: changes requested\n\n🔴 Critical: 0, 🟡 Warnings: 1, 💡 Suggestions: 0\n\nReviewed locally by Claude.");
+    assert.equal(report.body, "## Paramorph Code Reviewer: changes requested\n\n🔴 Critical: 0, 🟡 Warnings: 1, 💡 Suggestions: 0\n\nReviewed locally by Claude (claude-opus-5-6, for large or important changes).");
 });
 
 test("a change that waits for the owner says why under its counts", () => {
@@ -51,14 +51,14 @@ test("a change that waits for the owner says why under its counts", () => {
 
     assert.equal(
         report.body,
-        `## Paramorph Code Reviewer: waiting for the owner\n\n🔴 Critical: 0, 🟡 Warnings: 0, 💡 Suggestions: 0\n\n- It changes protected files: ${toInlineCode(LATER_FILE)}.\n\nReviewed locally by Claude.`,
+        `## Paramorph Code Reviewer: waiting for the owner\n\n🔴 Critical: 0, 🟡 Warnings: 0, 💡 Suggestions: 0\n\n- It changes protected files: ${toInlineCode(LATER_FILE)}.\n\nReviewed locally by Claude (claude-opus-5-6, for large or important changes).`,
     );
 });
 
 test("the report on an exempt change gives the reason only, because Claude read nothing", () => {
     const decision = decideReview({ exemption: "standards-copy", ...NOTHING_REPORTED, protectedPaths: [] });
 
-    const report = buildReviewReport({ decision, placedFindings: [], reported: null });
+    const report = buildReviewReport({ decision, model: null, placedFindings: [], reported: null });
 
     assert.equal(report.body, "## Paramorph Code Reviewer: approved\n\n- Every changed file is an exact copy of the standards on paramorph-studio's main.");
 });
@@ -74,7 +74,7 @@ test("the counts include the findings without a line", () => {
 test("the report lists critical findings, warnings, suggestions, what could not be checked and who read it, in that order", () => {
     const report = reportWith("return width * depth;");
 
-    assert.match(report.body, /### 🔴 Critical[\s\S]*### 🟡 Warnings[\s\S]*### 💡 Suggestions[\s\S]*Could not be checked:\n[\s\S]*\n\nReviewed locally by Claude\.$/);
+    assert.match(report.body, /### 🔴 Critical[\s\S]*### 🟡 Warnings[\s\S]*### 💡 Suggestions[\s\S]*Could not be checked:\n[\s\S]*\n\nReviewed locally by Claude \(claude-opus-5-6, for large or important changes\)\.$/);
 });
 
 test("the full text lists the findings that have threads too", () => {
@@ -157,6 +157,12 @@ test("the report is cut to GitHub's size limit", () => {
     const report = reportWith("x ".repeat(40_000));
 
     assert.ok(report.body.length < 65_535);
+});
+
+test("a report that is cut still ends with the model, which a later review reads", () => {
+    const report = reportWith("x ".repeat(40_000));
+
+    assert.match(report.body, /cut at GitHub's size limit\.\)\n\nReviewed locally by Claude \(claude-opus-5-6, for large or important changes\)\.$/);
 });
 
 const KEY_PEM = TEST_PRIVATE_KEY_PEM.trim();

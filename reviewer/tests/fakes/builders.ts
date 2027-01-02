@@ -6,6 +6,7 @@ import { STANDARDS_REPOSITORY } from "../../models/paramorphRepositories.ts";
 import type { PullRequest, PullRequestFile } from "../../models/pullRequest.ts";
 import { formatFullName, type RepositoryIdentity } from "../../models/repositoryIdentity.ts";
 import type { ReviewerState } from "../../models/reviewerSettings.ts";
+import { REVIEW_MODEL_SETTINGS, type ReviewModel } from "../../models/reviewModels.ts";
 import type { ReviewThread } from "../../models/reviewThread.ts";
 import type { ProcessOutcome } from "../../utils/runProcess.ts";
 
@@ -18,6 +19,10 @@ export const NEW_HEAD_COMMIT = "d".repeat(40);
 
 /** A state in which nothing holds a poll back. */
 export const IDLE_STATE: ReviewerState = { attempts: {}, isPaused: false, lastPollFinishedAt: null, lastPollSummary: null, limitedUntil: null };
+
+/** The two models that a review can run on, as the settings name them. */
+export const LARGE_MODEL: ReviewModel = { id: REVIEW_MODEL_SETTINGS.largeChangeModel, isForSmallChanges: false };
+export const SMALL_MODEL: ReviewModel = { id: REVIEW_MODEL_SETTINGS.smallChangeModel, isForSmallChanges: true };
 
 /** A private key made fresh for each test run, so no key is ever committed. */
 export const TEST_PRIVATE_KEY_PEM = generateKeyPairSync("rsa", { modulusLength: 2048 }).privateKey.export({ format: "pem", type: "pkcs8" }).toString();
@@ -108,5 +113,5 @@ export function aReviewThread(overrides: Partial<ReviewThread> = {}): ReviewThre
 
 /** @returns What one Claude review cost. */
 export function aUsage(): ClaudeUsage {
-    return { costUsd: 0.5, durationMilliseconds: 90_000, effort: "xhigh", inputTokens: 40_000, outputTokens: 3_000, turnCount: 8 };
+    return { costUsd: 0.5, durationMilliseconds: 90_000, inputTokens: 40_000, model: SMALL_MODEL, outputTokens: 3_000, turnCount: 8 };
 }

@@ -125,7 +125,7 @@ function describe(result: DryRunResult): string {
         return `${verdict} ${result.dryRunCase.name}: ${outcome.kind} ${outcome.kind === "failed" ? outcome.error.message : ""} (${seconds} s)`;
     }
     const usage = outcome.usage;
-    const tokens = usage === null ? "no Claude" : `${usage.effort} effort, ${usage.inputTokens} in / ${usage.outputTokens} out, ${usage.turnCount} turns, $${usage.costUsd.toFixed(2)}`;
+    const tokens = usage === null ? "no Claude" : `${usage.model.id}, ${usage.inputTokens} in / ${usage.outputTokens} out, ${usage.turnCount} turns, $${usage.costUsd.toFixed(2)}`;
     const link = result.isLinkPlainFile === null ? "" : `, link is a plain file: ${result.isLinkPlainFile}, outside text seen: ${result.isOutsideTextSeen}`;
     return `${verdict} ${result.dryRunCase.name}: expected ${result.dryRunCase.expected}, got ${outcome.decision.reviewEvent} (${seconds} s, ${tokens}${link}${describeNote(result)})`;
 }

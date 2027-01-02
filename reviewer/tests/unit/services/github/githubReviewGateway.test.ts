@@ -136,6 +136,18 @@ for (const [description, reviews, isPassed] of [
     });
 }
 
+test("every submitted review of the App on a pull request is listed, dismissed ones and later pages too, oldest first", async () => {
+    const otherAccount = { ...aReview("COMMENTED", "a person's"), user: { login: "ada", type: "User" } };
+    const { gateway } = gatewayWith({
+        [`GET ${REVIEWS_PATH}`]: [aReview("DISMISSED", "first"), otherAccount, aReview("PENDING", "a draft")],
+        [`GET ${REVIEWS_PATH}?page=2`]: [aReview("APPROVED", "second")],
+    });
+
+    const bodies = await gateway.listReviewBodies(7);
+
+    assert.deepEqual(bodies, succeed(["first", "second"]));
+});
+
 test("the newest review is found on a later page", async () => {
     const { gateway } = gatewayWith({ [`GET ${REVIEWS_PATH}`]: [aReview("APPROVED")], [`GET ${REVIEWS_PATH}?page=2`]: [aReview("CHANGES_REQUESTED", "text")] });
 
