@@ -31,7 +31,7 @@ The core handles imported parts only, runs locally, and needs no login. The test
 
 | Feature | Where it comes from | When | Details |
 | --- | --- | --- | --- |
-| AI that builds new parts from words | Chili3D has a first form of it | Before the core | AI-1 |
+| AI that builds new parts from words | Chili3D has a first form of it | Before the core | AI-1, AI-7 |
 | Change a part in plain words | Paramorph, on top of Chili3D’s AI | Core | CHG |
 | Proof of what changed | Paramorph | Core | CHK |
 | Open and save STEP files | Chili3D | Core | BASE-2 |
@@ -53,7 +53,7 @@ Paramorph’s own features come in five stages:
 4. Rules that stay true (RULE)
 5. Making the part and learning from it (MAKE)
 
-The core is stage 1, BASE-2 from stage 2, AI-7, and the CHG rows of stage 3 that [the smallest core](#the-smallest-core) names. Login joins the first public version, with the rest of stages 2 and 3.
+The core is stage 1, BASE-2 from stage 2, and the CHG rows of stage 3 that [the smallest core](#the-smallest-core) names. It uses AI-7, which comes before it. Login joins the first public version, with the rest of stages 2 and 3.
 
 ### How to read the tables
 
@@ -110,7 +110,7 @@ The `app` repo is a fork of Chili3D 0.8.0. This list comes from its menus and co
 
 ## AI features
 
-These belong to the first public version, with two exceptions: AI-1 comes before the core, and both of them need AI-7. Plain-words changes are in CHG and suggested rules are in RULE. These are the rest.
+These belong to the first public version, except AI-1 and AI-7, which come before the core. AI-1 and the core both need AI-7. Plain-words changes are in CHG and suggested rules are in RULE. These are the rest.
 
 | ID | What it must do | How to test it | Priority | Today |
 | --- | --- | --- | --- | --- |
