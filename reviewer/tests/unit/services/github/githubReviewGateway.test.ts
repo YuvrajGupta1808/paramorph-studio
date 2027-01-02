@@ -618,12 +618,12 @@ test("git gets the repo's address and the token as a basic authorization header"
 });
 
 test("a comment counts as the reviewer's own only when the App posted it", async () => {
-    const posted = [{ body: "mine", performed_via_github_app: { id: Number(APP_ID) }, user: { login: APP_LOGIN } }, { body: "theirs", user: { login: "ada" } }];
+    const posted = [{ body: "mine", performed_via_github_app: { id: Number(APP_ID) }, user: { login: APP_LOGIN } }, { body: "theirs", user: { login: "ada" } }, { body: "another App's", performed_via_github_app: { id: 1 }, user: { login: "other[bot]" } }];
     const { gateway } = createTestGateway({ "GET /repos/example/paramorph-core/issues/12/comments": posted });
 
     const comments = await gateway.listComments(12);
 
-    assert.deepEqual(comments.isOk && comments.value.map((comment) => comment.isFromReviewer), [true, false]);
+    assert.deepEqual(comments.isOk && comments.value.map((comment) => comment.isFromReviewer), [true, false, false]);
 });
 
 test("a commit without a valid ID in a pull request is a failure", async () => {

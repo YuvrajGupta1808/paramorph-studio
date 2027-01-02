@@ -52,12 +52,13 @@ async function findLinkTarget(path: string): Promise<string> {
     }
     // Nothing is there, or a link whose file does not exist yet.
     const linkedPath = await readLinkedPath(path);
-    return linkedPath === null ? path : findLinkTarget(resolve(dirname(path), linkedPath));
+    // A relative link counts from the folder where it really stands, which can be a link itself.
+    return linkedPath === null ? path : findLinkTarget(resolve(await realpath(dirname(path)), linkedPath));
 }
 
 /**
  * Writes a JSON file in one step, so a crash never leaves half a file. Only the owner can read it.
- * @param path The file.
+ * @param path The file, or a link to it. The link stays, and the file it points to is changed.
  * @param value The value to write.
  */
 export async function writeJsonFile(path: string, value: unknown): Promise<void> {

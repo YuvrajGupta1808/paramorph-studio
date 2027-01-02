@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { lstat, mkdtemp, readFile, rm, symlink, writeFile } from "node:fs/promises";
+import { lstat, mkdir, mkdtemp, readFile, rm, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
@@ -40,4 +40,16 @@ test("writing to a link whose file is not there yet makes the file and keeps the
 
     assert.equal((await lstat(linkedFile)).isSymbolicLink(), true);
     assert.deepEqual(JSON.parse(await readFile(join(homeDirectory, "shared", "settings.json"), "utf8")), { isShared: true });
+});
+
+test("a relative link counts from the real folder when its own folder is a link", async (t) => {
+    const homeDirectory = await mkdtemp(join(tmpdir(), "reviewer-json-test-"));
+    t.after(() => rm(homeDirectory, { force: true, recursive: true }));
+    await mkdir(join(homeDirectory, "dotfiles", "claude"), { recursive: true });
+    await symlink(join("dotfiles", "claude"), join(homeDirectory, "claude"));
+    await symlink(join("..", "shared", "settings.json"), join(homeDirectory, "claude", "settings.json"));
+
+    await writeJsonFile(join(homeDirectory, "claude", "settings.json"), { isShared: true });
+
+    assert.deepEqual(JSON.parse(await readFile(join(homeDirectory, "dotfiles", "shared", "settings.json"), "utf8")), { isShared: true });
 });

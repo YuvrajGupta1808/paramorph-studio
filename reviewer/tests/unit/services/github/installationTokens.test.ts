@@ -43,7 +43,7 @@ for (const [description, remainingMilliseconds, expectedToken] of [
 }
 
 /** Creates tokens over a fake GitHub that answers these two calls. */
-function createTokensWithAnswers(installation: unknown, accessToken: unknown, privateKey: string = TEST_PRIVATE_KEY_PEM) {
+function createTokensWithAnswers(installation: unknown, accessToken: unknown, privateKey: string) {
     const fetchFunction = async (url: string | URL | Request) => Response.json(String(url).endsWith("/access_tokens") ? accessToken : installation);
     const api = new GitHubApiClient({ attemptLimit: 1, baseUrl: "https://api.github.invalid", fetchFunction, retryDelayMilliseconds: 1, sleep: async () => undefined, timeoutMilliseconds: 1000 });
     const clock = { now: () => new Date(START_MILLISECONDS) };

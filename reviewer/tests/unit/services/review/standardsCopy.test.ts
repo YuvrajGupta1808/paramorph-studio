@@ -84,7 +84,7 @@ test("CLAUDE.md is not a copy when its block differs from the Dev Bible", async 
     assert.deepEqual(copies.isOk && [...copies.value], []);
 });
 
-for (const [path, unreadable] of [["CLAUDE.md", "readHeadFile"], [".editorconfig", "readStandardsFile"], [".editorconfig", "readHeadFile"]] as const) {
+for (const [path, unreadable] of [["CLAUDE.md", "readHeadFile"], ["CLAUDE.md", "readMergeBaseFile"], ["CLAUDE.md", "readStandardsFile"], [".editorconfig", "readStandardsFile"], [".editorconfig", "readHeadFile"]] as const) {
     test(`a ${path} that ${unreadable} cannot read is a failure, never a copy`, async () => {
         const failToRead = async () => fail("unavailable", "no answer");
 

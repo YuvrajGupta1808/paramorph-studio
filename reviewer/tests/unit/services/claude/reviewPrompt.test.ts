@@ -313,17 +313,17 @@ test("the diff sits inside its fence", () => {
     assert.match(prompt, new RegExp(`${FENCE} BEGIN DIFF\\n\\+const sideCount = 3;\\n${FENCE} END DIFF`));
 });
 
-const CUT_NOTE = /Older comments are left out or long ones are cut/;
+const CUT_NOTE = "Older comments are left out or long ones are cut, so an answer to an earlier finding may not be shown. Leave the missing text out of notJudged.";
 
-function buildComments(count: number, body: string = "short") {
-    return Array.from({ length: count }, (_unused, index) => ({ author: "ada", body: `comment ${index + 1} ${body}`, isFromReviewer: false }));
+function buildComments(count: number) {
+    return Array.from({ length: count }, (_unused, index) => ({ author: "ada", body: `comment ${index + 1} short`, isFromReviewer: false }));
 }
 
 test("50 comments are all shown, without a note", () => {
     const prompt = buildPromptWith("", buildComments(50));
 
     assert.match(prompt, /comment 1 short/);
-    assert.doesNotMatch(prompt, CUT_NOTE);
+    assert.equal(prompt.includes(CUT_NOTE), false);
 });
 
 test("of 51 comments the oldest is left out, and the prompt says so", () => {
@@ -331,7 +331,7 @@ test("of 51 comments the oldest is left out, and the prompt says so", () => {
 
     assert.doesNotMatch(prompt, /comment 1 short/);
     assert.match(prompt, /comment 51 short/);
-    assert.match(prompt, CUT_NOTE);
+    assert.ok(prompt.includes(`## Comments\n${CUT_NOTE}\n\n${FENCE} BEGIN COMMENTS`));
 });
 
 for (const [length, isCut] of [[4000, false], [4001, true]] as const) {
@@ -339,6 +339,6 @@ for (const [length, isCut] of [[4000, false], [4001, true]] as const) {
         const prompt = buildPromptWith("", [{ author: "ada", body: `${"x".repeat(length - 1)}Z`, isFromReviewer: false }]);
 
         assert.equal(prompt.includes("xZ"), !isCut);
-        assert.equal(CUT_NOTE.test(prompt), isCut);
+        assert.equal(prompt.includes(CUT_NOTE), isCut);
     });
 }
