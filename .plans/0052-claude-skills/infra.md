@@ -42,7 +42,7 @@ Both read `refs/remotes/origin/develop` by its full name. A local branch named `
 | `standards/sync-to-all-repos/.claude/settings.json` | A copy of `skills/pre-commit/settings.json` |
 | `standards/sync-to-all-repos/.claude/skills/` | The copy that is rolled out. `sync-standards.sh` first refreshes it from `skills/skills/`, then brings it to every repo as it does today. It fails when the submodule is not checked out |
 
-The copy in `paramorph-studio` is there because the reviewer lets a file pass without a review only when it equals the one in `paramorph-studio`'s `main`. Without it, each change to a skill would be reviewed at max effort in every repo.
+The copy in `paramorph-studio` is there because the reviewer lets a file pass without a review only when it equals the one in `paramorph-studio`'s `main`. Without it, each change to a skill would go to the model for large changes in every repo.
 
 ## How it is tested
 

@@ -258,7 +258,7 @@ export class ClaudeCodeReviewer implements ClaudeReviewer {
             workingDirectory: parentDirectory,
         });
         if (outcome.isTimedOut) {
-            return fail("timeout", "Claude Code ran past its time limit");
+            return fail("timeout", `Claude Code ran past its time limit with ${model.id}`);
         }
         if (outcome.spawnError !== null) {
             return fail("unavailable", "Claude Code could not start");

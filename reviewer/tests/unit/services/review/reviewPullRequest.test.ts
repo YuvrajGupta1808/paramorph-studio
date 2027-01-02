@@ -26,7 +26,6 @@ import {
     NEW_HEAD_COMMIT,
     SMALL_MODEL,
 } from "../../../fakes/builders.ts";
-import { FakeGateway } from "../../../fakes/fakeGateway.ts";
 import { aRecordingLock, aReviewWorld, aStateStore, createLocks, FakeClaude, type FakeReviewWorld, takeAnyLock } from "../../../fakes/fakeServices.ts";
 
 const COULD_NOT_FINISH = /^## Paramorph Code Reviewer: the review could not finish\n\nThis review ended without a decision/;
@@ -38,8 +37,8 @@ async function failForLockedState() {
     return fail("unavailable", "the state is locked");
 }
 
-function worldWith(pipelineState: PipelineState = "passed", gateway: FakeGateway = new FakeGateway()): FakeReviewWorld {
-    const world = aReviewWorld(gateway);
+function worldWith(pipelineState: PipelineState = "passed"): FakeReviewWorld {
+    const world = aReviewWorld();
     world.gateway.pullRequests.set(PULL_REQUEST_NUMBER, aPullRequest());
     world.gateway.branchHeads.set("develop", BASE_COMMIT);
     world.gateway.branchHeads.set("main", BASE_COMMIT);

@@ -43,7 +43,7 @@ const SEVERITY_LABELS: readonly (readonly [FindingSeverity, string])[] = [
     ["warning", `${SEVERITY_SIGNS.warning} Warnings`],
     ["suggestion", `${SEVERITY_SIGNS.suggestion} Suggestions`],
 ];
-// GitHub caps a review body at 65,535 characters. The margin leaves room for the cut note.
+// GitHub caps a review body at 65,535 characters. The margin leaves room for the cut note and the closing line.
 const TEXT_LIMIT = 65_000;
 const UNJUDGED_LABEL = "Could not be checked:";
 

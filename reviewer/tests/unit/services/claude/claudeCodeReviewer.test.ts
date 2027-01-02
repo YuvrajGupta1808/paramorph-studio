@@ -58,12 +58,12 @@ test("Claude Code runs on the model that the review asks for, at high effort on 
     ]);
 });
 
-test("a run past its time limit says so", async () => {
+test("the message of a timeout names the model", async () => {
     const reviewer = new ClaudeCodeReviewer({ claudePath: "/claude", parentEnvironment: {}, runProcess: async () => aProcessOutcome({ isTimedOut: true }), timeoutMilliseconds: 1 });
 
     const review = await reviewer.review("", "/", CHANGED, LARGE_MODEL);
 
-    assert.equal(!review.isOk && review.error.message, "Claude Code ran past its time limit");
+    assert.equal(!review.isOk && review.error.message, "Claude Code ran past its time limit with claude-opus-5-6");
 });
 
 test("no GitHub token or API key reaches Claude Code", () => {

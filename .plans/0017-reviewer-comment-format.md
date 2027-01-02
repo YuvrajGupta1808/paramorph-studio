@@ -36,7 +36,7 @@ The summary is the review's body. From step 8 on it lists a finding only when no
 Could not be checked:
 - The change: whether the published app links to an exact commit. No workflow in this repo publishes a build.
 
-Reviewed locally by Claude.
+Reviewed locally by Claude (claude-sonnet-5-6, for small changes).
 ```
 
 The commit is not in the text, because GitHub keeps it with the review. The target's commit, the time and the tokens go to `poll.log`.
@@ -216,7 +216,7 @@ Steps 3, 7 and 10 may change protected files, such as `decideReview.ts` and `ass
 - [x] 13. `test(reviewer): cover more of the prompt's rules in the dry runs`. Done with pull request 33, before the others.
 - [x] 14. `fix(reviewer): ask for a feature's plan in its own repo` (about 60). The prompt stops accepting a plan in paramorph-studio as the only link of a feature in another repo, because the Dev Bible wants a feature's plan in its own repo. The unit test, the README line and the dry-run case `studio-plan` come with it. It stands alone and runs beside the others after step 3.
 
-Dry runs use the owner's Claude login (`reviewer/README.md` has the times and costs), so they run only for steps that change the prompt or the finding shape or add a case: 1 to 4, 10, 11, 13 and 14.
+Dry runs use the owner's Claude login so they run only for steps that change the prompt or the finding shape or add a case: 1 to 4, 10, 11, 13 and 14.
 
 ### Rollout
 
@@ -265,7 +265,8 @@ After step 8 is installed, this work's next pull request shows the counts in one
 - Every finding is a thread. The owner asked for it on 2026-12-27: "Everything should come inline." GitHub's review request takes only line comments, so a finding without a usable line goes on the nearest one and says so.
 - A broken Dev Bible rule is at least a warning: the change is not correct by the repo's own standard.
 - A repeated finding whose thread is still open gets no second thread. It still counts.
-- The owner asked on 2026-12-26 for "one small summary comment". Empty parts are left out. The last line is "Reviewed locally by Claude." and nothing more, as the owner asked on 2026-12-27.
+- The owner asked on 2026-12-26 for "one small summary comment". Empty parts are left out. The last line was "Reviewed locally by Claude." and nothing more, as the owner asked on 2026-12-27. Since 2027-01-01 it also names the model.
+- The last line names the model and what it is for, such as "Reviewed locally by Claude (claude-sonnet-5-6, for small changes)." The owner decided on 2027-01-01 that a re-review keeps the model of the first review, and the reviewer reads that model from this line, so the Mac stores nothing new.
 - From the second review on, suggestions are limited to lines changed since the last one. The owner agreed on 2026-12-26, because every round found new suggestions and every fix is a new commit with a new review: each of the first 14 reviews of pull request 24 listed between 3 and 9 findings, and a round takes about ten minutes.
 
 ### After the plan check on 2026-12-25

@@ -5,12 +5,13 @@ import { test } from "node:test";
 import type { ChangeSet } from "../../../../models/changeSet.ts";
 import { PARAMORPH_REPOSITORIES } from "../../../../models/paramorphRepositories.ts";
 import { REVIEW_MODEL_SETTINGS } from "../../../../models/reviewModels.ts";
-import { writeClosingLine } from "../../../../services/review/closingLine.ts";
 import { chooseModel } from "../../../../services/review/chooseModel.ts";
+import { writeClosingLine } from "../../../../services/review/closingLine.ts";
 import { fail, succeed } from "../../../../utils/result.ts";
 import { aChangedFile, aChangeSet, aRepository, LARGE_MODEL, SMALL_MODEL } from "../../../fakes/builders.ts";
 import { FakeGateway } from "../../../fakes/fakeGateway.ts";
 
+const PULL_REQUEST_NUMBER = 12;
 const REPOSITORY_ROOT = join(import.meta.dirname, "..", "..", "..", "..", "..");
 const RULE_FILES = [
     "CLAUDE.md",
@@ -25,8 +26,6 @@ const RULE_FILES = [
     "standards/scripts/lib/repos.sh",
 ];
 const RULE_FOLDERS = ["reviewer/services/claude", "reviewer/services/workspace", "standards/ci-variables", "standards/github-settings"];
-
-const PULL_REQUEST_NUMBER = 12;
 
 /** @returns The model for a change to a pull request with these earlier reviews by the App, the oldest first. */
 async function modelOf(changes: Partial<ChangeSet>, reviewBodies: string[] = [], repository = aRepository()) {
@@ -215,10 +214,10 @@ test("words that only look like a deletion of stored data leave a change on the 
     assert.deepEqual(await listOthers(lines, modelOfLine, SMALL_MODEL.id), []);
 });
 
-const SMALL_REVIEW = `## Paramorph Code Reviewer: changes requested\n\n${writeClosingLine(SMALL_MODEL)}`;
 const LARGE_REVIEW = `## Paramorph Code Reviewer: changes requested\n\n${writeClosingLine(LARGE_MODEL)}`;
-const REVIEW_WITHOUT_MODEL = "## Paramorph Code Reviewer: approved\n\nReviewed locally by Claude.";
 const REVIEW_WITHOUT_CLAUDE = "## Paramorph Code Reviewer: the review could not finish\n\nThis review ended without a decision.";
+const REVIEW_WITHOUT_MODEL = "## Paramorph Code Reviewer: approved\n\nReviewed locally by Claude.";
+const SMALL_REVIEW = `## Paramorph Code Reviewer: changes requested\n\n${writeClosingLine(SMALL_MODEL)}`;
 
 for (const [description, reviewBodies, expected] of [
     ["ran on the model for small changes", [SMALL_REVIEW], SMALL_MODEL],
