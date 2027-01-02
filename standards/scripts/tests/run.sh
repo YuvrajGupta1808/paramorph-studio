@@ -561,7 +561,7 @@ test_merge_approved_time_limit() {
     local alarm_log
     alarm_log="$(install_alarm_log)"
     assert_equals "every call to GitHub has a limit of 30 seconds" "${EXIT_PASS} yes" \
-        "$(PERL5OPT="-I${alarm_log} -MLogAlarm" read_merge_exit_code .) $([ "$(count_gh_log 'ALARM 30')" = "$(count_gh_log 'CALL')" ] && echo yes || echo no)"
+        "$(PERL5OPT="-I${alarm_log} -MLogAlarm" read_merge_exit_code .) $([ "$(count_gh_log '^ALARM 30$')" = "$(count_gh_log 'CALL')" ] && echo yes || echo no)"
     assert_equals "a read that hangs is ended and tried again" "${EXIT_PASS} 1" \
         "$(read_merge_exit_code '.[$pull] |= { first_answer: "hanging", later_answer: . }') $(count_gh_log 'WAIT')"
     assert_equals "a merge that hangs is ended and not tried again" "${EXIT_FAIL} 1" \
