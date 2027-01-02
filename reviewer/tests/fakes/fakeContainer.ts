@@ -1,5 +1,5 @@
 import { ContainerTool } from "../../services/workspace/sealed/containerTool.ts";
-import { MACHINE_LABEL, type MachineSpecification, volumeNameFor } from "../../services/workspace/sealed/machineArguments.ts";
+import { buildVolumeName, MACHINE_LABEL, type MachineSpecification } from "../../services/workspace/sealed/machineArguments.ts";
 import { MACHINE_PATHS } from "../../services/workspace/sealed/machineLayout.ts";
 import type { MachineServices } from "../../services/workspace/sealed/openSealedMachine.ts";
 import { SealedMachine } from "../../services/workspace/sealed/sealedMachine.ts";
@@ -55,7 +55,7 @@ export function aMachineReport({ isOnline, lifetimeSeconds, memoryMegabytes, nam
         labels: { [MACHINE_LABEL.name]: MACHINE_LABEL.value },
         mounts: [
             { destination: "/tmp", options: ["size=256M"], type: { tmpfs: {} } },
-            { destination: "/work", options: [], type: { volume: { name: volumeNameFor(name) } } },
+            { destination: "/work", options: [], type: { volume: { name: buildVolumeName(name) } } },
         ],
         networks: isOnline ? [{ network: "default" }] : [],
         platform: { architecture: "arm64", os: "linux" },

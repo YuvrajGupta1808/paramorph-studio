@@ -10,7 +10,7 @@ import { systemClock } from "../../../utils/clock.ts";
 import { acquireFileLock, calculateLastStartMilliseconds, type ReleaseLock } from "../../../utils/fileLock.ts";
 import { findExecutable } from "../../../utils/findExecutable.ts";
 import { createStandardErrorLogger } from "../../../utils/logger.ts";
-import { reviewerPathsFor } from "../../../utils/reviewerPaths.ts";
+import { buildReviewerPaths } from "../../../utils/reviewerPaths.ts";
 import { killRunningProcessesOnExit, runProcess } from "../../../utils/runProcess.ts";
 import { MILLISECONDS_PER_SECOND } from "../../../utils/timeUnits.ts";
 import { type BreakInCase, type BreakInContext, expectValue } from "./breakInContext.ts";
@@ -42,7 +42,7 @@ const LOCK_RETRY_MILLISECONDS = 10_000;
 const LOCK_TRY_LIMIT = 900;
 
 const logger = createStandardErrorLogger(() => systemClock.now());
-const paths = reviewerPathsFor(homedir());
+const paths = buildReviewerPaths(homedir());
 
 // A review ends when the machine is taken, and a later round tries again. A test has no later round, so it waits.
 async function waitForMachine(): Promise<ReleaseLock> {

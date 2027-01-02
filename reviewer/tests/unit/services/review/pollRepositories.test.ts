@@ -25,7 +25,7 @@ function worldWith(pullRequests: PullRequest[]): FakeReviewWorld {
 }
 
 function poll(world: FakeReviewWorld, state: ReviewerState = IDLE_STATE, lockPullRequest: PullRequestLocker = takeAnyLock, overrides: Partial<PollServices> = {}) {
-    return pollRepositories(aPollServices(world, state, { pullRequestLockerFor: () => lockPullRequest, ...overrides }));
+    return pollRepositories(aPollServices(world, state, { createPullRequestLocker: () => lockPullRequest, ...overrides }));
 }
 
 test("a poll takes an open pull request from the same repo into develop or main", () => {

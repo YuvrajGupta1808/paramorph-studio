@@ -255,13 +255,13 @@ export const waitForever = () => new Promise(() => undefined);
 export function aPollServices(world: FakeReviewWorld, state: ReviewerState, overrides: Partial<PollServices> = {}): PollServices {
     return {
         clock: world.services.clock,
-        gatewayFor: () => world.gateway,
+        createGateway: () => world.gateway,
+        createPullRequestLocker: () => takeAnyLock,
+        createReviewServices: () => world.services,
         loadState: async () => succeed({ ...state, limitedUntil: world.ledger.limitedUntil?.toISOString() ?? state.limitedUntil }),
         logger: world.logger,
-        pullRequestLockerFor: () => takeAnyLock,
         recordRound: async () => succeed(undefined),
         repositories: [world.gateway.repository],
-        reviewServicesFor: () => world.services,
         ...overrides,
         sleep: limitWaits(overrides.sleep ?? waitForever),
     };

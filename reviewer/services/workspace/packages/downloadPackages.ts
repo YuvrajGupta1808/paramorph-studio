@@ -1,7 +1,7 @@
 import { join } from "node:path";
 import { failOnDiskError } from "../../../utils/diskError.ts";
 import { fail, type Result, succeed } from "../../../utils/result.ts";
-import { CheckFolders, type CheckFolder } from "../sealed/checkFolders.ts";
+import { type CheckFolder, CheckFolders } from "../sealed/checkFolders.ts";
 import type { MachineSpecification } from "../sealed/machineArguments.ts";
 import { MACHINE_PROGRAMS } from "../sealed/machineLayout.ts";
 import { type MachineServices, openSealedMachine } from "../sealed/openSealedMachine.ts";

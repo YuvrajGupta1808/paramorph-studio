@@ -1,5 +1,5 @@
 import { closeSync, openSync, writeSync } from "node:fs";
-import { errorCodeOf } from "./diskError.ts";
+import { readErrorCode } from "./diskError.ts";
 import { OWNER_ONLY_MODE } from "./ownerOnlyMode.ts";
 
 /** Which part of an output stays when it is longer than its limit. */
@@ -117,7 +117,7 @@ export class FileOutput implements OutputStore {
                 offset += writeSync(this.fileDescriptor, chunk, offset);
             }
         } catch (error) {
-            if (!(error instanceof Error) || errorCodeOf(error) === undefined) {
+            if (!(error instanceof Error) || readErrorCode(error) === undefined) {
                 throw error;
             }
             this.diskError = error;

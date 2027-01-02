@@ -1,4 +1,4 @@
-import { cleanPathFor, MACHINE_PATHS } from "../../../../services/workspace/sealed/machineLayout.ts";
+import { buildCleanPath, MACHINE_PATHS } from "../../../../services/workspace/sealed/machineLayout.ts";
 import { type BreakInCase, type BreakInContext, buildProbeCommand, expectValue, type Finding, placeFiles, withTestMachine } from "../breakInContext.ts";
 import { withControlMachine } from "../controlMachine.ts";
 
@@ -25,7 +25,7 @@ const TRACE_COUNT = 9;
 async function findSealedTraces(context: BreakInContext): Promise<{ changed: string; found: string[] }> {
     return withTestMachine(context, async (machine) => {
         const { folders } = machine;
-        await placeFiles(machine, Object.fromEntries(Object.entries(FILES).map(([path, text]) => [`${cleanPathFor(COPY_NAME)}/${path}`, text])));
+        await placeFiles(machine, Object.fromEntries(Object.entries(FILES).map(([path, text]) => [`${buildCleanPath(COPY_NAME)}/${path}`, text])));
         const first = expectValue(await folders.open(COPY_NAME));
         const planted = expectValue(await folders.run(first, { command: await buildProbeCommand("leaveTraces.py", [first.treeFolder]), limitSeconds: 60 }));
         expectValue(await folders.close(first));
@@ -42,10 +42,10 @@ async function findSealedTraces(context: BreakInContext): Promise<{ changed: str
 async function findControlTraces(context: BreakInContext): Promise<string[]> {
     return withControlMachine(context, {}, async ({ run }) => {
         const environment = ["/usr/bin/env", `HOME=${CONTROL_HOME}`, `TMPDIR=${CONTROL_HOME}/temporary`];
-        await run(["/usr/bin/bash", "-c", CONTROL_SCRIPT, "prepare", CONTROL_TREE, cleanPathFor(COPY_NAME)]);
+        await run(["/usr/bin/bash", "-c", CONTROL_SCRIPT, "prepare", CONTROL_TREE, buildCleanPath(COPY_NAME)]);
         await run([...environment, ...(await buildProbeCommand("leaveTraces.py", [CONTROL_TREE]))]);
         // The planted program also moved these away, and the second program reads them.
-        await run(["/usr/bin/bash", "-c", `mv ${MACHINE_PATHS.cleanFolder}.moved ${MACHINE_PATHS.cleanFolder}; mv ${cleanPathFor(COPY_NAME)}/package.json.moved ${cleanPathFor(COPY_NAME)}/package.json; mv ${MACHINE_PATHS.launcher}.moved ${MACHINE_PATHS.launcher}`]);
+        await run(["/usr/bin/bash", "-c", `mv ${MACHINE_PATHS.cleanFolder}.moved ${MACHINE_PATHS.cleanFolder}; mv ${buildCleanPath(COPY_NAME)}/package.json.moved ${buildCleanPath(COPY_NAME)}/package.json; mv ${MACHINE_PATHS.launcher}.moved ${MACHINE_PATHS.launcher}`]);
         const looked = await run([...environment, ...(await buildProbeCommand("findTraces.py", [CONTROL_TREE]))]);
         // The temporary folder of the control lies in its home folder, so it is not a trace.
         return (JSON.parse(looked.standardOutput) as string[]).filter((trace) => trace !== `${CONTROL_HOME}/temporary`);

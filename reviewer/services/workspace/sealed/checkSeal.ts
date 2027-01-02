@@ -1,6 +1,6 @@
 import { isDeepStrictEqual } from "node:util";
 import { isRecord } from "../../../utils/isRecord.ts";
-import { IMAGE_REFERENCE, MACHINE_LABEL, type MachineSpecification, PROCESS_LIMIT, TEMPORARY_MEGABYTES, volumeNameFor } from "./machineArguments.ts";
+import { buildVolumeName, IMAGE_REFERENCE, MACHINE_LABEL, type MachineSpecification, PROCESS_LIMIT, TEMPORARY_MEGABYTES } from "./machineArguments.ts";
 import { CHANGE_USER_ID, MACHINE_PATHS, MACHINE_PROGRAMS, MACHINE_USERS } from "./machineLayout.ts";
 
 const BYTES_PER_MEGABYTE = 1024 * 1024;
@@ -33,7 +33,7 @@ function buildExpectedConfiguration(specification: MachineSpecification): Record
         labels: { [MACHINE_LABEL.name]: MACHINE_LABEL.value },
         mounts: [
             { destination: MACHINE_PATHS.temporaryFolder, kind: "tmpfs", options: [`size=${TEMPORARY_MEGABYTES}M`], volumeName: null },
-            { destination: MACHINE_PATHS.workFolder, kind: "volume", options: [], volumeName: volumeNameFor(name) },
+            { destination: MACHINE_PATHS.workFolder, kind: "volume", options: [], volumeName: buildVolumeName(name) },
         ],
         networks: isOnline ? 1 : 0,
         platform: { architecture: "arm64", os: "linux" },

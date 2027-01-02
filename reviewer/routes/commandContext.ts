@@ -16,18 +16,21 @@ import type { Terminal } from "../utils/terminal.ts";
 
 /** The parts that need the saved settings and the App key, built once setup has run. */
 export interface ConnectedServices {
-    gatewayFor: (repository: RepositoryIdentity) => ReviewGateway;
-    reviewServicesFor: (gateway: ReviewGateway) => ReviewServices;
+    /** Builds the access to one repo on GitHub. */
+    createGateway: (repository: RepositoryIdentity) => ReviewGateway;
+    /** Builds what one review needs, around the repo's gateway. */
+    createReviewServices: (gateway: ReviewGateway) => ReviewServices;
     settings: ReviewerSettings;
 }
 
 /** Everything a command can use. main.ts builds it. */
 export interface CommandContext {
     clock: Clock;
+    /** Reads the saved settings and builds the parts that need them. Fails when setup has not run, or when the settings file is damaged or cannot be read. */
     connect: () => Promise<Result<ConnectedServices>>;
+    /** Builds a gateway from the settings passed in, for setup's installation check. */
+    createGatewayFromSettings: (settings: ReviewerSettings, repository: RepositoryIdentity) => ReviewGateway;
     environment: Readonly<Record<string, string | undefined>>;
-    /** Builds a gateway from settings that are not saved yet, for setup's installation check. */
-    gatewayForSettings: (settings: ReviewerSettings, repository: RepositoryIdentity) => ReviewGateway;
     keyStore: AppKeyStore;
     launchAgent: LaunchAgentControl;
     logger: Logger;
@@ -44,6 +47,7 @@ export interface CommandContext {
 
 /** One command: it reads its arguments, calls one service and prints the result. */
 export interface Command {
+    /** Runs the command with the words typed after its name, and returns the exit code. */
     run: (commandArguments: readonly string[], context: CommandContext) => Promise<number>;
     /** How the command is typed. Only its name means that it takes no arguments, and then every argument is refused. */
     usage: string;

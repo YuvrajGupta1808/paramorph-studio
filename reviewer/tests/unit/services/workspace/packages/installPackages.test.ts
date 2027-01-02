@@ -4,7 +4,7 @@ import { bringInPackages } from "../../../../../services/workspace/packages/brin
 import { installPackages, type NpmRequest } from "../../../../../services/workspace/packages/installPackages.ts";
 import type { ProcessOutcome } from "../../../../../utils/runProcess.ts";
 import { aDiskError } from "../../../../fakes/builders.ts";
-import { FakeContainer, type FakeCommand } from "../../../../fakes/fakeContainer.ts";
+import { type FakeCommand, FakeContainer } from "../../../../fakes/fakeContainer.ts";
 
 const FILES = { files: new Map([["package.json", '{"name":"$(touch planted)"}']]) };
 const isNpm = ({ command }: FakeCommand) => command[0] === "/usr/bin/npm";

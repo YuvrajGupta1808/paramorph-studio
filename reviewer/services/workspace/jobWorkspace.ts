@@ -3,7 +3,7 @@ import { basename, join } from "node:path";
 import type { ChangedFile, ChangeSet, TargetBranchFile } from "../../models/changeSet.ts";
 import type { FetchSource } from "../../models/reviewGateway.ts";
 import { failOnDiskError } from "../../utils/diskError.ts";
-import { type Logger, logIfFailed, withName } from "../../utils/logger.ts";
+import { createNamedLogger, type Logger, logIfFailed } from "../../utils/logger.ts";
 import { fail, type Result, succeed } from "../../utils/result.ts";
 import type { ProcessRunner } from "../../utils/runProcess.ts";
 import { IsolatedGit } from "./isolatedGit.ts";
@@ -51,6 +51,8 @@ const DEV_BIBLE_PATH = "CLAUDE.md";
  * 600 KB holds about 6,000 changed lines of this repo, at about 100 bytes each with the lines around them.
  */
 export const DIFF_LIMIT_BYTES = 600 * 1024;
+// A line about the change, then the path.
+const FIELDS_PER_ENTRY = 2;
 const FILE_LIMIT_BYTES = 1024 * 1024;
 const JOB_FOLDER = "job";
 // Names the folder in the message of a disk error.
@@ -92,7 +94,7 @@ interface RawEntry {
 function parseRawEntries(raw: string): Map<string, RawEntry> {
     const entries = new Map<string, RawEntry>();
     const fields = raw.split(NUL);
-    for (let index = 0; index + 1 < fields.length; index += 2) {
+    for (let index = 0; index + 1 < fields.length; index += FIELDS_PER_ENTRY) {
         const [oldMode = "", newMode = "", , , status = ""] = (fields[index] ?? "").replace(/^:/, "").split(" ");
         entries.set(fields[index + 1] ?? "", { isSubmodule: oldMode === SUBMODULE_MODE || newMode === SUBMODULE_MODE, status });
     }
@@ -251,7 +253,7 @@ async function fillWorkspace(rootDirectory: string, options: WorkspaceOptions, r
 // Only logged, so that a folder that stays replaces neither a finished review nor the error that came first.
 async function removeJobFolder(rootDirectory: string, logger: Logger): Promise<void> {
     const removal = await failOnDiskError(async () => succeed(await rm(rootDirectory, { force: true, recursive: true })), JOB_FOLDER_SUBJECT);
-    logIfFailed(withName(logger, basename(rootDirectory)), removal, "remove the job folder");
+    logIfFailed(createNamedLogger(logger, basename(rootDirectory)), removal, "remove the job folder");
 }
 
 async function openWorkspace(options: WorkspaceOptions, request: WorkspaceRequest): Promise<Result<JobWorkspace>> {

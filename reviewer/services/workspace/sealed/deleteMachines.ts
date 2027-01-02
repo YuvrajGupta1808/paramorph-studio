@@ -3,7 +3,7 @@ import { isRecord } from "../../../utils/isRecord.ts";
 import { fail, type Result, succeed } from "../../../utils/result.ts";
 import { SAFE_PATH } from "../../../utils/safePath.ts";
 import type { ContainerTool, ContainerToolOptions } from "./containerTool.ts";
-import { MACHINE_LABEL, volumeNameFor } from "./machineArguments.ts";
+import { buildVolumeName, MACHINE_LABEL } from "./machineArguments.ts";
 
 /** The containers and volumes of the reviewer that are there now. */
 interface Leftovers {
@@ -104,7 +104,7 @@ export function deleteMachineOnExit({ containerPath, homeDirectory }: ContainerT
         if (!isDeleted) {
             run(containerPath, ["delete", "--force", machineName], homeDirectory);
         }
-        run(containerPath, ["volume", "delete", volumeNameFor(machineName)], homeDirectory);
+        run(containerPath, ["volume", "delete", buildVolumeName(machineName)], homeDirectory);
     };
     process.once("exit", deleteNow);
     return () => process.off("exit", deleteNow);

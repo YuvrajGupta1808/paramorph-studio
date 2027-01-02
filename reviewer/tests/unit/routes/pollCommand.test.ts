@@ -4,7 +4,7 @@ import { test, type TestContext } from "node:test";
 import { STANDARDS_REPOSITORY } from "../../../models/paramorphRepositories.ts";
 import { pollCommand } from "../../../routes/pollCommand.ts";
 import { fail } from "../../../utils/result.ts";
-import { pullRequestLockFileFor } from "../../../utils/reviewerPaths.ts";
+import { buildPullRequestLockPath } from "../../../utils/reviewerPaths.ts";
 import { aStudioPullRequest, BASE_COMMIT, HEAD_COMMIT, NEW_HEAD_COMMIT } from "../../fakes/builders.ts";
 import { aCommandWorld } from "../../fakes/fakeCommandContext.ts";
 import { waitForever } from "../../fakes/fakeServices.ts";
@@ -28,7 +28,7 @@ async function pollWithStuckLock(t: TestContext) {
     const { context, world } = await aWaitingWorld(t);
     world.gateway.pullRequests.set(13, aStudioPullRequest({ headCommitId: NEW_HEAD_COMMIT, number: 13 }));
     world.gateway.pipelineStates.set(NEW_HEAD_COMMIT, "passed");
-    const lockFile = pullRequestLockFileFor(context.paths, STANDARDS_REPOSITORY, 12);
+    const lockFile = buildPullRequestLockPath(context.paths, STANDARDS_REPOSITORY, 12);
     world.claude.onFirstReview = async () => {
         // A folder in place of the lock, so the disk refuses to read it.
         await rm(lockFile);

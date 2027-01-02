@@ -25,15 +25,15 @@ const PIPELINE_WAITING_CONCLUSIONS: readonly string[] = ["cancelled", "stale"];
 const POSTED_REVIEW_STATES: readonly PostedReviewState[] = ["APPROVED", "CHANGES_REQUESTED", "COMMENTED"];
 const SUCCESS_CONCLUSION = "success";
 
-function asRecord(value: unknown): JsonRecord {
+function readRecord(value: unknown): JsonRecord {
     return isRecord(value) ? value : {};
 }
 
-function asString(value: unknown): string {
+function readText(value: unknown): string {
     return typeof value === "string" ? value : "";
 }
 
-function asNumber(value: unknown): number {
+function readNumber(value: unknown): number {
     return typeof value === "number" && Number.isFinite(value) ? value : 0;
 }
 
@@ -43,22 +43,22 @@ function asNumber(value: unknown): number {
  * @returns The pull request, or a failure when a field the reviewer relies on is missing.
  */
 export function parsePullRequest(value: unknown): Result<PullRequest> {
-    const json = asRecord(value);
-    const base = asRecord(json.base);
-    const head = asRecord(json.head);
+    const json = readRecord(value);
+    const base = readRecord(json.base);
+    const head = readRecord(json.head);
     const pullRequest: PullRequest = {
-        author: asString(asRecord(json.user).login),
-        baseBranch: asString(base.ref),
-        baseRepository: asString(asRecord(base.repo).full_name),
-        body: asString(json.body),
-        headBranch: asString(head.ref),
-        headCommitId: asString(head.sha),
-        headRepository: asString(asRecord(head.repo).full_name),
+        author: readText(readRecord(json.user).login),
+        baseBranch: readText(base.ref),
+        baseRepository: readText(readRecord(base.repo).full_name),
+        body: readText(json.body),
+        headBranch: readText(head.ref),
+        headCommitId: readText(head.sha),
+        headRepository: readText(readRecord(head.repo).full_name),
         isDraft: json.draft === true,
         isOpen: json.state === "open",
-        number: asNumber(json.number),
-        title: asString(json.title),
-        url: asString(json.html_url),
+        number: readNumber(json.number),
+        title: readText(json.title),
+        url: readText(json.html_url),
     };
     if (pullRequest.number <= 0 || !isCommitId(pullRequest.headCommitId) || pullRequest.baseBranch === "") {
         return fail("invalid-output", "a pull request from GitHub had no number, head commit or base branch");
@@ -67,10 +67,10 @@ export function parsePullRequest(value: unknown): Result<PullRequest> {
 }
 
 function parseCheckRun(value: unknown): CheckRun {
-    const json = asRecord(value);
+    const json = readRecord(value);
     return {
         conclusion: typeof json.conclusion === "string" ? json.conclusion : null,
-        id: asNumber(json.id),
+        id: readNumber(json.id),
         isCompleted: json.status === COMPLETED_STATUS,
     };
 }
@@ -81,7 +81,7 @@ function parseCheckRun(value: unknown): CheckRun {
  * @returns The newest run, or null when there is none.
  */
 export function parseLatestCheckRun(body: unknown): CheckRun | null {
-    const runs = asRecord(body).check_runs;
+    const runs = readRecord(body).check_runs;
     if (!Array.isArray(runs) || runs.length === 0) {
         return null;
     }
@@ -93,7 +93,7 @@ export function parseLatestCheckRun(body: unknown): CheckRun | null {
  * @param check The newest run, or null when CI has not reported yet.
  * @returns passed only for a completed, successful run; failed for any other finished result.
  */
-export function pipelineStateOf(check: CheckRun | null): PipelineState {
+export function derivePipelineState(check: CheckRun | null): PipelineState {
     if (check === null || !check.isCompleted) {
         return "pending";
     }
@@ -105,8 +105,8 @@ export function pipelineStateOf(check: CheckRun | null): PipelineState {
 
 // A person's account never counts, whatever its login.
 function listAppReviews(reviews: readonly unknown[], appLogin: string): JsonRecord[] {
-    return reviews.map(asRecord).filter((review) => {
-        const user = asRecord(review.user);
+    return reviews.map(readRecord).filter((review) => {
+        const user = readRecord(review.user);
         return user.type === BOT_TYPE && user.login === appLogin;
     });
 }
@@ -120,7 +120,7 @@ function listAppReviews(reviews: readonly unknown[], appLogin: string): JsonReco
 export function listDraftReviewIds(reviews: readonly unknown[], appLogin: string): number[] {
     return listAppReviews(reviews, appLogin)
         .filter((review) => review.state === DRAFT_REVIEW_STATE)
-        .map((review) => asNumber(review.id));
+        .map((review) => readNumber(review.id));
 }
 
 /**
@@ -134,7 +134,7 @@ export function listDraftReviewIds(reviews: readonly unknown[], appLogin: string
 export function parseLatestReview(reviews: readonly unknown[], commitId: string, appLogin: string): PostedReview | null {
     const latestReview = listAppReviews(reviews, appLogin).findLast((review) => review.commit_id === commitId && review.state !== DRAFT_REVIEW_STATE);
     const state = POSTED_REVIEW_STATES.find((known) => known === latestReview?.state);
-    return state === undefined ? null : { body: asString(latestReview?.body), id: asNumber(latestReview?.id), state };
+    return state === undefined ? null : { body: readText(latestReview?.body), id: readNumber(latestReview?.id), state };
 }
 
 /**
@@ -144,11 +144,11 @@ export function parseLatestReview(reviews: readonly unknown[], commitId: string,
  * @returns The comment.
  */
 export function parseComment(value: unknown, appId: string): PullRequestComment {
-    const json = asRecord(value);
+    const json = readRecord(value);
     return {
-        author: asString(asRecord(json.user).login),
-        body: asString(json.body),
-        isFromReviewer: String(asNumber(asRecord(json.performed_via_github_app).id)) === appId,
+        author: readText(readRecord(json.user).login),
+        body: readText(json.body),
+        isFromReviewer: String(readNumber(readRecord(json.performed_via_github_app).id)) === appId,
     };
 }
 
@@ -158,13 +158,13 @@ export function parseComment(value: unknown, appId: string): PullRequestComment 
  * @returns The file.
  */
 export function parsePullRequestFile(value: unknown): PullRequestFile {
-    const json = asRecord(value);
+    const json = readRecord(value);
     return {
-        additions: asNumber(json.additions),
-        deletions: asNumber(json.deletions),
+        additions: readNumber(json.additions),
+        deletions: readNumber(json.deletions),
         patch: typeof json.patch === "string" ? json.patch : null,
-        path: asString(json.filename),
-        status: asString(json.status),
+        path: readText(json.filename),
+        status: readText(json.status),
     };
 }
 
@@ -185,9 +185,9 @@ export function listMergedHeadCommits(body: unknown, baseBranch: string): Merged
         return [];
     }
     return body
-        .map(asRecord)
-        .filter((pull) => typeof pull.merged_at === "string" && asRecord(pull.base).ref === baseBranch)
-        .map((pull) => ({ commitId: asString(asRecord(pull.head).sha), pullRequestNumber: asNumber(pull.number) }))
+        .map(readRecord)
+        .filter((pull) => typeof pull.merged_at === "string" && readRecord(pull.base).ref === baseBranch)
+        .map((pull) => ({ commitId: readText(readRecord(pull.head).sha), pullRequestNumber: readNumber(pull.number) }))
         .filter(({ commitId, pullRequestNumber }) => isCommitId(commitId) && pullRequestNumber > 0);
 }
 
@@ -199,22 +199,22 @@ export interface ListedThread {
 }
 
 function readGraphqlData(body: unknown): Result<JsonRecord> {
-    const { data, errors } = asRecord(body);
+    const { data, errors } = readRecord(body);
     if (Array.isArray(errors) && errors.length > 0) {
         return fail("rejected", "GitHub's GraphQL API refused the review-thread query");
     }
-    return succeed(asRecord(data));
+    return succeed(readRecord(data));
 }
 
 // A page that names no way to the next one is a failure, never the end of the list.
 function parseGraphqlPage(value: unknown, listName: string): Result<Page<JsonRecord>> {
-    const { nodes, pageInfo } = asRecord(value);
-    const { endCursor, hasNextPage } = asRecord(pageInfo);
-    const cursor = asString(endCursor);
+    const { nodes, pageInfo } = readRecord(value);
+    const { endCursor, hasNextPage } = readRecord(pageInfo);
+    const cursor = readText(endCursor);
     if (!Array.isArray(nodes) || typeof hasNextPage !== "boolean" || (hasNextPage && cursor === "")) {
         return fail("invalid-output", `the review-thread answer had no full page of ${listName}`);
     }
-    return succeed({ elements: nodes.map(asRecord), nextPage: hasNextPage ? cursor : null });
+    return succeed({ elements: nodes.map(readRecord), nextPage: hasNextPage ? cursor : null });
 }
 
 function parseCommentsOf(thread: JsonRecord): Result<Page<ThreadComment>> {
@@ -223,7 +223,7 @@ function parseCommentsOf(thread: JsonRecord): Result<Page<ThreadComment>> {
         return page;
     }
     const { elements, nextPage } = page.value;
-    return succeed({ elements: elements.map(({ author, body }) => ({ author: asString(asRecord(author).login), body: asString(body) })), nextPage });
+    return succeed({ elements: elements.map(({ author, body }) => ({ author: readText(readRecord(author).login), body: readText(body) })), nextPage });
 }
 
 /**
@@ -236,7 +236,7 @@ export function parseThreadPage(body: unknown): Result<Page<ListedThread>> {
     if (!data.isOk) {
         return data;
     }
-    const page = parseGraphqlPage(asRecord(asRecord(data.value.repository).pullRequest).reviewThreads, "threads");
+    const page = parseGraphqlPage(readRecord(readRecord(data.value.repository).pullRequest).reviewThreads, "threads");
     if (!page.isOk) {
         return page;
     }
@@ -246,7 +246,7 @@ export function parseThreadPage(body: unknown): Result<Page<ListedThread>> {
         if (!firstComments.isOk) {
             return firstComments;
         }
-        threads.push({ firstComments: firstComments.value, id: asString(thread.id), isResolved: thread.isResolved === true });
+        threads.push({ firstComments: firstComments.value, id: readText(thread.id), isResolved: thread.isResolved === true });
     }
     return succeed({ elements: threads, nextPage: page.value.nextPage });
 }
@@ -258,7 +258,7 @@ export function parseThreadPage(body: unknown): Result<Page<ListedThread>> {
  */
 export function parseThreadCommentPage(body: unknown): Result<Page<ThreadComment>> {
     const data = readGraphqlData(body);
-    return data.isOk ? parseCommentsOf(asRecord(data.value.node)) : data;
+    return data.isOk ? parseCommentsOf(readRecord(data.value.node)) : data;
 }
 
 /**
@@ -267,7 +267,7 @@ export function parseThreadCommentPage(body: unknown): Result<Page<ThreadComment
  * @returns The merge base commit, or a failure when it is missing.
  */
 export function parseMergeBase(body: unknown): Result<string> {
-    const commitId = asString(asRecord(asRecord(body).merge_base_commit).sha);
+    const commitId = readText(readRecord(readRecord(body).merge_base_commit).sha);
     return !isCommitId(commitId) ? fail("invalid-output", "the compare response had no merge base") : succeed(commitId);
 }
 
@@ -277,6 +277,6 @@ export function parseMergeBase(body: unknown): Result<string> {
  * @returns The commit, or a failure when it is missing.
  */
 export function parseBranchHead(body: unknown): Result<string> {
-    const commitId = asString(asRecord(asRecord(body).object).sha);
+    const commitId = readText(readRecord(readRecord(body).object).sha);
     return !isCommitId(commitId) ? fail("invalid-output", "the branch response had no commit") : succeed(commitId);
 }

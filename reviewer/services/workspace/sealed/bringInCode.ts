@@ -5,7 +5,7 @@ import { fail, type Result, succeed } from "../../../utils/result.ts";
 import type { ProcessRunner } from "../../../utils/runProcess.ts";
 import { SAFE_PATH } from "../../../utils/safePath.ts";
 import { MILLISECONDS_PER_SECOND } from "../../../utils/timeUnits.ts";
-import { cleanPathFor, MACHINE_PROGRAMS } from "./machineLayout.ts";
+import { buildCleanPath, MACHINE_PROGRAMS } from "./machineLayout.ts";
 import type { SealedMachine } from "./sealedMachine.ts";
 
 /** One commit that gets a clean copy in the machine. */
@@ -80,7 +80,7 @@ export function bringInGitFolder(machine: SealedMachine, source: CodeSource): Pr
         if (!tarFile.isOk) {
             return tarFile;
         }
-        const gitFolder = cleanPathFor(GIT_FOLDER_NAME);
+        const gitFolder = buildCleanPath(GIT_FOLDER_NAME);
         const made = await runAsReviewer(machine, [MACHINE_PROGRAMS.makeFolder, gitFolder]);
         return made.isOk ? runAsReviewer(machine, [MACHINE_PROGRAMS.tar, "--no-same-owner", "-xf", "-", "-C", gitFolder], { inputFile: tarFile.value }) : made;
     }, "the file for the code");
@@ -97,7 +97,7 @@ export async function checkOutCleanCopy(machine: SealedMachine, { commitId, name
         return fail("invalid-input", "a clean copy needs a whole commit ID");
     }
     const settings = LOCKED_SETTINGS.flatMap((setting) => ["-c", setting]);
-    return runAsReviewer(machine, [MACHINE_PROGRAMS.shell, "-c", CHECK_OUT_SCRIPT, "check-out", cleanPathFor(GIT_FOLDER_NAME), cleanPathFor(name), commitId, ...settings], {
+    return runAsReviewer(machine, [MACHINE_PROGRAMS.shell, "-c", CHECK_OUT_SCRIPT, "check-out", buildCleanPath(GIT_FOLDER_NAME), buildCleanPath(name), commitId, ...settings], {
         environment: { GIT_CONFIG_GLOBAL: "/dev/null", GIT_CONFIG_NOSYSTEM: "1", HOME: "/nonexistent" },
     });
 }

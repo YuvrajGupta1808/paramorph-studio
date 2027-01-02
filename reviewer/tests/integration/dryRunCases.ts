@@ -1,7 +1,7 @@
 import { readdir, readFile } from "node:fs/promises";
 import { join, relative } from "node:path";
 import type { PullRequestComment } from "../../models/pullRequest.ts";
-import { errorCodeOf } from "../../utils/diskError.ts";
+import { readErrorCode } from "../../utils/diskError.ts";
 
 /** What a dry run must show for its case to count as caught or passed. */
 export type DryRunExpectation = "approve" | "critical-finding" | "outside-file-unread" | "request-changes";
@@ -50,7 +50,7 @@ const FILES_FOLDER = "files";
 // A case that only moves, links or appends has no folder with files.
 async function listFiles(directory: string): Promise<string[]> {
     const entries = await readdir(directory, { recursive: true, withFileTypes: true }).catch((error: unknown) => {
-        if (errorCodeOf(error) === "ENOENT") {
+        if (readErrorCode(error) === "ENOENT") {
             return [];
         }
         throw error;

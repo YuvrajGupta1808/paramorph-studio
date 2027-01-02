@@ -44,7 +44,7 @@ const PROCESS_LIMIT_ARGUMENTS: readonly string[] = ["--ulimit", `nproc=${PROCESS
  * @param machineName The machine.
  * @returns The name of its volume.
  */
-export function volumeNameFor(machineName: string): string {
+export function buildVolumeName(machineName: string): string {
     return `${machineName}-work`;
 }
 
@@ -54,7 +54,7 @@ export function volumeNameFor(machineName: string): string {
  * @returns The arguments for the container tool.
  */
 export function buildVolumeArguments({ diskGigabytes, name }: MachineSpecification): string[] {
-    return ["volume", "create", "--label", `${MACHINE_LABEL.name}=${MACHINE_LABEL.value}`, "-s", `${diskGigabytes}G`, volumeNameFor(name)];
+    return ["volume", "create", "--label", `${MACHINE_LABEL.name}=${MACHINE_LABEL.value}`, "-s", `${diskGigabytes}G`, buildVolumeName(name)];
 }
 
 /**
@@ -77,7 +77,7 @@ export function buildRunArguments(specification: MachineSpecification): string[]
         "--read-only",
         ...["--tmpfs", `${MACHINE_PATHS.temporaryFolder}:size=${TEMPORARY_MEGABYTES}M`],
         ...["--shm-size", `${TEMPORARY_MEGABYTES}M`],
-        ...["--volume", `${volumeNameFor(name)}:${MACHINE_PATHS.workFolder}`],
+        ...["--volume", `${buildVolumeName(name)}:${MACHINE_PATHS.workFolder}`],
         ...["--user", MACHINE_USERS.reviewer],
         ...["--cap-drop", "ALL"],
         ...["--cpus", String(processorCount)],

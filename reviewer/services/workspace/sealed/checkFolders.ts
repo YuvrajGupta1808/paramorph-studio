@@ -1,6 +1,6 @@
 import { join } from "node:path";
 import { fail, type Result, succeed } from "../../../utils/result.ts";
-import { cleanPathFor, MACHINE_PATHS, MACHINE_PROGRAMS } from "./machineLayout.ts";
+import { buildCleanPath, MACHINE_PATHS, MACHINE_PROGRAMS } from "./machineLayout.ts";
 import type { SealedCommand, SealedMachine, SealedOutcome } from "./sealedMachine.ts";
 
 /** The folder of one check inside a machine. The change can write only here. */
@@ -73,7 +73,7 @@ export class CheckFolders {
         const command =
             cleanCopyName === null
                 ? [MACHINE_PROGRAMS.makeFolder, folder.treeFolder]
-                : [MACHINE_PROGRAMS.shell, "-c", COPY_SCRIPT, "copy", cleanPathFor(cleanCopyName), folder.treeFolder];
+                : [MACHINE_PROGRAMS.shell, "-c", COPY_SCRIPT, "copy", buildCleanPath(cleanCopyName), folder.treeFolder];
         const copied = await this.#runStep("change", command);
         return copied.isOk ? succeed(folder) : copied;
     }

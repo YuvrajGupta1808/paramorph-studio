@@ -31,7 +31,7 @@ const OPTION_PREFIX = "-";
 // git's output for one diff can be large; past this the job stops reading it.
 const OUTPUT_LIMIT_BYTES = 64 * 1024 * 1024;
 
-function environmentFor(options: IsolatedGitOptions): Record<string, string> {
+function buildEnvironment(options: IsolatedGitOptions): Record<string, string> {
     const environment: Record<string, string> = {
         GIT_ALLOW_PROTOCOL: options.allowedProtocol,
         GIT_CONFIG_GLOBAL: "/dev/null",
@@ -74,7 +74,7 @@ export class IsolatedGit {
         const outcome = await this.#options.runProcess({
             arguments: [...buildSettingArguments(this.#options), ...commandArguments],
             command: this.#options.gitPath,
-            environment: environmentFor(this.#options),
+            environment: buildEnvironment(this.#options),
             outputLimitBytes: OUTPUT_LIMIT_BYTES,
             timeoutMilliseconds: this.#options.timeoutMilliseconds,
             workingDirectory,

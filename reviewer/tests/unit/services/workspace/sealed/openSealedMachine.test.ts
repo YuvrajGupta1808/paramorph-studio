@@ -7,7 +7,7 @@ import { aMachineSpecification, FakeContainer } from "../../../../fakes/fakeCont
 const JQ = { name: "jq", sourceFile: "/home/ada/machine/jq-1.8.2-linux-arm64" };
 const SPECIFICATION = aMachineSpecification();
 
-function actionsOf({ requests }: FakeContainer): string[] {
+function listActions({ requests }: FakeContainer): string[] {
     return requests.map((request) => request.arguments[0] ?? "");
 }
 
@@ -29,7 +29,7 @@ test("what a crash left is deleted before the next machine opens", async () => {
     await openSealedMachine(SPECIFICATION, [], container.services());
 
     assert.equal(container.machineNames.has("left-by-a-crash"), false);
-    assert.equal(actionsOf(container).indexOf("delete") < actionsOf(container).indexOf("run"), true);
+    assert.equal(listActions(container).indexOf("delete") < listActions(container).indexOf("run"), true);
 });
 
 test("the machine gets the reviewer's programs as root, from files, and the folders close before the probe", async () => {
@@ -109,7 +109,7 @@ test("a missing image is never fetched in the middle of a review", async () => {
 
     await openSealedMachine(SPECIFICATION, [], container.services());
 
-    assert.equal(actionsOf(container).includes("run"), false);
+    assert.equal(listActions(container).includes("run"), false);
 });
 
 test("a program that cannot be placed makes the machine unavailable", async () => {

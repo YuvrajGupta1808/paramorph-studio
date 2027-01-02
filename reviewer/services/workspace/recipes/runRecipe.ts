@@ -1,7 +1,7 @@
 import { join } from "node:path";
 import { type Result, succeed } from "../../../utils/result.ts";
 import type { CheckFolder, CheckFolders } from "../sealed/checkFolders.ts";
-import { cleanPathFor, MACHINE_PROGRAMS } from "../sealed/machineLayout.ts";
+import { buildCleanPath, MACHINE_PROGRAMS } from "../sealed/machineLayout.ts";
 import type { SealedOutcome } from "../sealed/sealedMachine.ts";
 import type { Recipe, RecipeStep, TestSuite } from "./recipe.ts";
 import type { TestReport } from "./testReport.ts";
@@ -137,7 +137,7 @@ export class RecipeRunner {
             return succeed(true);
         }
         const outcome = await this.folders.machine.run({
-            command: [MACHINE_PROGRAMS.test, "-f", join(cleanPathFor(copyName), requiredFile)],
+            command: [MACHINE_PROGRAMS.test, "-f", join(buildCleanPath(copyName), requiredFile)],
             limitSeconds: FILE_LIMIT_SECONDS,
             user: "reviewer",
             workingDirectory: "/",

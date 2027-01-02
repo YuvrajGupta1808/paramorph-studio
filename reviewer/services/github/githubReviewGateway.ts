@@ -10,6 +10,7 @@ import { type ErrorCategory, fail, type Result, succeed } from "../../utils/resu
 import { INTEGRATION_BRANCH, RELEASE_BRANCH } from "../review/releaseException.ts";
 import type { ApiRequest, GitHubApiClient } from "./githubApiClient.ts";
 import {
+    derivePipelineState,
     listDraftReviewIds,
     listMergedHeadCommits,
     parseBranchHead,
@@ -19,9 +20,9 @@ import {
     parseMergeBase,
     parsePullRequest,
     parsePullRequestFile,
-    pipelineStateOf,
 } from "./githubParsers.ts";
 import type { InstallationTokens, TokenPermissions } from "./installationTokens.ts";
+import { parseTreePaths } from "./parseTreePaths.ts";
 import { PAGE_SIZE } from "./readAllPages.ts";
 import { readReviewThreads } from "./readReviewThreads.ts";
 
@@ -52,6 +53,7 @@ const REFUSED_CATEGORIES: readonly ErrorCategory[] = ["not-found", "rejected", "
 const REVIEW_PERMISSIONS: TokenPermissions = { checks: "read", contents: "read", pull_requests: "write" };
 const REVIEW_POST_LIMIT = 3;
 const STANDARDS_PERMISSIONS: TokenPermissions = { contents: "read" };
+const STANDARDS_PREFIX = `/repos/${STANDARDS_REPOSITORY.owner}/${STANDARDS_REPOSITORY.name}`;
 
 function encodePath(path: string): string {
     return path.split("/").map(encodeURIComponent).join("/");
@@ -62,6 +64,9 @@ export class GitHubReviewGateway implements ReviewGateway {
     readonly repository: RepositoryIdentity;
     #options: GatewayOptions;
     #prefix: string;
+    // The request for the list, kept so that reviews at the same time share one. A poll builds a new gateway for each round,
+    // so the list is never older than one round and its reviews.
+    #standardsPaths: Promise<Result<ReadonlySet<string> | null>> | null = null;
 
     /** @param options The API client, App ID, repo and token source. */
     constructor(options: GatewayOptions) {
@@ -182,7 +187,7 @@ export class GitHubReviewGateway implements ReviewGateway {
     }
 
     async readFetchSource(): Promise<Result<FetchSource>> {
-        const token = await this.#options.tokens.tokenFor(this.repository, REVIEW_PERMISSIONS);
+        const token = await this.#options.tokens.obtainToken(this.repository, REVIEW_PERMISSIONS);
         if (!token.isOk) {
             return token;
         }
@@ -206,7 +211,7 @@ export class GitHubReviewGateway implements ReviewGateway {
     async readPipelineState(commitId: string): Promise<Result<PipelineState>> {
         const query = `check_name=${encodeURIComponent(PIPELINE_CHECK_NAME)}&app_id=${GITHUB_ACTIONS_APP_ID}&filter=all&per_page=${PAGE_SIZE}`;
         const runs = await this.#send({ method: "GET", path: `${this.#prefix}/commits/${commitId}/check-runs?${query}` });
-        return runs.isOk ? succeed(pipelineStateOf(parseLatestCheckRun(runs.value))) : runs;
+        return runs.isOk ? succeed(derivePipelineState(parseLatestCheckRun(runs.value))) : runs;
     }
 
     async readPullRequest(pullRequestNumber: number): Promise<Result<PullRequest>> {
@@ -215,15 +220,23 @@ export class GitHubReviewGateway implements ReviewGateway {
     }
 
     async readStandardsFile(path: string): Promise<Result<string | null>> {
-        const token = await this.#options.tokens.tokenFor(STANDARDS_REPOSITORY, STANDARDS_PERMISSIONS);
+        const token = await this.#options.tokens.obtainToken(STANDARDS_REPOSITORY, STANDARDS_PERMISSIONS);
         if (!token.isOk) {
             return token;
         }
+        const authorization = `Bearer ${token.value}`;
+        const paths = await this.#listStandardsPaths(authorization);
+        if (!paths.isOk) {
+            return paths;
+        }
+        if (paths.value !== null && !paths.value.has(path)) {
+            return succeed(null);
+        }
         const response = await this.#options.api.request({
             accept: RAW_MEDIA_TYPE,
-            authorization: `Bearer ${token.value}`,
+            authorization,
             method: "GET",
-            path: `/repos/${STANDARDS_REPOSITORY.owner}/${STANDARDS_REPOSITORY.name}/contents/${encodePath(path)}?ref=${RELEASE_BRANCH}`,
+            path: `${STANDARDS_PREFIX}/contents/${encodePath(path)}?ref=${RELEASE_BRANCH}`,
         });
         if (!response.isOk) {
             return response.error.category === "not-found" ? succeed(null) : response;
@@ -231,8 +244,8 @@ export class GitHubReviewGateway implements ReviewGateway {
         return typeof response.value.body === "string" ? succeed(response.value.body) : succeed(null);
     }
 
-    async #authorization(): Promise<Result<string>> {
-        const token = await this.#options.tokens.tokenFor(this.repository, REVIEW_PERMISSIONS);
+    async #buildAuthorization(): Promise<Result<string>> {
+        const token = await this.#options.tokens.obtainToken(this.repository, REVIEW_PERMISSIONS);
         return token.isOk ? succeed(`Bearer ${token.value}`) : token;
     }
 
@@ -250,6 +263,18 @@ export class GitHubReviewGateway implements ReviewGateway {
         return succeed(undefined);
     }
 
+    // Most changed files have no standard of their name. One list answers that for all of them, in place of a request for each.
+    async #listStandardsPaths(authorization: string): Promise<Result<ReadonlySet<string> | null>> {
+        const request = this.#standardsPaths ?? this.#requestStandardsPaths(authorization);
+        this.#standardsPaths = request;
+        const paths = await request;
+        // A failed request is not kept, so the next file asks again, unless another review has done so already.
+        if (!paths.isOk && this.#standardsPaths === request) {
+            this.#standardsPaths = null;
+        }
+        return paths;
+    }
+
     async #readAppReviews(pullRequestNumber: number, commitId: string): Promise<Result<AppReviews>> {
         const appLogin = await this.#options.tokens.readAppLogin(this.repository);
         if (!appLogin.isOk) {
@@ -262,8 +287,13 @@ export class GitHubReviewGateway implements ReviewGateway {
         return succeed({ draftIds: listDraftReviewIds(reviews.value, appLogin.value), latestReview: parseLatestReview(reviews.value, commitId, appLogin.value) });
     }
 
+    async #requestStandardsPaths(authorization: string): Promise<Result<ReadonlySet<string> | null>> {
+        const tree = await this.#options.api.request({ authorization, method: "GET", path: `${STANDARDS_PREFIX}/git/trees/${RELEASE_BRANCH}?recursive=1` });
+        return tree.isOk ? parseTreePaths(tree.value.body) : tree;
+    }
+
     async #send(request: Omit<ApiRequest, "authorization">): Promise<Result<unknown>> {
-        const authorization = await this.#authorization();
+        const authorization = await this.#buildAuthorization();
         if (!authorization.isOk) {
             return authorization;
         }
@@ -277,7 +307,7 @@ export class GitHubReviewGateway implements ReviewGateway {
     }
 
     async #sendAllPages(path: string): Promise<Result<unknown[]>> {
-        const authorization = await this.#authorization();
+        const authorization = await this.#buildAuthorization();
         if (!authorization.isOk) {
             return authorization;
         }

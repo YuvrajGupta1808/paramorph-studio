@@ -56,6 +56,6 @@ export type MachineUser = keyof typeof MACHINE_USERS;
  * @param name The copy's name, which the reviewer chooses.
  * @returns Its path inside the machine.
  */
-export function cleanPathFor(name: string): string {
+export function buildCleanPath(name: string): string {
     return join(MACHINE_PATHS.cleanFolder, name);
 }

@@ -1,7 +1,7 @@
 import { createHash, randomUUID } from "node:crypto";
 import { mkdir, readFile, rename, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
-import { errorCodeOf, failOnDiskError } from "../../../utils/diskError.ts";
+import { failOnDiskError, readErrorCode } from "../../../utils/diskError.ts";
 import { fail, type Result, succeed } from "../../../utils/result.ts";
 import type { ContainerTool } from "./containerTool.ts";
 import { IMAGE_PLATFORM, IMAGE_REFERENCE } from "./machineArguments.ts";
@@ -36,7 +36,7 @@ async function readKeptProgram(path: string): Promise<Uint8Array | null> {
     try {
         return await readFile(path);
     } catch (error) {
-        if (errorCodeOf(error) === "ENOENT") {
+        if (readErrorCode(error) === "ENOENT") {
             return null;
         }
         throw error;

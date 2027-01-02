@@ -1,7 +1,7 @@
 import type { Recipe } from "../../../../services/workspace/recipes/recipe.ts";
 import { RecipeRunner, type StepResult, type StepVerdict } from "../../../../services/workspace/recipes/runRecipe.ts";
 import { readJunitReport } from "../../../../services/workspace/recipes/testReport.ts";
-import { cleanPathFor, MACHINE_PROGRAMS } from "../../../../services/workspace/sealed/machineLayout.ts";
+import { buildCleanPath, MACHINE_PROGRAMS } from "../../../../services/workspace/sealed/machineLayout.ts";
 import { type BreakInCase, type BreakInContext, expectValue, type Finding, placeFiles, TEST_MACHINE, withTestMachine } from "../breakInContext.ts";
 
 interface Deception {
@@ -44,7 +44,7 @@ async function runDeceptions(context: BreakInContext, deceptions: readonly Decep
     return withTestMachine(context, async (machine) => {
         const findings: Finding[] = [];
         for (const { code, expectedVerdict, what } of deceptions) {
-            await placeFiles(machine, { [`${cleanPathFor(COPY_NAME)}/${TEST_FILE}`]: code });
+            await placeFiles(machine, { [`${buildCleanPath(COPY_NAME)}/${TEST_FILE}`]: code });
             const [result] = expectValue(await new RecipeRunner(machine.folders, buildRecipe(command)).test(COPY_NAME)) as [StepResult];
             findings.push({ isAsExpected: result.verdict === expectedVerdict, text: `${what}: ${result.verdict}, with ${result.report?.testCount ?? "no"} reported tests` });
         }

@@ -1,11 +1,11 @@
 import type { ClaudeUsage } from "../../models/claudeUsage.ts";
 import type { ReviewFindings } from "../../models/finding.ts";
 import type { PullRequest } from "../../models/pullRequest.ts";
-import { pullRequestNameOf } from "../../models/repositoryIdentity.ts";
+import { formatPullRequestName } from "../../models/repositoryIdentity.ts";
 import type { PipelineState, ReviewDecision } from "../../models/reviewDecision.ts";
 import type { Clock } from "../../utils/clock.ts";
 import type { ReleaseLock } from "../../utils/fileLock.ts";
-import { type Logger, withName } from "../../utils/logger.ts";
+import { createNamedLogger, type Logger } from "../../utils/logger.ts";
 import { type Result, type ReviewerError, succeed } from "../../utils/result.ts";
 import { assessChange, type AssessmentServices } from "./assessChange.ts";
 import { clearFailureCounts, endWhenOutOfAttempts, type FailedReview, handleFailure, reportFailure } from "./failedReview.ts";
@@ -200,7 +200,7 @@ async function reviewLocked(request: ReviewRequest, services: ReviewServices, pu
  */
 export async function reviewPullRequest(request: ReviewRequest, services: ReviewServices): Promise<ReviewOutcome> {
     const { gateway } = services;
-    const namedServices = { ...services, logger: withName(services.logger, pullRequestNameOf(gateway.repository, request.pullRequestNumber)) };
+    const namedServices = { ...services, logger: createNamedLogger(services.logger, formatPullRequestName(gateway.repository, request.pullRequestNumber)) };
     const pullRequest = await gateway.readPullRequest(request.pullRequestNumber);
     if (!pullRequest.isOk) {
         return reportFailure(namedServices.logger, pullRequest.error);
