@@ -7,8 +7,8 @@ import { AppKeyStore } from "../../services/install/keychain.ts";
 import { LaunchAgentControl } from "../../services/install/launchAgent.ts";
 import { succeed } from "../../utils/result.ts";
 import { buildReviewerPaths } from "../../utils/reviewerPaths.ts";
-import { aProcessOutcome } from "./builders.ts";
-import { aReviewWorld, aStateStore, createFileLocker, type FakeReviewWorld, fixedClock, ScriptedTerminal, waitForever } from "./fakeServices.ts";
+import { buildProcessOutcome } from "./builders.ts";
+import { createReviewWorld, createStateStore, createFileLocker, type FakeReviewWorld, fixedClock, ScriptedTerminal, waitForever } from "./fakeServices.ts";
 
 /** A command context over a fake world, with its files in a new temporary home. */
 export interface FakeCommandWorld {
@@ -22,7 +22,7 @@ export interface FakeCommandWorld {
 }
 
 /** @returns A context whose GitHub, Claude and job folder are the world's fakes. */
-export async function aCommandWorld(world: FakeReviewWorld = aReviewWorld()): Promise<FakeCommandWorld> {
+export async function createCommandWorld(world: FakeReviewWorld = createReviewWorld()): Promise<FakeCommandWorld> {
     const homeDirectory = await mkdtemp(join(tmpdir(), "reviewer-command-test-"));
     const paths = buildReviewerPaths(homeDirectory);
     const openedRepositories: string[] = [];
@@ -30,7 +30,7 @@ export async function aCommandWorld(world: FakeReviewWorld = aReviewWorld()): Pr
         openedRepositories.push(name);
         return world.gateway;
     };
-    const runProcess = async () => aProcessOutcome();
+    const runProcess = async () => buildProcessOutcome();
     const terminal = new ScriptedTerminal(true);
     const settings = { appId: "424242", claudePath: "/claude", gitPath: "/usr/bin/git", nodePath: "/node" };
     const context: CommandContext = {
@@ -45,7 +45,7 @@ export async function aCommandWorld(world: FakeReviewWorld = aReviewWorld()): Pr
         runProcess,
         sleep: waitForever,
         sourceDirectory: "/repo/reviewer",
-        stateStore: aStateStore(paths.stateFile, paths.stateLockFile),
+        stateStore: createStateStore(paths.stateFile, paths.stateLockFile),
         takeFileLock: createFileLocker(world.logger),
         terminal,
     };

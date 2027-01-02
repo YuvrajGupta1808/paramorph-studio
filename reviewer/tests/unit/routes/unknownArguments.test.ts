@@ -2,11 +2,11 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { EXIT_CODES } from "../../../routes/commandContext.ts";
 import { runCommand } from "../../../routes/commandTable.ts";
-import { aCommandWorld } from "../../fakes/fakeCommandContext.ts";
+import { createCommandWorld } from "../../fakes/fakeCommandContext.ts";
 
 for (const name of ["pause", "poll", "resume", "setup", "status", "waiting"]) {
     test(`${name} refuses an argument, because it knows none`, async (t) => {
-        const { context, remove, terminal } = await aCommandWorld();
+        const { context, remove, terminal } = await createCommandWorld();
         t.after(remove);
 
         const exitCode = await runCommand([name, "--help"], context);
@@ -17,7 +17,7 @@ for (const name of ["pause", "poll", "resume", "setup", "status", "waiting"]) {
 }
 
 test("a poll with an unknown argument looks in no repo", async (t) => {
-    const { context, openedRepositories, remove } = await aCommandWorld();
+    const { context, openedRepositories, remove } = await createCommandWorld();
     t.after(remove);
 
     await runCommand(["poll", "--dry-run"], context);
@@ -26,7 +26,7 @@ test("a poll with an unknown argument looks in no repo", async (t) => {
 });
 
 test("pause with an unknown argument pauses nothing", async (t) => {
-    const { context, remove } = await aCommandWorld();
+    const { context, remove } = await createCommandWorld();
     t.after(remove);
 
     await runCommand(["pause", "--help"], context);
@@ -36,7 +36,7 @@ test("pause with an unknown argument pauses nothing", async (t) => {
 });
 
 test("a command that takes arguments still gets them", async (t) => {
-    const { context, openedRepositories, remove } = await aCommandWorld();
+    const { context, openedRepositories, remove } = await createCommandWorld();
     t.after(remove);
 
     await runCommand(["review", "core", "12"], context);

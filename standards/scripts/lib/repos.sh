@@ -16,7 +16,7 @@ fail() {
     exit 1
 }
 
-github_repository_for() {
+build_github_repository_name() {
     local target="$1"
     if [ "${target}" = "${PARENT_TARGET}" ]; then
         echo "${GITHUB_OWNER}/${PARENT_REPOSITORY}"

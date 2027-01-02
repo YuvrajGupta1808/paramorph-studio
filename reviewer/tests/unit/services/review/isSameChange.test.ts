@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { isSameChange } from "../../../../services/review/isSameChange.ts";
-import { aPullRequest, NEW_HEAD_COMMIT } from "../../../fakes/builders.ts";
+import { buildPullRequest, NEW_HEAD_COMMIT } from "../../../fakes/builders.ts";
 
 for (const [change, changes, isSame] of [
     ["got a new title", { title: "fix: another title" }, true],
@@ -10,6 +10,6 @@ for (const [change, changes, isSame] of [
     ["got another target branch", { baseBranch: "main" }, false],
 ] as const) {
     test(`a pull request that ${change} is ${isSame ? "the same" : "another"} change`, () => {
-        assert.equal(isSameChange(aPullRequest(), aPullRequest(changes)), isSame);
+        assert.equal(isSameChange(buildPullRequest(), buildPullRequest(changes)), isSame);
     });
 }

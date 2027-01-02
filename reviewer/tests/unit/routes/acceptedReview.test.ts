@@ -6,8 +6,8 @@ import { pollCommand } from "../../../routes/pollCommand.ts";
 import { reviewCommand } from "../../../routes/reviewCommand.ts";
 import { readReviewHeadline } from "../../../services/review/reviewHeading.ts";
 import { fail } from "../../../utils/result.ts";
-import { aStudioPullRequest, BASE_COMMIT, HEAD_COMMIT, NEW_HEAD_COMMIT } from "../../fakes/builders.ts";
-import { aCommandWorld } from "../../fakes/fakeCommandContext.ts";
+import { buildStudioPullRequest, BASE_COMMIT, HEAD_COMMIT, NEW_HEAD_COMMIT } from "../../fakes/builders.ts";
+import { createCommandWorld } from "../../fakes/fakeCommandContext.ts";
 import type { FakeGateway } from "../../fakes/fakeGateway.ts";
 
 const runPoll = (context: CommandContext) => pollCommand.run([], context);
@@ -18,11 +18,11 @@ const runReview = (context: CommandContext) => reviewCommand.run(["studio", "12"
  * @param t The test, which removes the files at its end.
  * @returns The world, setPullRequest, which changes the pull request, and accept, which runs the real command.
  */
-async function aWorldToAccept(t: TestContext) {
-    const { context, remove, terminal, world } = await aCommandWorld();
+async function createWorldToAccept(t: TestContext) {
+    const { context, remove, terminal, world } = await createCommandWorld();
     t.after(remove);
     const { claude, gateway } = world;
-    const setPullRequest = (changes: Parameters<typeof aStudioPullRequest>[0] = {}) => void gateway.pullRequests.set(12, aStudioPullRequest(changes));
+    const setPullRequest = (changes: Parameters<typeof buildStudioPullRequest>[0] = {}) => void gateway.pullRequests.set(12, buildStudioPullRequest(changes));
     const accept = () => {
         terminal.answers.push("12");
         return acceptCommand.run(["studio", "12"], context);
@@ -34,14 +34,14 @@ async function aWorldToAccept(t: TestContext) {
 }
 
 /** @returns The headline of the newest review of a commit. */
-async function headlineOn(gateway: FakeGateway, commitId: string): Promise<string | null> {
+async function readHeadlineOn(gateway: FakeGateway, commitId: string): Promise<string | null> {
     const latestReview = await gateway.readLatestReview(12, commitId);
     return latestReview.isOk && latestReview.value !== null ? readReviewHeadline(latestReview.value.body) : null;
 }
 
 for (const [runner, run] of [["a poll", runPoll], ["a review by hand", runReview]] as const) {
     test(`accept is refused while ${runner} reviews, also when the head commit is new`, async (t) => {
-        const world = await aWorldToAccept(t);
+        const world = await createWorldToAccept(t);
         const exitCodes: number[] = [];
         world.claude.onFirstReview = async () => {
             world.setPullRequest({ headCommitId: NEW_HEAD_COMMIT });
@@ -54,7 +54,7 @@ for (const [runner, run] of [["a poll", runPoll], ["a review by hand", runReview
     });
 
     test(`accept is refused on the pull request that ${runner} is reviewing`, async (t) => {
-        const world = await aWorldToAccept(t);
+        const world = await createWorldToAccept(t);
         const exitCodes: number[] = [];
         world.claude.onFirstReview = async () => exitCodes.push(await world.accept());
 
@@ -64,7 +64,7 @@ for (const [runner, run] of [["a poll", runPoll], ["a review by hand", runReview
     });
 
     test(`an accept stands at the next poll after ${runner} found that CI still runs`, async (t) => {
-        const world = await aWorldToAccept(t);
+        const world = await createWorldToAccept(t);
         world.gateway.pipelineStates.set(HEAD_COMMIT, "pending");
         await run(world.context);
         await world.accept();
@@ -72,23 +72,23 @@ for (const [runner, run] of [["a poll", runPoll], ["a review by hand", runReview
 
         await runPoll(world.context);
 
-        assert.equal(await headlineOn(world.gateway, HEAD_COMMIT), "accepted by the owner");
+        assert.equal(await readHeadlineOn(world.gateway, HEAD_COMMIT), "accepted by the owner");
     });
 
     test(`an accept stands at the next poll after a failed attempt of ${runner}`, async (t) => {
-        const world = await aWorldToAccept(t);
+        const world = await createWorldToAccept(t);
         world.claude.answer = fail("timeout", "Claude Code took too long");
         await run(world.context);
         await world.accept();
 
         await runPoll(world.context);
 
-        assert.equal(await headlineOn(world.gateway, HEAD_COMMIT), "accepted by the owner");
+        assert.equal(await readHeadlineOn(world.gateway, HEAD_COMMIT), "accepted by the owner");
     });
 }
 
 test("a poll leaves out the pull request that a review by hand works on, also when its head commit is new", async (t) => {
-    const { claude, context, gateway, setPullRequest } = await aWorldToAccept(t);
+    const { claude, context, gateway, setPullRequest } = await createWorldToAccept(t);
     claude.onFirstReview = async () => {
         setPullRequest({ headCommitId: NEW_HEAD_COMMIT });
         await runPoll(context);
@@ -100,7 +100,7 @@ test("a poll leaves out the pull request that a review by hand works on, also wh
 });
 
 test("a review by hand always reviews once, also after an accept", async (t) => {
-    const { accept, context, gateway } = await aWorldToAccept(t);
+    const { accept, context, gateway } = await createWorldToAccept(t);
     await accept();
     const reviewsBefore = gateway.postedReviews.length;
 

@@ -6,15 +6,15 @@ import { isPolledPullRequest, pollRepositories, type PollServices } from "../../
 import { formatReviewHeading } from "../../../../services/review/reviewHeading.ts";
 import type { PullRequestLocker } from "../../../../services/review/reviewPullRequest.ts";
 import { fail, succeed } from "../../../../utils/result.ts";
-import { aPullRequest, aRepository, BASE_COMMIT, HEAD_COMMIT, IDLE_STATE, NEW_BASE_COMMIT, NEW_HEAD_COMMIT } from "../../../fakes/builders.ts";
+import { buildPullRequest, buildRepository, BASE_COMMIT, HEAD_COMMIT, IDLE_STATE, NEW_BASE_COMMIT, NEW_HEAD_COMMIT } from "../../../fakes/builders.ts";
 import { FakeGateway } from "../../../fakes/fakeGateway.ts";
-import { aPollServices, aRecordingLock, aReviewWorld, createLocks, type FakeReviewWorld, fixedClock, takeAnyLock } from "../../../fakes/fakeServices.ts";
+import { buildPollServices, createRecordingLock, createReviewWorld, createLocks, type FakeReviewWorld, fixedClock, takeAnyLock } from "../../../fakes/fakeServices.ts";
 
-const FIRST_AND_SECOND = [aPullRequest(), aPullRequest({ headCommitId: NEW_HEAD_COMMIT, number: 13 })];
-const REPOSITORY = aRepository();
+const FIRST_AND_SECOND = [buildPullRequest(), buildPullRequest({ headCommitId: NEW_HEAD_COMMIT, number: 13 })];
+const REPOSITORY = buildRepository();
 
-function worldWith(pullRequests: PullRequest[]): FakeReviewWorld {
-    const world = aReviewWorld(new FakeGateway(REPOSITORY));
+function createWorld(pullRequests: PullRequest[]): FakeReviewWorld {
+    const world = createReviewWorld(new FakeGateway(REPOSITORY));
     for (const pullRequest of pullRequests) {
         world.gateway.pullRequests.set(pullRequest.number, pullRequest);
         world.gateway.pipelineStates.set(pullRequest.headCommitId, "passed");
@@ -25,24 +25,24 @@ function worldWith(pullRequests: PullRequest[]): FakeReviewWorld {
 }
 
 function poll(world: FakeReviewWorld, state: ReviewerState = IDLE_STATE, lockPullRequest: PullRequestLocker = takeAnyLock, overrides: Partial<PollServices> = {}) {
-    return pollRepositories(aPollServices(world, state, { createPullRequestLocker: () => lockPullRequest, ...overrides }));
+    return pollRepositories(buildPollServices(world, state, { createPullRequestLocker: () => lockPullRequest, ...overrides }));
 }
 
 test("a poll takes an open pull request from the same repo into develop or main", () => {
-    assert.equal(isPolledPullRequest(aPullRequest(), REPOSITORY), true);
-    assert.equal(isPolledPullRequest(aPullRequest({ baseBranch: "main" }), REPOSITORY), true);
+    assert.equal(isPolledPullRequest(buildPullRequest(), REPOSITORY), true);
+    assert.equal(isPolledPullRequest(buildPullRequest({ baseBranch: "main" }), REPOSITORY), true);
 });
 
 test("a poll leaves forks, drafts and other target branches alone", () => {
-    assert.equal(isPolledPullRequest(aPullRequest({ headRepository: "stranger/paramorph-core" }), REPOSITORY), false);
-    assert.equal(isPolledPullRequest(aPullRequest({ headRepository: "" }), REPOSITORY), false);
-    assert.equal(isPolledPullRequest(aPullRequest({ isDraft: true }), REPOSITORY), false);
-    assert.equal(isPolledPullRequest(aPullRequest({ baseBranch: "feature/other" }), REPOSITORY), false);
+    assert.equal(isPolledPullRequest(buildPullRequest({ headRepository: "stranger/paramorph-core" }), REPOSITORY), false);
+    assert.equal(isPolledPullRequest(buildPullRequest({ headRepository: "" }), REPOSITORY), false);
+    assert.equal(isPolledPullRequest(buildPullRequest({ isDraft: true }), REPOSITORY), false);
+    assert.equal(isPolledPullRequest(buildPullRequest({ baseBranch: "feature/other" }), REPOSITORY), false);
 });
 
 test("a poll reviews a new pull request and skips a fork", async () => {
-    const fork = aPullRequest({ headCommitId: "f".repeat(40), headRepository: "stranger/paramorph-core", number: 13 });
-    const world = worldWith([aPullRequest(), fork]);
+    const fork = buildPullRequest({ headCommitId: "f".repeat(40), headRepository: "stranger/paramorph-core", number: 13 });
+    const world = createWorld([buildPullRequest(), fork]);
 
     await poll(world);
 
@@ -51,7 +51,7 @@ test("a poll reviews a new pull request and skips a fork", async () => {
 
 for (const [kind, overrides] of Object.entries({ draft: { isDraft: true }, fork: { headRepository: "stranger/paramorph-core" } })) {
     test(`a poll does not even read a ${kind}`, async () => {
-        const world = worldWith([aPullRequest(overrides)]);
+        const world = createWorld([buildPullRequest(overrides)]);
 
         await poll(world);
 
@@ -60,7 +60,7 @@ for (const [kind, overrides] of Object.entries({ draft: { isDraft: true }, fork:
 }
 
 test("a paused reviewer polls nothing", async () => {
-    const world = worldWith([aPullRequest()]);
+    const world = createWorld([buildPullRequest()]);
 
     await poll(world, { ...IDLE_STATE, isPaused: true });
 
@@ -68,7 +68,7 @@ test("a paused reviewer polls nothing", async () => {
 });
 
 test("a poll reviews nothing while a wait for Claude is in force", async () => {
-    const world = worldWith([aPullRequest()]);
+    const world = createWorld([buildPullRequest()]);
 
     await poll(world, { ...IDLE_STATE, limitedUntil: "2026-12-25T13:00:00Z" });
 
@@ -76,7 +76,7 @@ test("a poll reviews nothing while a wait for Claude is in force", async () => {
 });
 
 test("a poll reviews again from the moment the wait for Claude ends", async () => {
-    const world = worldWith([aPullRequest()]);
+    const world = createWorld([buildPullRequest()]);
 
     await poll(world, { ...IDLE_STATE, limitedUntil: fixedClock.now().toISOString() });
 
@@ -84,7 +84,7 @@ test("a poll reviews again from the moment the wait for Claude ends", async () =
 });
 
 test("a finished review is not repeated", async () => {
-    const world = worldWith([aPullRequest()]);
+    const world = createWorld([buildPullRequest()]);
 
     await poll(world);
     await poll(world);
@@ -93,7 +93,7 @@ test("a finished review is not repeated", async () => {
 });
 
 test("a poll does not read the target branch's tip for a pull request that needs no review", async () => {
-    const world = worldWith([aPullRequest()]);
+    const world = createWorld([buildPullRequest()]);
     await poll(world);
     let readCount = 0;
     world.gateway.readBranchHead = async () => {
@@ -107,7 +107,7 @@ test("a poll does not read the target branch's tip for a pull request that needs
 });
 
 test("a finished review is not repeated when the target branch moves", async () => {
-    const world = worldWith([aPullRequest()]);
+    const world = createWorld([buildPullRequest()]);
     await poll(world);
     world.gateway.branchHeads.set("develop", NEW_BASE_COMMIT);
 
@@ -125,13 +125,13 @@ async function acceptHead(world: FakeReviewWorld, commitId: string): Promise<voi
 function changeAfterList(world: FakeReviewWorld, overrides: Partial<PullRequest>): void {
     world.gateway.onReadPullRequest = (readCount) => {
         if (readCount === 1) {
-            world.gateway.pullRequests.set(12, aPullRequest(overrides));
+            world.gateway.pullRequests.set(12, buildPullRequest(overrides));
         }
     };
 }
 
 test("a push and an accept between the list and the lock: the accept stands", async () => {
-    const world = worldWith([aPullRequest()]);
+    const world = createWorld([buildPullRequest()]);
     world.gateway.pipelineStates.set(NEW_HEAD_COMMIT, "passed");
     changeAfterList(world, { headCommitId: NEW_HEAD_COMMIT });
 
@@ -144,15 +144,15 @@ test("a push and an accept between the list and the lock: the accept stands", as
 });
 
 /** @returns A pull request that gets a new head commit while Claude reviews the old one. */
-function worldWithPushDuringReview(overrides: Partial<PullRequest> = {}): FakeReviewWorld {
-    const world = worldWith([aPullRequest()]);
+function createWorldWithPushDuringReview(overrides: Partial<PullRequest> = {}): FakeReviewWorld {
+    const world = createWorld([buildPullRequest()]);
     world.gateway.pipelineStates.set(NEW_HEAD_COMMIT, "passed");
-    world.claude.onFirstReview = async () => void world.gateway.pullRequests.set(12, aPullRequest({ headCommitId: NEW_HEAD_COMMIT, ...overrides }));
+    world.claude.onFirstReview = async () => void world.gateway.pullRequests.set(12, buildPullRequest({ headCommitId: NEW_HEAD_COMMIT, ...overrides }));
     return world;
 }
 
 test("a pull request that gets a new head and becomes a draft while Claude reviews gets nothing posted", async () => {
-    const world = worldWithPushDuringReview({ isDraft: true });
+    const world = createWorldWithPushDuringReview({ isDraft: true });
 
     await poll(world);
 
@@ -160,7 +160,7 @@ test("a pull request that gets a new head and becomes a draft while Claude revie
 });
 
 test("a review that starts again on a head that the reviewer already approved posts nothing", async () => {
-    const world = worldWithPushDuringReview();
+    const world = createWorldWithPushDuringReview();
     await acceptHead(world, NEW_HEAD_COMMIT);
 
     await poll(world);
@@ -169,7 +169,7 @@ test("a review that starts again on a head that the reviewer already approved po
 });
 
 test("a review that starts again and is not needed any more says so in the log", async () => {
-    const world = worldWithPushDuringReview({ isDraft: true });
+    const world = createWorldWithPushDuringReview({ isDraft: true });
 
     await poll(world);
 
@@ -178,7 +178,7 @@ test("a review that starts again and is not needed any more says so in the log",
 
 for (const [category, level] of [["held", "info"], ["unavailable", "error"]] as const) {
     test(`a pull request's lock that is ${category} is logged as ${level}`, async () => {
-        const world = worldWith([aPullRequest()]);
+        const world = createWorld([buildPullRequest()]);
 
         await poll(world, IDLE_STATE, async () => fail(category, "no lock"));
 
@@ -187,9 +187,9 @@ for (const [category, level] of [["held", "info"], ["unavailable", "error"]] as 
 }
 
 test("a review that ends in an exception releases its pull request's lock", async () => {
-    const world = worldWith([aPullRequest()]);
+    const world = createWorld([buildPullRequest()]);
     world.claude.review = () => Promise.reject(new Error("a bug"));
-    const { events, lockPullRequest } = aRecordingLock();
+    const { events, lockPullRequest } = createRecordingLock();
 
     await poll(world, IDLE_STATE, lockPullRequest);
 
@@ -197,7 +197,7 @@ test("a review that ends in an exception releases its pull request's lock", asyn
 });
 
 test("a round that cannot be recorded is logged", async () => {
-    const world = worldWith([aPullRequest()]);
+    const world = createWorld([buildPullRequest()]);
 
     await poll(world, IDLE_STATE, takeAnyLock, { recordRound: async () => fail("unavailable", "the state is locked") });
 
@@ -205,7 +205,7 @@ test("a round that cannot be recorded is logged", async () => {
 });
 
 test("a pull request that needs no review leaves no line in the log", async () => {
-    const world = worldWith([aPullRequest()]);
+    const world = createWorld([buildPullRequest()]);
     await poll(world);
     world.logger.lines = [];
 
@@ -215,7 +215,7 @@ test("a pull request that needs no review leaves no line in the log", async () =
 });
 
 test("the log says when a review started, what it cost and how it ended", async () => {
-    const world = worldWith([aPullRequest()]);
+    const world = createWorld([buildPullRequest()]);
 
     await poll(world);
 
@@ -229,9 +229,9 @@ test("the log says when a review started, what it cost and how it ended", async 
 for (const pipelineState of ["failed", "pending"] as const) {
     /** @returns The fakes after a poll over a pull request in this state, and what happened to its lock. */
     const pollWithoutGreenCi = async () => {
-        const world = worldWith([aPullRequest()]);
+        const world = createWorld([buildPullRequest()]);
         world.gateway.pipelineStates.set(HEAD_COMMIT, pipelineState);
-        const { events, lockPullRequest } = aRecordingLock();
+        const { events, lockPullRequest } = createRecordingLock();
         await poll(world, IDLE_STATE, lockPullRequest);
         return { ...world, events };
     };
@@ -256,7 +256,7 @@ for (const pipelineState of ["failed", "pending"] as const) {
 }
 
 test("a pull request that gets a head whose CI still runs while Claude reviews says so in the log", async () => {
-    const world = worldWithPushDuringReview();
+    const world = createWorldWithPushDuringReview();
     world.gateway.pipelineStates.set(NEW_HEAD_COMMIT, "pending");
 
     await poll(world);
@@ -265,7 +265,7 @@ test("a pull request that gets a head whose CI still runs while Claude reviews s
 });
 
 test("a repo whose pull requests cannot be listed is logged", async () => {
-    const world = worldWith([aPullRequest()]);
+    const world = createWorld([buildPullRequest()]);
     world.gateway.failures.set("listOpenPullRequests", { category: "unavailable", message: "GitHub is down" });
 
     await poll(world);
@@ -293,7 +293,7 @@ for (const [reason, breakRead, message] of [
     ["its reviews cannot be read under the lock", (world: FakeReviewWorld) => failReviewsRead(world, 2), "unavailable: GitHub is down"],
 ] as const) {
     test(`a review that cannot start because ${reason} is logged`, async () => {
-        const world = worldWith([aPullRequest()]);
+        const world = createWorld([buildPullRequest()]);
         breakRead(world);
 
         await poll(world);
@@ -302,7 +302,7 @@ for (const [reason, breakRead, message] of [
     });
 
     test(`a poll skips a pull request and goes on to the next one when ${reason}`, async () => {
-        const world = worldWith(FIRST_AND_SECOND);
+        const world = createWorld(FIRST_AND_SECOND);
         breakRead(world);
 
         await poll(world);
@@ -313,7 +313,7 @@ for (const [reason, breakRead, message] of [
 }
 
 test("a poll skips a pull request and goes on to the next one when it is locked", async () => {
-    const world = worldWith(FIRST_AND_SECOND);
+    const world = createWorld(FIRST_AND_SECOND);
     const lockPullRequest = createLocks();
     await lockPullRequest(12);
 
@@ -323,9 +323,9 @@ test("a poll skips a pull request and goes on to the next one when it is locked"
 });
 
 test("a poll takes no lock for a pull request that needs no review", async () => {
-    const world = worldWith([aPullRequest()]);
+    const world = createWorld([buildPullRequest()]);
     await poll(world);
-    const { events, lockPullRequest } = aRecordingLock();
+    const { events, lockPullRequest } = createRecordingLock();
 
     await poll(world, IDLE_STATE, lockPullRequest);
 
@@ -333,8 +333,8 @@ test("a poll takes no lock for a pull request that needs no review", async () =>
 });
 
 test("a poll reads CI and then the reviews before the lock, and again under it", async () => {
-    const world = worldWith([aPullRequest()]);
-    const { events, lockPullRequest } = aRecordingLock();
+    const world = createWorld([buildPullRequest()]);
+    const { events, lockPullRequest } = createRecordingLock();
     const readLatestReview = world.gateway.readLatestReview.bind(world.gateway);
     const readPipelineState = world.gateway.readPipelineState.bind(world.gateway);
     world.gateway.readLatestReview = async (pullRequestNumber, commitId) => {
@@ -353,7 +353,7 @@ test("a poll reads CI and then the reviews before the lock, and again under it",
 });
 
 test("a commit the owner accepts just before a poll takes its lock is not reviewed", async () => {
-    const world = worldWith([aPullRequest()]);
+    const world = createWorld([buildPullRequest()]);
 
     await poll(world, IDLE_STATE, async () => {
         await acceptHead(world, HEAD_COMMIT);
@@ -365,7 +365,7 @@ test("a commit the owner accepts just before a poll takes its lock is not review
 
 for (const [change, overrides] of Object.entries({ closed: { isOpen: false }, "made a draft": { isDraft: true }, retargeted: { baseBranch: "feature/other" } })) {
     test(`a pull request that is ${change} after the list was read is not reviewed`, async () => {
-        const world = worldWith([aPullRequest()]);
+        const world = createWorld([buildPullRequest()]);
         world.gateway.branchHeads.set("feature/other", BASE_COMMIT);
         changeAfterList(world, overrides);
 
@@ -377,8 +377,8 @@ for (const [change, overrides] of Object.entries({ closed: { isOpen: false }, "m
 }
 
 test("a poll goes on to the next pull request when a posted review cannot be recorded", async () => {
-    const second = aPullRequest({ headCommitId: "f".repeat(40), number: 13 });
-    const world = worldWith([aPullRequest(), second]);
+    const second = buildPullRequest({ headCommitId: "f".repeat(40), number: 13 });
+    const world = createWorld([buildPullRequest(), second]);
     world.ledger.clearFailures = async () => fail("unavailable", "the state is locked");
 
     await poll(world);
@@ -387,7 +387,7 @@ test("a poll goes on to the next pull request when a posted review cannot be rec
 });
 
 test("an owner's accept stands when the target branch moves", async () => {
-    const world = worldWith([aPullRequest()]);
+    const world = createWorld([buildPullRequest()]);
     await acceptHead(world, HEAD_COMMIT);
     world.gateway.branchHeads.set("develop", NEW_BASE_COMMIT);
 
@@ -398,7 +398,7 @@ test("an owner's accept stands when the target branch moves", async () => {
 
 for (const [category, resumeAt] of [["overloaded", "2026-12-25T12:10:00.000Z"], ["plan-limit", "2026-12-25T12:30:00.000Z"]] as const) {
     test(`a poll whose review ended as ${category} says until when it waits`, async () => {
-        const world = worldWith([aPullRequest()]);
+        const world = createWorld([buildPullRequest()]);
         world.claude.answer = fail(category, "no answer");
 
         const { summary } = await poll(world);
@@ -408,14 +408,14 @@ for (const [category, resumeAt] of [["overloaded", "2026-12-25T12:10:00.000Z"], 
 }
 
 test("a pull request closed during its review is reviewed again once it is reopened", async () => {
-    const world = worldWith([aPullRequest()]);
+    const world = createWorld([buildPullRequest()]);
     world.gateway.onReadPullRequest = (readCount) => {
-        world.gateway.pullRequests.set(12, aPullRequest({ isOpen: readCount === 1 }));
+        world.gateway.pullRequests.set(12, buildPullRequest({ isOpen: readCount === 1 }));
     };
     await poll(world);
     const reviewsWhileClosed = world.gateway.postedReviews.length;
     world.gateway.onReadPullRequest = () => undefined;
-    world.gateway.pullRequests.set(12, aPullRequest());
+    world.gateway.pullRequests.set(12, buildPullRequest());
 
     await poll(world);
 
@@ -424,7 +424,7 @@ test("a pull request closed during its review is reviewed again once it is reope
 });
 
 test("a pull request is reviewed once its CI passes", async () => {
-    const world = worldWith([aPullRequest()]);
+    const world = createWorld([buildPullRequest()]);
     world.gateway.pipelineStates.set(HEAD_COMMIT, "failed");
     await poll(world);
     const reviewCountBefore = world.gateway.postedReviews.length;
@@ -436,8 +436,8 @@ test("a pull request is reviewed once its CI passes", async () => {
 });
 
 /** @returns A pull request that three polls failed to review, with the target branch moved after the second. */
-async function worldOutOfAttempts(): Promise<FakeReviewWorld> {
-    const world = worldWith([aPullRequest()]);
+async function createWorldOutOfAttempts(): Promise<FakeReviewWorld> {
+    const world = createWorld([buildPullRequest()]);
     world.claude.answer = fail("timeout", "no answer");
     await poll(world);
     await poll(world);
@@ -447,14 +447,14 @@ async function worldOutOfAttempts(): Promise<FakeReviewWorld> {
 }
 
 test("failed attempts count for the head commit, also when the target branch moves", async () => {
-    const { gateway } = await worldOutOfAttempts();
+    const { gateway } = await createWorldOutOfAttempts();
 
     assert.deepEqual(gateway.postedReviews.map((posted) => posted.review.event), ["COMMENT"]);
 });
 
 /** @returns The same fakes after one more poll, with the target branch moved again. */
 async function pollOutOfAttempts(): Promise<FakeReviewWorld> {
-    const world = await worldOutOfAttempts();
+    const world = await createWorldOutOfAttempts();
     world.gateway.branchHeads.set("develop", BASE_COMMIT);
     await poll(world);
     return world;
@@ -473,8 +473,8 @@ test("polls say once that a review could not finish", async () => {
 });
 
 test("a new commit gets a review after three failed attempts at the old one", async () => {
-    const world = await worldOutOfAttempts();
-    world.gateway.pullRequests.set(12, aPullRequest({ headCommitId: NEW_HEAD_COMMIT }));
+    const world = await createWorldOutOfAttempts();
+    world.gateway.pullRequests.set(12, buildPullRequest({ headCommitId: NEW_HEAD_COMMIT }));
     world.gateway.pipelineStates.set(NEW_HEAD_COMMIT, "passed");
 
     await poll(world);
@@ -484,7 +484,7 @@ test("a new commit gets a review after three failed attempts at the old one", as
 
 /** @returns The fakes after three failed attempts, while GitHub takes no review. */
 async function pollWithoutPosting(): Promise<FakeReviewWorld> {
-    const world = worldWith([aPullRequest()]);
+    const world = createWorld([buildPullRequest()]);
     world.claude.answer = fail("timeout", "no answer");
     world.gateway.failures.set("postReview", { category: "unavailable", message: "GitHub is down" });
     await poll(world);
@@ -521,7 +521,7 @@ test("the poll that posts the review that could not finish does not start Claude
 
 /** @returns The fakes after a poll that could not read how many attempts failed. */
 async function pollWithoutReadableCount(): Promise<FakeReviewWorld> {
-    const world = worldWith([aPullRequest()]);
+    const world = createWorld([buildPullRequest()]);
     world.ledger.readFailureCount = async () => fail("unavailable", "the state file cannot be used (EACCES)");
     await poll(world);
     return world;

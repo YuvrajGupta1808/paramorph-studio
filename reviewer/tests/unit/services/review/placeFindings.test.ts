@@ -1,12 +1,12 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { placeFindings } from "../../../../services/review/placeFindings.ts";
-import { aFinding, aPullRequestFile } from "../../../fakes/builders.ts";
+import { buildFinding, buildPullRequestFile } from "../../../fakes/builders.ts";
 
-const DELETED = aPullRequestFile({ patch: "@@ -1,2 +0,0 @@\n-a\n-b", path: "src/old.ts", status: "removed" });
-const RENAMED = aPullRequestFile({ patch: "@@ -20 +20 @@\n-a\n+b", path: "src/after.ts", status: "renamed" });
-const TWO_HUNKS = aPullRequestFile({ patch: "@@ -3,2 +3,3 @@\n a\n+b\n c\n@@ -8 +9 @@\n-d\n+e" });
-const WITHOUT_PATCH = aPullRequestFile({ patch: null, path: "docs/logo.png" });
+const DELETED = buildPullRequestFile({ patch: "@@ -1,2 +0,0 @@\n-a\n-b", path: "src/old.ts", status: "removed" });
+const RENAMED = buildPullRequestFile({ patch: "@@ -20 +20 @@\n-a\n+b", path: "src/after.ts", status: "renamed" });
+const TWO_HUNKS = buildPullRequestFile({ patch: "@@ -3,2 +3,3 @@\n a\n+b\n c\n@@ -8 +9 @@\n-d\n+e" });
+const WITHOUT_PATCH = buildPullRequestFile({ patch: null, path: "docs/logo.png" });
 
 const CHANGED_FILES = [WITHOUT_PATCH, RENAMED, TWO_HUNKS, DELETED];
 
@@ -20,22 +20,22 @@ for (const [kind, line, expectedLine] of [
     ["on no line goes to the first line of its file that takes a comment", null, 3],
 ] as const) {
     test(`a finding ${kind}`, () => {
-        const [placed] = placeFindings([aFinding({ line })], CHANGED_FILES);
+        const [placed] = placeFindings([buildFinding({ line })], CHANGED_FILES);
 
         assert.deepEqual(placed?.place, { line: expectedLine, path: "src/volume.ts", side: "RIGHT" });
     });
 }
 
 test("a finding in a deleted file goes on the old side", () => {
-    const [placed] = placeFindings([aFinding({ file: "src/old.ts", line: 2 })], CHANGED_FILES);
+    const [placed] = placeFindings([buildFinding({ file: "src/old.ts", line: 2 })], CHANGED_FILES);
 
     assert.deepEqual(placed?.place, { line: 2, path: "src/old.ts", side: "LEFT" });
 });
 
 test("the number of a removed line in a file that stays is no place for a comment", () => {
-    const file = aPullRequestFile({ patch: "@@ -8,2 +3 @@\n-a\n-b\n+c" });
+    const file = buildPullRequestFile({ patch: "@@ -8,2 +3 @@\n-a\n-b\n+c" });
 
-    const [placed] = placeFindings([aFinding({ line: 8 })], [file]);
+    const [placed] = placeFindings([buildFinding({ line: 8 })], [file]);
 
     assert.deepEqual(placed?.place, { line: 3, path: "src/volume.ts", side: "RIGHT" });
 });
@@ -46,21 +46,21 @@ for (const [kind, finding] of [
     ["under a renamed file's old name", { file: "src/before.ts", line: 1 }],
 ] as const) {
     test(`a finding ${kind} goes to the first line of the change that takes a comment`, () => {
-        const [placed] = placeFindings([aFinding(finding)], CHANGED_FILES);
+        const [placed] = placeFindings([buildFinding(finding)], CHANGED_FILES);
 
         assert.deepEqual(placed?.place, { line: 20, path: "src/after.ts", side: "RIGHT" });
     });
 }
 
 test("no finding gets a place when no line of the change takes a comment", () => {
-    const placed = placeFindings([aFinding()], [WITHOUT_PATCH]);
+    const placed = placeFindings([buildFinding()], [WITHOUT_PATCH]);
 
     assert.deepEqual(placed, []);
 });
 
 test("every finding gets a place, in the order the findings came in", () => {
     const places = [{ line: 4 }, { file: null, line: null }, { line: 90 }, { line: 4 }, { file: "src/old.ts", line: 1 }];
-    const findings = places.map((place) => aFinding(place));
+    const findings = places.map((place) => buildFinding(place));
 
     const placed = placeFindings(findings, CHANGED_FILES);
 

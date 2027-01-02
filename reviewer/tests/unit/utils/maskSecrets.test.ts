@@ -54,7 +54,7 @@ const TEST_KEYS = {
     rsa: generateKeyPairSync("rsa", { modulusLength: 2048 }).privateKey.export({ format: "pem", type: "pkcs8" }).toString().trim(),
 };
 
-function keyForms(pem: string): Record<string, string> {
+function listKeyForms(pem: string): Record<string, string> {
     const lines = pem.split("\n");
     return {
         doubleQuotes: `"${pem}"`,
@@ -69,7 +69,7 @@ for (const [keyType, pem] of Object.entries(TEST_KEYS)) {
     test(`a ${keyType} key written as JSON, .env, indented or in quotes shows no line of itself`, () => {
         const bodyLines = pem.split("\n").filter((line) => !line.startsWith("-----"));
 
-        const shown = Object.entries(keyForms(pem)).filter(([, value]) => bodyLines.some((line) => maskSecrets(value).includes(line)));
+        const shown = Object.entries(listKeyForms(pem)).filter(([, value]) => bodyLines.some((line) => maskSecrets(value).includes(line)));
 
         assert.deepEqual(shown.map(([form]) => form), []);
     });

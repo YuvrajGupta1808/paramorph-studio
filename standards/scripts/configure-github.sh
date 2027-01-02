@@ -47,7 +47,7 @@ apply_workflow_permissions() {
     echo "  workflow token read-only"
 }
 
-variables_file_for() {
+find_variables_file() {
     local target="$1"
     local name="${target}"
     if [ "${target}" = "${PARENT_TARGET}" ]; then
@@ -107,14 +107,14 @@ enable_code_scanning() {
 configure_target() {
     local target="$1"
     local repository
-    repository="$(github_repository_for "${target}")"
+    repository="$(build_github_repository_name "${target}")"
 
     echo "${repository}"
     require_integration_branch "${repository}"
     apply_repository_settings "${repository}"
     apply_security_features "${repository}"
     apply_workflow_permissions "${repository}"
-    apply_variables "${repository}" "$(variables_file_for "${target}")"
+    apply_variables "${repository}" "$(find_variables_file "${target}")"
     apply_rulesets "${repository}"
     enable_code_scanning "${repository}"
 }

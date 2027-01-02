@@ -24,7 +24,7 @@ async function postTo(answers: Result<void>[], comments: readonly (typeof COMMEN
     return { logger, postResult, posts };
 }
 
-const refusal = (category: ErrorCategory) => fail(category, "POST /reviews failed");
+const buildRefusal = (category: ErrorCategory) => fail(category, "POST /reviews failed");
 
 test("the verdict and the threads go in one request", async () => {
     const { posts } = await postTo([]);
@@ -34,34 +34,34 @@ test("the verdict and the threads go in one request", async () => {
 
 for (const category of ["unprocessable", "unsubmitted"] as const) {
     test(`a review with threads that fails as "${category}" is posted once more with every finding in the main comment`, async () => {
-        const { posts } = await postTo([refusal(category)]);
+        const { posts } = await postTo([buildRefusal(category)]);
 
         assert.deepEqual(posts, [WITH_THREADS, { body: "Every finding", commitId: HEAD_COMMIT, event: "REQUEST_CHANGES" }]);
     });
 
     test(`a review with threads that fails as "${category}" is logged`, async () => {
-        const { logger } = await postTo([refusal(category)]);
+        const { logger } = await postTo([buildRefusal(category)]);
 
         assert.deepEqual(logger.lines, ["error GitHub did not take the threads, so the findings go in the main comment: POST /reviews failed"]);
     });
 }
 
 test("a review that GitHub refuses without its threads too is not posted", async () => {
-    const { postResult } = await postTo([refusal("unprocessable"), refusal("unprocessable")]);
+    const { postResult } = await postTo([buildRefusal("unprocessable"), buildRefusal("unprocessable")]);
 
     assert.equal(postResult.isOk, false);
 });
 
 for (const category of ["rejected", "timeout", "unavailable"] as const) {
     test(`a review that fails as "${category}" is not posted once more`, async () => {
-        const { posts } = await postTo([refusal(category)]);
+        const { posts } = await postTo([buildRefusal(category)]);
 
         assert.equal(posts.length, 1);
     });
 }
 
 test("a refused review without threads is not posted once more", async () => {
-    const { posts } = await postTo([refusal("unprocessable")], []);
+    const { posts } = await postTo([buildRefusal("unprocessable")], []);
 
     assert.equal(posts.length, 1);
 });

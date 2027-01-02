@@ -11,8 +11,8 @@ import { loadSettings } from "../../../../services/state/settingsStore.ts";
 import { fail, type Result, succeed } from "../../../../utils/result.ts";
 import type { ReviewerPaths } from "../../../../utils/reviewerPaths.ts";
 import type { ProcessOutcome, ProcessRequest } from "../../../../utils/runProcess.ts";
-import { aProcessOutcome, aRepository, TEST_PRIVATE_KEY_PEM } from "../../../fakes/builders.ts";
-import { aCommandWorld, type FakeCommandWorld } from "../../../fakes/fakeCommandContext.ts";
+import { buildProcessOutcome, buildRepository, TEST_PRIVATE_KEY_PEM } from "../../../fakes/builders.ts";
+import { createCommandWorld, type FakeCommandWorld } from "../../../fakes/fakeCommandContext.ts";
 
 const APP_ID = "424242";
 const ENCODED_KEY = Buffer.from(TEST_PRIVATE_KEY_PEM).toString("base64");
@@ -21,19 +21,19 @@ const REPLACE_KEY_QUESTION = "The App key is already in the Keychain. Replace it
 const STOPPED_AFTER_KEY = fail("not-found", "setup needs claude and git on the PATH");
 
 /** A Keychain that answers a search with this outcome, and keeps what security is told to save. */
-function aKeychainWith(foundItem: Partial<ProcessOutcome>) {
+function createKeychainWith(foundItem: Partial<ProcessOutcome>) {
     const savedInputs: string[] = [];
     const runProcess = async (request: ProcessRequest) => {
         if (request.arguments[0] === "find-generic-password") {
-            return aProcessOutcome(foundItem);
+            return buildProcessOutcome(foundItem);
         }
         savedInputs.push(request.input ?? "");
-        return aProcessOutcome();
+        return buildProcessOutcome();
     };
     return { keyStore: new AppKeyStore(runProcess, {}), savedInputs };
 }
 
-function setupServicesOf({ context, terminal, world }: FakeCommandWorld, overrides: Partial<SetupServices> = {}): SetupServices {
+function buildSetupServices({ context, terminal, world }: FakeCommandWorld, overrides: Partial<SetupServices> = {}): SetupServices {
     return {
         appIdFromEnvironment: undefined,
         claudeSettingsFile: "/unused/settings.json",
@@ -44,7 +44,7 @@ function setupServicesOf({ context, terminal, world }: FakeCommandWorld, overrid
         nodePath: "/node",
         nodeVersion: "24.0.0",
         paths: context.paths,
-        repositories: [aRepository({ name: "paramorph-core" }), aRepository({ name: "paramorph-server" })],
+        repositories: [buildRepository({ name: "paramorph-core" }), buildRepository({ name: "paramorph-server" })],
         sourceDirectory: context.sourceDirectory,
         terminal,
         ...overrides,
@@ -52,10 +52,10 @@ function setupServicesOf({ context, terminal, world }: FakeCommandWorld, overrid
 }
 
 test("setup without an App ID names the repos to install the App on", async (t) => {
-    const commandWorld = await aCommandWorld();
+    const commandWorld = await createCommandWorld();
     t.after(commandWorld.remove);
 
-    const outcome = await setupReviewer(setupServicesOf(commandWorld));
+    const outcome = await setupReviewer(buildSetupServices(commandWorld));
 
     assert.deepEqual(outcome, fail("not-found", "no App ID yet"));
     assert.ok(commandWorld.terminal.printed.includes("  paramorph-core, paramorph-server\n"));
@@ -67,29 +67,29 @@ for (const [situation, foundItem, failure] of [
     ["answers with an error", { exitCode: 36 }, fail("unavailable", "security could not look for the App key in the Keychain (exit code 36)")],
 ] as const) {
     test(`setup stops without asking for a key file when the Keychain ${situation}`, async (t) => {
-        const commandWorld = await aCommandWorld();
+        const commandWorld = await createCommandWorld();
         t.after(commandWorld.remove);
-        const { keyStore } = aKeychainWith(foundItem);
+        const { keyStore } = createKeychainWith(foundItem);
 
-        const outcome = await setupReviewer(setupServicesOf(commandWorld, { appIdFromEnvironment: APP_ID, keyStore }));
+        const outcome = await setupReviewer(buildSetupServices(commandWorld, { appIdFromEnvironment: APP_ID, keyStore }));
 
         assert.deepEqual({ outcome, questions: commandWorld.terminal.questions }, { outcome: failure, questions: [] });
     });
 }
 
 test("setup keeps an App key that is in the Keychain when the owner does not replace it", async (t) => {
-    const commandWorld = await aCommandWorld();
+    const commandWorld = await createCommandWorld();
     t.after(commandWorld.remove);
-    const { keyStore, savedInputs } = aKeychainWith({ standardOutput: `${ENCODED_KEY}\n` });
+    const { keyStore, savedInputs } = createKeychainWith({ standardOutput: `${ENCODED_KEY}\n` });
 
-    const outcome = await setupReviewer(setupServicesOf(commandWorld, { appIdFromEnvironment: APP_ID, keyStore }));
+    const outcome = await setupReviewer(buildSetupServices(commandWorld, { appIdFromEnvironment: APP_ID, keyStore }));
 
     const { questions } = commandWorld.terminal;
     assert.deepEqual({ outcome, questions, savedInputs }, { outcome: STOPPED_AFTER_KEY, questions: [REPLACE_KEY_QUESTION], savedInputs: [] });
 });
 
 /** @returns The path of a new .pem file with this text. */
-async function aKeyFile(t: TestContext, text: string): Promise<string> {
+async function createKeyFile(t: TestContext, text: string): Promise<string> {
     const keyDirectory = await mkdtemp(join(tmpdir(), "reviewer-setup-test-"));
     t.after(() => rm(keyDirectory, { force: true, recursive: true }));
     const keyFile = join(keyDirectory, "app.pem");
@@ -103,12 +103,12 @@ for (const [situation, foundItem, earlierAnswers] of [
     ["is there and the owner replaces it", { standardOutput: `${ENCODED_KEY}\n` }, ["y"]],
 ] as const) {
     test(`setup asks once for the key file and saves its key when the App key ${situation}`, async (t) => {
-        const commandWorld = await aCommandWorld();
+        const commandWorld = await createCommandWorld();
         t.after(commandWorld.remove);
-        commandWorld.terminal.answers.push(...earlierAnswers, await aKeyFile(t, TEST_PRIVATE_KEY_PEM));
-        const { keyStore, savedInputs } = aKeychainWith(foundItem);
+        commandWorld.terminal.answers.push(...earlierAnswers, await createKeyFile(t, TEST_PRIVATE_KEY_PEM));
+        const { keyStore, savedInputs } = createKeychainWith(foundItem);
 
-        const outcome = await setupReviewer(setupServicesOf(commandWorld, { appIdFromEnvironment: APP_ID, keyStore }));
+        const outcome = await setupReviewer(buildSetupServices(commandWorld, { appIdFromEnvironment: APP_ID, keyStore }));
 
         const fileQuestions = commandWorld.terminal.questions.filter((question) => question !== REPLACE_KEY_QUESTION);
         assert.deepEqual([outcome, fileQuestions.length, savedInputs.map((input) => input.includes(` -w ${ENCODED_KEY}\n`))], [STOPPED_AFTER_KEY, 1, [true]]);
@@ -116,47 +116,47 @@ for (const [situation, foundItem, earlierAnswers] of [
 }
 
 test("setup saves nothing from a file that is not a private key", async (t) => {
-    const commandWorld = await aCommandWorld();
+    const commandWorld = await createCommandWorld();
     t.after(commandWorld.remove);
-    commandWorld.terminal.answers.push(await aKeyFile(t, "not a key"));
-    const { keyStore, savedInputs } = aKeychainWith({ exitCode: 44 });
+    commandWorld.terminal.answers.push(await createKeyFile(t, "not a key"));
+    const { keyStore, savedInputs } = createKeychainWith({ exitCode: 44 });
 
-    const outcome = await setupReviewer(setupServicesOf(commandWorld, { appIdFromEnvironment: APP_ID, keyStore }));
+    const outcome = await setupReviewer(buildSetupServices(commandWorld, { appIdFromEnvironment: APP_ID, keyStore }));
 
     assert.deepEqual({ outcome, savedInputs }, { outcome: fail("invalid-input", "that file is not a private key"), savedInputs: [] });
 });
 
 test("setup saves nothing when the key file cannot be read", async (t) => {
-    const commandWorld = await aCommandWorld();
+    const commandWorld = await createCommandWorld();
     t.after(commandWorld.remove);
     commandWorld.terminal.answers.push(join(tmpdir(), "reviewer-no-such-folder", "app.pem"));
-    const { keyStore, savedInputs } = aKeychainWith({ exitCode: 44 });
+    const { keyStore, savedInputs } = createKeychainWith({ exitCode: 44 });
 
-    const outcome = await setupReviewer(setupServicesOf(commandWorld, { appIdFromEnvironment: APP_ID, keyStore }));
+    const outcome = await setupReviewer(buildSetupServices(commandWorld, { appIdFromEnvironment: APP_ID, keyStore }));
 
     assert.deepEqual({ outcome, savedInputs }, { outcome: fail("invalid-input", "that file could not be read"), savedInputs: [] });
 });
 
 test("setup stops before any question on a Node version that is too old", async (t) => {
-    const commandWorld = await aCommandWorld();
+    const commandWorld = await createCommandWorld();
     t.after(commandWorld.remove);
 
-    const outcome = await setupReviewer(setupServicesOf(commandWorld, { appIdFromEnvironment: APP_ID, nodeVersion: "22.20.0" }));
+    const outcome = await setupReviewer(buildSetupServices(commandWorld, { appIdFromEnvironment: APP_ID, nodeVersion: "22.20.0" }));
 
     assert.deepEqual([outcome, commandWorld.terminal.questions], [fail("invalid-input", "setup needs Node 24 or later; this is Node 22.20.0"), []]);
 });
 
 test("setup refuses to run from the installed copy", async (t) => {
-    const commandWorld = await aCommandWorld();
+    const commandWorld = await createCommandWorld();
     t.after(commandWorld.remove);
 
-    const outcome = await setupReviewer(setupServicesOf(commandWorld, { appIdFromEnvironment: APP_ID, sourceDirectory: commandWorld.context.paths.installDirectory }));
+    const outcome = await setupReviewer(buildSetupServices(commandWorld, { appIdFromEnvironment: APP_ID, sourceDirectory: commandWorld.context.paths.installDirectory }));
 
     assert.deepEqual(outcome, fail("invalid-input", "run setup from the repo's reviewer/ folder, not from the installed copy"));
 });
 
 /** @returns The folder of a program that setup can copy. */
-async function aSourceDirectory(t: TestContext): Promise<string> {
+async function createSourceDirectory(t: TestContext): Promise<string> {
     const source = await mkdtemp(join(tmpdir(), "reviewer-setup-test-"));
     t.after(() => rm(source, { force: true, recursive: true }));
     await Promise.all(["models", "routes", "services", "utils"].map((folder) => mkdir(join(source, folder))));
@@ -191,7 +191,7 @@ interface SetupRun {
 /** @returns What setup did in a new temporary home. */
 async function runSetup(t: TestContext, situation: SetupSituation = {}): Promise<SetupRun> {
     const { appId, denyRulesAnswer = "", findCommandFile = ({ commandFile }: ReviewerPaths) => commandFile, loadExitCode = 0, prepare = async () => {} } = { appId: APP_ID, ...situation };
-    const commandWorld = await aCommandWorld();
+    const commandWorld = await createCommandWorld();
     t.after(commandWorld.remove);
     const { context: { paths }, terminal } = commandWorld;
     const claudeSettingsFile = join(dirname(paths.settingsFile), "claude-settings.json");
@@ -201,16 +201,16 @@ async function runSetup(t: TestContext, situation: SetupSituation = {}): Promise
     const launchCommands: string[] = [];
     const runLaunchctl = async ({ arguments: [command = ""] }: ProcessRequest) => {
         launchCommands.push(command);
-        return aProcessOutcome({ exitCode: command === "bootstrap" ? loadExitCode : 0 });
+        return buildProcessOutcome({ exitCode: command === "bootstrap" ? loadExitCode : 0 });
     };
     const outcome = await setupReviewer(
-        setupServicesOf(commandWorld, {
+        buildSetupServices(commandWorld, {
             appIdFromEnvironment: appId,
             claudeSettingsFile,
             findCommand: async (name) => (name === "claude-reviewer" ? findCommandFile(paths) : `/tools/${name}`),
-            keyStore: aKeychainWith({ standardOutput: `${ENCODED_KEY}\n` }).keyStore,
+            keyStore: createKeychainWith({ standardOutput: `${ENCODED_KEY}\n` }).keyStore,
             launchAgent: new LaunchAgentControl(runLaunchctl, 501, async () => {}),
-            sourceDirectory: await aSourceDirectory(t),
+            sourceDirectory: await createSourceDirectory(t),
         }),
     );
     return { claudeSettingsFile, launchCommands, outcome, paths, printed: terminal.printed.join("\n") };

@@ -2,12 +2,12 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { FINDING_CATEGORIES } from "../../../../models/finding.ts";
 import { FINDINGS_JSON_SCHEMA, validateFindings } from "../../../../services/claude/findingsSchema.ts";
-import { aFinding } from "../../../fakes/builders.ts";
+import { buildFinding } from "../../../fakes/builders.ts";
 
 const CHANGED = new Set(["src/volume.ts"]);
 
 function readMessage(fields: Record<string, unknown>): string {
-    const findings = validateFindings({ findings: [{ ...aFinding(), ...fields }], notJudged: [] }, CHANGED);
+    const findings = validateFindings({ findings: [{ ...buildFinding(), ...fields }], notJudged: [] }, CHANGED);
     return findings.isOk ? "accepted" : findings.error.message;
 }
 
@@ -16,7 +16,7 @@ function acceptsUnjudged(notJudged: unknown[]): boolean {
 }
 
 test("a well-formed answer is accepted", () => {
-    const answer = { findings: [aFinding()], notJudged: [{ file: null, reason: "Needs a run." }] };
+    const answer = { findings: [buildFinding()], notJudged: [{ file: null, reason: "Needs a run." }] };
 
     const findings = validateFindings(answer, CHANGED);
 
@@ -30,7 +30,7 @@ test("an answer with a verdict is rejected", () => {
 });
 
 test("a finding about a file outside the change is rejected", () => {
-    const outside = validateFindings({ findings: [aFinding({ file: "../../etc/passwd" })], notJudged: [] }, CHANGED);
+    const outside = validateFindings({ findings: [buildFinding({ file: "../../etc/passwd" })], notJudged: [] }, CHANGED);
     const unjudgedOutside = validateFindings({ findings: [], notJudged: [{ file: "src/other.ts", reason: "x" }] }, CHANGED);
 
     assert.deepEqual([outside.isOk, unjudgedOutside.isOk], [false, false]);
@@ -39,7 +39,7 @@ test("a finding about a file outside the change is rejected", () => {
 test("a finding with each known severity is accepted as it is", () => {
     const severities = ["critical", "suggestion", "warning"] as const;
 
-    const answers = severities.map((severity) => validateFindings({ findings: [aFinding({ severity })], notJudged: [] }, CHANGED));
+    const answers = severities.map((severity) => validateFindings({ findings: [buildFinding({ severity })], notJudged: [] }, CHANGED));
 
     assert.deepEqual(answers.map((findings) => findings.isOk && findings.value.findings[0]?.severity), severities);
 });
@@ -47,7 +47,7 @@ test("a finding with each known severity is accepted as it is", () => {
 test("one finding with an unknown severity, such as an earlier name, rejects the whole answer", () => {
     const severities = ["advice", "blocking", "Critical", "info", "", null];
 
-    const answers = severities.map((severity) => validateFindings({ findings: [aFinding(), { ...aFinding(), severity }], notJudged: [] }, CHANGED));
+    const answers = severities.map((severity) => validateFindings({ findings: [buildFinding(), { ...buildFinding(), severity }], notJudged: [] }, CHANGED));
 
     const messages = answers.map((findings) => (findings.isOk ? "accepted" : findings.error.message));
     assert.deepEqual(messages, severities.map(() => "a finding has a severity other than critical, suggestion or warning"));
@@ -101,7 +101,7 @@ test("the schema given to Claude allows no empty text and no line before the fir
 });
 
 test("the schema given to Claude requires every field of a finding", () => {
-    assert.deepEqual(FINDINGS_JSON_SCHEMA.properties.findings.items.required, Object.keys(aFinding()).toSorted());
+    assert.deepEqual(FINDINGS_JSON_SCHEMA.properties.findings.items.required, Object.keys(buildFinding()).toSorted());
 });
 
 test("the schema given to Claude lets only the file, the line and the rule be null", () => {
@@ -117,10 +117,10 @@ test("a finding may have no rule, no line, or neither file nor line", () => {
 });
 
 test("a finding that misses one of its fields is rejected", () => {
-    const fieldNames = Object.keys(aFinding());
+    const fieldNames = Object.keys(buildFinding());
 
     const answers = fieldNames.map((missingName) => {
-        const fields = Object.entries(aFinding()).filter(([name]) => name !== missingName);
+        const fields = Object.entries(buildFinding()).filter(([name]) => name !== missingName);
         return validateFindings({ findings: [Object.fromEntries(fields)], notJudged: [] }, CHANGED);
     });
 
@@ -136,11 +136,11 @@ test("a finding with a line but no file is rejected", () => {
 
 test("a finding with a bad severity, line or extra field is rejected", () => {
     const answers = [
-        { findings: [{ ...aFinding(), severity: "approve" }], notJudged: [] },
-        { findings: [{ ...aFinding(), line: 0 }], notJudged: [] },
-        { findings: [{ ...aFinding(), line: 2.5 }], notJudged: [] },
-        { findings: [{ ...aFinding(), approved: true }], notJudged: [] },
-        { findings: [{ ...aFinding(), evidence: "return 1;" }], notJudged: [] },
+        { findings: [{ ...buildFinding(), severity: "approve" }], notJudged: [] },
+        { findings: [{ ...buildFinding(), line: 0 }], notJudged: [] },
+        { findings: [{ ...buildFinding(), line: 2.5 }], notJudged: [] },
+        { findings: [{ ...buildFinding(), approved: true }], notJudged: [] },
+        { findings: [{ ...buildFinding(), evidence: "return 1;" }], notJudged: [] },
     ];
 
     assert.deepEqual(answers.map((answer) => validateFindings(answer, CHANGED).isOk), [false, false, false, false, false]);
@@ -159,7 +159,7 @@ test("a line is accepted up to its limit, and rejected one past it", () => {
 });
 
 test("up to 200 findings are accepted, and one more is rejected", () => {
-    const answers = [200, 201].map((length) => ({ findings: Array.from({ length }, () => aFinding()), notJudged: [] }));
+    const answers = [200, 201].map((length) => ({ findings: Array.from({ length }, () => buildFinding()), notJudged: [] }));
 
     assert.deepEqual(answers.map((answer) => validateFindings(answer, CHANGED).isOk), [true, false]);
 });

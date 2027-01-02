@@ -3,10 +3,10 @@ import { mkdir } from "node:fs/promises";
 import { test } from "node:test";
 import { EXIT_CODES } from "../../../routes/commandContext.ts";
 import { pauseCommand, resumeCommand } from "../../../routes/pauseCommands.ts";
-import { aCommandWorld } from "../../fakes/fakeCommandContext.ts";
+import { createCommandWorld } from "../../fakes/fakeCommandContext.ts";
 
 test("pause says that running reviews finish", async (t) => {
-    const { context, remove, terminal } = await aCommandWorld();
+    const { context, remove, terminal } = await createCommandWorld();
     t.after(remove);
 
     await pauseCommand.run([], context);
@@ -15,7 +15,7 @@ test("pause says that running reviews finish", async (t) => {
 });
 
 test("pause saves that no new review may start", async (t) => {
-    const { context, remove } = await aCommandWorld();
+    const { context, remove } = await createCommandWorld();
     t.after(remove);
 
     await pauseCommand.run([], context);
@@ -25,7 +25,7 @@ test("pause saves that no new review may start", async (t) => {
 });
 
 test("resume ends a pause and keeps the counted failures", async (t) => {
-    const { context, remove } = await aCommandWorld();
+    const { context, remove } = await createCommandWorld();
     t.after(remove);
     await context.stateStore.recordFailure("core#12");
     await pauseCommand.run([], context);
@@ -37,7 +37,7 @@ test("resume ends a pause and keeps the counted failures", async (t) => {
 });
 
 test("resume says that the next poll reviews", async (t) => {
-    const { context, remove, terminal } = await aCommandWorld();
+    const { context, remove, terminal } = await createCommandWorld();
     t.after(remove);
 
     await resumeCommand.run([], context);
@@ -46,7 +46,7 @@ test("resume says that the next poll reviews", async (t) => {
 });
 
 test("resume fails and says why when the state cannot be changed", async (t) => {
-    const { context, remove, terminal } = await aCommandWorld();
+    const { context, remove, terminal } = await createCommandWorld();
     t.after(remove);
     await mkdir(context.paths.stateFile, { recursive: true });
 

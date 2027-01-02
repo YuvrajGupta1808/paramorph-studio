@@ -8,14 +8,14 @@ import { linkCommand } from "../../../../services/install/linkCommand.ts";
 const READ_ONLY_MODE = 0o500;
 
 /** @returns A command and a launcher in a new temporary folder. Neither exists yet. */
-async function aCommandPlace(t: TestContext): Promise<{ commandFile: string; launcherFile: string }> {
+async function createCommandPlace(t: TestContext): Promise<{ commandFile: string; launcherFile: string }> {
     const root = await mkdtemp(join(tmpdir(), "reviewer-link-test-"));
     t.after(() => rm(root, { force: true, recursive: true }));
     return { commandFile: join(root, "bin", "claude-reviewer"), launcherFile: join(root, "launcher") };
 }
 
 test("the command becomes a link to the launcher, in a folder that did not exist", async (t) => {
-    const { commandFile, launcherFile } = await aCommandPlace(t);
+    const { commandFile, launcherFile } = await createCommandPlace(t);
 
     const linked = await linkCommand(commandFile, launcherFile);
 
@@ -24,7 +24,7 @@ test("the command becomes a link to the launcher, in a folder that did not exist
 });
 
 test("linking the command a second time succeeds", async (t) => {
-    const { commandFile, launcherFile } = await aCommandPlace(t);
+    const { commandFile, launcherFile } = await createCommandPlace(t);
     await linkCommand(commandFile, launcherFile);
 
     const linked = await linkCommand(commandFile, launcherFile);
@@ -33,7 +33,7 @@ test("linking the command a second time succeeds", async (t) => {
 });
 
 test("another program with the command's name stays as it is", async (t) => {
-    const { commandFile, launcherFile } = await aCommandPlace(t);
+    const { commandFile, launcherFile } = await createCommandPlace(t);
     await mkdir(dirname(commandFile));
     await writeFile(commandFile, "another program");
 
@@ -44,7 +44,7 @@ test("another program with the command's name stays as it is", async (t) => {
 });
 
 test("a link to another program stays as it is", async (t) => {
-    const { commandFile, launcherFile } = await aCommandPlace(t);
+    const { commandFile, launcherFile } = await createCommandPlace(t);
     await mkdir(dirname(commandFile));
     await symlink("/another/program", commandFile);
 
@@ -55,7 +55,7 @@ test("a link to another program stays as it is", async (t) => {
 });
 
 test("a folder that cannot be made is a failed result without its path", async (t) => {
-    const { commandFile, launcherFile } = await aCommandPlace(t);
+    const { commandFile, launcherFile } = await createCommandPlace(t);
     await chmod(dirname(dirname(commandFile)), READ_ONLY_MODE);
 
     const linked = await linkCommand(commandFile, launcherFile);

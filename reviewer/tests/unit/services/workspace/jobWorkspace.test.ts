@@ -7,7 +7,7 @@ import { after, before, test, type TestContext } from "node:test";
 import { isProtectedPath } from "../../../../services/review/protectedPaths.ts";
 import { createWorkspaceOpener, type JobWorkspace, type WorkspaceOptions, type WorkspaceRequest } from "../../../../services/workspace/jobWorkspace.ts";
 import { type ProcessOutcome, type ProcessRunner, runProcess } from "../../../../utils/runProcess.ts";
-import { aDiskError, aProcessOutcome } from "../../../fakes/builders.ts";
+import { buildDiskError, buildProcessOutcome } from "../../../fakes/builders.ts";
 import { RecordingLogger } from "../../../fakes/fakeServices.ts";
 
 const GIT = "/usr/bin/git";
@@ -137,7 +137,7 @@ for (const [ending, processOutcome, error] of [
     ["takes too long", { exitCode: null, isTimedOut: true }, { category: "timeout", message: "git checkout timed out" }],
 ] as const) {
     test(`a checkout that ${ending} is named in the failure, without the job folder's path`, async () => {
-        const endCheckout: ProcessRunner = async (request) => (request.arguments.includes("checkout") ? aProcessOutcome(processOutcome) : runProcess(request));
+        const endCheckout: ProcessRunner = async (request) => (request.arguments.includes("checkout") ? buildProcessOutcome(processOutcome) : runProcess(request));
 
         const openedFolder = await openJobFolder({ runProcess: endCheckout });
 
@@ -146,7 +146,7 @@ for (const [ending, processOutcome, error] of [
 }
 
 /** @returns An empty folder for job folders. It is removed at the test's end, also with a job folder that keepJobFolder kept. */
-async function aRootDirectory(t: TestContext): Promise<string> {
+async function createRootDirectory(t: TestContext): Promise<string> {
     const rootDirectory = await mkdtemp(join(tmpdir(), "reviewer-root-test-"));
     t.after(async () => {
         for (const name of await readdir(rootDirectory)) {
@@ -161,17 +161,17 @@ async function aRootDirectory(t: TestContext): Promise<string> {
 const keepJobFolder = (parentDirectory: string) => chmod(parentDirectory, 0o500);
 
 /** @returns A git whose job folder the disk does not delete, and whose first command ends as the test says. */
-const aKeepingGit = (endCommand: () => ProcessOutcome): ProcessRunner => async ({ workingDirectory }) => {
+const createKeepingGit = (endCommand: () => ProcessOutcome): ProcessRunner => async ({ workingDirectory }) => {
     await keepJobFolder(join(workingDirectory, PARENT_FOLDER));
     return endCommand();
 };
 
 for (const [reason, options] of [
-    ["the disk refuses it half-way", { runProcess: () => Promise.reject(aDiskError("ENOSPC")) }],
+    ["the disk refuses it half-way", { runProcess: () => Promise.reject(buildDiskError("ENOSPC")) }],
     ["the commits cannot be fetched", { allowedProtocol: "https" }],
 ] as const) {
     test(`a job folder does not stay when ${reason}`, async (t) => {
-        const rootDirectory = await aRootDirectory(t);
+        const rootDirectory = await createRootDirectory(t);
 
         await openJobFolder({ ...options, rootDirectory });
 
@@ -181,7 +181,7 @@ for (const [reason, options] of [
 
 test("a job folder that the disk does not delete after a review is logged", async (t) => {
     const logger = new RecordingLogger();
-    const openedFolder = await openJobFolder({ logger, rootDirectory: await aRootDirectory(t) });
+    const openedFolder = await openJobFolder({ logger, rootDirectory: await createRootDirectory(t) });
     assert.ok(openedFolder.isOk);
     await keepJobFolder(openedFolder.value.parentDirectory);
 
@@ -191,19 +191,19 @@ test("a job folder that the disk does not delete after a review is logged", asyn
 });
 
 test("a job folder that the disk does not delete leaves the failure that came first", async (t) => {
-    const keepingGit = aKeepingGit(() => aProcessOutcome({ isTimedOut: true }));
+    const keepingGit = createKeepingGit(() => buildProcessOutcome({ isTimedOut: true }));
 
-    const openedFolder = await openJobFolder({ rootDirectory: await aRootDirectory(t), runProcess: keepingGit });
+    const openedFolder = await openJobFolder({ rootDirectory: await createRootDirectory(t), runProcess: keepingGit });
 
     assert.deepEqual(openedFolder, { error: { category: "timeout", message: "git init timed out" }, isOk: false });
 });
 
 test("a job folder that the disk does not delete leaves the exception that came first", async (t) => {
-    const keepingGit = aKeepingGit(() => {
+    const keepingGit = createKeepingGit(() => {
         throw new Error("a bug");
     });
 
-    await assert.rejects(openJobFolder({ rootDirectory: await aRootDirectory(t), runProcess: keepingGit }), /^Error: a bug$/);
+    await assert.rejects(openJobFolder({ rootDirectory: await createRootDirectory(t), runProcess: keepingGit }), /^Error: a bug$/);
 });
 
 test("a fetch over a transport other than the one allowed is refused", async () => {

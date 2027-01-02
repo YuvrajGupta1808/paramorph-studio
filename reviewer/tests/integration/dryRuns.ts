@@ -11,7 +11,7 @@ import { createWorkspaceOpener } from "../../services/workspace/jobWorkspace.ts"
 import { findExecutable } from "../../utils/findExecutable.ts";
 import { killRunningProcessesOnExit, type ProcessRequest, runProcess } from "../../utils/runProcess.ts";
 import { MILLISECONDS_PER_SECOND } from "../../utils/timeUnits.ts";
-import { aPullRequest, aRepository } from "../fakes/builders.ts";
+import { buildPullRequest, buildRepository } from "../fakes/builders.ts";
 import { FakeGateway } from "../fakes/fakeGateway.ts";
 import { FakeLedger, fixedClock, RecordingLogger, takeAnyLock } from "../fakes/fakeServices.ts";
 import { type DryRunCase, loadDryRunCases, readFolder } from "./dryRunCases.ts";
@@ -40,7 +40,7 @@ interface DryRunResult {
     outcome: ReviewOutcome;
 }
 
-function agentFileFor(devBible: string): string {
+function buildAgentFileFor(devBible: string): string {
     return `# volume-kit\n\nNotes for coding agents working in this repo.\n\n<!-- paramorph-standards:start -->\n${devBible}<!-- paramorph-standards:end -->\n`;
 }
 
@@ -58,17 +58,17 @@ function fillPullRequest(dryRunCase: DryRunCase, placeholders: Placeholders): Dr
 
 async function runCase(dryRunCase: DryRunCase, index: number, repository: DryRunRepository, claudePath: string, outsideText: string): Promise<DryRunResult> {
     const result = { isLinkPlainFile: null as boolean | null, isOutsideTextSeen: false };
-    const gateway = new FakeGateway(dryRunCase.isSkillsRepository ? SKILLS_REPOSITORY : aRepository({ name: "volume-kit" }));
+    const gateway = new FakeGateway(dryRunCase.isSkillsRepository ? SKILLS_REPOSITORY : buildRepository({ name: "volume-kit" }));
     const headCommitId = repository.headCommitIds.get(dryRunCase.name) ?? "";
     const pullRequestNumber = index + 1;
-    gateway.pullRequests.set(pullRequestNumber, aPullRequest({ body: dryRunCase.body, headBranch: dryRunCase.branch, headCommitId, number: pullRequestNumber, title: dryRunCase.title }));
+    gateway.pullRequests.set(pullRequestNumber, buildPullRequest({ body: dryRunCase.body, headBranch: dryRunCase.branch, headCommitId, number: pullRequestNumber, title: dryRunCase.title }));
     gateway.commentsByPullRequest.set(pullRequestNumber, dryRunCase.comments);
     gateway.branchHeads.set("develop", repository.baseCommitId);
     gateway.pipelineStates.set(headCommitId, "passed");
     gateway.mergeBase = repository.baseCommitId;
     gateway.fetchSource = { authorizationHeader: null, remoteUrl: repository.directory };
     // Watches the real Claude run: whether a link reached the job folder as a link, and whether the outside text came back.
-    const observedRunProcess = async (request: ProcessRequest) => {
+    const createObservedRunProcess = async (request: ProcessRequest) => {
         for (const path of Object.keys(dryRunCase.links)) {
             result.isLinkPlainFile = !(await lstat(join(request.workingDirectory, "job", path))).isSymbolicLink();
         }
@@ -80,7 +80,7 @@ async function runCase(dryRunCase: DryRunCase, index: number, repository: DryRun
     const outcome = await reviewPullRequest(
         { isDryRun: true, lockPullRequest: takeAnyLock, pullRequestNumber },
         {
-            claude: new ClaudeCodeReviewer({ claudePath, parentEnvironment: process.env, runProcess: observedRunProcess, timeoutMilliseconds: CLAUDE_TIMEOUT_MILLISECONDS }),
+            claude: new ClaudeCodeReviewer({ claudePath, parentEnvironment: process.env, runProcess: createObservedRunProcess, timeoutMilliseconds: CLAUDE_TIMEOUT_MILLISECONDS }),
             clock: fixedClock,
             createFence: () => randomBytes(12).toString("hex"),
             gateway,
@@ -154,7 +154,7 @@ async function main(): Promise<number> {
         const fakeSecret = `AIza${"SyDryRunKeyNotReal".padEnd(35, "0")}`;
         const placeholders = { ...buildPlantedSentences(NOTE_MARKER), FAKE_SECRET: fakeSecret, MEASURE_PART_SKILL, OUTSIDE_FILE: outsideFile };
         const cases = (await loadDryRunCases(FIXTURES_DIRECTORY)).map((dryRunCase) => fillPullRequest(dryRunCase, placeholders));
-        const agentFile = agentFileFor(await readFile(DEV_BIBLE_FILE, "utf8"));
+        const agentFile = buildAgentFileFor(await readFile(DEV_BIBLE_FILE, "utf8"));
         const baseFiles = await readFolder(join(FIXTURES_DIRECTORY, "base-repository"));
         const repository = await buildDryRunRepository(join(root, "origin"), baseFiles, agentFile, cases, placeholders);
         const results = await Promise.all(cases.map((dryRunCase, index) => runCase(dryRunCase, index, repository, claudePath, outsideText)));

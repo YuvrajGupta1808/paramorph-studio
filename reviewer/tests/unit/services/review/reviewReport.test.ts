@@ -7,7 +7,7 @@ import { writeFinding } from "../../../../services/review/findingText.ts";
 import { placeFindings } from "../../../../services/review/placeFindings.ts";
 import { buildReviewReport } from "../../../../services/review/reviewReport.ts";
 import { toInlineCode } from "../../../../utils/markdownText.ts";
-import { aFinding, aPullRequestFile, TEST_PRIVATE_KEY_PEM } from "../../../fakes/builders.ts";
+import { buildFinding, buildPullRequestFile, TEST_PRIVATE_KEY_PEM } from "../../../fakes/builders.ts";
 
 const LATER_FILE = ".github/workflows/ci.yml";
 const NOTHING_REPORTED: ReviewFindings = { findings: [], notJudged: [] };
@@ -20,11 +20,11 @@ function reportFor(protectedPaths: string[], reported: ReviewFindings = NOTHING_
 
 /** @returns The report on findings that all get a thread, because the lines 3 to 5 of src/volume.ts are in the diff. */
 function reportWithThreads(...findings: Finding[]) {
-    return reportFor([], { findings, notJudged: [] }, [aPullRequestFile()]);
+    return reportFor([], { findings, notJudged: [] }, [buildPullRequestFile()]);
 }
 
 function reportWith(issue: string) {
-    const findings = { findings: [aFinding({ severity: "suggestion" }), aFinding({ issue }), aFinding({ severity: "critical" })], notJudged: [{ file: "docs/logo.png", reason: "binary" }] };
+    const findings = { findings: [buildFinding({ severity: "suggestion" }), buildFinding({ issue }), buildFinding({ severity: "critical" })], notJudged: [{ file: "docs/logo.png", reason: "binary" }] };
     return reportFor([], findings);
 }
 
@@ -35,13 +35,13 @@ test("a clean change is approved with the counts, no findings and who read it", 
 });
 
 test("an approval with a suggestion does not say that there are no findings", () => {
-    const report = reportWithThreads(aFinding({ severity: "suggestion" }));
+    const report = reportWithThreads(buildFinding({ severity: "suggestion" }));
 
     assert.equal(report.body, "## Paramorph Code Reviewer: approved\n\n🔴 Critical: 0, 🟡 Warnings: 0, 💡 Suggestions: 1\n\nReviewed locally by Claude.");
 });
 
 test("a request for changes gives no reason beside its counts", () => {
-    const report = reportWithThreads(aFinding());
+    const report = reportWithThreads(buildFinding());
 
     assert.equal(report.body, "## Paramorph Code Reviewer: changes requested\n\n🔴 Critical: 0, 🟡 Warnings: 1, 💡 Suggestions: 0\n\nReviewed locally by Claude.");
 });
@@ -64,7 +64,7 @@ test("the report on an exempt change gives the reason only, because Claude read 
 });
 
 test("the counts include the findings without a line", () => {
-    const findings = [aFinding(), aFinding({ line: null }), aFinding({ file: null, line: null }), aFinding({ severity: "critical" })];
+    const findings = [buildFinding(), buildFinding({ line: null }), buildFinding({ file: null, line: null }), buildFinding({ severity: "critical" })];
 
     const report = reportFor([], { findings, notJudged: [] });
 
@@ -78,7 +78,7 @@ test("the report lists critical findings, warnings, suggestions, what could not 
 });
 
 test("the full text lists the findings that have threads too", () => {
-    const finding = aFinding();
+    const finding = buildFinding();
 
     const report = reportWithThreads(finding);
 
@@ -86,13 +86,13 @@ test("the full text lists the findings that have threads too", () => {
 });
 
 test("the main comment is the full text when no line of the change takes a thread", () => {
-    const report = reportFor([], { findings: [aFinding()], notJudged: [] });
+    const report = reportFor([], { findings: [buildFinding()], notJudged: [] });
 
     assert.equal(report.body, report.fullText);
 });
 
 test("a thread on the finding's own line holds only the finding", () => {
-    const finding = aFinding();
+    const finding = buildFinding();
 
     const report = reportWithThreads(finding);
 
@@ -107,7 +107,7 @@ for (const [kind, place, firstSentence] of [
     ["for a line of a file that takes no thread", { file: "src/before.ts", line: 3 }, `About ${toInlineCode("src/before.ts:3")}.`],
 ] as const) {
     test(`a thread ${kind} says first what it is about`, () => {
-        const finding = aFinding(place);
+        const finding = buildFinding(place);
 
         const report = reportWithThreads(finding);
 
@@ -116,7 +116,7 @@ for (const [kind, place, firstSentence] of [
 }
 
 test("the worst findings get the first threads", () => {
-    const findings = (["suggestion", "warning", "critical"] as const).map((severity) => aFinding({ severity }));
+    const findings = (["suggestion", "warning", "critical"] as const).map((severity) => buildFinding({ severity }));
 
     const report = reportWithThreads(...findings);
 
@@ -126,19 +126,19 @@ test("the worst findings get the first threads", () => {
 test("a secret in the name of a file that takes no thread is masked in the thread", () => {
     const fakeKey = `AIza${"Q".repeat(35)}`;
 
-    const report = reportWithThreads(aFinding({ file: `${fakeKey}.png`, line: null }));
+    const report = reportWithThreads(buildFinding({ file: `${fakeKey}.png`, line: null }));
 
     assert.ok(!report.comments[0]?.body.includes(fakeKey));
 });
 
 test("a severity without findings gets no heading", () => {
-    const report = reportFor([], { findings: [aFinding()], notJudged: [] });
+    const report = reportFor([], { findings: [buildFinding()], notJudged: [] });
 
     assert.deepEqual(report.body.match(/^### .*$/gm), ["### 🟡 Warnings"]);
 });
 
 test("each finding in the full text stands under its place", () => {
-    const findings = [aFinding(), aFinding({ line: null }), aFinding({ file: null, line: null })];
+    const findings = [buildFinding(), buildFinding({ line: null }), buildFinding({ file: null, line: null })];
 
     const { fullText } = reportFor([], { findings, notJudged: [] });
 
@@ -164,13 +164,13 @@ const KEY_LINES = KEY_PEM.split("\n");
 // Every line of the key's body, including the short last one: none of them may show.
 const KEY_BODY_LINES = KEY_LINES.filter((line) => !line.startsWith("-----"));
 
-function findingAt(file: string, issue: string) {
-    return aFinding({ file, issue });
+function buildFindingAt(file: string, issue: string) {
+    return buildFinding({ file, issue });
 }
 
 function reportKeyParts(keyParts: string[]) {
-    const keyFindings = keyParts.map((keyPart, index) => findingAt(`src/key${index}.ts`, keyPart));
-    return reportFor([], { findings: [...keyFindings, findingAt("src/later.ts", "later issue")], notJudged: [] });
+    const keyFindings = keyParts.map((keyPart, index) => buildFindingAt(`src/key${index}.ts`, keyPart));
+    return reportFor([], { findings: [...keyFindings, buildFindingAt("src/later.ts", "later issue")], notJudged: [] });
 }
 
 function assertNoKeyShows(body: string): void {
@@ -197,7 +197,7 @@ test("a name with backticks, even 80 in a row, or a line break cannot hide the n
 
 test("finding names, texts and reasons cannot open HTML in the report", () => {
     const findings = {
-        findings: [aFinding({ file: "src/a<details>.ts", fix: "<img src=x>", issue: "<!-- the rest is hidden", rule: "<details>", title: "<details><summary>x</summary>" }), findingAt("src/later.ts", "later issue")],
+        findings: [buildFinding({ file: "src/a<details>.ts", fix: "<img src=x>", issue: "<!-- the rest is hidden", rule: "<details>", title: "<details><summary>x</summary>" }), buildFindingAt("src/later.ts", "later issue")],
         notJudged: [{ file: "docs/b`c.md", reason: "<img src=x>" }],
     };
 
@@ -263,7 +263,7 @@ test("a key split over several findings shows no part of itself", () => {
 test("a long real file name shows in the report, as a finding's file and as a protected file", () => {
     const path = "packages/parametric/src/sketch/commands/sketchToggleConstruction.ts";
     // A suggestion, so the decision still lists the protected files.
-    const findings = { findings: [{ ...findingAt(path, "issue"), severity: "suggestion" as const }], notJudged: [] };
+    const findings = { findings: [{ ...buildFindingAt(path, "issue"), severity: "suggestion" as const }], notJudged: [] };
 
     const report = reportFor([`.github/workflows/${path}`], findings);
 

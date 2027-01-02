@@ -3,7 +3,7 @@ import { test } from "node:test";
 import { AppKeyStore } from "../../../../services/install/keychain.ts";
 import { fail, succeed } from "../../../../utils/result.ts";
 import type { ProcessOutcome, ProcessRequest } from "../../../../utils/runProcess.ts";
-import { aProcessOutcome, TEST_PRIVATE_KEY_PEM } from "../../../fakes/builders.ts";
+import { buildProcessOutcome, TEST_PRIVATE_KEY_PEM } from "../../../fakes/builders.ts";
 
 const ENCODED_KEY = Buffer.from(TEST_PRIVATE_KEY_PEM).toString("base64");
 const FAILED_LOOKUPS = [
@@ -19,7 +19,7 @@ function storeWith(processOutcome: Partial<ProcessOutcome> = {}) {
     const requests: ProcessRequest[] = [];
     const runProcess = async (request: ProcessRequest): Promise<ProcessOutcome> => {
         requests.push(request);
-        return aProcessOutcome(processOutcome);
+        return buildProcessOutcome(processOutcome);
     };
     return { requests, store: new AppKeyStore(runProcess, { HOME: "/Users/ada" }) };
 }

@@ -85,7 +85,7 @@ replace_managed_block() {
 }
 
 # Prints the file that holds a target's current agent notes, or nothing when there is none.
-current_agent_path() {
+find_current_agent_path() {
     local target="$1"
     local agent_path="${REPO_ROOT}/${target}/${AGENT_FILE}"
     local legacy_path="${REPO_ROOT}/${target}/${LEGACY_AGENT_FILE}"
@@ -102,8 +102,8 @@ render_agent_file() {
     local target="$1"
     local block_file="$2"
     local agent_path repository
-    agent_path="$(current_agent_path "${target}")"
-    repository="$(github_repository_for "${target}")"
+    agent_path="$(find_current_agent_path "${target}")"
+    repository="$(build_github_repository_name "${target}")"
 
     if [ -z "${agent_path}" ]; then
         printf '# %s\n\n%s\n\n' "${repository#*/}" "${AGENT_INTRO}"

@@ -2,13 +2,13 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { acceptCommand } from "../../../routes/acceptCommand.ts";
 import { EXIT_CODES } from "../../../routes/commandContext.ts";
-import { aPullRequest, BASE_COMMIT } from "../../fakes/builders.ts";
-import { aCommandWorld } from "../../fakes/fakeCommandContext.ts";
+import { buildPullRequest, BASE_COMMIT } from "../../fakes/builders.ts";
+import { createCommandWorld } from "../../fakes/fakeCommandContext.ts";
 
 test("accept works on the repo it is given", async (t) => {
-    const { context, openedRepositories, remove, world } = await aCommandWorld();
+    const { context, openedRepositories, remove, world } = await createCommandWorld();
     t.after(remove);
-    world.gateway.pullRequests.set(12, aPullRequest());
+    world.gateway.pullRequests.set(12, buildPullRequest());
     world.gateway.branchHeads.set("develop", BASE_COMMIT);
 
     await acceptCommand.run(["core", "12"], context);
@@ -17,7 +17,7 @@ test("accept works on the repo it is given", async (t) => {
 });
 
 test("accept refuses an argument that it does not know, and approves nothing", async (t) => {
-    const { context, openedRepositories, remove, terminal } = await aCommandWorld();
+    const { context, openedRepositories, remove, terminal } = await createCommandWorld();
     t.after(remove);
 
     const exitCode = await acceptCommand.run(["core", "12", "--dry-run"], context);

@@ -6,7 +6,7 @@ import { test, type TestContext } from "node:test";
 import { LaunchAgentControl, renderLaunchAgent } from "../../../../services/install/launchAgent.ts";
 import { fail, succeed } from "../../../../utils/result.ts";
 import type { ProcessOutcome, ProcessRequest } from "../../../../utils/runProcess.ts";
-import { aProcessOutcome } from "../../../fakes/builders.ts";
+import { buildProcessOutcome } from "../../../fakes/builders.ts";
 
 const DEFINITION = {
     entryFile: "/Users/ada/Library/Application Support/claude-reviewer/app/main.ts",
@@ -44,10 +44,10 @@ async function installWith(t: TestContext, exitCodes: Record<string, number[]>, 
     const runProcess = async ({ arguments: [command = ""] }: ProcessRequest) => {
         commands.push(command);
         if (command === broken.command) {
-            return aProcessOutcome({ exitCode: null, ...broken.ending });
+            return buildProcessOutcome({ exitCode: null, ...broken.ending });
         }
         const codes = exitCodes[command] ?? [0];
-        return aProcessOutcome({ exitCode: (codes.length > 1 ? codes.shift() : codes[0]) ?? 0 });
+        return buildProcessOutcome({ exitCode: (codes.length > 1 ? codes.shift() : codes[0]) ?? 0 });
     };
     const control = new LaunchAgentControl(runProcess, 501, async (milliseconds) => waits.push(milliseconds));
     const outcome = await control.install(join(root, "agent.plist"), { ...DEFINITION, logFile: join(root, "logs", "poll.log") });

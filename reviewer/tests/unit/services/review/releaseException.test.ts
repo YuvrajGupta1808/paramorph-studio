@@ -1,17 +1,17 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { isReleaseOfPassedWork } from "../../../../services/review/releaseException.ts";
-import { aPullRequest, HEAD_COMMIT } from "../../../fakes/builders.ts";
+import { buildPullRequest, HEAD_COMMIT } from "../../../fakes/builders.ts";
 import { FakeGateway } from "../../../fakes/fakeGateway.ts";
 
-const RELEASE = aPullRequest({ baseBranch: "main", headBranch: "develop" });
+const RELEASE = buildPullRequest({ baseBranch: "main", headBranch: "develop" });
 
 test("only develop into main from the same repo can be a release of passed work", async () => {
     const gateway = new FakeGateway();
     gateway.commitIdsByPullRequest.set(RELEASE.number, [HEAD_COMMIT]);
     gateway.passedCommits.add(HEAD_COMMIT);
 
-    const fromFeature = await isReleaseOfPassedWork(aPullRequest({ baseBranch: "main" }), gateway);
+    const fromFeature = await isReleaseOfPassedWork(buildPullRequest({ baseBranch: "main" }), gateway);
     const fromFork = await isReleaseOfPassedWork({ ...RELEASE, headRepository: "stranger/paramorph-core" }, gateway);
     const release = await isReleaseOfPassedWork(RELEASE, gateway);
 

@@ -6,7 +6,7 @@ import { test } from "node:test";
 import type { StateStore } from "../../../../services/state/stateStore.ts";
 import { type Result, succeed } from "../../../../utils/result.ts";
 import { IDLE_STATE } from "../../../fakes/builders.ts";
-import { aStateStore, fixedClock, letOthersRun, takeFileLock } from "../../../fakes/fakeServices.ts";
+import { createStateStore, fixedClock, letOthersRun, takeFileLock } from "../../../fakes/fakeServices.ts";
 
 // A file as the reviewer wrote it before "paused" became "isPaused". It does not follow later changes of the state.
 const OLD_PAUSED_STATE = { attempts: {}, lastPollFinishedAt: null, lastPollSummary: null, limitedUntil: null, paused: true };
@@ -16,7 +16,7 @@ async function withStore(body: (store: StateStore, stateFile: string, lockFile: 
     try {
         const stateFile = join(root, "state.json");
         const lockFile = join(root, "state.lock");
-        await body(aStateStore(stateFile, lockFile), stateFile, lockFile);
+        await body(createStateStore(stateFile, lockFile), stateFile, lockFile);
     } finally {
         await rm(root, { force: true, recursive: true });
     }
@@ -64,7 +64,7 @@ test("counted failures are kept between runs", async () => {
     await withStore(async (store, stateFile, lockFile) => {
         await store.recordFailure("core#12");
 
-        const state = await aStateStore(stateFile, lockFile).load();
+        const state = await createStateStore(stateFile, lockFile).load();
 
         assert.deepEqual(state.isOk && state.value.attempts, { "core#12": 1 });
     });
@@ -134,7 +134,7 @@ test("a state file that is not JSON says what to do", async () => {
 
 test("twenty changes at once, from two runs, are all kept", async () => {
     await withStore(async (store, stateFile, lockFile) => {
-        const otherRun = aStateStore(stateFile, lockFile);
+        const otherRun = createStateStore(stateFile, lockFile);
 
         await Promise.all(Array.from({ length: 20 }, (_, index) => (index % 2 === 0 ? store : otherRun).recordFailure(`core#${index}`)));
 
@@ -147,7 +147,7 @@ test("a change waits until another run releases the state", async () => {
     await withStore(async (_store, stateFile, lockFile) => {
         const held = await takeFileLock(lockFile);
         assert.ok(held.isOk);
-        const waitingStore = aStateStore(stateFile, lockFile, held.value);
+        const waitingStore = createStateStore(stateFile, lockFile, held.value);
 
         const updated = await waitingStore.update((state) => ({ ...state, isPaused: true }));
 
@@ -159,7 +159,7 @@ test("a change fails after ten seconds when another run keeps the state, and cha
     await withStore(async (store, stateFile, lockFile) => {
         await takeFileLock(lockFile);
         let waitedMilliseconds = 0;
-        const waitingStore = aStateStore(stateFile, lockFile, async (milliseconds) => {
+        const waitingStore = createStateStore(stateFile, lockFile, async (milliseconds) => {
             waitedMilliseconds += milliseconds;
         });
 
@@ -173,7 +173,7 @@ test("a change fails after ten seconds when another run keeps the state, and cha
 test("a state that stays taken is reported in the words the README tells the owner to look for", async () => {
     await withStore(async (_store, stateFile, lockFile) => {
         await takeFileLock(lockFile);
-        const waitingStore = aStateStore(stateFile, lockFile, letOthersRun);
+        const waitingStore = createStateStore(stateFile, lockFile, letOthersRun);
 
         const updated = await waitingStore.update((state) => state);
 
@@ -272,7 +272,7 @@ test("a round of a poll is read back", async () => {
 test("the ledger and the record of a poll report a state that stays taken, and never throw", async () => {
     await withStore(async (_store, stateFile, lockFile) => {
         await takeFileLock(lockFile);
-        const waitingStore = aStateStore(stateFile, lockFile, letOthersRun);
+        const waitingStore = createStateStore(stateFile, lockFile, letOthersRun);
 
         const results = [
             await waitingStore.backOffUntil(fixedClock.now()),

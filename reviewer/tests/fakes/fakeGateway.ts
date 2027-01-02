@@ -5,7 +5,7 @@ import type { PipelineState } from "../../models/reviewDecision.ts";
 import type { FetchSource, ReviewGateway, ReviewToPost } from "../../models/reviewGateway.ts";
 import type { ReviewThread } from "../../models/reviewThread.ts";
 import { fail, type Result, type ReviewerError, succeed } from "../../utils/result.ts";
-import { aRepository } from "./builders.ts";
+import { buildRepository } from "./builders.ts";
 
 // GitHub gives a review a state that is named differently from the event that posted it.
 const STATE_BY_EVENT: Record<ReviewToPost["event"], PostedReviewState> = { APPROVE: "APPROVED", COMMENT: "COMMENTED", REQUEST_CHANGES: "CHANGES_REQUESTED" };
@@ -30,20 +30,20 @@ export class FakeGateway implements ReviewGateway {
     standardsFiles = new Map<string, string>();
     threadsByPullRequest = new Map<number, ReviewThread[]>();
 
-    constructor(repository: RepositoryIdentity = aRepository()) {
+    constructor(repository: RepositoryIdentity = buildRepository()) {
         this.repository = repository;
     }
 
     async isCommitFromPassedPullRequest(commitId: string): Promise<Result<boolean>> {
-        return this.#outcome("isCommitFromPassedPullRequest", this.passedCommits.has(commitId));
+        return this.#readOutcome("isCommitFromPassedPullRequest", this.passedCommits.has(commitId));
     }
 
     async listChangedFiles(pullRequestNumber: number): Promise<Result<PullRequestFile[]>> {
-        return this.#outcome("listChangedFiles", this.changedFiles.get(pullRequestNumber) ?? []);
+        return this.#readOutcome("listChangedFiles", this.changedFiles.get(pullRequestNumber) ?? []);
     }
 
     async listComments(pullRequestNumber: number): Promise<Result<PullRequestComment[]>> {
-        return this.#outcome("listComments", this.commentsByPullRequest.get(pullRequestNumber) ?? []);
+        return this.#readOutcome("listComments", this.commentsByPullRequest.get(pullRequestNumber) ?? []);
     }
 
     async listCommitIds(pullRequestNumber: number): Promise<Result<string[] | null>> {
@@ -51,11 +51,11 @@ export class FakeGateway implements ReviewGateway {
     }
 
     async listOpenPullRequests(): Promise<Result<PullRequest[]>> {
-        return this.#outcome("listOpenPullRequests", [...this.pullRequests.values()].filter((pull) => pull.isOpen));
+        return this.#readOutcome("listOpenPullRequests", [...this.pullRequests.values()].filter((pull) => pull.isOpen));
     }
 
     async listReviewThreads(pullRequestNumber: number): Promise<Result<ReviewThread[]>> {
-        return this.#outcome("listReviewThreads", this.threadsByPullRequest.get(pullRequestNumber) ?? []);
+        return this.#readOutcome("listReviewThreads", this.threadsByPullRequest.get(pullRequestNumber) ?? []);
     }
 
     async postReview(pullRequestNumber: number, review: ReviewToPost): Promise<Result<void>> {
@@ -73,14 +73,14 @@ export class FakeGateway implements ReviewGateway {
     }
 
     async readFetchSource(): Promise<Result<FetchSource>> {
-        return this.#outcome("readFetchSource", this.fetchSource);
+        return this.#readOutcome("readFetchSource", this.fetchSource);
     }
 
     async readLatestReview(pullRequestNumber: number, commitId: string): Promise<Result<PostedReview | null>> {
         const index = this.postedReviews.findLastIndex((posted) => posted.pullRequestNumber === pullRequestNumber && posted.review.commitId === commitId);
         const latestReview = this.postedReviews[index];
         const review = latestReview === undefined ? null : { body: latestReview.review.body, id: index + 1, state: STATE_BY_EVENT[latestReview.review.event] };
-        return this.#outcome("readLatestReview", review);
+        return this.#readOutcome("readLatestReview", review);
     }
 
     async readMergeBase(_baseCommitId: string, _headCommitId: string): Promise<Result<string>> {
@@ -88,7 +88,7 @@ export class FakeGateway implements ReviewGateway {
     }
 
     async readPipelineState(commitId: string): Promise<Result<PipelineState>> {
-        return this.#outcome("readPipelineState", this.pipelineStates.get(commitId) ?? "pending");
+        return this.#readOutcome("readPipelineState", this.pipelineStates.get(commitId) ?? "pending");
     }
 
     async readPullRequest(pullRequestNumber: number): Promise<Result<PullRequest>> {
@@ -102,7 +102,7 @@ export class FakeGateway implements ReviewGateway {
         return succeed(this.standardsFiles.get(path) ?? null);
     }
 
-    #outcome<Value>(method: string, value: Value): Result<Value> {
+    #readOutcome<Value>(method: string, value: Value): Result<Value> {
         const failure = this.failures.get(method);
         return failure === undefined ? succeed(value) : { error: failure, isOk: false };
     }

@@ -3,7 +3,7 @@ import { test } from "node:test";
 import { GitHubApiClient } from "../../../../services/github/githubApiClient.ts";
 import { InstallationTokens } from "../../../../services/github/installationTokens.ts";
 import { succeed } from "../../../../utils/result.ts";
-import { aRepository, TEST_PRIVATE_KEY_PEM } from "../../../fakes/builders.ts";
+import { buildRepository, TEST_PRIVATE_KEY_PEM } from "../../../fakes/builders.ts";
 
 const ONE_HOUR_MILLISECONDS = 60 * 60 * 1000;
 const REFRESH_MARGIN_MILLISECONDS = 20 * 60 * 1000;
@@ -33,10 +33,10 @@ for (const [description, remainingMilliseconds, expectedToken] of [
 ] as const) {
     test(`a token ${description}`, async () => {
         const { time, tokens } = createTokensWithClock();
-        await tokens.obtainToken(aRepository(), { contents: "read" });
+        await tokens.obtainToken(buildRepository(), { contents: "read" });
         time.nowMilliseconds = START_MILLISECONDS + ONE_HOUR_MILLISECONDS - remainingMilliseconds;
 
-        const token = await tokens.obtainToken(aRepository(), { contents: "read" });
+        const token = await tokens.obtainToken(buildRepository(), { contents: "read" });
 
         assert.deepEqual(token, succeed(expectedToken));
     });
