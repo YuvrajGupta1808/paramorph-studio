@@ -54,6 +54,8 @@ export interface ReviewGateway {
     listCommitIds(pullRequestNumber: number): Promise<Result<string[] | null>>;
     /** Every open pull request of the repo, drafts and those from forks too. */
     listOpenPullRequests(): Promise<Result<PullRequest[]>>;
+    /** The text of every review the App posted on a pull request, whatever its commit, dismissed ones too, oldest first. */
+    listReviewBodies(pullRequestNumber: number): Promise<Result<string[]>>;
     /** Every review thread with every comment in it, resolved ones too. */
     listReviewThreads(pullRequestNumber: number): Promise<Result<ReviewThread[]>>;
     /**

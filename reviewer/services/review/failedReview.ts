@@ -65,7 +65,8 @@ export function reportFailure(logger: Logger, error: ReviewerError): FailedRevie
     return { error, hasGivenUp: false, kind: "failed" };
 }
 
-// Every review that starts before the wait ends would meet the same limit, so polls start none.
+// Every review that starts before the wait ends would meet the same limit, so polls start none. A limit or an overload on
+// one model holds back the other too, on purpose: one wait is simpler, and the account's main limits cover both.
 async function recordWait({ clock, ledger, logger }: FailedReviewServices, category: keyof typeof WAITS): Promise<void> {
     const { cause, milliseconds } = WAITS[category];
     const resumeAt = new Date(clock.now().getTime() + milliseconds);

@@ -54,6 +54,11 @@ export class FakeGateway implements ReviewGateway {
         return this.#outcome("listOpenPullRequests", [...this.pullRequests.values()].filter((pull) => pull.isOpen));
     }
 
+    async listReviewBodies(pullRequestNumber: number): Promise<Result<string[]>> {
+        const posted = this.postedReviews.filter((review) => review.pullRequestNumber === pullRequestNumber);
+        return this.#outcome("listReviewBodies", posted.map((review) => review.review.body));
+    }
+
     async listReviewThreads(pullRequestNumber: number): Promise<Result<ReviewThread[]>> {
         return this.#outcome("listReviewThreads", this.threadsByPullRequest.get(pullRequestNumber) ?? []);
     }

@@ -9,7 +9,7 @@ import { type Result, succeed } from "../../utils/result.ts";
 import type { ClaudeReviewer } from "../claude/claudeCodeReviewer.ts";
 import { buildReviewPrompt, isDescriptionCut } from "../claude/reviewPrompt.ts";
 import type { JobWorkspace, WorkspaceOpener } from "../workspace/jobWorkspace.ts";
-import { chooseEffort } from "./chooseEffort.ts";
+import { chooseModel } from "./chooseModel.ts";
 import { decideReview, type DecisionInput, type ReviewExemption } from "./decideReview.ts";
 import { isProtectedPath } from "./protectedPaths.ts";
 import { isReleaseOfPassedWork } from "./releaseException.ts";
@@ -97,7 +97,11 @@ async function reviewInWorkspace(
         repositoryName: formatFullName(services.gateway.repository),
     });
     const changedPaths = new Set(changeSet.changedFiles.map((file) => file.path));
-    const review = await services.claude.review(prompt, workspace.parentDirectory, changedPaths, chooseEffort(changeSet, services.gateway.repository));
+    const model = await chooseModel({ changeSet, pullRequestNumber: snapshot.pullRequest.number }, services.gateway);
+    if (!model.isOk) {
+        return model;
+    }
+    const review = await services.claude.review(prompt, workspace.parentDirectory, changedPaths, model.value);
     if (!review.isOk) {
         return review;
     }

@@ -1,8 +1,10 @@
 import type { Finding, FindingSeverity, ReviewFindings, UnjudgedArea } from "../../models/finding.ts";
 import type { ReviewDecision, ReviewEvent } from "../../models/reviewDecision.ts";
 import type { CommentPlace, ReviewComment } from "../../models/reviewGateway.ts";
+import type { ReviewModel } from "../../models/reviewModel.ts";
 import { toInlineCode } from "../../utils/markdownText.ts";
 import { maskSecretsInName } from "../../utils/maskSecrets.ts";
+import { writeClosingLine } from "./closingLine.ts";
 import { quoteProse, SEVERITY_SIGNS, writeFinding } from "./findingText.ts";
 import type { PlacedFinding } from "./placeFindings.ts";
 import { formatReviewHeading } from "./reviewHeading.ts";
@@ -20,13 +22,14 @@ export interface ReviewReport {
 /** What the report describes. */
 export interface ReportInput {
     decision: ReviewDecision;
+    /** The model that read the change, or null when Claude read nothing. */
+    model: ReviewModel | null;
     /** The findings with the places of their threads. Empty when no line of the change can hold one. */
     placedFindings: PlacedFinding[];
     /** Null when Claude read nothing, because an exemption applied. */
     reported: ReviewFindings | null;
 }
 
-const CLOSING_LINE = "Reviewed locally by Claude.";
 const CUT_NOTE = "\n\n(The report was cut at GitHub's size limit.)";
 const HEADLINES: Readonly<Record<ReviewEvent, string>> = {
     APPROVE: "approved",
@@ -40,7 +43,7 @@ const SEVERITY_LABELS: readonly (readonly [FindingSeverity, string])[] = [
     ["warning", `${SEVERITY_SIGNS.warning} Warnings`],
     ["suggestion", `${SEVERITY_SIGNS.suggestion} Suggestions`],
 ];
-// GitHub caps a review body at 65,535 characters. The margin leaves room for the cut note.
+// GitHub caps a review body at 65,535 characters. The margin leaves room for the cut note and the closing line.
 const TEXT_LIMIT = 65_000;
 const UNJUDGED_LABEL = "Could not be checked:";
 
@@ -122,7 +125,7 @@ function writeSections(decision: ReviewDecision, reported: ReviewFindings | null
         return [writeReasons(decision)];
     }
     const { findings, notJudged } = reported;
-    return [writeCounts(findings), ...writeOutcomeSections(decision, findings), ...writeFindingSections(listedFindings), ...writeUnjudgedSections(notJudged), CLOSING_LINE];
+    return [writeCounts(findings), ...writeOutcomeSections(decision, findings), ...writeFindingSections(listedFindings), ...writeUnjudgedSections(notJudged)];
 }
 
 function limitLength(text: string): string {
@@ -130,21 +133,24 @@ function limitLength(text: string): string {
 }
 
 // Every value from the pull request was masked on its own before, never the text as a whole.
-function writeMainComment(decision: ReviewDecision, reported: ReviewFindings | null, listedFindings: readonly Finding[]): string {
-    return limitLength([formatReviewHeading(HEADLINES[decision.reviewEvent]), ...writeSections(decision, reported, listedFindings)].join("\n\n"));
+function writeMainComment({ decision, model, reported }: ReportInput, listedFindings: readonly Finding[]): string {
+    const text = limitLength([formatReviewHeading(HEADLINES[decision.reviewEvent]), ...writeSections(decision, reported, listedFindings)].join("\n\n"));
+    // After the cut, because a later review reads the setting from this line.
+    return model === null ? text : `${text}\n\n${writeClosingLine(model)}`;
 }
 
 /**
  * Writes the main comment, with the verdict, the counts and what could not be checked, and a thread
  * for each finding. Anything that looks like a secret is masked, value by value, before it leaves the
  * machine. A path that a thread stands on is not: it is GitHub's own.
- * @param input The decision, what Claude reported, and where the threads go.
+ * @param input The decision, what Claude reported, on which model, and where the threads go.
  * @returns The main comment, the threads, and the full text for the terminal and for a review whose threads GitHub refuses.
  */
-export function buildReviewReport({ decision, placedFindings, reported }: ReportInput): ReviewReport {
-    const fullText = writeMainComment(decision, reported, reported?.findings ?? []);
+export function buildReviewReport(input: ReportInput): ReviewReport {
+    const { placedFindings, reported } = input;
+    const fullText = writeMainComment(input, reported?.findings ?? []);
     return {
-        body: placedFindings.length === 0 ? fullText : writeMainComment(decision, reported, []),
+        body: placedFindings.length === 0 ? fullText : writeMainComment(input, []),
         comments: writeComments(placedFindings),
         fullText,
     };

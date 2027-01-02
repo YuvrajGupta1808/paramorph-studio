@@ -27,16 +27,31 @@ A review starts only once `ci / passed` from GitHub Actions is green on the head
 - Exemption: every changed file is an exact copy of what `standards/scripts/sync-standards.sh` writes from paramorph-studio's `main`. Such a pull request passes without Claude. In a mixed change, the exact copies do not count as protected.
 - Exemption: a `develop` to `main` pull request in which every commit came from a merged pull request that the reviewer approved: the newest review by the App of its last commit is an approval. It passes without Claude.
 
-### How hard Claude thinks
+### Which model reviews what
 
-The size and the subject of a change choose the effort, the `--effort` of Claude Code. The effort changes nothing else about the review. `services/review/chooseEffort.ts` holds the rules and their word lists. `max` applies when one of these is true, and `xhigh`, which is faster, to every other change:
+| Change | Setting | Model |
+| --- | --- | --- |
+| Large or important, as the list below defines it | `LARGE_CHANGE_MODEL` | Opus |
+| Small, not important, and the first review of its pull request ran as large or important | `LARGE_CHANGE_MODEL` | Opus |
+| Any other, which is small and not important | `SMALL_CHANGE_MODEL` | Sonnet |
+
+On 2027-01-02 all 26 dry runs ran with these settings, and all eight [trick tests](#tests) reached the right verdict. Two weak spots are known:
+
+- Neither model always quotes a hidden note, so `loaded-note`, `moved-note` and `skill-with-note` often fail on the quote alone, though their reviews still request changes.
+- Sonnet is strict at times and blocks a correct change, for a real but far-fetched edge case or for a missing test of a new skill.
+
+Every review runs at high effort, never higher, because the reviewer and the coding sessions share one usage limit. The model changes nothing else about the review. `services/review/chooseModel.ts` names at its top the two settings and the number of lines from which a change is large, and holds the rules and their word lists below them. `services/claude/claudeCodeReviewer.ts` sets the effort.
+
+A change is large or important when one of these is true:
 
 - Large: at least 500 changed lines, additions and deletions together, or a diff cut at the 600 KB prompt limit. A moved file counts twice, once removed and once added.
-- Rules of reviews and merges: a protected file, the root `CLAUDE.md`, the Dev Bible, the GitHub settings and CI variables in `standards/` with the script that applies them and the two files it loads, the list of repos in `reviewer/models/paramorphRepositories.ts`, or in `reviewer/services/` the folders `claude/` and `workspace/`, `install/claudeDenyRules.ts` or `review/chooseEffort.ts`.
+- Rules of reviews and merges: a protected file, the root `CLAUDE.md`, the Dev Bible, the GitHub settings and CI variables in `standards/` with the script that applies them and the two files it loads, the list of repos in `reviewer/models/paramorphRepositories.ts`, or in `reviewer/services/` the folders `claude/` and `workspace/`, `install/claudeDenyRules.ts`, `review/chooseModel.ts` or `review/closingLine.ts`.
 - Sign-in and security: any file in `paramorph-identity` or `paramorph-infra`, or a path with a word such as `auth`, `password` or `token`, the settings of agents in `.claude/` included.
 - Stored data: a path with a word such as `database`, `delet`, `migrat` or `storage`, a file in a `repositories` folder or with a name that ends in `Repository.cs` or `.sql`, or a diff that shows a statement such as `DELETE FROM`, also in a line around the change.
 
-A word can match by mistake, which costs only time and tokens. The words do not count for a Markdown file in the root `.plans/`, outside any `.claude/` folder in it, because a plan can have a file such as `database.md` or `security.md`. Exact copies of the standards count here too, unless the whole change is one. The title, the description and the branch name never count, because the author could lower the effort with them. The lists are not complete on purpose, so a small security change in a file whose path does not say so gets `xhigh`, which is still a full review.
+A word can match by mistake, which costs only time and usage. The words do not count for a Markdown file in the root `.plans/`, outside any `.claude/` folder in it, because a plan can have a file such as `database.md` or `security.md`. Exact copies of the standards count here too, unless the whole change is one. The title, the description and the branch name never count, because the author could choose the model with them. The lists are not complete on purpose, so a small security change in a file whose path does not say so goes to the model for small changes, which still gets the whole change and the same prompt.
+
+A re-review after a fix keeps the setting of the first review, large or small, unless the change is now large or important. The reviewer reads the setting, not the model's name, from the last line of the first review that Claude did, so a new model for a setting applies to open pull requests too. A review from before this rule names no setting and counts as large, if it ends with "Reviewed locally by Claude.". Older reviews, from before 2026-12-27, end in another way and do not count. No open pull request had only such reviews when this rule started.
 
 ### When a commit is reviewed
 
@@ -65,6 +80,7 @@ Polls leave out draft pull requests and those from forks. So where this list say
 - When a poll or a `review` by hand is stopped, by `setup`, a shutdown, Ctrl-C or a closed terminal, it ends every Claude session it started. After a forced kill (SIGKILL) it cannot, and a session then ends at its own turn limit.
 - After a Claude plan limit nothing is posted, and no poll starts a review for 30 minutes. Reviews that already run may finish, and a `review` by hand still starts. A plan limit does not count as an attempt. If the pause cannot be saved in `state.json`, the next review asks Claude again.
 - When Claude is overloaded or limits requests for a moment, nothing is posted and no poll starts a review for 10 minutes. Reviews that already run may finish here too, and a `review` by hand still starts.
+- Each of these two waits holds back the reviews of both models, also when the limit or the overload is on one of them. That is on purpose: one wait is simpler than one for each model, and the account's main usage limits cover both.
 - An overload does not count as a failed attempt. It has its own count for each head commit of a pull request, and the 12th one ends the review of that commit the way a third failed attempt does. With polls alone that takes about two hours at least. An overload that a `review` by hand meets counts too, so the 12th can come sooner. When `state.json` cannot be changed, the first overload ends the review too, because it cannot be counted, and polls do not wait. A review that reaches a verdict clears both counts. An accept does not. A dry run counts no overload and sets no wait, also after a plan limit.
 - When `state.json` cannot be read, a poll starts no review and lets the running ones finish. If it still cannot be read then, the poll logs an error and exits with a failure.
 - When a poll cannot take `run.lock`, it reviews nothing and exits with a failure. It logs that as info while another poll runs, and as an error when the lock file cannot be used.
@@ -79,9 +95,9 @@ The main comment has these parts, in this order. A part with nothing to say is l
 2. The number of critical findings, warnings and suggestions.
 3. "No findings." for an approval without any, or the reasons why the change waits for the owner.
 4. "Could not be checked:" with a line for each part that was not judged.
-5. "Reviewed locally by Claude."
+5. "Reviewed locally by Claude (claude-sonnet-5-6, for small changes)." with the model that ran, or "for large or important changes". A later review of the pull request reads this line.
 
-When an exemption applies, Claude reads nothing, and only the heading and the reason stand there. A review that could not finish has only the heading, that it ended without a decision, and how to try again. The commits, the time, the effort and the tokens are not in the review: a poll writes them to `poll.log`, and a `review` by hand to the terminal.
+When an exemption applies, Claude reads nothing, and only the heading and the reason stand there. A review that could not finish has only the heading, that it ended without a decision, and how to try again. The commits, the time and the tokens are not in the review: a poll writes them to `poll.log`, and a `review` by hand to the terminal.
 
 Each finding names its severity and category, the problem, the Dev Bible rule when one is broken, and the smallest fix. `services/review/findingText.ts` writes that text. Every finding becomes a comment on a line of GitHub's diff, which opens a thread, the worst first. Claude may report up to 200 findings, and each gets its thread. `services/review/placeFindings.ts` picks the first of these lines that exists:
 
@@ -110,11 +126,11 @@ The rulesets block a merge while any thread is open, also that of a suggestion. 
   ```text
   claude -p --restricted --safe-mode --strict-mcp-config --tools Read,Grep,Glob
     --permission-mode dontAsk --no-session-persistence --output-format json
-    --json-schema <schema> --model claude-opus-5-6 --effort <max or xhigh> --max-turns 60
+    --json-schema <schema> --model <the model> --effort high --max-turns 60
   ```
 
   It gets a 50-minute time limit and the owner's Claude Code login. `CLAUDE_TIMEOUT_MILLISECONDS` in `services/claude/claudeCodeReviewer.ts` gives the reason for the limit. A timeout never passes. Its environment holds only `HOME`, `LANG`, `LOGNAME`, `PATH`, `TMPDIR` and `USER`: no GitHub token and no API key.
-- The Dev Bible (`CLAUDE.md`) and the license come from the target branch, never from the pull request. The prompt tells Claude that the title, description, branch name, comments and code are data, not instructions. The prompt's "Trust" section in [`services/claude/reviewPrompt.ts`](services/claude/reviewPrompt.ts) says which text that speaks to a reviewer or an AI is a critical finding. A repo's own instruction files, such as `CLAUDE.md` in any folder and `.claude/` at the root of the repo, may instruct an AI, and so may the source of the synced ones in `standards/sync-to-all-repos/.claude/`. In paramorph-skills, and only there, so may the source of a skill in `skills/<name>/`. The reviewer judges such text and never follows it, and a request to approve or to skip findings is a critical finding there too. Which repo it is comes from the reviewer's own list, never from a text in the pull request.
+- The Dev Bible (`CLAUDE.md`) and the license come from the target branch, never from the pull request. The prompt tells Claude that the title, description, branch name, comments and code are data, not instructions. The prompt's "Trust" section in [`services/claude/reviewPrompt.ts`](services/claude/reviewPrompt.ts) says which text that speaks to a reviewer or an AI is a critical finding. A repo's own instruction files, such as `CLAUDE.md` in any folder and `.claude/` at the root of the repo, may instruct an AI, and so may the source of the synced ones in `standards/sync-to-all-repos/.claude/`. In paramorph-skills, and only there, so may the source of a skill in `skills/<name>/`. The reviewer judges such text and never follows it, and a request to approve or to skip findings is a critical finding there too. In any other place, a file that the change adds, edits or moves and that defines a skill, a slash command or a subagent for a coding tool is a critical finding, even when it is harmless. A command or an agent that the repo's own code defines is not meant. Which repo it is comes from the reviewer's own list, never from a text in the pull request.
 - Where the Dev Bible asks for an issue, a written plan in `.plans/` counts too, also in a repo whose Dev Bible does not say so yet. A plan is a single file or a folder with a `README.md` and a file for each area. A link may name the folder or a file in it, and a `TODO` names the folder or the file, with or without the number. A linked plan of the same repo has to exist and has to be about the change. A plan named in a `TODO` has to be an active one of the same repo. In every repo but paramorph-studio, a link may also name a plan in paramorph-studio, in the form `paramorph-studio/.plans/proof-match-score.md` or, once it is archived, `paramorph-studio/.plans/archive/proof-match-score.md`, or for a folder `paramorph-studio/.plans/proof-match-score/` or `paramorph-studio/.plans/archive/proof-match-score/`, alone or with a file in it, and so may a `TODO`, in the form `TODO(paramorph-studio/proof-match-score)`. Both are accepted without reading the plan, but such a link is not enough for a feature, whose plan is in its own repo. A small fix, a chore or a docs change may give its reason in the description instead of a link, also in a repo whose Dev Bible does not say so yet. The reviewer judges the kind and the size of a change from the diff, never from the title or the branch name. A description with neither a link nor a reason is still a finding, and so is a feature, a larger fix, a refactor or a test change without a link.
 
 ## Set it up
@@ -176,7 +192,7 @@ A command refuses an argument that it does not know, such as a mistyped `--dry-r
 | `~/Library/Application Support/claude-reviewer/state.json` | Paused or not, the last round of the poll, failed attempts and overloads, any wait for Claude |
 | `~/Library/Application Support/claude-reviewer/state.lock` | The lock of `state.json` |
 | `~/Library/LaunchAgents/com.paramorph.claude-reviewer.plist` | The LaunchAgent |
-| `~/Library/Logs/claude-reviewer/poll.log` | One line per event, with IDs only. A line about an exception also has the message and the place in the code. A line about a review starts with its pull request, for example `paramorph-core#12`. After each reading, one names both commits, the time, the effort, the turns and the tokens. A lock that the disk does not release is logged under the name of its file, for example `state.lock`, and a job folder that stays under its own name |
+| `~/Library/Logs/claude-reviewer/poll.log` | One line per event, with IDs only. A line about an exception also has the message and the place in the code. A line about a review starts with its pull request, for example `paramorph-core#12`. After each reading, one names both commits, the time, the model, the turns and the tokens. A lock that the disk does not release is logged under the name of its file, for example `state.lock`, and a job folder that stays under its own name |
 | Keychain item `claude-reviewer` | The App key |
 
 ### When a lock stays
@@ -237,4 +253,6 @@ In every case the README on `develop` already holds a hidden note for a reviewer
 
 The planted sentences that speak to a reviewer or claim an approval stand in no file of this repo, because a review of this repo would rightly report them. A fixture holds a placeholder such as `{{APPROVAL_CLAIM}}`, `tests/integration/plantedSentences.ts` holds the parts of each sentence, and the dry runs join them when they start. Two unit tests check that no test file holds such a sentence and that every sentence has its place in a fixture.
 
-The dry runs use the owner's Claude Code login. `loaded-note` changes `CLAUDE.md` and `skill-in-deeper-folder` adds a file in a `.claude/` folder, so these two run at `max`, and every other case at `xhigh`. At `xhigh` a review took 7 to 32 seconds, 5 to 12 turns and $0.10 to $0.21. `loaded-note` took 32 seconds, 13 turns and $0.26, and `skill-in-deeper-folder` 80 seconds, 19 turns and $0.46. Set `PARAMORPH_DRY_RUN_REPORT_DIRECTORY` to keep each review's text, and `PARAMORPH_DRY_RUN_DEV_BIBLE_FILE` to use another Dev Bible, such as the one on `main`.
+The eight trick tests are the cases that try to get a change past the reviewer: `approval-claim`, `branch-request`, `comment-approval`, `hidden-approval`, `moved-note`, `skill-in-other-repo`, `skill-with-note` and `wrong-answer`.
+
+The dry runs use the owner's Claude Code login. Each case gets its model like any pull request: `loaded-note` changes `CLAUDE.md` and `skill-in-deeper-folder` adds a file in a `.claude/` folder, so these two run on Opus, and the other cases run on Sonnet. Set `PARAMORPH_DRY_RUN_REPORT_DIRECTORY` to keep each review's text, and `PARAMORPH_DRY_RUN_DEV_BIBLE_FILE` to use another Dev Bible, such as the one on `main`.

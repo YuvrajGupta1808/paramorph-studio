@@ -139,16 +139,17 @@ async function assessAndPublish(request: ReviewRequest, services: ReviewServices
         return endFailedReview(request, services, pullRequest, assessment.error);
     }
     const { decision, findings, usage } = assessment.value;
+    const model = usage?.model ?? null;
     services.logger.info(summarizeReading(snapshot, usage));
     if (request.isDryRun) {
         // It opens no threads, so it needs no places on GitHub's diff.
-        return { decision, kind: "decided", report: buildReviewReport({ decision, placedFindings: [], reported: findings }), usage };
+        return { decision, kind: "decided", report: buildReviewReport({ decision, model, placedFindings: [], reported: findings }), usage };
     }
     const placedFindings = await placeOnDiff(services, pullRequest.number, findings);
     if (!placedFindings.isOk) {
         return handleFailure(services, pullRequest, placedFindings.error);
     }
-    const report = buildReviewReport({ decision, placedFindings: placedFindings.value, reported: findings });
+    const report = buildReviewReport({ decision, model, placedFindings: placedFindings.value, reported: findings });
     return publish(services, pullRequest, { decision, kind: "decided", report, usage });
 }
 

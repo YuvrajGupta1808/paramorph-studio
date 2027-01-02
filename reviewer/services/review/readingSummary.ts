@@ -10,7 +10,7 @@ function describeUsage(usage: ClaudeUsage | null): string {
         return "Claude was not needed";
     }
     const seconds = Math.round(usage.durationMilliseconds / MILLISECONDS_PER_SECOND);
-    return `Claude took ${seconds} s at ${usage.effort} effort, ${usage.turnCount} turns, ${usage.inputTokens} input and ${usage.outputTokens} output tokens`;
+    return `Claude took ${seconds} s with ${usage.model.id}, ${usage.turnCount} turns, ${usage.inputTokens} input and ${usage.outputTokens} output tokens`;
 }
 
 /**

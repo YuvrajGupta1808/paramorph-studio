@@ -2,8 +2,8 @@ import { existsSync } from "node:fs";
 import { setImmediate } from "node:timers/promises";
 import type { ChangeSet } from "../../models/changeSet.ts";
 import type { ReviewFindings } from "../../models/finding.ts";
-import type { ReviewEffort } from "../../models/reviewEffort.ts";
 import type { ReviewerState } from "../../models/reviewerSettings.ts";
+import type { ReviewModel } from "../../models/reviewModel.ts";
 import type { ClaudeReview, ClaudeReviewer } from "../../services/claude/claudeCodeReviewer.ts";
 import type { PollServices } from "../../services/review/pollRepositories.ts";
 import type { ReviewLedger } from "../../services/review/reviewLedger.ts";
@@ -18,10 +18,10 @@ import type { Terminal } from "../../utils/terminal.ts";
 import { aChangeSet, aUsage } from "./builders.ts";
 import { FakeGateway } from "./fakeGateway.ts";
 
-/** A Claude that answers from a script and records every prompt and effort. */
+/** A Claude that answers from a script and records every prompt and model. */
 export class FakeClaude implements ClaudeReviewer {
     answer: Result<ClaudeReview>;
-    efforts: ReviewEffort[] = [];
+    models: ReviewModel[] = [];
     /** Called once, while the first review runs, so a test can change something in the middle of it. */
     onFirstReview: () => Promise<unknown> = async () => undefined;
     prompts: string[] = [];
@@ -30,13 +30,14 @@ export class FakeClaude implements ClaudeReviewer {
         this.answer = succeed({ findings, usage: aUsage() });
     }
 
-    async review(prompt: string, _parentDirectory: string, _changedPaths: ReadonlySet<string>, effort: ReviewEffort): Promise<Result<ClaudeReview>> {
-        this.efforts.push(effort);
+    async review(prompt: string, _parentDirectory: string, _changedPaths: ReadonlySet<string>, model: ReviewModel): Promise<Result<ClaudeReview>> {
+        this.models.push(model);
         this.prompts.push(prompt);
         if (this.prompts.length === 1) {
             await this.onFirstReview();
         }
-        return this.answer;
+        // The real one names in its usage the model it ran on.
+        return this.answer.isOk ? succeed({ ...this.answer.value, usage: { ...this.answer.value.usage, model } }) : this.answer;
     }
 }
 

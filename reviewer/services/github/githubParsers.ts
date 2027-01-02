@@ -124,6 +124,18 @@ export function listDraftReviewIds(reviews: readonly unknown[], appLogin: string
 }
 
 /**
+ * Lists the texts of the reviews that the App has submitted, dismissed ones too: a dismissal does not change what was read.
+ * @param reviews Every element of GET /pulls/{number}/reviews. GitHub lists them oldest first.
+ * @param appLogin The App's login.
+ * @returns The text of each, whatever its commit, in GitHub's order.
+ */
+export function listSubmittedReviewBodies(reviews: readonly unknown[], appLogin: string): string[] {
+    return listAppReviews(reviews, appLogin)
+        .filter((review) => review.state !== DRAFT_REVIEW_STATE)
+        .map((review) => readText(review.body));
+}
+
+/**
  * Picks the App's newest review of one commit. It alone decides: when it was dismissed, an older
  * one does not count either. A draft is no review yet, so it hides none.
  * @param reviews Every element of GET /pulls/{number}/reviews. GitHub lists them oldest first.
