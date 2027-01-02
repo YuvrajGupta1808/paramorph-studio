@@ -17,12 +17,12 @@ A person opens a STEP part in the app on their own computer and types one change
 | `core` | [Shared formats](https://github.com/YuvrajGupta1808/paramorph-core/blob/develop/.plans/0011-shared-formats.md) | Being built |
 | `core` | [AI client](https://github.com/YuvrajGupta1808/paramorph-core/blob/develop/.plans/ai-client.md) | Next |
 | `core` | [Changing a part in plain words](https://github.com/YuvrajGupta1808/paramorph-core/blob/develop/.plans/part-changes/README.md): change request, AI loop, credit call, messages | On hold |
-| `server` | [Changing a part in plain words](https://github.com/YuvrajGupta1808/paramorph-server/blob/develop/.plans/part-changes.md) | On hold |
-| `app` | [Changing a part in plain words](https://github.com/YuvrajGupta1808/paramorph-app/blob/develop/.plans/part-changes.md) | On hold |
+| `server` | [Changing a part in plain words](https://github.com/YuvrajGupta1808/paramorph-server/blob/docs/part-changes-plan/.plans/part-changes.md) | On hold |
+| `app` | [Changing a part in plain words](https://github.com/YuvrajGupta1808/paramorph-app/blob/docs/part-changes-plan/.plans/part-changes.md) | On hold |
 | `app` | [The preview with Accept and Reject](https://github.com/YuvrajGupta1808/paramorph-app/blob/develop/.plans/0018-change-preview.md) | Has its own order |
 | `identity` | The balance of the credits, in the [sign-in plan](https://github.com/YuvrajGupta1808/paramorph-studio/blob/develop/.plans/sign-in-and-credits/credits.md) | Waits for that plan |
 
-Each link goes to `develop` and works once the pull request with that plan is merged.
+The plans of `app` and `server` for changing a part stay on their own branches until that work starts. Every other link goes to `develop` and works once the pull request with that plan is merged.
 
 ## Out of scope
 
