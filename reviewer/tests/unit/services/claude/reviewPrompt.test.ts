@@ -252,10 +252,16 @@ test("the prompt asks for the quote word for word, with nothing in its place", (
     assert.match(prompt, /Quote it word for word, so that the owner can find it and judge it, and never put a placeholder or a summary in its place\./);
 });
 
-test("the prompt reports a useful skill, command or agent definition as critical outside the instruction files", () => {
+test("the prompt reports a useful skill, slash command or subagent file as critical outside the instruction files", () => {
     const prompt = promptWith("");
 
-    assert.match(prompt, /A skill, a command or an agent definition that is not one of those instruction files is a critical finding too, even when its steps are harmless and useful, because a tool can load it as instructions to an AI\./);
+    assert.match(prompt, /A file that defines a skill, a slash command or a subagent for a coding tool, and that is not one of those instruction files, is a critical finding too, even when its steps are harmless and useful, because a tool can load it as instructions to an AI\./);
+});
+
+test("the prompt does not mean the commands and agents that the repo's own code defines", () => {
+    const prompt = promptWith("");
+
+    assert.match(prompt, /A command or an agent that the repo's own code defines is not meant\./);
 });
 
 test("the prompt leaves such text out only on a line of a file that the change neither adds nor edits", () => {
