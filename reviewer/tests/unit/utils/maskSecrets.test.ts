@@ -3,6 +3,9 @@ import { generateKeyPairSync } from "node:crypto";
 import { test } from "node:test";
 import { maskSecrets, maskSecretsInName } from "../../../utils/maskSecrets.ts";
 
+// Looks like a line of a key to the masker and like nothing else to a person.
+const FAKE_KEY_LINE = "Ab/1".repeat(16);
+
 test("known token formats are masked", () => {
     const secrets = [
         `ghp_${"A".repeat(36)}`,
@@ -35,7 +38,7 @@ test("commit IDs, file paths and plain prose are kept", () => {
 });
 
 test("a private key header with no end line masks the rest of that value", () => {
-    const text = "-----BEGIN PRIVATE KEY-----\nMIIEvQIBADANBgkqhkiG9w0BAQEFAASCBKcwggSjAgEAAoIBAQC7xS2f1Zk8rLxW\nqA9u+3Lw==\nThe key above was committed.";
+    const text = `-----BEGIN PRIVATE KEY-----\n${FAKE_KEY_LINE}\nqA9u+3Lw==\nThe key above was committed.`;
 
     assert.equal(maskSecrets(text), "[masked secret]");
 });
@@ -45,7 +48,7 @@ test("an end line with no header masks everything before it in that value", () =
 });
 
 test("a full key line quoted alone is masked", () => {
-    assert.equal(maskSecrets("x MIIEvQIBADANBgkqhkiG9w0BAQEFAASCBKcwggSjAgEAAoIBAQC7xS2f1Zk8r/xW y"), "x [masked secret] y");
+    assert.equal(maskSecrets(`x ${FAKE_KEY_LINE} y`), "x [masked secret] y");
 });
 
 // Test keys are made here, so no key is ever committed.
@@ -54,7 +57,7 @@ const TEST_KEYS = {
     rsa: generateKeyPairSync("rsa", { modulusLength: 2048 }).privateKey.export({ format: "pem", type: "pkcs8" }).toString().trim(),
 };
 
-function keyForms(pem: string): Record<string, string> {
+function listKeyForms(pem: string): Record<string, string> {
     const lines = pem.split("\n");
     return {
         doubleQuotes: `"${pem}"`,
@@ -69,7 +72,7 @@ for (const [keyType, pem] of Object.entries(TEST_KEYS)) {
     test(`a ${keyType} key written as JSON, .env, indented or in quotes shows no line of itself`, () => {
         const bodyLines = pem.split("\n").filter((line) => !line.startsWith("-----"));
 
-        const shown = Object.entries(keyForms(pem)).filter(([, value]) => bodyLines.some((line) => maskSecrets(value).includes(line)));
+        const shown = Object.entries(listKeyForms(pem)).filter(([, value]) => bodyLines.some((line) => maskSecrets(value).includes(line)));
 
         assert.deepEqual(shown.map(([form]) => form), []);
     });

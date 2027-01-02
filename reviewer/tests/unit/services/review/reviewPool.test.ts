@@ -9,14 +9,14 @@ import { pollRepositories, type PollServices } from "../../../../services/review
 import { ROUND_INTERVAL_MILLISECONDS } from "../../../../services/review/reviewPool.ts";
 import type { ReleaseLock, Sleep } from "../../../../utils/fileLock.ts";
 import { fail, type Result, succeed } from "../../../../utils/result.ts";
-import { aPullRequest, aRepository, BASE_COMMIT, IDLE_STATE, NEW_HEAD_COMMIT } from "../../../fakes/builders.ts";
+import { BASE_COMMIT, buildPullRequest, buildRepository, IDLE_STATE, NEW_HEAD_COMMIT } from "../../../fakes/builders.ts";
 import { FakeGateway } from "../../../fakes/fakeGateway.ts";
-import { aPollServices, aRecordingLock, aReviewWorld, aStateStore, createLocks, FakeClaude, letOthersRun, takeAnyLock, takeFileLock, waitUntilFree } from "../../../fakes/fakeServices.ts";
+import { buildPollServices, createLocks, createRecordingLock, createReviewWorld, createStateStore, FakeClaude, letOthersRun, takeAnyLock, takeFileLock, waitUntilFree } from "../../../fakes/fakeServices.ts";
 
 const SMALL_REVIEW_LIMIT = 4;
 
 /** @returns The head commit of a pull request that preparePoll opens. */
-const commitIdOf = (number: number) => String(number).padStart(40, "0");
+const buildCommitId = (number: number) => String(number).padStart(40, "0");
 
 /** A clock the test moves by hand. */
 class HandClock {
@@ -76,13 +76,13 @@ class HeldClaude extends FakeClaude {
 
 /** @returns The fakes with these pull requests open, and start, which runs a poll over them. */
 async function preparePoll(numbers: number[], overrides: Partial<PollServices> = {}) {
-    const world = aReviewWorld(new FakeGateway(aRepository()));
+    const world = createReviewWorld(new FakeGateway(buildRepository()));
     const claude = new HeldClaude();
     const clock = new HandClock();
     const state = { ...IDLE_STATE };
     Object.assign(world.services, { claude, clock });
-    const open = (number: number, changes: Parameters<typeof aPullRequest>[0] = {}) => {
-        const pullRequest = aPullRequest({ headCommitId: commitIdOf(number), number, title: `title-${number}`, ...changes });
+    const open = (number: number, changes: Parameters<typeof buildPullRequest>[0] = {}) => {
+        const pullRequest = buildPullRequest({ headCommitId: buildCommitId(number), number, title: `title-${number}`, ...changes });
         world.gateway.pullRequests.set(number, pullRequest);
         world.gateway.pipelineStates.set(pullRequest.headCommitId, "passed");
     };
@@ -93,7 +93,7 @@ async function preparePoll(numbers: number[], overrides: Partial<PollServices> =
             state.lastPollSummary = summary;
             return succeed(undefined);
         };
-        const runningPoll = pollRepositories(aPollServices(world, state, { recordRound, reviewLimit: SMALL_REVIEW_LIMIT, sleep: clock.sleep, ...overrides }));
+        const runningPoll = pollRepositories(buildPollServices(world, state, { recordRound, reviewLimit: SMALL_REVIEW_LIMIT, sleep: clock.sleep, ...overrides }));
         await letEverythingRun();
         return { waitForEnd: () => runningPoll };
     };
@@ -153,7 +153,7 @@ test("a poll ends once no review runs", async () => {
 });
 
 test("each review holds its pull request's lock until it ends", async () => {
-    const { events, lockPullRequest } = aRecordingLock();
+    const { events, lockPullRequest } = createRecordingLock();
     const { claude, start } = await preparePoll([1, 2], { createPullRequestLocker: () => lockPullRequest });
     await start();
 
@@ -176,7 +176,7 @@ test("a pull request whose head moves during its review never runs twice at once
 async function startPairWithOneHead() {
     const lockPullRequest = createLocks();
     const world = await preparePoll([1], { createPullRequestLocker: () => lockPullRequest });
-    world.open(2, { baseBranch: "main", headCommitId: commitIdOf(1) });
+    world.open(2, { baseBranch: "main", headCommitId: buildCommitId(1) });
     return { ...world, ...(await world.start()) };
 }
 
@@ -215,7 +215,7 @@ test("of two pull requests this poll already reviewed, the one whose review ende
     await claude.end(1);
 
     open(1, { headCommitId: NEW_HEAD_COMMIT });
-    open(2, { headCommitId: commitIdOf(4) });
+    open(2, { headCommitId: buildCommitId(4) });
     await clock.advance(ROUND_INTERVAL_MILLISECONDS);
 
     assert.deepEqual(claude.runningNumbers, [3, 2, 1]);
@@ -248,10 +248,10 @@ test("a pull request whose review failed is started again after two minutes", as
 test("a pull request that waits for CI starts at the first round after CI passed", async () => {
     const { claude, clock, gateway, open, start } = await preparePoll([1]);
     open(2);
-    gateway.pipelineStates.set(commitIdOf(2), "pending");
+    gateway.pipelineStates.set(buildCommitId(2), "pending");
     await start();
 
-    gateway.pipelineStates.set(commitIdOf(2), "passed");
+    gateway.pipelineStates.set(buildCommitId(2), "passed");
     await clock.advance(ROUND_INTERVAL_MILLISECONDS);
 
     assert.deepEqual(claude.runningNumbers, [1, 2]);
@@ -259,7 +259,7 @@ test("a pull request that waits for CI starts at the first round after CI passed
 
 test("a poll does not stay for a pull request that waits for CI", async () => {
     const { gateway, start } = await preparePoll([1]);
-    gateway.pipelineStates.set(commitIdOf(1), "pending");
+    gateway.pipelineStates.set(buildCommitId(1), "pending");
 
     const { waitForEnd } = await start();
 
@@ -506,7 +506,7 @@ test("a second push after the exception starts the review again", async () => {
     const { claude, clock, open } = await startPollWithPush();
     await claude.throwIn(1);
 
-    open(1, { headCommitId: commitIdOf(9) });
+    open(1, { headCommitId: buildCommitId(9) });
     await clock.advance(ROUND_INTERVAL_MILLISECONDS);
 
     assert.deepEqual(claude.runningNumbers, [2, 1]);
@@ -603,11 +603,11 @@ test("a review that ends while its round is recorded still gets a last round", a
 });
 
 test("a repo that cannot be listed does not keep the poll from the next one", async () => {
-    const unlistedGateway = new FakeGateway(aRepository({ name: "paramorph-app" }));
+    const unlistedGateway = new FakeGateway(buildRepository({ name: "paramorph-app" }));
     unlistedGateway.failures.set("listOpenPullRequests", { category: "unavailable", message: "GitHub is down" });
     const world = await preparePoll([1], {
         createGateway: ({ name }) => (name === "paramorph-app" ? unlistedGateway : world.gateway),
-        repositories: [unlistedGateway.repository, aRepository()],
+        repositories: [unlistedGateway.repository, buildRepository()],
     });
 
     await world.start();
@@ -710,11 +710,11 @@ async function startTwoReviewsWithFailedAttempts(t: TestContext, sleep?: Sleep) 
     t.after(() => rm(stateDirectory, { force: true, recursive: true }));
     const { claude, services, start } = await preparePoll([1, 2]);
     const lockFile = join(stateDirectory, "state.lock");
-    const store = aStateStore(join(stateDirectory, "state.json"), lockFile, sleep);
+    const store = createStateStore(join(stateDirectory, "state.json"), lockFile, sleep);
     services.ledger = store;
     const { waitForEnd } = await start();
     for (const number of [1, 2]) {
-        await store.recordFailure(`example/paramorph-core#${number}@${commitIdOf(number)}`);
+        await store.recordFailure(`example/paramorph-core#${number}@${buildCommitId(number)}`);
     }
     const endBoth = async () => {
         await Promise.all([claude.end(1), claude.end(2)]);

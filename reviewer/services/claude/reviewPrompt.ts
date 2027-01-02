@@ -73,12 +73,16 @@ function describeChangedFiles(changeSet: ChangeSet): string {
         .join("\n");
 }
 
-function describeComments(comments: PullRequestComment[]): string {
-    const fromPeople = comments.filter((comment) => !comment.isFromReviewer).slice(0, COMMENT_COUNT_LIMIT);
+function describeComments(fence: string, comments: PullRequestComment[]): string {
+    const fromPeople = comments.filter((comment) => !comment.isFromReviewer);
     if (fromPeople.length === 0) {
-        return "(none)";
+        return "## Comments\n\n" + wrapInFence(fence, "COMMENTS", "(none)");
     }
-    return fromPeople.map((comment) => `@${comment.author}:\n${comment.body.slice(0, COMMENT_LENGTH_LIMIT)}`).join("\n\n");
+    const isCut = fromPeople.length > COMMENT_COUNT_LIMIT || fromPeople.some((comment) => comment.body.length > COMMENT_LENGTH_LIMIT);
+    const cutNote = isCut ? "\nOlder comments are left out or long ones are cut, so an answer to an earlier finding may not be shown. Leave the missing text out of notJudged." : "";
+    // The newest ones are kept, because they hold the answers to the last review.
+    const shown = fromPeople.slice(-COMMENT_COUNT_LIMIT).map((comment) => `@${comment.author}:\n${comment.body.slice(0, COMMENT_LENGTH_LIMIT)}`);
+    return `## Comments${cutNote}\n\n${wrapInFence(fence, "COMMENTS", shown.join("\n\n"))}`;
 }
 
 // Rules above depend on these facts, so they stand outside the fence. The repo's name and the size do not come
@@ -132,7 +136,7 @@ export function buildReviewPrompt(input: PromptInput): string {
         describePullRequest(input),
         `## Title\n\n${wrapInFence(input.fence, "TITLE", pullRequest.title)}`,
         describeDescription(input.fence, pullRequest.body),
-        `## Comments\n\n${wrapInFence(input.fence, "COMMENTS", describeComments(input.comments))}`,
+        describeComments(input.fence, input.comments),
         `## Changed files (status, path, lines)\n\n${wrapInFence(input.fence, "FILES", describeChangedFiles(input.changeSet))}`,
         describeDiff(input),
     ].join("\n\n");

@@ -3,8 +3,8 @@ import { test, type TestContext } from "node:test";
 import { EXIT_CODES } from "../../../routes/commandContext.ts";
 import { reviewCommand } from "../../../routes/reviewCommand.ts";
 import { fail } from "../../../utils/result.ts";
-import { aFinding, aPullRequest, aPullRequestFile, BASE_COMMIT, HEAD_COMMIT } from "../../fakes/builders.ts";
-import { aCommandWorld } from "../../fakes/fakeCommandContext.ts";
+import { BASE_COMMIT, buildFinding, buildPullRequest, buildPullRequestFile, HEAD_COMMIT } from "../../fakes/builders.ts";
+import { createCommandWorld } from "../../fakes/fakeCommandContext.ts";
 import { FakeClaude } from "../../fakes/fakeServices.ts";
 
 /**
@@ -12,10 +12,10 @@ import { FakeClaude } from "../../fakes/fakeServices.ts";
  * @param t The test, which removes the files at its end.
  * @returns The fakes, and review, which runs the real command on it.
  */
-async function aWorldToReview(t: TestContext) {
-    const { context, openedRepositories, remove, terminal, world } = await aCommandWorld();
+async function createWorldToReview(t: TestContext) {
+    const { context, openedRepositories, remove, terminal, world } = await createCommandWorld();
     t.after(remove);
-    world.gateway.pullRequests.set(12, aPullRequest());
+    world.gateway.pullRequests.set(12, buildPullRequest());
     world.gateway.branchHeads.set("develop", BASE_COMMIT);
     world.gateway.pipelineStates.set(HEAD_COMMIT, "passed");
     const review = (...flags: string[]) => reviewCommand.run(["core", "12", ...flags], context);
@@ -23,7 +23,7 @@ async function aWorldToReview(t: TestContext) {
 }
 
 test("review works on the repo it is given", async (t) => {
-    const { openedRepositories, review } = await aWorldToReview(t);
+    const { openedRepositories, review } = await createWorldToReview(t);
 
     await review();
 
@@ -31,8 +31,8 @@ test("review works on the repo it is given", async (t) => {
 });
 
 test("review says that nothing was posted when the pull request is closed", async (t) => {
-    const { gateway, review, terminal } = await aWorldToReview(t);
-    gateway.pullRequests.set(12, aPullRequest({ isOpen: false }));
+    const { gateway, review, terminal } = await createWorldToReview(t);
+    gateway.pullRequests.set(12, buildPullRequest({ isOpen: false }));
 
     const exitCode = await review();
 
@@ -41,7 +41,7 @@ test("review says that nothing was posted when the pull request is closed", asyn
 });
 
 test("review says why nothing was posted when the pull request's lock cannot be taken", async (t) => {
-    const { context, review, terminal } = await aWorldToReview(t);
+    const { context, review, terminal } = await createWorldToReview(t);
     context.takeFileLock = async () => fail("held", "another run has the lock");
 
     const exitCode = await review();
@@ -55,7 +55,7 @@ for (const [pipelineState, message] of [
     ["pending", "ci / passed is not green yet on the newest commit. No review was posted."],
 ] as const) {
     test(`review says that CI is not green while ci / passed is ${pipelineState}`, async (t) => {
-        const { gateway, review, terminal } = await aWorldToReview(t);
+        const { gateway, review, terminal } = await createWorldToReview(t);
         gateway.pipelineStates.set(HEAD_COMMIT, pipelineState);
 
         await review();
@@ -65,8 +65,8 @@ for (const [pipelineState, message] of [
 }
 
 test("review says that it does not review a pull request into another branch", async (t) => {
-    const { gateway, review, terminal } = await aWorldToReview(t);
-    gateway.pullRequests.set(12, aPullRequest({ baseBranch: "feature/other" }));
+    const { gateway, review, terminal } = await createWorldToReview(t);
+    gateway.pullRequests.set(12, buildPullRequest({ baseBranch: "feature/other" }));
 
     await review();
 
@@ -74,9 +74,9 @@ test("review says that it does not review a pull request into another branch", a
 });
 
 test("review says that the pull request kept changing", async (t) => {
-    const { gateway, review, terminal } = await aWorldToReview(t);
+    const { gateway, review, terminal } = await createWorldToReview(t);
     gateway.branchHeads.set("main", BASE_COMMIT);
-    gateway.onReadPullRequest = (readCount) => void gateway.pullRequests.set(12, aPullRequest({ baseBranch: readCount % 2 === 0 ? "main" : "develop" }));
+    gateway.onReadPullRequest = (readCount) => void gateway.pullRequests.set(12, buildPullRequest({ baseBranch: readCount % 2 === 0 ? "main" : "develop" }));
 
     await review();
 
@@ -84,9 +84,9 @@ test("review says that the pull request kept changing", async (t) => {
 });
 
 test("review prints a finding that got a thread", async (t) => {
-    const { gateway, review, terminal, world } = await aWorldToReview(t);
-    gateway.changedFiles.set(12, [aPullRequestFile()]);
-    world.services.claude = new FakeClaude({ findings: [aFinding({ title: "The volume is wrong" })], notJudged: [] });
+    const { gateway, review, terminal, world } = await createWorldToReview(t);
+    gateway.changedFiles.set(12, [buildPullRequestFile()]);
+    world.services.claude = new FakeClaude({ findings: [buildFinding({ title: "The volume is wrong" })], notJudged: [] });
 
     await review();
 
@@ -95,7 +95,7 @@ test("review prints a finding that got a thread", async (t) => {
 
 for (const [attempt, printedIndex, message] of [["second", 1, "The review failed (timeout): no answer."], ["third", 2, "The review failed (timeout): no answer. The pull request says so."]] as const) {
     test(`review says after the ${attempt} failed attempt whether the pull request shows it`, async (t) => {
-        const { review, terminal, world } = await aWorldToReview(t);
+        const { review, terminal, world } = await createWorldToReview(t);
         world.claude.answer = fail("timeout", "no answer");
 
         await review();
@@ -107,7 +107,7 @@ for (const [attempt, printedIndex, message] of [["second", 1, "The review failed
 }
 
 test("a review that fails exits with a failure", async (t) => {
-    const { gateway, review } = await aWorldToReview(t);
+    const { gateway, review } = await createWorldToReview(t);
     gateway.pullRequests.clear();
 
     const exitCode = await review();
@@ -116,7 +116,7 @@ test("a review that fails exits with a failure", async (t) => {
 });
 
 test("review refuses a mistyped --dry-run, and starts no review", async (t) => {
-    const { openedRepositories, review, terminal } = await aWorldToReview(t);
+    const { openedRepositories, review, terminal } = await createWorldToReview(t);
 
     const exitCode = await review("--dryrun");
 
@@ -125,7 +125,7 @@ test("review refuses a mistyped --dry-run, and starts no review", async (t) => {
 });
 
 test("a dry run posts nothing", async (t) => {
-    const { gateway, review } = await aWorldToReview(t);
+    const { gateway, review } = await createWorldToReview(t);
 
     await review("--dry-run");
 
@@ -133,7 +133,7 @@ test("a dry run posts nothing", async (t) => {
 });
 
 test("a dry run prints the whole review", async (t) => {
-    const { review, terminal } = await aWorldToReview(t);
+    const { review, terminal } = await createWorldToReview(t);
 
     await review("--dry-run");
 
@@ -141,8 +141,8 @@ test("a dry run prints the whole review", async (t) => {
 });
 
 test("a dry run prints a finding", async (t) => {
-    const { review, terminal, world } = await aWorldToReview(t);
-    world.services.claude = new FakeClaude({ findings: [aFinding({ title: "The volume is wrong" })], notJudged: [] });
+    const { review, terminal, world } = await createWorldToReview(t);
+    world.services.claude = new FakeClaude({ findings: [buildFinding({ title: "The volume is wrong" })], notJudged: [] });
 
     await review("--dry-run");
 
@@ -150,7 +150,7 @@ test("a dry run prints a finding", async (t) => {
 });
 
 test("a dry run says that nothing was posted", async (t) => {
-    const { review, terminal } = await aWorldToReview(t);
+    const { review, terminal } = await createWorldToReview(t);
 
     await review("--dry-run");
 

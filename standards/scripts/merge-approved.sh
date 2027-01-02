@@ -39,7 +39,7 @@ stop() {
     exit 1
 }
 
-usage() {
+stop_with_usage() {
     stop "usage: merge-approved.sh <repo> <number>"
 }
 
@@ -77,12 +77,12 @@ read_github() {
 }
 
 # Turns "studio", "core" or "paramorph-core" into the repo's full name on GitHub.
-repository_for() {
+build_repository_name() {
     local name="$1"
     echo "${GITHUB_OWNER}/${REPOSITORY_PREFIX}${name#"${REPOSITORY_PREFIX}"}"
 }
 
-merge_method_for() {
+choose_merge_method() {
     local base="$1"
     if [ "${base}" = "${RELEASE_BRANCH}" ]; then
         echo "--merge"
@@ -94,7 +94,7 @@ merge_method_for() {
     echo "--squash"
 }
 
-commits_missing_from_develop() {
+list_commits_missing_from_develop() {
     local repository="$1"
     local head="$2"
     read_github "repos/${repository}/compare/${INTEGRATION_BRANCH}...${head}?per_page=${PAGE_SIZE}" --paginate --jq '.commits[].sha'
@@ -106,8 +106,8 @@ require_no_release_commits() {
     local repository="$1"
     local head_commit="$2"
     local head_commits release_commits shared_commits
-    head_commits="$(commits_missing_from_develop "${repository}" "${head_commit}")"
-    release_commits="$(commits_missing_from_develop "${repository}" "${RELEASE_BRANCH}")"
+    head_commits="$(list_commits_missing_from_develop "${repository}" "${head_commit}")"
+    release_commits="$(list_commits_missing_from_develop "${repository}" "${RELEASE_BRANCH}")"
     # No commit stands twice in one list, so one that does in both together is in each of them.
     shared_commits="$(sort <<< "${head_commits}"$'\n'"${release_commits}" | uniq -d)"
     if [ -n "${shared_commits}" ]; then
@@ -128,7 +128,7 @@ require_finished_ci() {
 }
 
 # GitHub lists reviews oldest first, and gh applies the filter to each page in turn, so the last line is the newest review.
-newest_review_state() {
+read_newest_review_state() {
     local repository="$1"
     local number="$2"
     local head_commit="$3"
@@ -143,7 +143,7 @@ require_approval() {
     local number="$2"
     local head_commit="$3"
     local state
-    state="$(newest_review_state "${repository}" "${number}" "${head_commit}")"
+    state="$(read_newest_review_state "${repository}" "${number}" "${head_commit}")"
     if [ "${state}" != "${APPROVED_STATE}" ]; then
         stop "the reviewer has not approved ${head_commit}, the newest commit of ${repository}#${number}: ${state:-no review}"
     fi
@@ -162,11 +162,11 @@ merge_pull_request() {
 
 main() {
     if [ "$#" -ne 2 ] || [[ ! "$1" =~ ${NAME_PATTERN} ]] || [[ ! "$2" =~ ${NUMBER_PATTERN} ]]; then
-        usage
+        stop_with_usage
     fi
     local number="$2"
     local repository pull state is_draft base head_repository head_commit method
-    repository="$(repository_for "$1")"
+    repository="$(build_repository_name "$1")"
     pull="$(read_github "repos/${repository}/pulls/${number}" --jq '"\(.state) \(.draft) \(.base.ref) \(.head.repo.full_name) \(.head.sha)"')"
     read -r state is_draft base head_repository head_commit <<< "${pull}"
     if [ "${state}" != "${OPEN_STATE}" ]; then
@@ -178,7 +178,7 @@ main() {
     if [ "${head_repository}" != "${repository}" ]; then
         stop "${repository}#${number} comes from a fork; the owner merges it by hand"
     fi
-    method="$(merge_method_for "${base}")"
+    method="$(choose_merge_method "${base}")"
     if [ "${base}" = "${INTEGRATION_BRANCH}" ]; then
         require_no_release_commits "${repository}" "${head_commit}"
     fi

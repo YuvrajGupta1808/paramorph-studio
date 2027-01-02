@@ -2,30 +2,30 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { acceptPullRequest } from "../../../../services/review/acceptPullRequest.ts";
 import { fail } from "../../../../utils/result.ts";
-import { aPullRequest, aPullRequestFile, BASE_COMMIT, HEAD_COMMIT, NEW_BASE_COMMIT, NEW_HEAD_COMMIT } from "../../../fakes/builders.ts";
+import { BASE_COMMIT, buildPullRequest, buildPullRequestFile, HEAD_COMMIT, NEW_BASE_COMMIT, NEW_HEAD_COMMIT } from "../../../fakes/builders.ts";
 import { FakeGateway } from "../../../fakes/fakeGateway.ts";
 import { createLocks, ScriptedTerminal, takeAnyLock } from "../../../fakes/fakeServices.ts";
 
 const PULL_REQUEST_NUMBER = 12;
 
-function gatewayWithPullRequest(): FakeGateway {
+function createGatewayWithPullRequest(): FakeGateway {
     const gateway = new FakeGateway();
-    gateway.pullRequests.set(PULL_REQUEST_NUMBER, aPullRequest());
+    gateway.pullRequests.set(PULL_REQUEST_NUMBER, buildPullRequest());
     gateway.branchHeads.set("develop", BASE_COMMIT);
-    gateway.changedFiles.set(PULL_REQUEST_NUMBER, [aPullRequestFile({ additions: 4, deletions: 1, path: ".github/workflows/ci.yml" })]);
+    gateway.changedFiles.set(PULL_REQUEST_NUMBER, [buildPullRequestFile({ additions: 4, deletions: 1, path: ".github/workflows/ci.yml" })]);
     return gateway;
 }
 
 /** @returns An accept that is ready to run, with the number already typed, and its fakes. */
-function anAccept() {
-    const gateway = gatewayWithPullRequest();
+function createAccept() {
+    const gateway = createGatewayWithPullRequest();
     const lockPullRequest = createLocks();
     const terminal = new ScriptedTerminal(true, [String(PULL_REQUEST_NUMBER)]);
     return { accept: () => acceptPullRequest(PULL_REQUEST_NUMBER, gateway, terminal, lockPullRequest), gateway, lockPullRequest, terminal };
 }
 
 test("accept refuses to run outside an interactive terminal and asks nothing", async () => {
-    const gateway = gatewayWithPullRequest();
+    const gateway = createGatewayWithPullRequest();
     const terminal = new ScriptedTerminal(false, [String(PULL_REQUEST_NUMBER)]);
 
     const accepted = await acceptPullRequest(PULL_REQUEST_NUMBER, gateway, terminal, takeAnyLock);
@@ -36,7 +36,7 @@ test("accept refuses to run outside an interactive terminal and asks nothing", a
 });
 
 test("accept shows the change before it asks", async () => {
-    const gateway = gatewayWithPullRequest();
+    const gateway = createGatewayWithPullRequest();
     const terminal = new ScriptedTerminal(true, [""]);
 
     await acceptPullRequest(PULL_REQUEST_NUMBER, gateway, terminal, takeAnyLock);
@@ -46,7 +46,7 @@ test("accept shows the change before it asks", async () => {
 });
 
 test("accept does nothing when the typed number does not match", async () => {
-    const gateway = gatewayWithPullRequest();
+    const gateway = createGatewayWithPullRequest();
     const terminal = new ScriptedTerminal(true, ["13"]);
 
     const accepted = await acceptPullRequest(PULL_REQUEST_NUMBER, gateway, terminal, takeAnyLock);
@@ -56,7 +56,7 @@ test("accept does nothing when the typed number does not match", async () => {
 });
 
 test("accept succeeds once its review is posted", async () => {
-    const { accept } = anAccept();
+    const { accept } = createAccept();
 
     const accepted = await accept();
 
@@ -64,7 +64,7 @@ test("accept succeeds once its review is posted", async () => {
 });
 
 test("accept posts an approving review of the head commit", async () => {
-    const { accept, gateway } = anAccept();
+    const { accept, gateway } = createAccept();
 
     await accept();
 
@@ -73,7 +73,7 @@ test("accept posts an approving review of the head commit", async () => {
 });
 
 test("the review that accept posts says who accepted the commit", async () => {
-    const { accept, gateway } = anAccept();
+    const { accept, gateway } = createAccept();
 
     await accept();
 
@@ -81,7 +81,7 @@ test("the review that accept posts says who accepted the commit", async () => {
 });
 
 test("accept fails when its review cannot be posted", async () => {
-    const { accept, gateway } = anAccept();
+    const { accept, gateway } = createAccept();
     gateway.failures.set("postReview", { category: "unavailable", message: "GitHub is down" });
 
     const accepted = await accept();
@@ -94,7 +94,7 @@ for (const [situation, reviews, shown] of [
     ["the newest review waits for the owner", ["approved", "waiting for the owner"], "waiting for the owner"],
 ] as const) {
     test(`accept shows what the reviewer says when ${situation}`, async () => {
-        const { accept, gateway, terminal } = anAccept();
+        const { accept, gateway, terminal } = createAccept();
         for (const headline of reviews) {
             await gateway.postReview(PULL_REQUEST_NUMBER, { body: `## Paramorph Code Reviewer: ${headline}\n\n- A reason.`, commitId: HEAD_COMMIT, event: "COMMENT" });
         }
@@ -106,10 +106,10 @@ for (const [situation, reviews, shown] of [
 }
 
 test("accept refuses when the head moved while the change was shown", async () => {
-    const gateway = gatewayWithPullRequest();
+    const gateway = createGatewayWithPullRequest();
     gateway.onReadPullRequest = (readCount) => {
         if (readCount === 2) {
-            gateway.pullRequests.set(PULL_REQUEST_NUMBER, aPullRequest({ headCommitId: NEW_HEAD_COMMIT }));
+            gateway.pullRequests.set(PULL_REQUEST_NUMBER, buildPullRequest({ headCommitId: NEW_HEAD_COMMIT }));
         }
     };
     const terminal = new ScriptedTerminal(true, [String(PULL_REQUEST_NUMBER)]);
@@ -122,8 +122,8 @@ test("accept refuses when the head moved while the change was shown", async () =
 
 for (const [change, changes] of [["the target branch changed", { baseBranch: "main" }], ["the pull request was closed", { isOpen: false }]] as const) {
     test(`accept refuses when ${change} while the change was shown`, async () => {
-        const { accept, gateway } = anAccept();
-        gateway.onReadPullRequest = (readCount) => void (readCount === 2 && gateway.pullRequests.set(PULL_REQUEST_NUMBER, aPullRequest(changes)));
+        const { accept, gateway } = createAccept();
+        gateway.onReadPullRequest = (readCount) => void (readCount === 2 && gateway.pullRequests.set(PULL_REQUEST_NUMBER, buildPullRequest(changes)));
 
         const accepted = await accept();
 
@@ -132,7 +132,7 @@ for (const [change, changes] of [["the target branch changed", { baseBranch: "ma
 }
 
 test("accept goes on when the target branch only moved while the change was shown", async () => {
-    const { accept, gateway } = anAccept();
+    const { accept, gateway } = createAccept();
     gateway.onReadPullRequest = (readCount) => void (readCount === 2 && gateway.branchHeads.set("develop", NEW_BASE_COMMIT));
 
     await accept();
@@ -147,8 +147,8 @@ for (const [description, changes, message] of [
 ] as const) {
     /** @returns The result of an accept of this pull request, and its fakes. */
     const acceptRefused = async () => {
-        const { accept, gateway, terminal } = anAccept();
-        gateway.pullRequests.set(PULL_REQUEST_NUMBER, aPullRequest(changes));
+        const { accept, gateway, terminal } = createAccept();
+        gateway.pullRequests.set(PULL_REQUEST_NUMBER, buildPullRequest(changes));
         const accepted = await accept();
         return { accepted, gateway, terminal };
     };
@@ -173,11 +173,11 @@ for (const [description, changes, message] of [
 }
 
 test("accept shows terminal control codes in names and titles as plain marks, so nothing is hidden", async () => {
-    const gateway = gatewayWithPullRequest();
-    gateway.pullRequests.set(PULL_REQUEST_NUMBER, aPullRequest({ title: "fix: tidy\r\u001b[2K" }));
+    const gateway = createGatewayWithPullRequest();
+    gateway.pullRequests.set(PULL_REQUEST_NUMBER, buildPullRequest({ title: "fix: tidy\r\u001b[2K" }));
     gateway.changedFiles.set(PULL_REQUEST_NUMBER, [
-        aPullRequestFile({ path: ".github/workflows/ci.yml" }),
-        aPullRequestFile({ path: "src/a.ts\u001b[1A\u001b[2K" }),
+        buildPullRequestFile({ path: ".github/workflows/ci.yml" }),
+        buildPullRequestFile({ path: "src/a.ts\u001b[1A\u001b[2K" }),
     ]);
     const terminal = new ScriptedTerminal(true, [""]);
 
@@ -189,7 +189,7 @@ test("accept shows terminal control codes in names and titles as plain marks, so
 });
 
 test("accept refuses while another run holds the pull request's lock", async () => {
-    const gateway = gatewayWithPullRequest();
+    const gateway = createGatewayWithPullRequest();
     const terminal = new ScriptedTerminal(true, [String(PULL_REQUEST_NUMBER)]);
     const lockPullRequest = createLocks();
     await lockPullRequest(PULL_REQUEST_NUMBER);
@@ -203,14 +203,14 @@ test("accept refuses while another run holds the pull request's lock", async () 
 test("a finished accept gives the pull request's lock back", async () => {
     const lockPullRequest = createLocks();
 
-    await acceptPullRequest(PULL_REQUEST_NUMBER, gatewayWithPullRequest(), new ScriptedTerminal(true, [String(PULL_REQUEST_NUMBER)]), lockPullRequest);
+    await acceptPullRequest(PULL_REQUEST_NUMBER, createGatewayWithPullRequest(), new ScriptedTerminal(true, [String(PULL_REQUEST_NUMBER)]), lockPullRequest);
 
     const lock = await lockPullRequest(PULL_REQUEST_NUMBER);
     assert.equal(lock.isOk, true);
 });
 
 test("accept holds the pull request's lock while it waits for the owner's answer", async () => {
-    const { accept, lockPullRequest, terminal } = anAccept();
+    const { accept, lockPullRequest, terminal } = createAccept();
     const locksTaken: boolean[] = [];
     const ask = terminal.ask.bind(terminal);
     terminal.ask = async (question) => {
@@ -224,7 +224,7 @@ test("accept holds the pull request's lock while it waits for the owner's answer
 });
 
 test("accept holds the pull request's lock while it posts its review", async () => {
-    const { accept, gateway, lockPullRequest } = anAccept();
+    const { accept, gateway, lockPullRequest } = createAccept();
     const locksTaken: boolean[] = [];
     const postReview = gateway.postReview.bind(gateway);
     gateway.postReview = async (pullRequestNumber, review) => {
@@ -247,7 +247,7 @@ for (const [reason, breakGateway, failure] of [
     ],
 ] as const) {
     test(`accept fails without passing anything when ${reason}`, async () => {
-        const { accept, gateway } = anAccept();
+        const { accept, gateway } = createAccept();
         breakGateway(gateway);
 
         const accepted = await accept();
@@ -256,7 +256,7 @@ for (const [reason, breakGateway, failure] of [
     });
 
     test(`accept gives the pull request's lock back when ${reason}`, async () => {
-        const { accept, gateway, lockPullRequest } = anAccept();
+        const { accept, gateway, lockPullRequest } = createAccept();
         breakGateway(gateway);
 
         const accepted = await accept();
@@ -267,7 +267,7 @@ for (const [reason, breakGateway, failure] of [
 }
 
 test("accept passes nothing when the terminal ends in an exception", async () => {
-    const { accept, gateway, terminal } = anAccept();
+    const { accept, gateway, terminal } = createAccept();
     terminal.ask = () => Promise.reject(new Error("a bug"));
 
     await assert.rejects(accept(), /a bug/);
@@ -276,7 +276,7 @@ test("accept passes nothing when the terminal ends in an exception", async () =>
 });
 
 test("accept gives the pull request's lock back when the terminal ends in an exception", async () => {
-    const { accept, lockPullRequest, terminal } = anAccept();
+    const { accept, lockPullRequest, terminal } = createAccept();
     terminal.ask = () => Promise.reject(new Error("a bug"));
 
     await assert.rejects(accept(), /a bug/);

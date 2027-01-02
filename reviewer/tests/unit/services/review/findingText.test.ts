@@ -2,16 +2,16 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { Finding } from "../../../../models/finding.ts";
 import { quoteProse, writeFinding } from "../../../../services/review/findingText.ts";
-import { aFinding } from "../../../fakes/builders.ts";
+import { buildFinding } from "../../../fakes/builders.ts";
 
 const PROSE_FIELDS = ["fix", "issue", "rule", "title"] as const;
 
 function writeWithEachField(text: string): string[] {
-    return PROSE_FIELDS.map((field) => writeFinding(aFinding({ [field]: text } as Partial<Finding>)));
+    return PROSE_FIELDS.map((field) => writeFinding(buildFinding({ [field]: text } as Partial<Finding>)));
 }
 
 test("a finding is written as severity, category, title, issue, rule and fix, with a blank line between them", () => {
-    const finding = aFinding({ category: "Tests", fix: "Add a test.", issue: "Nothing checks the volume.", rule: "Every behaviour change ships with a test.", severity: "warning", title: "The new volume has no test" });
+    const finding = buildFinding({ category: "Tests", fix: "Add a test.", issue: "Nothing checks the volume.", rule: "Every behaviour change ships with a test.", severity: "warning", title: "The new volume has no test" });
 
     assert.equal(
         writeFinding(finding),
@@ -20,13 +20,13 @@ test("a finding is written as severity, category, title, issue, rule and fix, wi
 });
 
 test("a finding that breaks no Dev Bible rule has no rule line", () => {
-    const finding = aFinding({ category: "Logic", fix: "Multiply by the height.", issue: "The height is dropped.", rule: null, severity: "critical", title: "The volume is wrong" });
+    const finding = buildFinding({ category: "Logic", fix: "Multiply by the height.", issue: "The height is dropped.", rule: null, severity: "critical", title: "The volume is wrong" });
 
     assert.equal(writeFinding(finding), "🔴 Critical (Logic) - The volume is wrong\n\nIssue: The height is dropped.\n\nFix: Multiply by the height.");
 });
 
 test("a suggestion starts with its own sign", () => {
-    const text = writeFinding(aFinding({ category: "Style", severity: "suggestion", title: "The name could be shorter" }));
+    const text = writeFinding(buildFinding({ category: "Style", severity: "suggestion", title: "The name could be shorter" }));
 
     assert.match(text, /^💡 Suggestion \(Style\) - The name could be shorter\n/);
 });

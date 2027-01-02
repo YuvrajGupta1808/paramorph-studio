@@ -16,7 +16,7 @@ readonly TAG_PREFIX="${TAG_PREFIX:-v}"
 
 # Prints the newest release tag, or nothing before the first release. git describe reports a
 # missing tag and a real failure the same way, so it runs only when a tag exists.
-last_tag() {
+read_last_tag() {
     local pattern="${TAG_PREFIX}[0-9]*"
     local release_tags
     release_tags="$(git tag --merged HEAD --list "${pattern}")" || return
@@ -36,7 +36,7 @@ log_since() {
     git log --no-merges --format="${format}" "${range}"
 }
 
-change_kind() {
+classify_change() {
     local subjects="$1"
     local bodies="$2"
     if grep -Eq "${BREAKING_SUBJECT_PATTERN}" <<< "${subjects}" || grep -Eq "${BREAKING_BODY_PATTERN}" <<< "${bodies}"; then
@@ -66,11 +66,11 @@ bump() {
 
 main() {
     local bodies kind subjects tag
-    tag="$(last_tag)"
+    tag="$(read_last_tag)"
     # Assigned first so that a failing git log stops the script instead of reading as no changes.
     subjects="$(log_since "${tag}" '%s')"
     bodies="$(log_since "${tag}" '%b')"
-    kind="$(change_kind "${subjects}" "${bodies}")"
+    kind="$(classify_change "${subjects}" "${bodies}")"
 
     if [ "${kind}" = "${KIND_NONE}" ]; then
         return

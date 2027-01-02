@@ -122,9 +122,9 @@ function sumModelUsage(modelUsage: unknown): { inputTokens: number; outputTokens
         return totals;
     }
     for (const usage of Object.values(modelUsage as Record<string, Record<string, unknown>>)) {
-        const count = (name: string) => (typeof usage[name] === "number" ? (usage[name] as number) : 0);
-        totals.inputTokens += count("inputTokens") + count("cacheReadInputTokens") + count("cacheCreationInputTokens");
-        totals.outputTokens += count("outputTokens");
+        const readCount = (name: string) => (typeof usage[name] === "number" ? (usage[name] as number) : 0);
+        totals.inputTokens += readCount("inputTokens") + readCount("cacheReadInputTokens") + readCount("cacheCreationInputTokens");
+        totals.outputTokens += readCount("outputTokens");
     }
     return totals;
 }

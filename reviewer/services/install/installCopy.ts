@@ -30,8 +30,9 @@ export function isInsideInstall(sourceDirectory: string, installDirectory: strin
 }
 
 /**
- * Copies the program out of the repo into Application Support, replacing the old copy in one
- * rename, and writes a launcher script beside it.
+ * Copies the program out of the repo into Application Support and writes a launcher script beside it.
+ * The old copy is replaced with two renames. Between them no copy is installed, so after a crash
+ * there, setup has to run again.
  * @param request The source, the install folder, Node's path and the launcher's path.
  * @returns The installed entry file, which the LaunchAgent runs.
  */

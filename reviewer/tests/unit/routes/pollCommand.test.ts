@@ -5,15 +5,15 @@ import { STANDARDS_REPOSITORY } from "../../../models/paramorphRepositories.ts";
 import { pollCommand } from "../../../routes/pollCommand.ts";
 import { fail } from "../../../utils/result.ts";
 import { buildPullRequestLockPath } from "../../../utils/reviewerPaths.ts";
-import { aStudioPullRequest, BASE_COMMIT, HEAD_COMMIT, NEW_HEAD_COMMIT } from "../../fakes/builders.ts";
-import { aCommandWorld } from "../../fakes/fakeCommandContext.ts";
+import { BASE_COMMIT, buildStudioPullRequest, HEAD_COMMIT, NEW_HEAD_COMMIT } from "../../fakes/builders.ts";
+import { createCommandWorld } from "../../fakes/fakeCommandContext.ts";
 import { waitForever } from "../../fakes/fakeServices.ts";
 
 /** @returns A command world, removed at the test's end, with one pull request that waits for a review. */
-async function aWaitingWorld(t: TestContext) {
-    const { context, remove, world } = await aCommandWorld();
+async function createWaitingWorld(t: TestContext) {
+    const { context, remove, world } = await createCommandWorld();
     t.after(remove);
-    world.gateway.pullRequests.set(12, aStudioPullRequest());
+    world.gateway.pullRequests.set(12, buildStudioPullRequest());
     world.gateway.branchHeads.set("develop", BASE_COMMIT);
     world.gateway.pipelineStates.set(HEAD_COMMIT, "passed");
     return { context, world };
@@ -25,8 +25,8 @@ async function aWaitingWorld(t: TestContext) {
  * @returns The fakes, after the poll.
  */
 async function pollWithStuckLock(t: TestContext) {
-    const { context, world } = await aWaitingWorld(t);
-    world.gateway.pullRequests.set(13, aStudioPullRequest({ headCommitId: NEW_HEAD_COMMIT, number: 13 }));
+    const { context, world } = await createWaitingWorld(t);
+    world.gateway.pullRequests.set(13, buildStudioPullRequest({ headCommitId: NEW_HEAD_COMMIT, number: 13 }));
     world.gateway.pipelineStates.set(NEW_HEAD_COMMIT, "passed");
     const lockFile = buildPullRequestLockPath(context.paths, STANDARDS_REPOSITORY, 12);
     world.claude.onFirstReview = async () => {
@@ -52,7 +52,7 @@ test("a poll goes on to the next pull request when the disk does not release a l
 });
 
 test("a poll that ends gives the run lock back", async (t) => {
-    const { context, remove } = await aCommandWorld();
+    const { context, remove } = await createCommandWorld();
     t.after(remove);
 
     await pollCommand.run([], context);
@@ -62,7 +62,7 @@ test("a poll that ends gives the run lock back", async (t) => {
 });
 
 test("a poll that ends in an exception gives the run lock back", async (t) => {
-    const { context, remove } = await aCommandWorld();
+    const { context, remove } = await createCommandWorld();
     t.after(remove);
     const failToWrite = () => {
         throw new Error("the log cannot be written");
@@ -80,7 +80,7 @@ test("a poll that ends in an exception gives the run lock back", async (t) => {
  * @returns The poll's exit code and the fakes.
  */
 async function pollWithUnreadableState(t: TestContext) {
-    const { context, world } = await aWaitingWorld(t);
+    const { context, world } = await createWaitingWorld(t);
     // A folder in place of the file, so the disk refuses to read it.
     await mkdir(context.paths.stateFile, { recursive: true });
     const exitCode = await pollCommand.run([], context);
@@ -109,7 +109,7 @@ test("a poll whose state cannot be read logs why", async (t) => {
 });
 
 test("a poll that cannot start while another one runs logs that as info", async (t) => {
-    const { context, remove, world } = await aCommandWorld();
+    const { context, remove, world } = await createCommandWorld();
     t.after(remove);
     await context.takeFileLock(context.paths.lockFile);
 
@@ -120,7 +120,7 @@ test("a poll that cannot start while another one runs logs that as info", async 
 });
 
 test("a poll whose lock file cannot be used logs an error", async (t) => {
-    const { context, remove, world } = await aCommandWorld();
+    const { context, remove, world } = await createCommandWorld();
     t.after(remove);
     // A folder in place of the lock, so the disk refuses to read it.
     await mkdir(context.paths.lockFile, { recursive: true });
@@ -132,7 +132,7 @@ test("a poll whose lock file cannot be used logs an error", async (t) => {
 });
 
 test("a poll that cannot connect fails and logs why", async (t) => {
-    const { context, remove, world } = await aCommandWorld();
+    const { context, remove, world } = await createCommandWorld();
     t.after(remove);
     context.connect = async () => fail("unavailable", "the Keychain has no key");
 
@@ -143,7 +143,7 @@ test("a poll that cannot connect fails and logs why", async (t) => {
 });
 
 test("a poll exits with a failure when a review ended in an exception", async (t) => {
-    const { context, world } = await aWaitingWorld(t);
+    const { context, world } = await createWaitingWorld(t);
     world.claude.review = () => Promise.reject(new Error("a bug"));
 
     const exitCode = await pollCommand.run([], context);
@@ -152,7 +152,7 @@ test("a poll exits with a failure when a review ended in an exception", async (t
 });
 
 test("a poll that ends stops its last wait, which would keep the process alive", async (t) => {
-    const { context, world } = await aWaitingWorld(t);
+    const { context, world } = await createWaitingWorld(t);
     const wait = Promise.withResolvers<AbortSignal>();
     context.sleep = (_milliseconds, signal) => {
         wait.resolve(signal);
@@ -167,7 +167,7 @@ test("a poll that ends stops its last wait, which would keep the process alive",
 });
 
 test("a poll records what it did", async (t) => {
-    const { context, remove } = await aCommandWorld();
+    const { context, remove } = await createCommandWorld();
     t.after(remove);
 
     await pollCommand.run([], context);
@@ -177,7 +177,7 @@ test("a poll records what it did", async (t) => {
 });
 
 test("a poll logs what it did", async (t) => {
-    const { context, remove, world } = await aCommandWorld();
+    const { context, remove, world } = await createCommandWorld();
     t.after(remove);
 
     await pollCommand.run([], context);

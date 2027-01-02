@@ -4,7 +4,7 @@ import { type Page, readAllPages } from "../../../../services/github/readAllPage
 import { fail, type Result, succeed } from "../../../../utils/result.ts";
 
 /** A list with one element a page, numbered from 1. A page past the last one is never asked for. */
-function aListOf(pageCount: number) {
+function buildList(pageCount: number) {
     const askedPages: (string | null)[] = [];
     const readPage = async (nextPage: string | null): Promise<Result<Page<number>>> => {
         askedPages.push(nextPage);
@@ -15,7 +15,7 @@ function aListOf(pageCount: number) {
 }
 
 test("the elements of every page come back in order, and each page is asked for by the one before", async () => {
-    const { askedPages, readPage } = aListOf(3);
+    const { askedPages, readPage } = buildList(3);
 
     const elements = await readAllPages(readPage, "the list");
 
@@ -37,13 +37,13 @@ test("a page that cannot be read fails the whole list, not only its own part", a
 });
 
 test("a list of 30 pages is read whole", async () => {
-    const elements = await readAllPages(aListOf(30).readPage, "the list");
+    const elements = await readAllPages(buildList(30).readPage, "the list");
 
     assert.equal(elements.isOk && elements.value.length, 30);
 });
 
 test("a list of 31 pages is a failure that names the list, and page 31 is not asked for", async () => {
-    const { askedPages, readPage } = aListOf(31);
+    const { askedPages, readPage } = buildList(31);
 
     const elements = await readAllPages(readPage, "the list");
 

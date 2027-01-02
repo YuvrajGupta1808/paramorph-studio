@@ -15,7 +15,7 @@ import { acquireFileLock, type FileLocker, type ReleaseLock, type Sleep, waitFor
 import type { Logger } from "../../utils/logger.ts";
 import { fail, type Result, succeed } from "../../utils/result.ts";
 import type { Terminal } from "../../utils/terminal.ts";
-import { aChangeSet, aUsage } from "./builders.ts";
+import { buildChangeSet, buildUsage } from "./builders.ts";
 import { FakeGateway } from "./fakeGateway.ts";
 
 /** A Claude that answers from a script and records every prompt and effort. */
@@ -27,7 +27,7 @@ export class FakeClaude implements ClaudeReviewer {
     prompts: string[] = [];
 
     constructor(findings: ReviewFindings = { findings: [], notJudged: [] }) {
-        this.answer = succeed({ findings, usage: aUsage() });
+        this.answer = succeed({ findings, usage: buildUsage() });
     }
 
     async review(prompt: string, _parentDirectory: string, _changedPaths: ReadonlySet<string>, effort: ReviewEffort): Promise<Result<ClaudeReview>> {
@@ -42,7 +42,7 @@ export class FakeClaude implements ClaudeReviewer {
 
 /** A job folder opener that hands out an in-memory change. */
 export class FakeWorkspaces {
-    changeSet: ChangeSet = aChangeSet();
+    changeSet: ChangeSet = buildChangeSet();
     /** Files by "commit:path". */
     files = new Map<string, string>();
     openCount = 0;
@@ -129,7 +129,7 @@ export const takeFileLock: FileLocker = (lockFile) => createFileLocker(new Recor
  * @param sleep Waits between two tries to take the lock.
  * @returns The store.
  */
-export function aStateStore(stateFile: string, lockFile: string, sleep: Sleep = waitUntilFree(lockFile)): StateStore {
+export function createStateStore(stateFile: string, lockFile: string, sleep: Sleep = waitUntilFree(lockFile)): StateStore {
     return new StateStore(stateFile, fixedClock, () => waitForFileLock(() => takeFileLock(lockFile), sleep));
 }
 
@@ -154,7 +154,7 @@ function limitWaits(sleep: PollServices["sleep"]): PollServices["sleep"] {
 export const takeAnyLock = async (): Promise<Result<ReleaseLock>> => succeed(async () => undefined);
 
 /** @returns A pull request lock that is always free, and a list of each take and release. */
-export function aRecordingLock() {
+export function createRecordingLock() {
     const events: string[] = [];
     const lockPullRequest: PullRequestLocker = async (pullRequestNumber) => {
         events.push(`take ${pullRequestNumber}`);
@@ -225,7 +225,7 @@ export interface FakeReviewWorld {
 }
 
 /** @returns A world with a fresh fake of each part. */
-export function aReviewWorld(gateway: FakeGateway = new FakeGateway()): FakeReviewWorld {
+export function createReviewWorld(gateway: FakeGateway = new FakeGateway()): FakeReviewWorld {
     const claude = new FakeClaude();
     const ledger = new FakeLedger();
     const logger = new RecordingLogger();
@@ -252,7 +252,7 @@ export const waitForever = () => new Promise(() => undefined);
  * @param overrides What a test sets differently.
  * @returns The poll's services. A poll that waits too often for its next round throws.
  */
-export function aPollServices(world: FakeReviewWorld, state: ReviewerState, overrides: Partial<PollServices> = {}): PollServices {
+export function buildPollServices(world: FakeReviewWorld, state: ReviewerState, overrides: Partial<PollServices> = {}): PollServices {
     return {
         clock: world.services.clock,
         createGateway: () => world.gateway,

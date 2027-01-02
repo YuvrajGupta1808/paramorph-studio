@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { needsReview } from "../../../../services/review/needsReview.ts";
 import { fail, succeed } from "../../../../utils/result.ts";
-import { aPullRequest, HEAD_COMMIT, NEW_HEAD_COMMIT } from "../../../fakes/builders.ts";
+import { buildPullRequest, HEAD_COMMIT, NEW_HEAD_COMMIT } from "../../../fakes/builders.ts";
 import { FakeGateway } from "../../../fakes/fakeGateway.ts";
 
 for (const [event, meaning] of [["APPROVE", "approves"], ["COMMENT", "comments"], ["REQUEST_CHANGES", "requests changes"]] as const) {
@@ -10,7 +10,7 @@ for (const [event, meaning] of [["APPROVE", "approves"], ["COMMENT", "comments"]
         const gateway = new FakeGateway();
         await gateway.postReview(12, { body: "text", commitId: HEAD_COMMIT, event });
 
-        const isNeeded = await needsReview(aPullRequest(), gateway);
+        const isNeeded = await needsReview(buildPullRequest(), gateway);
 
         assert.deepEqual(isNeeded, succeed(false));
     });
@@ -21,7 +21,7 @@ for (const [situation, pullRequestNumber, commitId] of [["an older commit", 12, 
         const gateway = new FakeGateway();
         await gateway.postReview(pullRequestNumber, { body: "text", commitId, event: "APPROVE" });
 
-        const isNeeded = await needsReview(aPullRequest(), gateway);
+        const isNeeded = await needsReview(buildPullRequest(), gateway);
 
         assert.deepEqual(isNeeded, succeed(true));
     });
@@ -31,7 +31,7 @@ test("nothing is decided while the reviews cannot be read", async () => {
     const gateway = new FakeGateway();
     gateway.failures.set("readLatestReview", { category: "unavailable", message: "GitHub is down" });
 
-    const isNeeded = await needsReview(aPullRequest(), gateway);
+    const isNeeded = await needsReview(buildPullRequest(), gateway);
 
     assert.deepEqual(isNeeded, fail("unavailable", "GitHub is down"));
 });

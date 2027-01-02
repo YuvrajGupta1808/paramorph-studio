@@ -5,7 +5,7 @@ import { test } from "node:test";
 import type { ChangeSet } from "../../../../models/changeSet.ts";
 import { PARAMORPH_REPOSITORIES } from "../../../../models/paramorphRepositories.ts";
 import { chooseEffort } from "../../../../services/review/chooseEffort.ts";
-import { aChangedFile, aChangeSet, aRepository } from "../../../fakes/builders.ts";
+import { buildChangedFile, buildChangeSet, buildRepository } from "../../../fakes/builders.ts";
 
 const REPOSITORY_ROOT = join(import.meta.dirname, "..", "..", "..", "..", "..");
 const RULE_FILES = [
@@ -20,16 +20,16 @@ const RULE_FILES = [
 ];
 const RULE_FOLDERS = ["reviewer/services/claude", "reviewer/services/workspace", "standards/ci-variables", "standards/github-settings"];
 
-function effortOf(changes: Partial<ChangeSet>) {
-    return chooseEffort(aChangeSet(changes), aRepository());
+function chooseEffortOf(changes: Partial<ChangeSet>) {
+    return chooseEffort(buildChangeSet(changes), buildRepository());
 }
 
-function effortOfPath(path: string) {
-    return effortOf({ changedFiles: [aChangedFile(), aChangedFile({ path })] });
+function chooseEffortOfPath(path: string) {
+    return chooseEffortOf({ changedFiles: [buildChangedFile(), buildChangedFile({ path })] });
 }
 
-function effortOfLine(line: string) {
-    return effortOf({ diff: `diff --git a/src/volume.cs b/src/volume.cs\n@@ -1,2 +1,2 @@\n${line}\n` });
+function chooseEffortOfLine(line: string) {
+    return chooseEffortOf({ diff: `diff --git a/src/volume.cs b/src/volume.cs\n@@ -1,2 +1,2 @@\n${line}\n` });
 }
 
 for (const [description, additions, deletions, expected] of [
@@ -38,18 +38,18 @@ for (const [description, additions, deletions, expected] of [
     ["no changed lines", 0, 0, "xhigh"],
 ] as const) {
     test(`a change with ${description} is reviewed at ${expected}`, () => {
-        assert.equal(effortOf({ changedFiles: [aChangedFile({ additions, deletions })] }), expected);
+        assert.equal(chooseEffortOf({ changedFiles: [buildChangedFile({ additions, deletions })] }), expected);
     });
 }
 
 test("the lines of all files count together", () => {
-    const changedFiles = [aChangedFile({ additions: 250, deletions: 0 }), aChangedFile({ additions: 0, deletions: 250, path: "src/area.ts" })];
+    const changedFiles = [buildChangedFile({ additions: 250, deletions: 0 }), buildChangedFile({ additions: 0, deletions: 250, path: "src/area.ts" })];
 
-    assert.equal(effortOf({ changedFiles }), "max");
+    assert.equal(chooseEffortOf({ changedFiles }), "max");
 });
 
 test("a diff that was cut is reviewed at max", () => {
-    assert.equal(effortOf({ isDiffTruncated: true }), "max");
+    assert.equal(chooseEffortOf({ isDiffTruncated: true }), "max");
 });
 
 test("a small change to approval rules, workflows, merge rules, sign-in, security or stored data is reviewed at max, in any case", () => {
@@ -104,7 +104,7 @@ test("a small change to approval rules, workflows, merge rules, sign-in, securit
         "tables.sql",
     ];
 
-    const others = [...paths, ...paths.map((path) => path.toLowerCase()), ...paths.map((path) => path.toUpperCase())].filter((path) => effortOfPath(path) !== "max");
+    const others = [...paths, ...paths.map((path) => path.toLowerCase()), ...paths.map((path) => path.toUpperCase())].filter((path) => chooseEffortOfPath(path) !== "max");
 
     assert.deepEqual(others, []);
 });
@@ -112,17 +112,17 @@ test("a small change to approval rules, workflows, merge rules, sign-in, securit
 test("a plan's file is not reviewed at max for the area in its name, in any case", () => {
     const paths = [".plans/0052-example/database.md", ".plans/0052-example/security.md", ".plans/archive/0052-example/DATABASE.md", ".plans/token-refresh.md"];
 
-    assert.deepEqual(paths.filter((path) => effortOfPath(path) !== "xhigh"), []);
+    assert.deepEqual(paths.filter((path) => chooseEffortOfPath(path) !== "xhigh"), []);
 });
 
 test("such a name is reviewed at max on a file that is no plan", () => {
     const paths = [".plans/.claude/skills/example/SKILL.md", ".plans/0052-example/.claude/agents/example.md", ".plans/0052-example/.env", ".plans/0052-example/tokens.json", "docs/.plans/database.md", "plans/security.md", "repositories/database.md", "src/.plans-token.ts"];
 
-    assert.deepEqual(paths.filter((path) => effortOfPath(path) !== "max"), []);
+    assert.deepEqual(paths.filter((path) => chooseEffortOfPath(path) !== "max"), []);
 });
 
 test("a protected file in the plans folder is still reviewed at max", () => {
-    assert.equal(effortOfPath(".plans/0052-example/LICENSE.md"), "max");
+    assert.equal(chooseEffortOfPath(".plans/0052-example/LICENSE.md"), "max");
 });
 
 test("each named file and folder exists, so a rename cannot drop one from the list unnoticed", () => {
@@ -142,11 +142,11 @@ test("a small change to other files is reviewed at xhigh, the reviewer's other c
         "tests/volume.test.ts",
     ];
 
-    assert.deepEqual(paths.filter((path) => effortOfPath(path) !== "xhigh"), []);
+    assert.deepEqual(paths.filter((path) => chooseEffortOfPath(path) !== "xhigh"), []);
 });
 
 test("of all repos, only those for sign-in and the cloud setup have every change reviewed at max", () => {
-    const names = PARAMORPH_REPOSITORIES.filter((repository) => chooseEffort(aChangeSet(), repository) === "max").map(({ name }) => name);
+    const names = PARAMORPH_REPOSITORIES.filter((repository) => chooseEffort(buildChangeSet(), repository) === "max").map(({ name }) => name);
 
     assert.deepEqual(names, ["paramorph-identity", "paramorph-infra"]);
 });
@@ -174,7 +174,7 @@ test("a small change that shows a deletion of stored data is reviewed at max, al
         "+truncate\n+    table parts;",
     ];
 
-    assert.deepEqual(lines.filter((line) => effortOfLine(line) !== "max"), []);
+    assert.deepEqual(lines.filter((line) => chooseEffortOfLine(line) !== "max"), []);
 });
 
 test("words that only look like a deletion of stored data do not raise the effort", () => {
@@ -188,5 +188,5 @@ test("words that only look like a deletion of stored data do not raise the effor
         "+undelete from the list",
     ];
 
-    assert.deepEqual(lines.filter((line) => effortOfLine(line) !== "xhigh"), []);
+    assert.deepEqual(lines.filter((line) => chooseEffortOfLine(line) !== "xhigh"), []);
 });

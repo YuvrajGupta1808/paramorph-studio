@@ -5,8 +5,8 @@ import { acceptCommand } from "../../../routes/acceptCommand.ts";
 import { pollCommand } from "../../../routes/pollCommand.ts";
 import { reviewCommand } from "../../../routes/reviewCommand.ts";
 import { buildPullRequestLockPath } from "../../../utils/reviewerPaths.ts";
-import { aPullRequest, aStudioPullRequest, BASE_COMMIT, HEAD_COMMIT, NEW_HEAD_COMMIT } from "../../fakes/builders.ts";
-import { aCommandWorld } from "../../fakes/fakeCommandContext.ts";
+import { BASE_COMMIT, buildPullRequest, buildStudioPullRequest, HEAD_COMMIT, NEW_HEAD_COMMIT } from "../../fakes/builders.ts";
+import { createCommandWorld } from "../../fakes/fakeCommandContext.ts";
 import type { FakeGateway } from "../../fakes/fakeGateway.ts";
 import type { ScriptedTerminal } from "../../fakes/fakeServices.ts";
 
@@ -16,11 +16,11 @@ import type { ScriptedTerminal } from "../../fakes/fakeServices.ts";
  * @param otherHeadCommitId The head commit of pull request 13, which the poll leaves alone.
  * @returns The world, and endPoll, which lets the review end and returns the poll's exit code.
  */
-async function aPollAtWork(t: TestContext, otherHeadCommitId = NEW_HEAD_COMMIT) {
-    const { context, remove, terminal, world } = await aCommandWorld();
+async function startPollAtWork(t: TestContext, otherHeadCommitId = NEW_HEAD_COMMIT) {
+    const { context, remove, terminal, world } = await createCommandWorld();
     t.after(remove);
     // Pull request 13 is a draft, so the poll leaves it to the owner.
-    world.gateway.pullRequests.set(12, aStudioPullRequest()).set(13, aStudioPullRequest({ headCommitId: otherHeadCommitId, isDraft: true, number: 13 }));
+    world.gateway.pullRequests.set(12, buildStudioPullRequest()).set(13, buildStudioPullRequest({ headCommitId: otherHeadCommitId, isDraft: true, number: 13 }));
     world.gateway.branchHeads.set("develop", BASE_COMMIT);
     world.gateway.pipelineStates.set(HEAD_COMMIT, "passed").set(NEW_HEAD_COMMIT, "passed");
     const reviewStart = Promise.withResolvers<void>();
@@ -40,7 +40,7 @@ async function aPollAtWork(t: TestContext, otherHeadCommitId = NEW_HEAD_COMMIT) 
 }
 
 /** @returns The number of each pull request that got a review, in order. */
-function postedNumbers(gateway: FakeGateway): number[] {
+function listPostedNumbers(gateway: FakeGateway): number[] {
     return gateway.postedReviews.map((posted) => posted.pullRequestNumber);
 }
 
@@ -49,30 +49,30 @@ function countPrinted(terminal: ScriptedTerminal, text: string): number {
 }
 
 test("review works on another pull request while a poll reviews one", async (t) => {
-    const { context, endPoll, gateway } = await aPollAtWork(t);
+    const { context, endPoll, gateway } = await startPollAtWork(t);
 
     const exitCode = await reviewCommand.run(["studio", "13"], context);
     await endPoll();
 
     assert.equal(exitCode, 0);
-    assert.deepEqual(postedNumbers(gateway), [13, 12]);
+    assert.deepEqual(listPostedNumbers(gateway), [13, 12]);
 });
 
 test("accept works on another pull request while a poll reviews one", async (t) => {
-    const { context, endPoll, gateway, terminal } = await aPollAtWork(t);
+    const { context, endPoll, gateway, terminal } = await startPollAtWork(t);
     terminal.answers = ["13"];
 
     const exitCode = await acceptCommand.run(["studio", "13"], context);
     await endPoll();
 
     assert.equal(exitCode, 0);
-    assert.deepEqual(postedNumbers(gateway), [13, 12]);
+    assert.deepEqual(listPostedNumbers(gateway), [13, 12]);
 });
 
 for (const [name, command] of [["accept", acceptCommand], ["review", reviewCommand]] as const) {
     /** @returns The exit code and the fakes of this command on the pull request that a poll was reviewing. The poll has ended too. */
     const runOnPolledPullRequest = async (t: TestContext) => {
-        const { context, endPoll, ...fakes } = await aPollAtWork(t);
+        const { context, endPoll, ...fakes } = await startPollAtWork(t);
         const exitCode = await command.run(["studio", "12"], context);
         await endPoll();
         return { ...fakes, exitCode };
@@ -107,22 +107,22 @@ for (const [name, command] of [["accept", acceptCommand], ["review", reviewComma
         const { gateway } = await runOnPolledPullRequest(t);
 
         // The one review is the poll's.
-        assert.deepEqual(postedNumbers(gateway), [12]);
+        assert.deepEqual(listPostedNumbers(gateway), [12]);
     });
 
     test(`${name} works on a pull request with the head commit of one that a poll reviews`, async (t) => {
-        const { context, endPoll, gateway, terminal } = await aPollAtWork(t, HEAD_COMMIT);
+        const { context, endPoll, gateway, terminal } = await startPollAtWork(t, HEAD_COMMIT);
         terminal.answers = ["13"];
 
         await command.run(["studio", "13"], context);
         await endPoll();
 
-        assert.deepEqual(postedNumbers(gateway), [13, 12]);
+        assert.deepEqual(listPostedNumbers(gateway), [13, 12]);
     });
 }
 
 test("a second poll refuses while one runs, and the first one ends as usual", async (t) => {
-    const { claude, context, endPoll, logger } = await aPollAtWork(t);
+    const { claude, context, endPoll, logger } = await startPollAtWork(t);
 
     const secondExitCode = await pollCommand.run([], context);
     const firstExitCode = await endPoll();
@@ -133,9 +133,9 @@ test("a second poll refuses while one runs, and the first one ends as usual", as
 });
 
 test("a command that ends in an exception frees its lock", async (t) => {
-    const { context, remove, world } = await aCommandWorld();
+    const { context, remove, world } = await createCommandWorld();
     t.after(remove);
-    world.gateway.pullRequests.set(12, aPullRequest());
+    world.gateway.pullRequests.set(12, buildPullRequest());
     world.gateway.branchHeads.set("develop", BASE_COMMIT);
     world.gateway.pipelineStates.set(HEAD_COMMIT, "passed");
     world.claude.review = () => Promise.reject(new Error("a bug"));

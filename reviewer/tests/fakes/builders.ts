@@ -23,17 +23,17 @@ export const IDLE_STATE: ReviewerState = { attempts: {}, isPaused: false, lastPo
 export const TEST_PRIVATE_KEY_PEM = generateKeyPairSync("rsa", { modulusLength: 2048 }).privateKey.export({ format: "pem", type: "pkcs8" }).toString();
 
 /** @returns How a process ended: exit code 0 and no output, unless overridden. */
-export function aProcessOutcome(overrides: Partial<ProcessOutcome> = {}): ProcessOutcome {
+export function buildProcessOutcome(overrides: Partial<ProcessOutcome> = {}): ProcessOutcome {
     return { exitCode: 0, isOutputTruncated: false, isTimedOut: false, spawnError: null, standardError: "", standardOutput: "", ...overrides };
 }
 
 /** @returns A repo the tests own. */
-export function aRepository(overrides: Partial<RepositoryIdentity> = {}): RepositoryIdentity {
+export function buildRepository(overrides: Partial<RepositoryIdentity> = {}): RepositoryIdentity {
     return { isFork: false, isParent: false, name: "paramorph-core", owner: "example", ...overrides };
 }
 
 /** @returns An open pull request from a branch in the same repo into develop. */
-export function aPullRequest(overrides: Partial<PullRequest> = {}): PullRequest {
+export function buildPullRequest(overrides: Partial<PullRequest> = {}): PullRequest {
     return {
         author: "ada",
         baseBranch: "develop",
@@ -52,24 +52,24 @@ export function aPullRequest(overrides: Partial<PullRequest> = {}): PullRequest 
 }
 
 /** @returns An open pull request from a branch in paramorph-studio into develop, a repo that a real command knows. */
-export function aStudioPullRequest(overrides: Partial<PullRequest> = {}): PullRequest {
+export function buildStudioPullRequest(overrides: Partial<PullRequest> = {}): PullRequest {
     const repositoryName = formatFullName(STANDARDS_REPOSITORY);
-    return aPullRequest({ baseRepository: repositoryName, headRepository: repositoryName, ...overrides });
+    return buildPullRequest({ baseRepository: repositoryName, headRepository: repositoryName, ...overrides });
 }
 
 /** @returns One changed source file. */
-export function aChangedFile(overrides: Partial<ChangedFile> = {}): ChangedFile {
+export function buildChangedFile(overrides: Partial<ChangedFile> = {}): ChangedFile {
     return { additions: 10, deletions: 2, isBinary: false, isSubmodule: false, path: "src/volume.ts", status: "M", ...overrides };
 }
 
 /** @returns One changed file as GitHub lists it, with the lines 3 to 5 in its patch. */
-export function aPullRequestFile(overrides: Partial<PullRequestFile> = {}): PullRequestFile {
+export function buildPullRequestFile(overrides: Partial<PullRequestFile> = {}): PullRequestFile {
     return { additions: 1, deletions: 0, patch: "@@ -3,2 +3,3 @@\n a\n+b\n c", path: "src/volume.ts", status: "modified", ...overrides };
 }
 
 /** @returns A small change with a Dev Bible on the target branch. */
-export function aChangeSet(overrides: Partial<ChangeSet> = {}): ChangeSet {
-    const changedFiles = overrides.changedFiles ?? [aChangedFile()];
+export function buildChangeSet(overrides: Partial<ChangeSet> = {}): ChangeSet {
+    const changedFiles = overrides.changedFiles ?? [buildChangedFile()];
     return {
         changedFiles,
         changedLineCount: changedFiles.reduce((total, file) => total + file.additions + file.deletions, 0),
@@ -82,12 +82,12 @@ export function aChangeSet(overrides: Partial<ChangeSet> = {}): ChangeSet {
 }
 
 /** @returns The error that Node throws when the disk refuses a call, for example with ENOSPC. */
-export function aDiskError(code: string): Error {
+export function buildDiskError(code: string): Error {
     return Object.assign(new Error(code), { code, syscall: "mkdir" });
 }
 
 /** @returns A warning about src/volume.ts. */
-export function aFinding(overrides: Partial<Finding> = {}): Finding {
+export function buildFinding(overrides: Partial<Finding> = {}): Finding {
     return {
         category: "Tests",
         file: "src/volume.ts",
@@ -102,11 +102,11 @@ export function aFinding(overrides: Partial<Finding> = {}): Finding {
 }
 
 /** @returns An open thread with one comment. */
-export function aReviewThread(overrides: Partial<ReviewThread> = {}): ReviewThread {
+export function buildReviewThread(overrides: Partial<ReviewThread> = {}): ReviewThread {
     return { comments: [{ author: "ada", body: "Why a new function?" }], isResolved: false, ...overrides };
 }
 
 /** @returns What one Claude review cost. */
-export function aUsage(): ClaudeUsage {
+export function buildUsage(): ClaudeUsage {
     return { costUsd: 0.5, durationMilliseconds: 90_000, effort: "xhigh", inputTokens: 40_000, outputTokens: 3_000, turnCount: 8 };
 }

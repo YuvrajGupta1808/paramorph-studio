@@ -9,7 +9,7 @@ import { succeed } from "../../../../utils/result.ts";
 const SAVED_SETTINGS = { appId: "424242", claudePath: "/claude", gitPath: "/git", nodePath: "/node" };
 
 /** @returns A settings file with this text, in a new temporary folder. */
-async function aSettingsFile(t: TestContext, text: string): Promise<string> {
+async function createSettingsFile(t: TestContext, text: string): Promise<string> {
     const directory = await mkdtemp(join(tmpdir(), "reviewer-settings-test-"));
     t.after(() => rm(directory, { force: true, recursive: true }));
     const settingsFile = join(directory, "settings.json");
@@ -18,7 +18,7 @@ async function aSettingsFile(t: TestContext, text: string): Promise<string> {
 }
 
 test("a valid settings file gives its settings", async (t) => {
-    const settingsFile = await aSettingsFile(t, JSON.stringify(SAVED_SETTINGS));
+    const settingsFile = await createSettingsFile(t, JSON.stringify(SAVED_SETTINGS));
 
     const settings = await loadSettings(settingsFile);
 
@@ -41,7 +41,7 @@ for (const [situation, changes] of [
     ["a path that is not absolute", { gitPath: "git" }],
 ] as const) {
     test(`a settings file with ${situation} is damaged, and not missing`, async (t) => {
-        const settingsFile = await aSettingsFile(t, JSON.stringify({ ...SAVED_SETTINGS, ...changes }));
+        const settingsFile = await createSettingsFile(t, JSON.stringify({ ...SAVED_SETTINGS, ...changes }));
 
         const settings = await loadSettings(settingsFile);
 
@@ -50,7 +50,7 @@ for (const [situation, changes] of [
 }
 
 test("a settings file that is not JSON says to run setup again", async (t) => {
-    const settingsFile = await aSettingsFile(t, "{");
+    const settingsFile = await createSettingsFile(t, "{");
 
     const settings = await loadSettings(settingsFile);
 
@@ -58,7 +58,7 @@ test("a settings file that is not JSON says to run setup again", async (t) => {
 });
 
 test("saved settings are read back", async (t) => {
-    const settingsFile = await aSettingsFile(t, "{}");
+    const settingsFile = await createSettingsFile(t, "{}");
 
     const saved = await saveSettings(settingsFile, SAVED_SETTINGS);
 
@@ -68,7 +68,7 @@ test("saved settings are read back", async (t) => {
 
 test("settings that cannot be saved are a failed result without the path", async (t) => {
     // A file in the folder's place: the disk refuses to make the settings file inside it.
-    const settingsFile = join(await aSettingsFile(t, "{}"), "settings.json");
+    const settingsFile = join(await createSettingsFile(t, "{}"), "settings.json");
 
     const saved = await saveSettings(settingsFile, SAVED_SETTINGS);
 

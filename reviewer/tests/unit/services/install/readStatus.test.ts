@@ -8,17 +8,17 @@ import { buildAttemptKey, buildOverloadKey } from "../../../../services/review/f
 import { succeed } from "../../../../utils/result.ts";
 import { buildReviewerPaths } from "../../../../utils/reviewerPaths.ts";
 import type { ProcessOutcome } from "../../../../utils/runProcess.ts";
-import { aProcessOutcome, aPullRequest, aRepository, IDLE_STATE, NEW_HEAD_COMMIT } from "../../../fakes/builders.ts";
+import { buildProcessOutcome, buildPullRequest, buildRepository, IDLE_STATE, NEW_HEAD_COMMIT } from "../../../fakes/builders.ts";
 import { fixedClock } from "../../../fakes/fakeServices.ts";
 
 const MISSING_ITEM = { exitCode: 44 };
-const MOVED_PULL_REQUEST = aPullRequest({ headCommitId: NEW_HEAD_COMMIT });
-const PULL_REQUEST = aPullRequest();
-const REPOSITORY = aRepository();
+const MOVED_PULL_REQUEST = buildPullRequest({ headCommitId: NEW_HEAD_COMMIT });
+const PULL_REQUEST = buildPullRequest();
+const REPOSITORY = buildRepository();
 
 /** @returns The lines of status for this state, on a Mac without the reviewer's other files. */
 function readStatusLines(changes: Partial<ReviewerState>, processOutcome: Partial<ProcessOutcome> = MISSING_ITEM): Promise<string[]> {
-    const runProcess = async () => aProcessOutcome(processOutcome);
+    const runProcess = async () => buildProcessOutcome(processOutcome);
     return readStatus({
         clock: fixedClock,
         keyStore: new AppKeyStore(runProcess, {}),

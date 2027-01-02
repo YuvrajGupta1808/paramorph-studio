@@ -206,7 +206,7 @@ Steps 3, 7 and 10 may change protected files, such as `decideReview.ts` and `ass
 
 ### Phase 3: answers in the threads
 
-- [x] 9. `fix(reviewer): read every comment thread` (about 500). The gateway reads all pages of threads, of their comments and of the comments on the pull request, up to 30 pages of 100 in each list. A longer list is a failure, never cut. The `waiting` list uses the threads. The prompt still takes the oldest 50 comments, and no comment from a thread, until step 10.
+- [x] 9. `fix(reviewer): read every comment thread` (about 500). The gateway reads all pages of threads, of their comments and of the comments on the pull request, up to 30 pages of 100 in each list. A longer list is a failure, never cut. The `waiting` list uses the threads. The prompt takes the newest 50 comments, and no comment from a thread, until step 10.
 - [ ] 10. `feat(reviewer): read the answers in the threads` (about 350). Steps 3 and 4 under "Answers in a thread" and the field `thread`. The dry runs learn to hold threads. The README gets "Answer a finding", which tells an agent how to reply, when to resolve and when to ask the owner. It replaces the plan on `feature/rejected-findings`, which puts every rejection in a comment on the pull request.
 - [ ] 11. `feat(reviewer): raise a finding again when its answer is wrong` (about 200). Step 5 under "Answers in a thread".
 

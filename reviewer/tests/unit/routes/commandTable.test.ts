@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { EXIT_CODES } from "../../../routes/commandContext.ts";
 import { runCommand } from "../../../routes/commandTable.ts";
-import { aCommandWorld } from "../../fakes/fakeCommandContext.ts";
+import { createCommandWorld } from "../../fakes/fakeCommandContext.ts";
 
 const USAGE_OF_EVERY_COMMAND = `Usage: claude-reviewer <command>
   accept <repo> <number>
@@ -17,7 +17,7 @@ const USAGE_OF_EVERY_COMMAND = `Usage: claude-reviewer <command>
 // "constructor" is a name that every object has, also the table of commands.
 for (const commandLine of [[], ["approve"], ["constructor"]]) {
     test(`'${commandLine.join(" ")}' is no command and gets the usage of every command`, async (t) => {
-        const { context, remove, terminal } = await aCommandWorld();
+        const { context, remove, terminal } = await createCommandWorld();
         t.after(remove);
 
         const exitCode = await runCommand(commandLine, context);
@@ -28,7 +28,7 @@ for (const commandLine of [[], ["approve"], ["constructor"]]) {
 }
 
 test("the exit code of a command that works is given back", async (t) => {
-    const { context, remove } = await aCommandWorld();
+    const { context, remove } = await createCommandWorld();
     t.after(remove);
 
     const exitCode = await runCommand(["pause"], context);
@@ -37,7 +37,7 @@ test("the exit code of a command that works is given back", async (t) => {
 });
 
 test("the exit code of a command that fails is given back", async (t) => {
-    const { context, remove } = await aCommandWorld();
+    const { context, remove } = await createCommandWorld();
     t.after(remove);
 
     // The fake GitHub has no pull request 12, so the review fails.

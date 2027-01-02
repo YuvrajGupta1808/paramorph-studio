@@ -7,9 +7,10 @@ import { after, before, test, type TestContext } from "node:test";
 import { isProtectedPath } from "../../../../services/review/protectedPaths.ts";
 import { createWorkspaceOpener, type JobWorkspace, type WorkspaceOptions, type WorkspaceRequest } from "../../../../services/workspace/jobWorkspace.ts";
 import { type ProcessOutcome, type ProcessRunner, runProcess } from "../../../../utils/runProcess.ts";
-import { aDiskError, aProcessOutcome } from "../../../fakes/builders.ts";
+import { buildDiskError, buildProcessOutcome } from "../../../fakes/builders.ts";
 import { RecordingLogger } from "../../../fakes/fakeServices.ts";
 
+const FILE_LIMIT_BYTES = 1024 * 1024;
 const GIT = "/usr/bin/git";
 const OUTSIDE_TEXT = "outside-canary-not-a-secret";
 // The folder in each job folder that holds only the checkout.
@@ -24,7 +25,7 @@ interface OriginRepository {
     root: string;
 }
 
-function git(directory: string, ...commandArguments: string[]): string {
+function runGit(directory: string, ...commandArguments: string[]): string {
     const identity = ["-c", "user.name=Tests", "-c", "user.email=tests@example.invalid", "-c", "commit.gpgsign=false"];
     return execFileSync(GIT, [...identity, ...commandArguments], { cwd: directory, encoding: "utf8" }).trim();
 }
@@ -37,21 +38,24 @@ async function createOrigin(): Promise<OriginRepository> {
     execFileSync(GIT, ["init", "--quiet", "--initial-branch", "develop", directory]);
     await writeFile(join(directory, "CLAUDE.md"), "# Dev Bible on develop\n");
     await writeFile(join(directory, "LICENSE"), "MIT License\n");
+    // Unchanged by the pull request, and one at the size limit of a file that is read and one past it.
+    await writeFile(join(directory, "at-limit.txt"), "a".repeat(FILE_LIMIT_BYTES));
+    await writeFile(join(directory, "past-limit.txt"), "a".repeat(FILE_LIMIT_BYTES + 1));
     await writeFile(join(directory, "volume.ts"), "export const a = 1;\n");
     await mkdir(join(directory, ".github", "workflows"), { recursive: true });
     await writeFile(join(directory, ".github", "workflows", "ci.yml"), "name: CI\non: pull_request\n");
-    git(directory, "add", ".");
-    git(directory, "commit", "--quiet", "-m", "base");
-    const baseCommitId = git(directory, "rev-parse", "HEAD");
-    git(directory, "mv", ".github/workflows/ci.yml", "ci.yml");
+    runGit(directory, "add", ".");
+    runGit(directory, "commit", "--quiet", "-m", "base");
+    const baseCommitId = runGit(directory, "rev-parse", "HEAD");
+    runGit(directory, "mv", ".github/workflows/ci.yml", "ci.yml");
     await writeFile(join(directory, "volume.ts"), "export const a = 2;\nexport const b = 3;\n");
     await writeFile(join(directory, "CLAUDE.md"), "# Rewritten by the pull request\n");
     await writeFile(join(directory, "logo.png"), Buffer.from([0, 1, 2, 0, 255]));
     await symlink(outsideFile, join(directory, "notes.md"));
-    git(directory, "add", ".");
-    git(directory, "update-index", "--add", "--cacheinfo", `160000,${baseCommitId},vendor/library`);
-    git(directory, "commit", "--quiet", "-m", "head");
-    return { baseCommitId, directory, headCommitId: git(directory, "rev-parse", "HEAD"), outsideFile, root };
+    runGit(directory, "add", ".");
+    runGit(directory, "update-index", "--add", "--cacheinfo", `160000,${baseCommitId},vendor/library`);
+    runGit(directory, "commit", "--quiet", "-m", "head");
+    return { baseCommitId, directory, headCommitId: runGit(directory, "rev-parse", "HEAD"), outsideFile, root };
 }
 
 let origin: OriginRepository;
@@ -137,7 +141,7 @@ for (const [ending, processOutcome, error] of [
     ["takes too long", { exitCode: null, isTimedOut: true }, { category: "timeout", message: "git checkout timed out" }],
 ] as const) {
     test(`a checkout that ${ending} is named in the failure, without the job folder's path`, async () => {
-        const endCheckout: ProcessRunner = async (request) => (request.arguments.includes("checkout") ? aProcessOutcome(processOutcome) : runProcess(request));
+        const endCheckout: ProcessRunner = async (request) => (request.arguments.includes("checkout") ? buildProcessOutcome(processOutcome) : runProcess(request));
 
         const openedFolder = await openJobFolder({ runProcess: endCheckout });
 
@@ -146,7 +150,7 @@ for (const [ending, processOutcome, error] of [
 }
 
 /** @returns An empty folder for job folders. It is removed at the test's end, also with a job folder that keepJobFolder kept. */
-async function aRootDirectory(t: TestContext): Promise<string> {
+async function createRootDirectory(t: TestContext): Promise<string> {
     const rootDirectory = await mkdtemp(join(tmpdir(), "reviewer-root-test-"));
     t.after(async () => {
         for (const name of await readdir(rootDirectory)) {
@@ -161,17 +165,17 @@ async function aRootDirectory(t: TestContext): Promise<string> {
 const keepJobFolder = (parentDirectory: string) => chmod(parentDirectory, 0o500);
 
 /** @returns A git whose job folder the disk does not delete, and whose first command ends as the test says. */
-const aKeepingGit = (endCommand: () => ProcessOutcome): ProcessRunner => async ({ workingDirectory }) => {
+const createKeepingGit = (endCommand: () => ProcessOutcome): ProcessRunner => async ({ workingDirectory }) => {
     await keepJobFolder(join(workingDirectory, PARENT_FOLDER));
     return endCommand();
 };
 
 for (const [reason, options] of [
-    ["the disk refuses it half-way", { runProcess: () => Promise.reject(aDiskError("ENOSPC")) }],
+    ["the disk refuses it half-way", { runProcess: () => Promise.reject(buildDiskError("ENOSPC")) }],
     ["the commits cannot be fetched", { allowedProtocol: "https" }],
 ] as const) {
     test(`a job folder does not stay when ${reason}`, async (t) => {
-        const rootDirectory = await aRootDirectory(t);
+        const rootDirectory = await createRootDirectory(t);
 
         await openJobFolder({ ...options, rootDirectory });
 
@@ -181,7 +185,7 @@ for (const [reason, options] of [
 
 test("a job folder that the disk does not delete after a review is logged", async (t) => {
     const logger = new RecordingLogger();
-    const openedFolder = await openJobFolder({ logger, rootDirectory: await aRootDirectory(t) });
+    const openedFolder = await openJobFolder({ logger, rootDirectory: await createRootDirectory(t) });
     assert.ok(openedFolder.isOk);
     await keepJobFolder(openedFolder.value.parentDirectory);
 
@@ -191,19 +195,19 @@ test("a job folder that the disk does not delete after a review is logged", asyn
 });
 
 test("a job folder that the disk does not delete leaves the failure that came first", async (t) => {
-    const keepingGit = aKeepingGit(() => aProcessOutcome({ isTimedOut: true }));
+    const keepingGit = createKeepingGit(() => buildProcessOutcome({ isTimedOut: true }));
 
-    const openedFolder = await openJobFolder({ rootDirectory: await aRootDirectory(t), runProcess: keepingGit });
+    const openedFolder = await openJobFolder({ rootDirectory: await createRootDirectory(t), runProcess: keepingGit });
 
     assert.deepEqual(openedFolder, { error: { category: "timeout", message: "git init timed out" }, isOk: false });
 });
 
 test("a job folder that the disk does not delete leaves the exception that came first", async (t) => {
-    const keepingGit = aKeepingGit(() => {
+    const keepingGit = createKeepingGit(() => {
         throw new Error("a bug");
     });
 
-    await assert.rejects(openJobFolder({ rootDirectory: await aRootDirectory(t), runProcess: keepingGit }), /^Error: a bug$/);
+    await assert.rejects(openJobFolder({ rootDirectory: await createRootDirectory(t), runProcess: keepingGit }), /^Error: a bug$/);
 });
 
 test("a fetch over a transport other than the one allowed is refused", async () => {
@@ -217,14 +221,14 @@ test("a change past the diff limit reaches the review marked as cut", async () =
     const directory = join(root, "origin");
     execFileSync(GIT, ["init", "--quiet", "--initial-branch", "develop", directory]);
     await writeFile(join(directory, "README.md"), "# fixture\n");
-    git(directory, "add", ".");
-    git(directory, "commit", "--quiet", "-m", "base");
-    const baseCommitId = git(directory, "rev-parse", "HEAD");
+    runGit(directory, "add", ".");
+    runGit(directory, "commit", "--quiet", "-m", "base");
+    const baseCommitId = runGit(directory, "rev-parse", "HEAD");
     // One line of 700 KB: a change GitHub counts as one line but which is past the 600 KB limit.
     await writeFile(join(directory, "data.txt"), `${"x".repeat(700 * 1024)}\n`);
-    git(directory, "add", ".");
-    git(directory, "commit", "--quiet", "-m", "head");
-    const headCommitId = git(directory, "rev-parse", "HEAD");
+    runGit(directory, "add", ".");
+    runGit(directory, "commit", "--quiet", "-m", "head");
+    const headCommitId = runGit(directory, "rev-parse", "HEAD");
 
     const opened = await openJobFolder({ rootDirectory: root }, { baseCommitId, fetchSource: { authorizationHeader: null, remoteUrl: directory }, headCommitId, mergeBaseCommitId: baseCommitId });
 
@@ -238,3 +242,28 @@ test("a change past the diff limit reaches the review marked as cut", async () =
 test("a small change reaches the review whole", () => {
     assert.equal(workspace.changeSet.isDiffTruncated, false);
 });
+
+test("a file at the size limit is read", async () => {
+    const text = await workspace.readFile(origin.headCommitId, "at-limit.txt");
+
+    assert.equal(text.isOk && text.value?.length, FILE_LIMIT_BYTES);
+});
+
+test("a file one byte past the size limit is refused", async () => {
+    const text = await workspace.readFile(origin.headCommitId, "past-limit.txt");
+
+    assert.deepEqual(text, { error: { category: "invalid-input", message: "past-limit.txt is larger than the reviewer reads" }, isOk: false });
+});
+
+for (const [failedStep, isFailing, message] of [
+    ["git diff", (commandArguments: readonly string[]) => commandArguments.includes("diff"), "git diff failed in the job folder"],
+    ["reading the Dev Bible", (commandArguments: readonly string[]) => commandArguments.includes("ls-tree"), "could not read the Dev Bible or license from the target branch"],
+] as const) {
+    test(`a job folder is not opened when ${failedStep} fails`, async () => {
+        const failingGit: ProcessRunner = async (request) => (isFailing(request.arguments) ? buildProcessOutcome({ exitCode: 128 }) : runProcess(request));
+
+        const openedFolder = await openJobFolder({ runProcess: failingGit });
+
+        assert.deepEqual(openedFolder, { error: { category: "unavailable", message }, isOk: false });
+    });
+}

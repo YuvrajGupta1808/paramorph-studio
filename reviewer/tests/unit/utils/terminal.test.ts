@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { processTerminal } from "../../../utils/terminal.ts";
 
-function interactiveWhen(isInputTerminal: boolean, isOutputTerminal: boolean): boolean {
+function readInteractiveWhen(isInputTerminal: boolean, isOutputTerminal: boolean): boolean {
     const input = process.stdin.isTTY;
     const output = process.stdout.isTTY;
     process.stdin.isTTY = isInputTerminal;
@@ -16,5 +16,5 @@ function interactiveWhen(isInputTerminal: boolean, isOutputTerminal: boolean): b
 }
 
 test("the terminal counts as interactive only when both input and output are a terminal", () => {
-    assert.deepEqual([interactiveWhen(true, true), interactiveWhen(false, true), interactiveWhen(true, false)], [true, false, false]);
+    assert.deepEqual([readInteractiveWhen(true, true), readInteractiveWhen(false, true), readInteractiveWhen(true, false)], [true, false, false]);
 });
