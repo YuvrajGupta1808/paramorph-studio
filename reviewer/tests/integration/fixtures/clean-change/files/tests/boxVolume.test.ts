@@ -34,3 +34,16 @@ test("boxVolume returns a failed result for an infinite side", () => {
 
     assert.equal(result.isValid, false);
 });
+
+test("boxVolume accepts a side of one kilometre", () => {
+    const result = boxVolume(1_000_000, 1, 1);
+
+    assert.ok(result.isValid);
+    assert.ok(Math.abs(result.volumeCubicMillimetres - 1_000_000) < VOLUME_TOLERANCE_CUBIC_MILLIMETRES);
+});
+
+test("boxVolume returns a failed result for a side longer than one kilometre", () => {
+    const result = boxVolume(1_000_001, 1, 1);
+
+    assert.equal(result.isValid, false);
+});

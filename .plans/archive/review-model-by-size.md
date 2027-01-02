@@ -18,7 +18,7 @@ The rules that chose the effort now choose the model. The two models and the siz
 
 ## Steps
 
-- [x] Choose the model, keep it on a re-review, document it and test each case
+- [x] Choose the model, keep its setting on a re-review, document it and test each case
 - [x] Try Sonnet on planted mistakes and on the eight trick tests of the dry runs
 
 ## Done when

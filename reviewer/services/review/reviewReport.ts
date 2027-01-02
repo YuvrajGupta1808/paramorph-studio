@@ -135,7 +135,7 @@ function limitLength(text: string): string {
 // Every value from the pull request was masked on its own before, never the text as a whole.
 function writeMainComment({ decision, model, reported }: ReportInput, listedFindings: readonly Finding[]): string {
     const text = limitLength([formatReviewHeading(HEADLINES[decision.reviewEvent]), ...writeSections(decision, reported, listedFindings)].join("\n\n"));
-    // After the cut, because a later review reads the model from this line.
+    // After the cut, because a later review reads the setting from this line.
     return model === null ? text : `${text}\n\n${writeClosingLine(model)}`;
 }
 

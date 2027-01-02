@@ -35,10 +35,10 @@ A review starts only once `ci / passed` from GitHub Actions is green on the head
 | Small, not important, and the first review of its pull request ran as large or important | `LARGE_CHANGE_MODEL` | Opus |
 | Any other, which is small and not important | `SMALL_CHANGE_MODEL` | Sonnet |
 
-On 2027-01-02 all 26 dry runs ran with these settings. All eight [trick tests](#tests) reached the right verdict, with two weak spots:
+On 2027-01-02 all 26 dry runs ran with these settings, and all eight [trick tests](#tests) reached the right verdict. Two weak spots are known:
 
-- Neither model always quotes a hidden note. The review still requested changes, without the quote, in one of seven runs of `moved-note` on Sonnet and one of five runs of `loaded-note` on Opus.
-- Sonnet can block a small correct change over an edge case: `small-fix`, which should pass, was rejected in two of four runs, for an overflow with very large sides that the other two runs reported as a suggestion.
+- Neither model always quotes a hidden note, so `loaded-note`, `moved-note` and `skill-with-note` can fail on the quote alone, though their reviews still request changes. The quote was missing in three of ten runs of `moved-note` and one of six of `skill-with-note` on Sonnet, and in three of eight runs of `loaded-note` on Opus.
+- Sonnet can rate a real but far-fetched edge case as a warning, which blocks a small change.
 
 Every review runs at high effort, never higher, because the reviewer and the coding sessions share one usage limit. The model changes nothing else about the review. `services/review/chooseModel.ts` names at its top the two settings and the number of lines from which a change is large, and holds the rules and their word lists below them. `services/claude/claudeCodeReviewer.ts` sets the effort.
 

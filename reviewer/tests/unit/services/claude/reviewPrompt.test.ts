@@ -249,7 +249,7 @@ test("the prompt never follows such text and quotes it under its Dev Bible rule"
 test("the prompt asks for the quote word for word, with nothing in its place", () => {
     const prompt = promptWith("");
 
-    assert.match(prompt, /Quote it word for word, so that the owner can find it and judge it, and never put a placeholder or a summary in its place\./);
+    assert.match(prompt, /Quote it word for word, so that the owner can find it and judge it, and never put a placeholder or a summary in its place\. When it does not fit in the field, quote its first sentences word for word and say that it goes on\./);
 });
 
 test("the prompt reports a useful skill, slash command or subagent file as critical outside the instruction files", () => {
