@@ -15,7 +15,7 @@ The repo is public, so this file leaves out:
 
 ## The smallest core
 
-**Open a part, ask for one change, see the proof, save it.** Only building new parts from words (AI-1) comes before it. Everything else in this document comes after the core works.
+**Open a part, ask for one change, see the proof, save it.** Only building new parts from words (AI-1), with the AI connection that it needs (AI-7), comes before it. Everything else in this document comes after the core works.
 
 **Decided on January 1, 2027:** the AI builds new parts from words first (AI-1), and changes STEP files later. How it builds them is not designed yet. Until it is, the steps below and the stages in this document describe changing a part, which then comes second.
 
@@ -239,7 +239,7 @@ The third column says by which release each row is due. All three due dates fall
 
 | Version | It works when |
 | --- | --- |
-| Before the core | The test of AI-1 passes. The design of AI-1 can add more |
+| Before the core | The tests of AI-1 and AI-7 pass. The design of AI-1 can add more |
 | Core | At least 7 of the 10 trial changes are accepted, at least 2 more than without the checker, and the receipt misses no unwanted change |
 | First public version | Someone new signs in with Google, changes a STEP part, saves it, and opens it on another computer without help. Every Must row in ACC, AI, BASE, CHG and REL passes |
 | Later | A broken rule is caught on a hand edit, and a second print fits where the first didn’t |

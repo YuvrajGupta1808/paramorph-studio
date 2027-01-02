@@ -21,7 +21,7 @@ A person opens a STEP part in the app on their own computer and types one change
 | `app` | [Changing a part in plain words](https://github.com/YuvrajGupta1808/paramorph-app/blob/docs/part-changes-plan/.plans/part-changes.md) | On hold |
 | `app` | [The preview with Accept and Reject](https://github.com/YuvrajGupta1808/paramorph-app/blob/develop/.plans/0018-change-preview.md) | Planned |
 
-The plans of `app` and `server` for changing a part stay on their own branches until that work starts. Every other link goes to `develop` and works once the pull request with that plan is merged. When a plan is finished, its row says "Done" and links the pull request that finished it, because finished plans leave `develop`.
+The plans of `app` and `server` for changing a part stay on their own branches until that work starts. When such a plan is merged, its row links to `develop` like the others. Every other link goes to `develop` and works once the pull request with that plan is merged. When a plan is finished, its row says "Done" and links the pull request that finished it, because finished plans leave `develop`.
 
 ## Out of scope
 
