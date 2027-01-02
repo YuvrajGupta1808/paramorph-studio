@@ -13,7 +13,7 @@ export interface RepositoryIdentity {
  * @param repository The repo.
  * @returns "owner/name".
  */
-export function fullNameOf(repository: RepositoryIdentity): string {
+export function formatFullName(repository: RepositoryIdentity): string {
     return `${repository.owner}/${repository.name}`;
 }
 
@@ -23,6 +23,6 @@ export function fullNameOf(repository: RepositoryIdentity): string {
  * @param pullRequestNumber The number of the pull request.
  * @returns The name, for example paramorph-core#12.
  */
-export function pullRequestNameOf(repository: RepositoryIdentity, pullRequestNumber: number): string {
+export function formatPullRequestName(repository: RepositoryIdentity, pullRequestNumber: number): string {
     return `${repository.name}#${pullRequestNumber}`;
 }

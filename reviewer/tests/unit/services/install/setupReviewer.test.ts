@@ -37,8 +37,8 @@ function setupServicesOf({ context, terminal, world }: FakeCommandWorld, overrid
     return {
         appIdFromEnvironment: undefined,
         claudeSettingsFile: "/unused/settings.json",
+        createGateway: () => world.gateway,
         findCommand: async () => null,
-        gatewayFor: () => world.gateway,
         keyStore: context.keyStore,
         launchAgent: context.launchAgent,
         nodePath: "/node",

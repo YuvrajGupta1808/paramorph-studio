@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { link, mkdir, readFile, rm, stat, writeFile } from "node:fs/promises";
 import { basename, dirname } from "node:path";
-import { errorCodeOf, failOnDiskError } from "./diskError.ts";
+import { failOnDiskError, readErrorCode } from "./diskError.ts";
 import type { Logger } from "./logger.ts";
 import { fail, type Result, type ReviewerError, succeed } from "./result.ts";
 import { MILLISECONDS_PER_SECOND } from "./timeUnits.ts";
@@ -35,7 +35,7 @@ function isProcessAlive(processId: number): boolean {
         process.kill(processId, 0);
         return true;
     } catch (error) {
-        return errorCodeOf(error) === "EPERM";
+        return readErrorCode(error) === "EPERM";
     }
 }
 
@@ -49,7 +49,7 @@ async function readHolder(lockFile: string, lastStartMilliseconds: number): Prom
         const isFromBeforeLastStart = modifiedMilliseconds < lastStartMilliseconds - START_TOLERANCE_MILLISECONDS;
         return { isGone: isOwnerDead || isFromBeforeLastStart, modifiedMilliseconds, processId };
     } catch (error) {
-        if (errorCodeOf(error) === "ENOENT") {
+        if (readErrorCode(error) === "ENOENT") {
             return null;
         }
         throw error;
@@ -64,7 +64,7 @@ async function tryCreate(lockFile: string): Promise<boolean> {
         await link(draftFile, lockFile);
         return true;
     } catch (error) {
-        if (errorCodeOf(error) === "EEXIST") {
+        if (readErrorCode(error) === "EEXIST") {
             return false;
         }
         throw error;

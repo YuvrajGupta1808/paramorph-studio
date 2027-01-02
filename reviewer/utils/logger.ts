@@ -5,7 +5,15 @@ import type { Result } from "./result.ts";
  * file contents or review text.
  */
 export interface Logger {
+    /**
+     * Writes a line about something that went wrong.
+     * @param message What went wrong.
+     */
     error(message: string): void;
+    /**
+     * Writes a line about a normal event.
+     * @param message What happened.
+     */
     info(message: string): void;
 }
 
@@ -30,7 +38,7 @@ export function createStandardErrorLogger(now: () => Date): Logger {
  * @param name What the lines are about, for example paramorph-core#12.
  * @returns The logger.
  */
-export function withName(logger: Logger, name: string): Logger {
+export function createNamedLogger(logger: Logger, name: string): Logger {
     return {
         error: (message) => logger.error(`${name}: ${message}`),
         info: (message) => logger.info(`${name}: ${message}`),

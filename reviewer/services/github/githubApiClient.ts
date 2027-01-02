@@ -4,13 +4,13 @@ import { readAllPages } from "./readAllPages.ts";
 /** One call to the GitHub REST API. */
 export interface ApiRequest {
     accept?: string;
+    /** "Bearer <token>". Never logged. */
+    authorization: string;
     body?: unknown;
     /** True for a call that must not arrive twice. A failure can then mean that only the answer was lost. */
     isSentOnce?: boolean;
     method: "DELETE" | "GET" | "POST";
     path: string;
-    /** "Bearer <token>". Never logged. */
-    authorization: string;
 }
 
 /** A successful response. The body is parsed JSON, or text for a raw media type. */
@@ -24,14 +24,17 @@ export interface ApiResponse {
 export interface ApiClientOptions {
     attemptLimit: number;
     baseUrl: string;
+    /** Sends one HTTP request. Tests pass a fake. */
     fetchFunction: typeof fetch;
     retryDelayMilliseconds: number;
+    /** Waits for the given time, between two attempts. */
     sleep: (milliseconds: number) => Promise<void>;
     timeoutMilliseconds: number;
 }
 
 const API_VERSION = "2022-11-28";
 const DEFAULT_ACCEPT = "application/vnd.github+json";
+const HTTP_FORBIDDEN = 403;
 const HTTP_NO_CONTENT = 204;
 const HTTP_NOT_FOUND = 404;
 const HTTP_SERVER_ERROR = 500;
@@ -39,7 +42,8 @@ const HTTP_TOO_MANY_REQUESTS = 429;
 const HTTP_UNPROCESSABLE = 422;
 const JSON_CONTENT_TYPE_PATTERN = /^application\/json\b/i;
 const NEXT_LINK_PATTERN = /<([^>]+)>;\s*rel="next"/;
-const RATE_LIMIT_STATUSES: readonly number[] = [403, HTTP_TOO_MANY_REQUESTS];
+const RATE_LIMIT_STATUSES: readonly number[] = [HTTP_FORBIDDEN, HTTP_TOO_MANY_REQUESTS];
+const RETRY_DELAY_FACTOR = 2;
 const USER_AGENT = "paramorph-claude-reviewer";
 
 type AttemptOutcome = { isRetryable: boolean; result: Result<ApiResponse> };
@@ -66,7 +70,7 @@ function parseBody(response: Response, text: string): unknown {
 }
 
 // The message names the method, path and status only: a response body can echo a token.
-function failureFor(request: ApiRequest, status: number): Result<ApiResponse> {
+function buildFailure(request: ApiRequest, status: number): Result<ApiResponse> {
     const where = `${describe(request)} returned ${status}`;
     if (status === HTTP_NOT_FOUND) {
         return fail("not-found", where);
@@ -122,7 +126,7 @@ export class GitHubApiClient {
             if (!Array.isArray(body)) {
                 return fail("invalid-output", `${describe(request)} did not return a list`);
             }
-            const nextPage = this.#nextPath(request, linkHeader);
+            const nextPage = this.#readNextPath(request, linkHeader);
             return nextPage.isOk ? succeed({ elements: body, nextPage: nextPage.value }) : nextPage;
         }, describe(request));
     }
@@ -132,11 +136,11 @@ export class GitHubApiClient {
      * @param attempt The number of the attempt that failed, from 1.
      */
     waitBeforeRetry(attempt: number): Promise<void> {
-        return this.#options.sleep(this.#options.retryDelayMilliseconds * 2 ** (attempt - 1));
+        return this.#options.sleep(this.#options.retryDelayMilliseconds * RETRY_DELAY_FACTOR ** (attempt - 1));
     }
 
     // Null only when there is no next page. The token goes with every request, so it never follows a link to another host.
-    #nextPath(request: ApiRequest, linkHeader: string | null): Result<string | null> {
+    #readNextPath(request: ApiRequest, linkHeader: string | null): Result<string | null> {
         const next = linkHeader?.match(NEXT_LINK_PATTERN)?.[1];
         if (next === undefined) {
             return succeed(null);
@@ -171,7 +175,7 @@ export class GitHubApiClient {
         }
         if (!response.ok) {
             await response.body?.cancel();
-            return { isRetryable: isRetryableStatus(response), result: failureFor(request, response.status) };
+            return { isRetryable: isRetryableStatus(response), result: buildFailure(request, response.status) };
         }
         return { isRetryable: false, result: this.#parse(request, response, text) };
     }

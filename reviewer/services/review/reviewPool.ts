@@ -84,11 +84,11 @@ export class ReviewPool<Candidate extends PooledPullRequest> {
      */
     selectStartable(): Candidate[] {
         const latestEndMilliseconds = this.#clock.now().getTime() - ROUND_INTERVAL_MILLISECONDS;
-        const endMillisecondsOf = ({ name }: Candidate) => this.#endedAtMilliseconds.get(name) ?? 0;
+        const readEndMilliseconds = ({ name }: Candidate) => this.#endedAtMilliseconds.get(name) ?? 0;
         return this.#candidates
             .filter((candidate) => !this.#runningNames.has(candidate.name) && !this.#isLeftOut(candidate))
-            .filter((candidate) => endMillisecondsOf(candidate) <= latestEndMilliseconds)
-            .toSorted((first, second) => endMillisecondsOf(first) - endMillisecondsOf(second));
+            .filter((candidate) => readEndMilliseconds(candidate) <= latestEndMilliseconds)
+            .toSorted((first, second) => readEndMilliseconds(first) - readEndMilliseconds(second));
     }
 
     /**

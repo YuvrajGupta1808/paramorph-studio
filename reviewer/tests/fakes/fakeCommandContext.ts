@@ -6,7 +6,7 @@ import type { CommandContext } from "../../routes/commandContext.ts";
 import { AppKeyStore } from "../../services/install/keychain.ts";
 import { LaunchAgentControl } from "../../services/install/launchAgent.ts";
 import { succeed } from "../../utils/result.ts";
-import { reviewerPathsFor } from "../../utils/reviewerPaths.ts";
+import { buildReviewerPaths } from "../../utils/reviewerPaths.ts";
 import { aProcessOutcome } from "./builders.ts";
 import { aReviewWorld, aStateStore, createFileLocker, type FakeReviewWorld, fixedClock, ScriptedTerminal, waitForever } from "./fakeServices.ts";
 
@@ -24,9 +24,9 @@ export interface FakeCommandWorld {
 /** @returns A context whose GitHub, Claude and job folder are the world's fakes. */
 export async function aCommandWorld(world: FakeReviewWorld = aReviewWorld()): Promise<FakeCommandWorld> {
     const homeDirectory = await mkdtemp(join(tmpdir(), "reviewer-command-test-"));
-    const paths = reviewerPathsFor(homeDirectory);
+    const paths = buildReviewerPaths(homeDirectory);
     const openedRepositories: string[] = [];
-    const gatewayFor = ({ name }: RepositoryIdentity) => {
+    const createGateway = ({ name }: RepositoryIdentity) => {
         openedRepositories.push(name);
         return world.gateway;
     };
@@ -35,9 +35,9 @@ export async function aCommandWorld(world: FakeReviewWorld = aReviewWorld()): Pr
     const settings = { appId: "424242", claudePath: "/claude", gitPath: "/usr/bin/git", nodePath: "/node" };
     const context: CommandContext = {
         clock: fixedClock,
-        connect: async () => succeed({ gatewayFor, reviewServicesFor: () => world.services, settings }),
+        connect: async () => succeed({ createGateway, createReviewServices: () => world.services, settings }),
+        createGatewayFromSettings: () => world.gateway,
         environment: {},
-        gatewayForSettings: () => world.gateway,
         keyStore: new AppKeyStore(runProcess, {}),
         launchAgent: new LaunchAgentControl(runProcess, 0, async () => {}),
         logger: world.logger,

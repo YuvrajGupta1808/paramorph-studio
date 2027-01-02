@@ -5,7 +5,7 @@ import { fail, type Result } from "./result.ts";
  * @param error What was thrown.
  * @returns The code, or undefined for anything that did not come from a system call.
  */
-export function errorCodeOf(error: unknown): string | undefined {
+export function readErrorCode(error: unknown): string | undefined {
     if (!(error instanceof Error)) {
         return undefined;
     }
@@ -24,7 +24,7 @@ export async function failOnDiskError<Value>(work: () => Promise<Result<Value>>,
     try {
         return await work();
     } catch (error) {
-        const code = errorCodeOf(error);
+        const code = readErrorCode(error);
         if (code === undefined) {
             throw error;
         }
