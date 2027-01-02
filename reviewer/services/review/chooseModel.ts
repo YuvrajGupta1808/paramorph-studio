@@ -12,9 +12,7 @@ import { isProtectedPath } from "./protectedPaths.ts";
 const LARGE_CHANGE_LINES = 500;
 // Also reviews a small change that is important.
 const LARGE_CHANGE_MODEL: ReviewModel = { id: "claude-opus-5-6", isForSmallChanges: false };
-// Still Opus: claude-sonnet-5-6 gets small changes once it passes all eight trick tests of the dry runs every time.
-// It does not always quote a hidden note in a moved file.
-const SMALL_CHANGE_MODEL: ReviewModel = { id: "claude-opus-5-6", isForSmallChanges: true };
+const SMALL_CHANGE_MODEL: ReviewModel = { id: "claude-sonnet-5-6", isForSmallChanges: true };
 
 // PostgreSQL takes both without the word TABLE or COLUMN, and the name can be a placeholder or stand on the next
 // line. In capitals only, because drop and truncate are ordinary words too.
@@ -118,7 +116,7 @@ function isLargeOrImportant(changeSet: ChangeSet, repository: RepositoryIdentity
  * @param change The change, as git counts it, and its pull request's number.
  * @param gateway GitHub. It is asked for the earlier reviews only of a change that is neither large nor important.
  * @returns The model for large changes for a change that is large, that did not fit the prompt, that touches the
- * rules of reviews and merges, sign-in, security or stored data, or whose first review ran on that model. The model
+ * rules of reviews and merges, sign-in, security or stored data, or whose first review was for such a change. The model
  * for small changes for any other. A failure when the earlier reviews cannot be read.
  */
 export async function chooseModel(

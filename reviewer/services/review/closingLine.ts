@@ -14,8 +14,9 @@ export function writeClosingLine({ id, isForSmallChanges }: ReviewModel): string
 }
 
 /**
- * Says whether the first review that Claude did ran on the model for large and important changes. A review that
- * names no model counts as one, because every review ran on that model then.
+ * Says whether the first review that Claude did was for a large or important change. Only that is read, not the
+ * model's name, so a new model for a setting applies to open pull requests too. A review that names no model counts
+ * as one for a large change, because every review ran on the model for large changes then.
  * @param reviewBodies The text of each of the App's reviews of a pull request, the oldest first.
  * @returns False also when Claude has not reviewed it yet.
  */

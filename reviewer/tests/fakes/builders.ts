@@ -22,7 +22,7 @@ export const IDLE_STATE: ReviewerState = { attempts: {}, isPaused: false, lastPo
 
 /** The two models that a review can run on. */
 export const LARGE_MODEL: ReviewModel = { id: "claude-opus-5-6", isForSmallChanges: false };
-export const SMALL_MODEL: ReviewModel = { id: "claude-opus-5-6", isForSmallChanges: true };
+export const SMALL_MODEL: ReviewModel = { id: "claude-sonnet-5-6", isForSmallChanges: true };
 
 /** A private key made fresh for each test run, so no key is ever committed. */
 export const TEST_PRIVATE_KEY_PEM = generateKeyPairSync("rsa", { modulusLength: 2048 }).privateKey.export({ format: "pem", type: "pkcs8" }).toString();

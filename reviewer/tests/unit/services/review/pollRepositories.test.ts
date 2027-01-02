@@ -221,7 +221,7 @@ test("the log says when a review started, what it cost and how it ended", async 
 
     assert.deepEqual(world.logger.lines, [
         "info paramorph-core#12: review started",
-        "info paramorph-core#12: looked at head aaaaaaa, target develop at bbbbbbb: Claude took 90 s with claude-opus-5-6, 8 turns, 40000 input and 3000 output tokens",
+        "info paramorph-core#12: looked at head aaaaaaa, target develop at bbbbbbb: Claude took 90 s with claude-sonnet-5-6, 8 turns, 40000 input and 3000 output tokens",
         "info paramorph-core#12: decided",
     ]);
 });

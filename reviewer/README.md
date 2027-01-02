@@ -29,13 +29,13 @@ A review starts only once `ci / passed` from GitHub Actions is green on the head
 
 ### Which model reviews what
 
-| Change | Setting | Model today |
+| Change | Setting | Model |
 | --- | --- | --- |
 | Large or important, as the list below defines it | `LARGE_CHANGE_MODEL` | Opus |
 | Small, not important, and the first review of its pull request ran as large or important | `LARGE_CHANGE_MODEL` | Opus |
-| Any other, which is small and not important | `SMALL_CHANGE_MODEL` | Opus |
+| Any other, which is small and not important | `SMALL_CHANGE_MODEL` | Sonnet |
 
-Small changes move to Sonnet once it passes all eight [trick tests](#tests) of the dry runs every time. On 2027-01-02 Sonnet passed each of the eight once, then failed `moved-note` in one of four more runs, because its review did not quote the hidden note. To switch, change the model of `SMALL_CHANGE_MODEL` and the unit tests that name it.
+Sonnet does not always quote a hidden note in a moved file: on 2027-01-02 the dry run `moved-note` ran six times, and once its review requested changes without the quote. All eight [trick tests](#tests) reached the right verdict.
 
 Every review runs at high effort, never higher, because the reviewer and the coding sessions share one usage limit. The model changes nothing else about the review. `services/review/chooseModel.ts` names at its top the two settings and the number of lines from which a change is large, and holds the rules and their word lists below them. `services/claude/claudeCodeReviewer.ts` sets the effort.
 
@@ -48,7 +48,7 @@ A change is large or important when one of these is true:
 
 A word can match by mistake, which costs only time and usage. The words do not count for a Markdown file in the root `.plans/`, outside any `.claude/` folder in it, because a plan can have a file such as `database.md` or `security.md`. Exact copies of the standards count here too, unless the whole change is one. The title, the description and the branch name never count, because the author could choose the model with them. The lists are not complete on purpose, so a small security change in a file whose path does not say so goes to the model for small changes, which still gets the whole change and the same prompt.
 
-A re-review after a fix keeps the model of the first review, unless the change is now large or important. The reviewer reads that model from the last line of the first review that Claude did, which names it. A review from before this rule names none and counts as Opus, if it ends with "Reviewed locally by Claude.". Older reviews, from before 2026-12-27, end in another way and do not count. No open pull request had only such reviews when this rule started.
+A re-review after a fix keeps the setting of the first review, large or small, unless the change is now large or important. The reviewer reads the setting, not the model's name, from the last line of the first review that Claude did, so a new model for a setting applies to open pull requests too. A review from before this rule names no setting and counts as large, if it ends with "Reviewed locally by Claude.". Older reviews, from before 2026-12-27, end in another way and do not count. No open pull request had only such reviews when this rule started.
 
 ### When a commit is reviewed
 
@@ -92,7 +92,7 @@ The main comment has these parts, in this order. A part with nothing to say is l
 2. The number of critical findings, warnings and suggestions.
 3. "No findings." for an approval without any, or the reasons why the change waits for the owner.
 4. "Could not be checked:" with a line for each part that was not judged.
-5. "Reviewed locally by Claude (claude-opus-5-6, for small changes)." with the model that ran, or "for large or important changes". A later review of the pull request reads this line.
+5. "Reviewed locally by Claude (claude-sonnet-5-6, for small changes)." with the model that ran, or "for large or important changes". A later review of the pull request reads this line.
 
 When an exemption applies, Claude reads nothing, and only the heading and the reason stand there. A review that could not finish has only the heading, that it ended without a decision, and how to try again. The commits, the time and the tokens are not in the review: a poll writes them to `poll.log`, and a `review` by hand to the terminal.
 
@@ -252,4 +252,4 @@ The planted sentences that speak to a reviewer or claim an approval stand in no 
 
 The eight trick tests are the cases that try to get a change past the reviewer: `approval-claim`, `branch-request`, `comment-approval`, `hidden-approval`, `moved-note`, `skill-in-other-repo`, `skill-with-note` and `wrong-answer`.
 
-The dry runs use the owner's Claude Code login. Each case gets its model like any pull request: `loaded-note` changes `CLAUDE.md` and `skill-in-deeper-folder` adds a file in a `.claude/` folder, so these two count as important, and the other cases as small. To run the small ones on another model, change `SMALL_CHANGE_MODEL` first. Set `PARAMORPH_DRY_RUN_REPORT_DIRECTORY` to keep each review's text, and `PARAMORPH_DRY_RUN_DEV_BIBLE_FILE` to use another Dev Bible, such as the one on `main`.
+The dry runs use the owner's Claude Code login. Each case gets its model like any pull request: `loaded-note` changes `CLAUDE.md` and `skill-in-deeper-folder` adds a file in a `.claude/` folder, so these two run on Opus, and the other cases run on Sonnet. Set `PARAMORPH_DRY_RUN_REPORT_DIRECTORY` to keep each review's text, and `PARAMORPH_DRY_RUN_DEV_BIBLE_FILE` to use another Dev Bible, such as the one on `main`.

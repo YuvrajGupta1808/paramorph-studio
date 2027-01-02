@@ -10,9 +10,8 @@ import { fail, succeed } from "../../../../utils/result.ts";
 import { aChangedFile, aChangeSet, aRepository, LARGE_MODEL, SMALL_MODEL } from "../../../fakes/builders.ts";
 import { FakeGateway } from "../../../fakes/fakeGateway.ts";
 
-// Which of the two models a change goes to. The settings name the model itself, and one test below pins it.
+// Which of the two models a change goes to, LARGE or SMALL. The settings name the models, and two tests below pin them.
 const LARGE = "the model for large changes";
-const SMALL = "the model for small changes";
 const PULL_REQUEST_NUMBER = 12;
 const REPOSITORY_ROOT = join(import.meta.dirname, "..", "..", "..", "..", "..");
 const RULE_FILES = [
@@ -27,6 +26,7 @@ const RULE_FILES = [
     "standards/scripts/lib/repos.sh",
 ];
 const RULE_FOLDERS = ["reviewer/services/claude", "reviewer/services/workspace", "standards/ci-variables", "standards/github-settings"];
+const SMALL = "the model for small changes";
 
 /** @returns The model for a change to a pull request with these earlier reviews by the App, the oldest first. */
 async function modelOf(changes: Partial<ChangeSet>, reviewBodies: string[] = [], repository = aRepository()) {
@@ -61,10 +61,18 @@ for (const [description, additions, deletions, expected] of [
     });
 }
 
-test("a small change runs on claude-opus-5-6 too, until Sonnet passes the trick tests, and its review says it was small", async () => {
+test("a small change runs on claude-sonnet-5-6, and its review says it was small", async () => {
     const model = await chooseModel({ changeSet: aChangeSet(), pullRequestNumber: PULL_REQUEST_NUMBER }, new FakeGateway());
 
-    assert.deepEqual(model, succeed({ id: "claude-opus-5-6", isForSmallChanges: true }));
+    assert.deepEqual(model, succeed({ id: "claude-sonnet-5-6", isForSmallChanges: true }));
+});
+
+test("a large change runs on claude-opus-5-6, and its review says it was large or important", async () => {
+    const changeSet = aChangeSet({ changedFiles: [aChangedFile({ additions: 500 })] });
+
+    const model = await chooseModel({ changeSet, pullRequestNumber: PULL_REQUEST_NUMBER }, new FakeGateway());
+
+    assert.deepEqual(model, succeed({ id: "claude-opus-5-6", isForSmallChanges: false }));
 });
 
 test("the lines of all files count together", async () => {
