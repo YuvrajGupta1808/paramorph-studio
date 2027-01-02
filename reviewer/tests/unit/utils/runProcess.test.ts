@@ -1,12 +1,22 @@
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import { once } from "node:events";
+import fs, { mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { syncBuiltinESMExports } from "node:module";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { test } from "node:test";
+import { test, type TestContext } from "node:test";
 import { setTimeout as sleep } from "node:timers/promises";
 import { runProcess } from "../../../utils/runProcess.ts";
+import { aDiskError } from "../../fakes/builders.ts";
 
 const BASE = { environment: { PATH: "/usr/bin:/bin" }, outputLimitBytes: 1024, timeoutMilliseconds: 5000, workingDirectory: "/" };
+
+function aFolder(t: TestContext): string {
+    const folder = mkdtempSync(join(tmpdir(), "run-process-"));
+    t.after(() => rmSync(folder, { recursive: true }));
+    return folder;
+}
 
 test("a process gets its input and only the environment given", async () => {
     const previous = process.env.GH_TOKEN;
@@ -104,3 +114,45 @@ for (const { exitCode, howItStops } of STOPS) {
         assert.equal(reportedExitCode, exitCode);
     });
 }
+
+test("a process reads a file as its input and writes its output to another", async (t) => {
+    const folder = aFolder(t);
+    const [inputFile, outputFile] = [join(folder, "input"), join(folder, "output")];
+    writeFileSync(inputFile, "from a file");
+
+    const outcome = await runProcess({ ...BASE, arguments: [], command: "/bin/cat", inputFile, outputFile });
+
+    assert.equal(readFileSync(outputFile, "utf8"), "from a file");
+    assert.equal(outcome.standardOutput, "");
+});
+
+test("an input file that is not there throws the disk's error, and the output file does not stay open", async (t) => {
+    const folder = aFolder(t);
+    const countOpenFiles = () => readdirSync("/dev/fd").length;
+    const countBefore = countOpenFiles();
+
+    await assert.rejects(runProcess({ ...BASE, arguments: [], command: "/bin/cat", inputFile: join(folder, "missing"), outputFile: join(folder, "output") }), { code: "ENOENT" });
+
+    assert.equal(countOpenFiles(), countBefore);
+});
+
+test("a disk that fills up throws its error, and the output does not count as too long", async (t) => {
+    const folder = aFolder(t);
+    const writing = t.mock.method(fs, "writeSync", () => {
+        throw aDiskError("ENOSPC");
+    });
+    syncBuiltinESMExports();
+    t.after(() => {
+        writing.mock.restore();
+        syncBuiltinESMExports();
+    });
+
+    await assert.rejects(runProcess({ ...BASE, arguments: ["text"], command: "/bin/echo", outputFile: join(folder, "output") }), { code: "ENOSPC" });
+});
+
+test("the end of a long output is kept when it is asked for", async () => {
+    const outcome = await runProcess({ ...BASE, arguments: ["-c", "yes | head -c 5000; printf end"], command: "/bin/sh", keptOutput: "last" });
+
+    assert.equal(outcome.standardOutput.length, 1024);
+    assert.match(outcome.standardOutput, /end$/);
+});

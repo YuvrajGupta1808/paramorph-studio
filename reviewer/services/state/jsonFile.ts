@@ -1,11 +1,10 @@
 import { mkdir, readFile, rename, writeFile } from "node:fs/promises";
 import { dirname } from "node:path";
 import { readErrorCode } from "../../utils/diskError.ts";
+import { OWNER_ONLY_MODE } from "../../utils/ownerOnlyMode.ts";
 import { fail, type Result, succeed } from "../../utils/result.ts";
 
 const INDENT_SPACES = 2;
-// Read and write for the owner only: the state names private pull requests.
-const OWNER_ONLY_MODE = 0o600;
 
 /**
  * Reads a JSON file.
@@ -30,7 +29,8 @@ export async function readJsonFile(path: string): Promise<Result<unknown>> {
 }
 
 /**
- * Writes a JSON file in one step, so a crash never leaves half a file. Only the owner can read it.
+ * Writes a JSON file in one step, so a crash never leaves half a file. Only the owner can read it,
+ * because the state names private pull requests.
  * @param path The file.
  * @param value The value to write.
  */

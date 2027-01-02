@@ -1,5 +1,7 @@
-import { spawn } from "node:child_process";
+import { type ChildProcess, spawn } from "node:child_process";
+import { closeSync, openSync } from "node:fs";
 import { constants } from "node:os";
+import { FileOutput, type KeptPart, MemoryOutput, type OutputStore } from "./outputStore.ts";
 
 /** What to run. The command gets only the environment given here, never the reviewer's own. */
 export interface ProcessRequest {
@@ -7,6 +9,12 @@ export interface ProcessRequest {
     command: string;
     environment: Readonly<Record<string, string>>;
     input?: string;
+    /** A file that the process reads as its input, in place of the text above. */
+    inputFile?: string;
+    /** Which part of a standard output past the limit to keep. The first, when nothing is given. */
+    keptOutput?: KeptPart;
+    /** A new file that gets the standard output, up to the same limit. The outcome then holds no text of it. */
+    outputFile?: string;
     outputLimitBytes: number;
     timeoutMilliseconds: number;
     workingDirectory: string;
@@ -35,36 +43,6 @@ const STOP_SIGNALS = ["SIGHUP", "SIGINT", "SIGTERM"] as const;
 
 const runningProcessIds = new Set<number>();
 
-/** Collects a stream up to a byte limit and keeps draining the rest, so the child never blocks on a full pipe. */
-class BoundedBuffer {
-    chunks: Buffer[] = [];
-    isTruncated = false;
-    limitBytes: number;
-    sizeBytes = 0;
-
-    constructor(limitBytes: number) {
-        this.limitBytes = limitBytes;
-    }
-
-    append(chunk: Buffer): void {
-        const roomBytes = this.limitBytes - this.sizeBytes;
-        if (roomBytes <= 0) {
-            this.isTruncated = true;
-            return;
-        }
-        if (chunk.length > roomBytes) {
-            this.isTruncated = true;
-        }
-        const kept = chunk.subarray(0, roomBytes);
-        this.chunks.push(kept);
-        this.sizeBytes += kept.length;
-    }
-
-    readText(): string {
-        return Buffer.concat(this.chunks).toString("utf8");
-    }
-}
-
 // The child leads its own process group, so a timeout kills everything it started too.
 function killProcessGroup(processId: number): void {
     try {
@@ -88,23 +66,54 @@ export function killRunningProcessesOnExit(): void {
     process.once("exit", () => runningProcessIds.forEach(killProcessGroup));
 }
 
-/**
- * Runs a command with no shell, a fixed environment, a time limit and a cap on captured output.
- * @param request The command, its arguments, environment, input and limits.
- * @returns How the process ended. A command that cannot start reports spawnError instead of throwing.
- */
-export const runProcess: ProcessRunner = (request) =>
-    new Promise((resolve) => {
-        const output = new BoundedBuffer(request.outputLimitBytes);
-        const errors = new BoundedBuffer(request.outputLimitBytes);
-        let isTimedOut = false;
-        let spawnError: string | null = null;
-        const child = spawn(request.command, [...request.arguments], {
+function createOutputStore({ keptOutput = "first", outputFile, outputLimitBytes }: ProcessRequest): OutputStore {
+    return outputFile === undefined ? new MemoryOutput(outputLimitBytes, keptOutput) : new FileOutput(outputFile, outputLimitBytes);
+}
+
+// The child gets the file itself, so a large one never goes through this process.
+function startChild(request: ProcessRequest): ChildProcess {
+    const inputDescriptor = request.inputFile === undefined ? null : openSync(request.inputFile, "r");
+    try {
+        return spawn(request.command, [...request.arguments], {
             cwd: request.workingDirectory,
             detached: true,
             env: { ...request.environment },
-            stdio: ["pipe", "pipe", "pipe"],
+            stdio: [inputDescriptor ?? "pipe", "pipe", "pipe"],
         });
+    } finally {
+        if (inputDescriptor !== null) {
+            closeSync(inputDescriptor);
+        }
+    }
+}
+
+function startChildOrClose(request: ProcessRequest, output: OutputStore): ChildProcess {
+    try {
+        return startChild(request);
+    } catch (error) {
+        output.close();
+        throw error;
+    }
+}
+
+function giveInput(child: ChildProcess, input: string): void {
+    // A child that exits before reading its input breaks the pipe. The close event reports how it ended.
+    child.stdin?.on("error", () => undefined);
+    child.stdin?.end(input);
+}
+
+/**
+ * Runs a command with no shell, a fixed environment, a time limit and a cap on captured output.
+ * @param request The command, its arguments, environment, input and limits.
+ * @returns How the process ended. A command that cannot start reports spawnError instead of throwing. An input or output file that cannot be opened or written throws the disk's error.
+ */
+export const runProcess: ProcessRunner = (request) =>
+    new Promise((resolve, reject) => {
+        const output = createOutputStore(request);
+        const errors = new MemoryOutput(request.outputLimitBytes, "first");
+        let isTimedOut = false;
+        let spawnError: string | null = null;
+        const child = startChildOrClose(request, output);
         const processId = child.pid;
         const timer = setTimeout(() => {
             isTimedOut = true;
@@ -116,15 +125,18 @@ export const runProcess: ProcessRunner = (request) =>
             runningProcessIds.add(processId);
             child.on("close", () => runningProcessIds.delete(processId));
         }
-        child.stdout.on("data", (chunk: Buffer) => output.append(chunk));
-        child.stderr.on("data", (chunk: Buffer) => errors.append(chunk));
-        // A child that exits before reading its input breaks the pipe. The close event reports how it ended.
-        child.stdin.on("error", () => undefined);
+        child.stdout?.on("data", (chunk: Buffer) => output.append(chunk));
+        child.stderr?.on("data", (chunk: Buffer) => errors.append(chunk));
         child.on("error", (error) => {
             spawnError = error.message;
         });
         child.on("close", (exitCode) => {
             clearTimeout(timer);
+            output.close();
+            if (output.diskError !== null) {
+                reject(output.diskError);
+                return;
+            }
             resolve({
                 exitCode,
                 isOutputTruncated: output.isTruncated,
@@ -134,5 +146,5 @@ export const runProcess: ProcessRunner = (request) =>
                 standardOutput: output.readText(),
             });
         });
-        child.stdin.end(request.input ?? "");
+        giveInput(child, request.input ?? "");
     });
