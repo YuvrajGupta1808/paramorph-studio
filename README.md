@@ -1,6 +1,6 @@
 # Paramorph Studio
 
-An open-source CAD app (a program for designing parts) for single 3D parts. The goal: open or draw a part, say what to change in plain words, and see proof of what moved and what did not. It is a personal project by Yuvraj Gupta.
+An open-source CAD app (a program for designing parts) for single 3D parts. The goal: describe, open or draw a part, say what to change in plain words, and see proof of what moved and what did not. It is a personal project by Yuvraj Gupta.
 
 > A paramorph is a crystal that keeps its outside shape while its inside structure changes.
 
@@ -29,9 +29,9 @@ Paramorph's own features are not built yet. They are planned in five stages:
 4. Rules that stay true, such as "this hole stays centered".
 5. Help with making the part, such as fits for a 3D printer.
 
-The first small version takes stage 1 and the parts of stages 2 and 3 that are needed to change one part and see the proof. Sign-in and the app online belong to the first public version. The [product requirements](docs/product-requirements.md) say what each feature must do, how it is tested and what exists so far.
+The first small version takes stage 1 and the parts of stages 2 and 3 that are needed to change one part and see the proof. Before that, the AI [builds new parts from words](docs/product-requirements.md#the-smallest-core). Sign-in and the app online belong to the first public version. The [product requirements](docs/product-requirements.md) say what each feature must do, how it is tested and what exists so far.
 
-The plan is to build the backend with .NET (ASP.NET Core) and PostgreSQL, and to use Gemini for the AI. The app keeps what Chili3D uses: TypeScript, Three.js and Open CASCADE compiled to WebAssembly.
+The plan is to build the backend with .NET (ASP.NET Core) and PostgreSQL, and to work with any AI that has an OpenAI-compatible API. The app keeps what Chili3D uses: TypeScript, Three.js and Open CASCADE compiled to WebAssembly.
 
 ## Run and test
 
@@ -60,11 +60,11 @@ Each folder below is a link to its own repo, and the README there says more. The
 
 | Folder | Repo | Role | Code today |
 | --- | --- | --- | --- |
-| `agent-create` | [paramorph-agent-create](https://github.com/YuvrajGupta1808/paramorph-agent-create) | AI agent that turns text into a part, not the main feature for now | None |
+| `agent-create` | [paramorph-agent-create](https://github.com/YuvrajGupta1808/paramorph-agent-create) | AI agent that turns text into a part. What goes here and what into `core` is not decided yet | None |
 | `agent-rebuild` | [paramorph-agent-rebuild](https://github.com/YuvrajGupta1808/paramorph-agent-rebuild) | AI agent that turns a STEP file into editable steps, out of scope for now | None |
 | `app` | [paramorph-app](https://github.com/YuvrajGupta1808/paramorph-app) | The CAD app people see and use, a fork of Chili3D | Yes |
 | `checker` | [paramorph-checker](https://github.com/YuvrajGupta1808/paramorph-checker) | The part checker: compares two STEP files and writes a receipt | None |
-| `core` | [paramorph-core](https://github.com/YuvrajGupta1808/paramorph-core) | Shared code: connection to the app, AI client, retry loop | None |
+| `core` | [paramorph-core](https://github.com/YuvrajGupta1808/paramorph-core) | Shared code: formats, connection to the app, AI client, retry loop | None |
 | `identity` | [paramorph-identity](https://github.com/YuvrajGupta1808/paramorph-identity) | Sign-in and accounts | None |
 | `infra` | [paramorph-infra](https://github.com/YuvrajGupta1808/paramorph-infra) | The Google Cloud setup, written as code | None |
 | `server` | [paramorph-server](https://github.com/YuvrajGupta1808/paramorph-server) | The backend: API, job runs, database, file storage | None |

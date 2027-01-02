@@ -209,7 +209,7 @@ const leftoverRatio = leftover.volume / original.volume;
 ## Testing
 
 - Every behaviour change ships with a test. A bug fix ships with a test that fails without the fix.
-- Unit tests cover one unit with fakes. Integration tests cover real parts together, such as the database or the real Gemini API, and run separately.
+- Unit tests cover one unit with fakes. Integration tests cover real parts together, such as the database or the real AI API, and run separately.
 - A test name states the behaviour: `Check_ReturnsFail_WhenLeftoverVolumeExceedsTolerance`.
 - A test has three blocks, arrange, act and assert, and checks one behaviour.
 - Test the normal case, each expected failure, and the edges: empty input, the limit, one past the limit.
