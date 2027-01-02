@@ -488,9 +488,9 @@ test("a merged change is no passed work, but a failure, when its reviews cannot 
     assert.deepEqual(passed, fail("not-found", `GET ${REVIEWS_PATH} returned 404`));
 });
 
+const LISTED_TREE = { tree: [{ path: "standards", type: "tree" }, { path: "standards/dev-bible.md", type: "blob" }], truncated: false };
 const STANDARDS_PREFIX = "/repos/YuvrajGupta1808/paramorph-studio";
 const STANDARDS_TREE = `GET ${STANDARDS_PREFIX}/git/trees/main`;
-const LISTED_TREE = { tree: [{ path: "standards", type: "tree" }, { path: "standards/dev-bible.md", type: "blob" }], truncated: false };
 
 /** A gateway to paramorph-studio's main with one file, the Dev Bible, and the list of files given. */
 function gatewayWithStandards(tree: unknown) {
@@ -547,10 +547,15 @@ test("a list of files that cannot be read is a failure, and is asked for again t
     assert.deepEqual(texts, [fail("unavailable", `${STANDARDS_TREE} returned 403`), succeed("# Bible\n")]);
 });
 
-test("an answer without a list of files is a failure, not an empty standard", async () => {
-    const { gateway } = gatewayWithStandards({ message: "no tree here" });
+for (const [name, tree, message] of [
+    ["an answer without a list of files", { message: "no tree here" }, "the list of files had no files"],
+    ["a list with a file that has no path", { tree: [{ type: "blob" }], truncated: false }, "a file in the list of files had no path"],
+] as const) {
+    test(`${name} is a failure, not an empty standard`, async () => {
+        const { gateway } = gatewayWithStandards(tree);
 
-    const text = await gateway.readStandardsFile("standards/dev-bible.md");
+        const text = await gateway.readStandardsFile("standards/dev-bible.md");
 
-    assert.deepEqual(text, fail("invalid-output", "the list of files had no files"));
-});
+        assert.deepEqual(text, fail("invalid-output", message));
+    });
+}
