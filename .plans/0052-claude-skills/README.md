@@ -48,7 +48,7 @@ The repo `paramorph-skills` holds the skills `pre-commit`, `review-plan` and `wr
   - [ ] A test shows that a review loads no skill
 - [x] 2. `paramorph-skills`: the shared files, then `CLAUDE.md`, as in "Adding a repo". Without a `CLAUDE.md` the reviewer judged nothing there
 - [ ] 3. `paramorph-skills`: the skill `pre-commit` with its scripts, its hooks and the settings that switch them on
-- [ ] 4. `paramorph-studio`: the submodule, its row in the README and its place in the reviewer's test, and the sync of the skills, the hooks and the settings
+- [ ] 4. `paramorph-studio`: the submodule, its row in `docs/architecture.md` and its place in the reviewer's test, and the sync of the skills, the hooks and the settings
 - [ ] 5. `paramorph-skills`: the skill `review-plan`
 - [ ] 6. `paramorph-skills`: the skill `write-plan`, which uses `review-plan`
 - [ ] 7. `paramorph-studio`: the last two skills through the sync
