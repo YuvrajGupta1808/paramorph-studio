@@ -45,6 +45,18 @@ for (const { answer, verdict, what } of [
     });
 }
 
+test("a suite that reaches its time limit has failed, whatever it printed", async () => {
+    const { container, runner } = aRunner({});
+    container.answerCommand = ({ command }) => {
+        container.nowMilliseconds += command[0] === "suite" ? 60_000 : 0;
+        return command[0] === "suite" ? { standardOutput: PASSING_REPORT } : undefined;
+    };
+
+    const results = await runner.test("head");
+
+    assert.deepEqual(results.isOk && results.value.map((result) => result.verdict), ["failed"]);
+});
+
 test("a suite that the kernel killed for its memory says nothing about the code", async () => {
     const { container, runner } = aRunner({});
     container.answerCommand = ({ command }) => {

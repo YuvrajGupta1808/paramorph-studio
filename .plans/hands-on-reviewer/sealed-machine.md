@@ -25,7 +25,7 @@ Root runs a few commands, without any rights and before anything from outside is
 | Folder | Owner and mode | Holds |
 | --- | --- | --- |
 | `/work` | root, 755 | The other folders |
-| `/work/tools` | root, 755 | The launcher, the collector, the wrapper for Chromium and `jq` |
+| `/work/tools` | root, 755 | The launcher, the collector, the probe that checks the seal, the wrapper for Chromium and `jq` |
 | `/work/clean` | user 1000, 755 | The git folder, the packages, and a clean copy of each commit |
 | `/work/checks` | user 1000, 755 | One folder for each check, with mode 777 |
 
@@ -112,7 +112,7 @@ The packages come before the code.
 
 1. The reviewer reads the lock file at the merge base, which is the target branch's, and that of the change when it differs, from git as text.
 2. It checks every entry with an address: it starts with `https://registry.npmjs.org/` and has a SHA-512 hash. Only the root, the repo's own workspaces and links to them may have no address, and their folders have to be in the repo. Only npm's lock file format 3 is read.
-   Each `package.json` and each entry of the lock file is checked too: a dependency or an override is a version, a range or a tag, which npm looks up in the registry. An address of git, the web, a file or a folder is refused, because npm would follow it on the machine that has a network, also beside a clean lock file.
+   Each `package.json` and each entry of the lock file is checked too: a dependency or an override is a version, a range or a tag, which npm looks up in the registry. An address of git, the web, a file or a folder is refused, because npm would follow it on the machine that has a network, also beside a clean lock file. So is a package with a lock file of its own (`hasShrinkwrap`).
 3. A second machine downloads them and ends before the sealed one opens. It has every rule above except `--network none` and `--no-dns`, and holds only the `package.json` files and the lock file. It runs `npm ci --ignore-scripts` with the registry given on the command line, and with `--allow-git`, `--allow-remote`, `--allow-file` and `--allow-directory` set to `none`. Those four also hold for what the registry says that a package needs. The repo's own `.npmrc` never goes in.
    The target branch's packages come first. The change's own are downloaded only when its lock file or package files differ. Each download has its own time limit, size limit and result.
 4. Its npm cache comes back as one tar file in the review's own folder on the Mac, at most 1 GB, and is deleted with it. The Mac never unpacks it.
@@ -124,8 +124,8 @@ What happens when it does not work:
 | --- | --- |
 | The repo has no lock file, such as studio | No packages, and the review goes on |
 | The change's lock file has an entry that fails the check | No code runs. The review only reads, and the code is not judged, with the reason |
-| npm says that the change's lock file does not fit its package files (`EUSAGE`), a hash is wrong (`EINTEGRITY`) or a package does not exist (`E404`, `ETARGET`) | A failed build: changes are requested without starting Claude |
-| Only the change's packages reach a limit of time or size | No code runs. The review only reads, and the code is not judged, with the reason |
+| npm says that the change's lock file does not fit its package files (`EUSAGE`), packages or overrides do not fit each other (`ERESOLVE`, `EOVERRIDE`) or the platform of the machine (`EBADPLATFORM`), a hash is wrong (`EINTEGRITY`), a package does not exist (`E404`, `ETARGET`) or has a forbidden address (`EALLOW…`) | A failed build: changes are requested without starting Claude |
+| Only the change's packages reach a limit of time, memory or size | No code runs. The review only reads, and the code is not judged, with the reason |
 | Any other failure, after 3 tries | A problem outside the change: see "Failures" in [Review](review.md#failures) |
 
 `jq`, which the script tests need, is not in the image. `setup` downloads version 1.8.2 for Linux from its GitHub release, checks it against the SHA-256 hash in the code and keeps it in `~/Library/Application Support/claude-reviewer/machine/`. A review sends it in. The Mac never runs it.

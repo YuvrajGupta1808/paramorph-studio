@@ -25,6 +25,7 @@ const HONEST_VERSION = "2.1.3";
 const LOCK_FILE = "package-lock.json";
 const MANIFEST_FILE = "package.json";
 const SERVER_ADDRESS = `http://${CONTAINER_HOST_ADDRESS}:${SERVER_PORT}${REQUEST_PATH}`;
+// It stands below the address that it is made of.
 // Each leaves the lock file clean, so a check of the lock file alone does not notice it. "debug"
 // needs "ms", which the override then takes from elsewhere.
 const FOREIGN_MANIFESTS: Readonly<Record<string, object>> = {

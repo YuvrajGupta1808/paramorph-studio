@@ -9,9 +9,9 @@ import { listMachines } from "../listMachines.ts";
 
 const LIFETIME_SECONDS = 30;
 const LONG_LIFETIME_SECONDS = 600;
-// The tool needs some seconds to take down a machine that ended.
-const END_WAIT_SECONDS = LIFETIME_SECONDS + 30;
 const POLL_MILLISECONDS = 1000;
+// The tool needs some seconds to take down a machine that ended. It stands below the lifetime that it is made of.
+const END_WAIT_SECONDS = LIFETIME_SECONDS + 30;
 const isContainer = (name: string) => !name.endsWith("-work");
 
 // The reviewer of this test is a process of its own, because it has to die.

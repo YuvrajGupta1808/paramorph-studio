@@ -25,6 +25,7 @@ for (const [what, entry] of Object.entries({
     "a link to a package that is not listed": { link: true, resolved: "packages/other" },
     "a link to another package's folder": { link: true, resolved: "node_modules/tool" },
     "a link without an address": { link: true },
+    "a lock file of its own": aPackageEntry({ hasShrinkwrap: true }),
     "a port in the address": aPackageEntry({ resolved: ADDRESS.replace(".org/", ".org:8443/") }),
     "a query in the address": aPackageEntry({ resolved: `${ADDRESS}?x=.tgz` }),
     "a requirement from git": aPackageEntry({ dependencies: { inner: "git+https://git.example.invalid/inner.git" } }),

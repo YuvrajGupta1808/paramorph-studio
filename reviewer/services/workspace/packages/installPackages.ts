@@ -20,15 +20,28 @@ export interface NpmRequest {
 /** How a run of npm ended. */
 export type NpmOutcome =
     | { kind: "installed" }
-    /** The time or the room was not enough. */
+    /** The time, the memory or the room was not enough. */
     | { kind: "over-limit" }
     /** The package files themselves are wrong, whatever the network does. */
     | { kind: "rejected"; message: string }
     | { kind: "unfinished" };
 
-// What npm reports when the lock file does not fit the package files, a hash is wrong, a package
-// or its version does not exist, or one has an address that the options below forbid.
-const CHANGE_ERROR_CODES: readonly string[] = ["E404", "EALLOWDIRECTORY", "EALLOWFILE", "EALLOWGIT", "EALLOWREMOTE", "EINTEGRITY", "ETARGET", "EUSAGE"];
+// What npm reports when the lock file does not fit the package files, packages or overrides do not
+// fit each other or the platform, a hash is wrong, a package or its version does not exist, or one
+// has an address that the options below forbid.
+const CHANGE_ERROR_CODES: readonly string[] = [
+    "E404",
+    "EALLOWDIRECTORY",
+    "EALLOWFILE",
+    "EALLOWGIT",
+    "EALLOWREMOTE",
+    "EBADPLATFORM",
+    "EINTEGRITY",
+    "EOVERRIDE",
+    "ERESOLVE",
+    "ETARGET",
+    "EUSAGE",
+];
 const ERROR_CODE_PATTERN = /^npm (?:error|ERR!) code ([A-Z0-9_]+)$/m;
 const FULL_DISK_CODE = "ENOSPC";
 const NPM_PROGRAM = "/usr/bin/npm";
@@ -63,12 +76,12 @@ async function writePackageFiles(machine: SealedMachine, { files, folder, user }
     return written.value.exitCode === 0 ? succeed(undefined) : fail("unavailable", "the package files could not be written in the sealed machine");
 }
 
-function judgeNpm({ exitCode, isTimedOut, standardError }: SealedOutcome): NpmOutcome {
+function judgeNpm({ exitCode, isMemoryExceeded, isTimedOut, standardError }: SealedOutcome): NpmOutcome {
     if (exitCode === 0) {
         return { kind: "installed" };
     }
     const errorCode = ERROR_CODE_PATTERN.exec(standardError)?.[1] ?? "";
-    if (isTimedOut || errorCode === FULL_DISK_CODE) {
+    if (isMemoryExceeded || isTimedOut || errorCode === FULL_DISK_CODE) {
         return { kind: "over-limit" };
     }
     return CHANGE_ERROR_CODES.includes(errorCode) ? { kind: "rejected", message: `npm ci failed with ${errorCode}` } : { kind: "unfinished" };

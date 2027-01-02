@@ -76,10 +76,16 @@ test("a character number that does not exist stays as it is", () => {
 });
 
 for (const piece of ["<testcase ", "<testcase name=\"", "<failure ", " a=\"b\"", "&#1", "<"]) {
-    test(`a hostile report of 4 MB full of ${JSON.stringify(piece)} is read within the time limit of a test`, { timeout: 5000 }, () => {
+    test(`a hostile report of 4 MB full of ${JSON.stringify(piece)} is read in less than 5 seconds`, () => {
         const filling = piece.repeat(Math.floor((4 * 1024 * 1024) / piece.length));
 
-        assert.notEqual(readJunitReport(anOutcome(`<testsuites><testcase ${filling}</testcase></testsuites>`)), null);
+        // The real clock, because the reading blocks Node, so no timer of the test could end it.
+        const startedMilliseconds = performance.now();
+        const report = readJunitReport(anOutcome(`<testsuites><testcase ${filling}</testcase></testsuites>`));
+        const elapsedMilliseconds = performance.now() - startedMilliseconds;
+
+        assert.notEqual(report, null);
+        assert.equal(elapsedMilliseconds < 5000, true);
     });
 }
 

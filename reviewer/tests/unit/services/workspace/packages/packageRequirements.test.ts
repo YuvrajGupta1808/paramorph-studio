@@ -73,6 +73,12 @@ test("overrides of many levels are read to the end", () => {
     assert.equal(checkManifest(text, "package.json").isOk, false);
 });
 
+test("a very wide group of overrides is read to the end", () => {
+    const overrides = Object.fromEntries(Array.from({ length: 300_000 }, (_, index) => [`tool-${index}`, {}]));
+
+    assert.equal(findForeignRequirement({ overrides }), null);
+});
+
 for (const text of ["", "[]", "null", '{"dependencies":{"tool":"example/tool"}}']) {
     test(`the package file ${JSON.stringify(text)} is rejected`, () => {
         const result = checkManifest(text, "package.json");

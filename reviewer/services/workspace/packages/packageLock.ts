@@ -59,6 +59,10 @@ function checkEntry(path: string, entry: unknown, entries: LockEntries): Result<
     if (findForeignRequirement(entry) !== null) {
         return reject(path, "needs a package from an address that is not the official npm registry");
     }
+    // npm would take the addresses of what such a package needs from a lock file inside it, which nobody checked.
+    if (entry.hasShrinkwrap !== undefined) {
+        return reject(path, "brings a lock file of its own");
+    }
     if (entry.link !== undefined) {
         return checkLink(path, entry, entries);
     }

@@ -3,6 +3,7 @@ import { buildVolumeName, MACHINE_LABEL, type MachineSpecification } from "../..
 import { MACHINE_PATHS } from "../../services/workspace/sealed/machineLayout.ts";
 import type { MachineServices } from "../../services/workspace/sealed/openSealedMachine.ts";
 import { SealedMachine } from "../../services/workspace/sealed/sealedMachine.ts";
+import type { Clock } from "../../utils/clock.ts";
 import type { ProcessOutcome, ProcessRequest } from "../../utils/runProcess.ts";
 import { aProcessOutcome } from "./builders.ts";
 
@@ -103,9 +104,12 @@ export class FakeContainer {
     answerCommand: Answer<FakeCommand> = () => undefined;
     answerTool: Answer<readonly string[]> = () => undefined;
     censusAnswer = "processes=0 memoryKills=0\n";
+    /** Stands still until a test moves nowMilliseconds. */
+    clock: Clock = { now: () => new Date(this.nowMilliseconds) };
     /** Every command in a machine but the count of processes. */
     commands: FakeCommand[] = [];
     machineNames = new Set<string>();
+    nowMilliseconds = 0;
     requests: ProcessRequest[] = [];
     specification = aMachineSpecification();
     tool = new ContainerTool({ containerPath: CONTAINER_PATH, homeDirectory: "/home/ada", runProcess: (request) => this.run(request) });
@@ -126,13 +130,13 @@ export class FakeContainer {
     /** @returns An open machine in this fake. */
     openMachine(): SealedMachine {
         this.machineNames.add(this.specification.name);
-        return new SealedMachine({ clock: { now: () => new Date(0) }, createWord: this.createWord, name: this.specification.name, tool: this.tool });
+        return new SealedMachine({ clock: this.clock, createWord: this.createWord, name: this.specification.name, tool: this.tool });
     }
 
     /** @returns The services that open a machine in this fake, with any of them replaced. */
     services(overrides: Partial<MachineServices> = {}): MachineServices {
         const logger = { error: () => undefined, info: () => undefined };
-        return { clock: { now: () => new Date(0) }, createWord: this.createWord, guardAgainstExit: () => () => undefined, logger, tool: this.tool, ...overrides };
+        return { clock: this.clock, createWord: this.createWord, guardAgainstExit: () => () => undefined, logger, tool: this.tool, ...overrides };
     }
 
     async run(request: ProcessRequest): Promise<ProcessOutcome> {

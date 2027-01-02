@@ -5,7 +5,7 @@ import { homedir, tmpdir, uptime } from "node:os";
 import { join } from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
 import { createMachineServices } from "../../../services/workspace/sealed/createMachineServices.ts";
-import { prepareMachineTool } from "../../../services/workspace/sealed/prepareMachineTool.ts";
+import { JQ_PROGRAM, prepareMachineTool } from "../../../services/workspace/sealed/prepareMachineTool.ts";
 import { systemClock } from "../../../utils/clock.ts";
 import { acquireFileLock, calculateLastStartMilliseconds, type ReleaseLock } from "../../../utils/fileLock.ts";
 import { findExecutable } from "../../../utils/findExecutable.ts";
@@ -93,7 +93,7 @@ async function main(): Promise<number> {
     const release = await waitForMachine();
     const temporaryDirectory = await mkdtemp(join(tmpdir(), "reviewer-break-in-"));
     try {
-        const programs = expectValue(await prepareMachineTool({ fetchFunction: fetch, programsDirectory: paths.machineProgramsDirectory, tool: services.tool }));
+        const programs = expectValue(await prepareMachineTool({ fetchFunction: fetch, program: JQ_PROGRAM, programsDirectory: paths.machineProgramsDirectory, tool: services.tool }));
         let isPassed = true;
         for (const breakInCase of cases) {
             isPassed = (await runCase(breakInCase, { programs, services, temporaryDirectory })) && isPassed;

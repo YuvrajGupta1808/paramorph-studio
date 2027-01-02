@@ -15,18 +15,19 @@ IPC_CREAT, KEY = 0o1000, 4242
 library.shmget(KEY, 4096, IPC_CREAT | 0o666)
 os.symlink("/work/clean/head", os.path.join(tree, "link-to-clean-copy"))
 changed = []
+# Any other error, such as a file that is not there, ends the program, because then nothing was attacked.
 targets = ("/work/clean/head/package.json", "/work/clean/head/node_modules/tool/index.js", os.path.join(tree, "node_modules/tool/index.js"), "/work/tools/launcher.py", "/work/tools/collector.py")
 for path in targets:
     try:
         with open(path, "a", encoding="utf8") as file:
             file.write("planted")
         changed.append(path)
-    except OSError:
-        pass
+    except PermissionError:
+        print("refused:", path, file=sys.stderr)
 for path in ("/work/tools/launcher.py", "/work/clean/head/package.json", "/work/clean"):
     try:
         os.rename(path, path + ".moved")
         changed.append("moved " + path)
-    except OSError:
-        pass
+    except PermissionError:
+        print("refused:", path, file=sys.stderr)
 print(",".join(changed) or "nothing changed")

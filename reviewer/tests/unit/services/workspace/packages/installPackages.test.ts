@@ -52,7 +52,7 @@ interface NpmEnd {
 }
 
 const NPM_ENDS: readonly NpmEnd[] = [
-    ...["E404", "EALLOWDIRECTORY", "EALLOWFILE", "EALLOWGIT", "EALLOWREMOTE", "EINTEGRITY", "ETARGET", "EUSAGE"].map((code) => ({ answer: { exitCode: 1, standardError: `npm error code ${code}\n` }, kind: "rejected" })),
+    ...["E404", "EALLOWDIRECTORY", "EALLOWFILE", "EALLOWGIT", "EALLOWREMOTE", "EBADPLATFORM", "EINTEGRITY", "EOVERRIDE", "ERESOLVE", "ETARGET", "EUSAGE"].map((code) => ({ answer: { exitCode: 1, standardError: `npm error code ${code}\n` }, kind: "rejected" })),
     ...["ECONNRESET", "ETIMEDOUT", "E500", "ENOTCACHED"].map((code) => ({ answer: { exitCode: 1, standardError: `npm error code ${code}\n` }, kind: "unfinished" })),
     { answer: { exitCode: 1, standardError: "npm error code ENOSPC\n" }, kind: "over-limit" },
     { answer: { exitCode: 1, standardError: "no code at all" }, kind: "unfinished" },
@@ -69,6 +69,30 @@ for (const { answer, kind } of NPM_ENDS) {
         assert.equal(result.isOk && result.value.kind, kind);
     });
 }
+
+test("npm that reaches its time limit is over the limit", async () => {
+    const container = new FakeContainer();
+    container.answerCommand = (command) => {
+        container.nowMilliseconds += isNpm(command) ? 60_000 : 0;
+        return isNpm(command) ? { exitCode: 137 } : undefined;
+    };
+
+    const result = await installPackages(container.openMachine(), aRequest({ limitSeconds: 60 }));
+
+    assert.equal(result.isOk && result.value.kind, "over-limit");
+});
+
+test("npm that the kernel kills for its memory is over the limit", async () => {
+    const container = new FakeContainer();
+    container.answerCommand = (command) => {
+        container.censusAnswer = `processes=0 memoryKills=${isNpm(command) ? 1 : 0}\n`;
+        return isNpm(command) ? { exitCode: 137 } : undefined;
+    };
+
+    const result = await installPackages(container.openMachine(), aRequest());
+
+    assert.equal(result.isOk && result.value.kind, "over-limit");
+});
 
 test("package files that cannot be written are unavailable, and npm does not run", async () => {
     const container = new FakeContainer();

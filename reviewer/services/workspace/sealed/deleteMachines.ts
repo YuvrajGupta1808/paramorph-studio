@@ -84,6 +84,8 @@ export async function deleteAllMachines(tool: ContainerTool): Promise<Result<voi
 const runSynchronously: SynchronousRunner = (containerPath, toolArguments, homeDirectory) => {
     const { status } = spawnSync(containerPath, [...toolArguments], {
         env: { HOME: homeDirectory, PATH: SAFE_PATH },
+        // spawnSync waits until the process is gone, and after the default signal that could take too long.
+        killSignal: "SIGKILL",
         stdio: "ignore",
         timeout: EXIT_TIMEOUT_MILLISECONDS,
     });

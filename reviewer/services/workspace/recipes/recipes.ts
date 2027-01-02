@@ -10,7 +10,7 @@ const RSPACK_PROGRAM = "node_modules/@rspack/cli/bin/rspack.js";
 const SCENARIO_FILE = "scripts/scenario.mjs";
 const TEST_LIMIT_SECONDS = 10 * 60;
 
-// One script, because everything that a command starts ends with it: the server would be gone
+// It stands below the constants that it is made of. It is one script, because everything that a command starts ends with it: the server would be gone
 // before the browser opens the page. The build needs NODE_ENV=development, which leaves in the
 // handle that the scenarios use.
 const BROWSER_SCRIPT = `
@@ -21,6 +21,10 @@ for second in $(seq 60); do
     if curl --silent --output /dev/null http://127.0.0.1:${APP_PORT}/; then break; fi
     sleep 1
 done
+if ! curl --silent --output /dev/null http://127.0.0.1:${APP_PORT}/; then
+    cat "$TMPDIR/server.log" >&2
+    exit 1
+fi
 CHROME=${MACHINE_PATHS.toolsFolder}/chromium.sh CHILI3D_URL=http://127.0.0.1:${APP_PORT} SCENARIO_OUT="$TMPDIR/scenarios" node ${SCENARIO_FILE}
 `;
 
@@ -34,7 +38,7 @@ function buildAppScriptStep(name: string, file: string): RecipeStep {
     };
 }
 
-// It peaks at 2.7 GB for the build, the browser test and the tests.
+// It stands below the script that it uses. The build, the browser test and the tests peak at 2.7 GB.
 const APP_RECIPE: Recipe = {
     browserTest: {
         command: [MACHINE_PROGRAMS.shell, "-c", BROWSER_SCRIPT],
@@ -94,6 +98,7 @@ const STUDIO_RECIPE: Recipe = {
     ],
 };
 
+// It stands last because it is made of the recipes above.
 const RECIPES: Readonly<Record<string, Recipe>> = {
     "paramorph-app": APP_RECIPE,
     "paramorph-studio": STUDIO_RECIPE,

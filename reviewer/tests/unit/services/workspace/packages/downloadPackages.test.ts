@@ -82,6 +82,18 @@ for (const { answer, expected, what } of [
     });
 }
 
+test("packages that take too long to pack are over the limit", async () => {
+    const container = aContainer();
+    container.answerCommand = ({ command }) => {
+        container.nowMilliseconds += command[0] === "/usr/bin/tar" ? 120_000 : 0;
+        return command[0] === "/usr/bin/tar" ? { exitCode: 137 } : undefined;
+    };
+
+    const result = await downloadPackages(FILES, ARCHIVE_FILE, container.services());
+
+    assert.equal(result.isOk && result.value.kind, "over-limit");
+});
+
 test("no machine means no packages", async () => {
     const container = aContainer();
     container.answerTool = ([action]) => (action === "run" ? { exitCode: 1 } : undefined);

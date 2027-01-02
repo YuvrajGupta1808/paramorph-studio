@@ -56,7 +56,8 @@ function findOverrideProblem(overrides: unknown): string | null {
         if (wrongKey !== undefined) {
             return wrongKey;
         }
-        waiting.push(...Object.values(group).filter(isRecord));
+        // One by one, because a call cannot take a very wide group as its arguments.
+        Object.values(group).filter(isRecord).forEach((inner) => waiting.push(inner));
     }
     return null;
 }

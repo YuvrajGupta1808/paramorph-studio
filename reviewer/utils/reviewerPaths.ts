@@ -18,7 +18,7 @@ export interface ReviewerPaths {
     launcherFile: string;
     /** Held by a poll, so only one runs at a time. */
     lockFile: string;
-    /** Holds the locks of pull requests. */
+    /** Holds the locks of pull requests and the one of the sealed machine. */
     locksDirectory: string;
     logFile: string;
     /** Holds the Linux programs that a sealed machine gets. The Mac never runs them. */

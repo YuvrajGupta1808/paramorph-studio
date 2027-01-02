@@ -52,7 +52,7 @@ export class RecipeRunner {
     /**
      * Builds a commit. The steps share one fresh copy, because each uses what the one before it made.
      * @param copyName The clean copy.
-     * @returns Each step up to the first that does not pass, or "unavailable" when the machine is lost.
+     * @returns Each step up to the first that failed or has no result, or "unavailable" when the machine is lost. A missing step does not stop the build.
      */
     build(copyName: string): Promise<Result<StepResult[]>> {
         return this.#runInFreshCopy(copyName, this.recipe.buildSteps);
