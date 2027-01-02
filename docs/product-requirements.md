@@ -110,7 +110,7 @@ The `app` repo is a fork of Chili3D 0.8.0. This list comes from its menus and co
 
 ## AI features
 
-These belong to the first public version, with two exceptions: AI-1 comes before the core, and the core already needs AI-7. Plain-words changes are in CHG and suggested rules are in RULE. These are the rest.
+These belong to the first public version, with two exceptions: AI-1 comes before the core, and both of them need AI-7. Plain-words changes are in CHG and suggested rules are in RULE. These are the rest.
 
 | ID | What it must do | How to test it | Priority | Today |
 | --- | --- | --- | --- | --- |

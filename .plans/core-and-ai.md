@@ -16,10 +16,10 @@ A person opens a STEP part in the app on their own computer and types one change
 | --- | --- | --- |
 | `core` | [Shared formats](https://github.com/YuvrajGupta1808/paramorph-core/blob/develop/.plans/0011-shared-formats.md) | Being built |
 | `core` | [AI client](https://github.com/YuvrajGupta1808/paramorph-core/blob/develop/.plans/ai-client.md) | Next |
-| `core` | [Changing a part in plain words](https://github.com/YuvrajGupta1808/paramorph-core/blob/develop/.plans/part-changes/README.md): change request, AI loop, credit call, messages | On hold |
+| `core` | [Changing a part in plain words](https://github.com/YuvrajGupta1808/paramorph-core/blob/develop/.plans/part-changes/README.md) | On hold |
 | `server` | [Changing a part in plain words](https://github.com/YuvrajGupta1808/paramorph-server/blob/docs/part-changes-plan/.plans/part-changes.md) | On hold |
 | `app` | [Changing a part in plain words](https://github.com/YuvrajGupta1808/paramorph-app/blob/docs/part-changes-plan/.plans/part-changes.md) | On hold |
-| `app` | [The preview with Accept and Reject](https://github.com/YuvrajGupta1808/paramorph-app/blob/develop/.plans/0018-change-preview.md) | Has its own order |
+| `app` | [The preview with Accept and Reject](https://github.com/YuvrajGupta1808/paramorph-app/blob/develop/.plans/0018-change-preview.md) | Planned |
 
 The plans of `app` and `server` for changing a part stay on their own branches until that work starts. Every other link goes to `develop` and works once the pull request with that plan is merged. When a plan is finished, its row says "Done" and links the pull request that finished it, because finished plans leave `develop`.
 
@@ -27,7 +27,7 @@ The plans of `app` and `server` for changing a part stay on their own branches u
 
 - The checker (CHK), the trial with 10 requests (TRY) and anything online.
 - How the AI builds a new part from words. It comes before the plans on hold and gets its own plan.
-- The login and the balance of the credits. They belong to `identity`. The credit call in `core` is part of the plan on hold.
+- The login and everything else that belongs to `identity`.
 
 ## Approach
 
@@ -42,7 +42,7 @@ The STEP file never leaves `app`. All three use the same formats from `core`.
 - [ ] 1. `core`: the part description and the receipt in .NET
 - [ ] 2. `core`: the TypeScript types, then a release
 - [ ] 3. `core`: the AI client, tested with a fake AI
-- [ ] 4. On hold until the AI builds new parts from words, which gets its own plan. `core`: the change request, the loop, the credit call and the messages, then a release
+- [ ] 4. On hold until the AI builds new parts from words, which gets its own plan. `core`: its plan for changing a part, then a release
 - [ ] 5. On hold. `server`: the program for one computer. Needs 4
 - [ ] 6. `app`: the preview, which waits for nothing here
 - [ ] 7. On hold. `app`: measure and change a part. Needs 4
@@ -55,7 +55,7 @@ Steps 1 to 9 cost nothing and put nothing online. Building new parts from words 
 
 ## Done when
 
-- The "done when" of each plan in `core`, `server` and `app` above is met. The balance of the credits is not needed, because this version has no login.
+- The "done when" of each plan in `core`, `server` and `app` above is met. This version has no login.
 - With a real AI, after the separate yes: at least one accepted change to a hole, a thickness and a length on an imported part (CHG-2). An impossible request ends with a reason and an unchanged part (CHG-8).
 
 ## Open questions for the owner
@@ -72,7 +72,7 @@ None blocks the work now. The first and the third belong to steps on hold. The s
 
 Decided by the owner on 2027-01-01:
 
-- `core` is built in .NET, like the rest of the backend, and before the AI part, which needs its formats. It holds no code of the app, because the app is under the AGPL and `core` is under the MIT license.
+- `core` is built in .NET, like the rest of the backend. Its formats come before the AI part, which needs them. It holds no code of the app, because the app is under the AGPL and `core` is under the MIT license.
 - The AI builds new parts first and changes STEP files later, because the owner wants to show the AI building a part.
 - Any AI that has an OpenAI-compatible API can be used. The settings say which one, and the code names none, so that a change of AI needs no new code.
 - Each repo holds its own plan, because one plan for all repos was confusing.
